@@ -398,6 +398,10 @@ public class MainActivity extends Activity {
     private void addPackageToHome(String packageName) {
         if (findApp(packageName) == null) return;
         java.util.Set<String> pinned = homePackages();
+        if (!pinned.contains(packageName) && pinned.size() >= 36) {
+            showMessage("Home currently supports up to 36 app shortcuts across its three pages.");
+            return;
+        }
         if (pinned.add(packageName)) {
             getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit().putStringSet("home_apps", pinned).apply();
             render();
