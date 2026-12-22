@@ -1102,10 +1102,11 @@ public class MainActivity extends Activity {
             prefs.setWallpaperDimOpacity(settings.optInt("wallpaperDimOpacity", prefs.wallpaperDimOpacity()));
         }
         org.json.JSONObject mappings = manifest.optJSONObject("iconMappings");
-        if (mappings == null) return;
+        android.content.SharedPreferences.Editor iconPrefs = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit();
+        iconPrefs.clear();
+        if (mappings == null) { iconPrefs.apply(); return; }
         File iconDirectory = new File(getFilesDir(), "theme-icons");
         if (!iconDirectory.exists() && !iconDirectory.mkdirs()) throw new java.io.IOException("Cannot create icon storage.");
-        android.content.SharedPreferences.Editor iconPrefs = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit();
         for (java.util.Iterator<String> keys = mappings.keys(); keys.hasNext();) {
             String packageName = keys.next();
             String relative = mappings.optString(packageName, "");
