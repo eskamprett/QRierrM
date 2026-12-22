@@ -552,10 +552,29 @@ public class MainActivity extends Activity {
         if (info == null || widgetContainer == null) { widgetHost.deleteAppWidgetId(id); return; }
         AppWidgetHostView view = widgetHost.createView(this, id, info);
         view.setAppWidget(id, info);
+        attachWidgetActions(view, id);
         widgetContainer.addView(view, new FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
         java.util.Set<String> ids = new java.util.HashSet<>(getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getStringSet("ids", new java.util.HashSet<>()));
         ids.add(String.valueOf(id));
         getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().putStringSet("ids", ids).apply();
+    }
+
+    private void attachWidgetActions(AppWidgetHostView view, int id) {
+        view.setOnLongClickListener(v -> {
+            new AlertDialog.Builder(this)
+                .setTitle(isIndonesian() ? "Widget" : "Widget")
+                .setMessage(isIndonesian() ? "Hapus widget ini dari Home?" : "Remove this widget from Home?")
+                .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+                .setPositiveButton(isIndonesian() ? "Hapus" : "Remove", (dialog, which) -> {
+                    java.util.Set<String> ids = new java.util.HashSet<>(getSharedPreferences("qrierr_widgets", MODE_PRIVATE)
+                        .getStringSet("ids", new java.util.HashSet<>()));
+                    ids.remove(String.valueOf(id));
+                    getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().putStringSet("ids", ids).apply();
+                    widgetHost.deleteAppWidgetId(id);
+                    render();
+                }).show();
+            return true;
+        });
     }
 
     private void restoreAndroidWidgets() {
@@ -568,6 +587,7 @@ public class MainActivity extends Activity {
                 if (info != null) {
                     AppWidgetHostView view = widgetHost.createView(this, id, info);
                     view.setAppWidget(id, info);
+                    attachWidgetActions(view, id);
                     widgetContainer.addView(view, new FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
                 }
             } catch (Exception ignored) {}
@@ -729,6 +749,26 @@ public class MainActivity extends Activity {
                 render();
             }
         }).show();
+    }
+
+    private String uniqueFolderName(String base) {
+        String candidate = base == null ? "Folder" : base.trim();
+        if (candidate.isEmpty()) candidate = "Folder";
+        if (candidate.length() > 26) candidate = candidate.substring(0, 26).trim();
+        java.util.Set<String> existing = prefs.folderNames();
+        String value = candidate;
+        int suffix = 2;
+        while (containsIgnoreCase(existing, value)) {
+            String ending = " " + suffix++;
+            int max = Math.max(1, 32 - ending.length());
+            value = candidate.substring(0, Math.min(candidate.length(), max)).trim() + ending;
+        }
+        return value;
+    }
+
+    private boolean containsIgnoreCase(java.util.Set<String> values, String target) {
+        for (String value : values) if (value.equalsIgnoreCase(target)) return true;
+        return false;
     }
 
     private void attachAppDragGesture(View target, ResolveInfo app) {
@@ -1420,7 +1460,7 @@ public class MainActivity extends Activity {
                     if (!packageName.equals(app.activityInfo.packageName)) {
                         String folder = prefs.folderFor(app.activityInfo.packageName);
                         if (folder.isEmpty()) {
-                            String nameValue = app.loadLabel(getPackageManager()).toString();
+                            String nameValue = uniqueFolderName(app.loadLabel(getPackageManager()).toString());
                             prefs.setFolderFor(packageName, nameValue);
                             prefs.setFolderFor(app.activityInfo.packageName, nameValue);
                         } else prefs.setFolderFor(packageName, folder);
