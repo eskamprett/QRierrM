@@ -638,7 +638,9 @@ public class MainActivity extends Activity {
         AlertDialog dialog = new AlertDialog.Builder(this).setView(drawer)
             .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).create();
         dialog.show();
-        dialog.getWindow().setLayout(-1, (int)(getResources().getDisplayMetrics().heightPixels * 0.88f));
+        dialog.getWindow().setLayout(-1, ViewGroup.LayoutParams.MATCH_PARENT);
+        dialog.getWindow().setBackgroundDrawable(new ColorDrawable(background));
+        dialog.getWindow().setGravity(Gravity.BOTTOM);
     }
 
     private void loadApps() {
