@@ -9,6 +9,10 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
+import android.graphics.ImageDecoder;
+import android.graphics.drawable.AnimatedImageDrawable;
+import android.os.Build;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -535,8 +539,14 @@ public class MainActivity extends Activity {
         ImageView image = new ImageView(this);
         String customUri = prefs.customIconUri(app.activityInfo.packageName);
         if (customUri != null) {
-            try { image.setImageURI(android.net.Uri.parse(customUri)); }
-            catch (Exception e) { image.setImageDrawable(app.loadIcon(getPackageManager())); }
+            try {
+                android.net.Uri uri = android.net.Uri.parse(customUri);
+                if (Build.VERSION.SDK_INT >= 28) {
+                    Drawable drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(getContentResolver(), uri));
+                    image.setImageDrawable(drawable);
+                    if (drawable instanceof AnimatedImageDrawable) ((AnimatedImageDrawable) drawable).start();
+                } else image.setImageURI(uri);
+            } catch (Exception e) { image.setImageDrawable(app.loadIcon(getPackageManager())); }
         } else image.setImageDrawable(app.loadIcon(getPackageManager()));
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         if (prefs.iconBorderEnabled()) {
