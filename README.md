@@ -47,10 +47,10 @@ The current work branch includes the first-run mode chooser, app discovery, Simp
 The Theme Manager can export and import named `.qrierrm.theme` ZIP archives, and imported themes are listed for later reapplication. The archive contains a JSON manifest, launcher settings, app icon mappings and packaged PNG/JPG/JPEG/GIF/SVG media. Import validates entry paths, duplicate entries, media extensions and archive size limits before applying supported settings. Custom app icons are selected only through the Extended Mode Theme Editor.
 
 The following requirements are **still incomplete or not runtime-verified**:
-- Simple Mode visual matching against the Tiny Launcher reference, exact horizontal/vertical tile behavior and icon-mask verification on devices.
+- Simple Mode visual matching against the Tiny Launcher reference and icon-mask verification on devices.
 - Complete/Extended workspace polish: user-managed page creation/deletion/reordering, drag-to-place shortcuts from the drawer, movable widgets and a native in-activity drawer transition (the current full-height drawer is still modal).
 - Stable internal folder IDs and full folder placement/reordering across workspace pages.
-- Theme library management still needs rename/delete and a true default-theme reset; wallpaper/media inclusion in exports and complete restoration of all theme properties remain.
+- Theme library management still needs rename/delete; wallpaper, app-icon media and supported settings are packaged, while additional theme properties still need full restoration coverage.
 - Full settings localization, accessibility, lifecycle/performance review and broader security hardening.
 - Automated unit/instrumentation tests and Android device runtime testing.
 - Actual APK compilation, install verification and release-size measurement.
