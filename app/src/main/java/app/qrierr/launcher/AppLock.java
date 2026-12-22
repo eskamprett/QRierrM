@@ -49,10 +49,15 @@ final class AppLock {
             if (saltText == null || hashText == null) return false;
             byte[] expected = Base64.decode(hashText, Base64.NO_WRAP);
             byte[] actual = derive(pin, Base64.decode(saltText, Base64.NO_WRAP));
-            if (expected.length != actual.length) return false;
-            int diff = 0;
-            for (int i = 0; i < expected.length; i++) diff |= expected[i] ^ actual[i];
-            valid = diff == 0;
+            try {
+                if (expected.length != actual.length) return false;
+                int diff = 0;
+                for (int i = 0; i < expected.length; i++) diff |= expected[i] ^ actual[i];
+                valid = diff == 0;
+            } finally {
+                java.util.Arrays.fill(expected, (byte) 0);
+                java.util.Arrays.fill(actual, (byte) 0);
+            }
         } catch (Exception ignored) {
             valid = false;
         }
@@ -72,7 +77,12 @@ final class AppLock {
     }
 
     private byte[] derive(char[] pin, byte[] salt) throws Exception {
-        KeySpec spec = new PBEKeySpec(pin, salt, ITERATIONS, KEY_BITS);
-        return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+        PBEKeySpec spec = new PBEKeySpec(pin, salt, ITERATIONS, KEY_BITS);
+        try {
+            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+        } finally {
+            spec.clearPassword();
+            java.util.Arrays.fill(salt, (byte) 0);
+        }
     }
 }
