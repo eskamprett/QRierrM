@@ -26,7 +26,7 @@
 
 ## Implementation status and sequence
 
-1. **Foundation — committed:** Android project, first-run mode choice, mode persistence and installed-app discovery.
+1. **Foundation — committed:** Android project, first-run mode choice, mode persistence and installed-app discovery. Mode selection now presents all three options horizontally with responsive equal-width cards and a separate centered confirmation action; first-run completion offers the Android default-Home role request, and Settings can reopen Android Home settings to change the default.
 2. **App presentation — committed, build-unverified:** real icons, live search, Simple Mode orientation/shape and A–Z/Z–A ordering, Complete/Extended grid/list scaffolding.
 3. **Visual customization — partial:** icon border toggle, rounded/circle/square shape and HEX border color committed; hue picker and advanced editor remain.
 4. **App utilities — partial:** PIN-gated app launch, authenticated unlock, Android App Info/storage deep link, user-confirmed uninstall intent and launcher-only hide/restore committed. Cache clearing and force-stop remain system-controlled.
@@ -39,7 +39,7 @@
 - User-selected `QRierr Documents` directory is persisted through Android Storage Access Framework.
 - Theme archives export to `QRierr Documents/QRierrM/Themes`.
 - Uncaught crash reports are buffered privately and copied to `QRierr Documents/QRierrM/.Logs` once the folder grant exists. `.Logs` is dot-prefixed and hidden by file managers that honor hidden-directory conventions.
-- Application ID: `app.qrierrapps.m`.
+- Application ID: `app.qrierrapps.m` (Gradle namespace remains `app.qrierr.launcher` for the existing Java source package).
 
 ## Android platform boundaries
 
