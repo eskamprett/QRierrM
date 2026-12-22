@@ -1099,7 +1099,20 @@ public class MainActivity extends Activity {
             if ("grid".equals(presentation) || "list".equals(presentation)) prefs.setPresentation(presentation);
             String sorting = settings.optString("sorting", prefs.sorting());
             if ("name".equals(sorting) || "reverse".equals(sorting)) prefs.setSorting(sorting);
+            String orientation = settings.optString("orientation", prefs.orientation());
+            if ("vertical".equals(orientation) || "horizontal".equals(orientation)) prefs.setOrientation(orientation);
             prefs.setWallpaperDimOpacity(settings.optInt("wallpaperDimOpacity", prefs.wallpaperDimOpacity()));
+            String wallpaperAsset = settings.optString("wallpaperAsset", "");
+            if (!wallpaperAsset.isEmpty()) {
+                File source = new File(directory, wallpaperAsset);
+                if (source.getCanonicalPath().startsWith(directory.getCanonicalPath() + File.separator) && source.isFile()) {
+                    File wallpaperDirectory = new File(getFilesDir(), "theme-wallpapers");
+                    if (!wallpaperDirectory.exists() && !wallpaperDirectory.mkdirs()) throw new java.io.IOException("Cannot create wallpaper storage.");
+                    File target = new File(wallpaperDirectory, source.getName());
+                    copyFile(source, target);
+                    prefs.setWallpaperUri(android.net.Uri.fromFile(target).toString());
+                }
+            }
         }
         org.json.JSONObject mappings = manifest.optJSONObject("iconMappings");
         android.content.SharedPreferences.Editor iconPrefs = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit();
@@ -1186,6 +1199,7 @@ public class MainActivity extends Activity {
             settings.put("iconBorderColor", prefs.iconBorderColor());
             settings.put("presentation", prefs.presentation());
             settings.put("sorting", prefs.sorting());
+            settings.put("orientation", prefs.orientation());
             settings.put("wallpaperDimOpacity", prefs.wallpaperDimOpacity());
             File directory = new File(getCacheDir(), "theme-export");
             if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create export directory.");
@@ -1203,6 +1217,27 @@ public class MainActivity extends Activity {
                     media.put(archivePath, asset);
                     iconMappings.put(entry.getKey(), archivePath);
                 }
+            }
+            if (prefs.wallpaperUri() != null) {
+                android.net.Uri wallpaper = android.net.Uri.parse(prefs.wallpaperUri());
+                String mime = getContentResolver().getType(wallpaper);
+                String extension = "image/png".equals(mime) ? ".png"
+                    : ("image/gif".equals(mime) ? ".gif"
+                    : ("image/svg+xml".equals(mime) ? ".svg" : ".jpg"));
+                File wallpaperAsset = new File(directory, "wallpaper" + extension);
+                try (java.io.InputStream in = getContentResolver().openInputStream(wallpaper);
+                     java.io.OutputStream out = new java.io.FileOutputStream(wallpaperAsset)) {
+                    if (in == null) throw new java.io.IOException("Cannot read current wallpaper.");
+                    byte[] buffer = new byte[8192]; int count; long total = 0;
+                    while ((count = in.read(buffer)) != -1) {
+                        total += count;
+                        if (total > 5L * 1024L * 1024L) throw new java.io.IOException("Wallpaper exceeds 5 MB.");
+                        out.write(buffer, 0, count);
+                    }
+                }
+                String wallpaperPath = "media/" + wallpaperAsset.getName();
+                media.put(wallpaperPath, wallpaperAsset);
+                settings.put("wallpaperAsset", wallpaperPath);
             }
             ThemeArchive.exportTheme(pendingThemeExport, themeName, settings, iconMappings, media);
             Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
