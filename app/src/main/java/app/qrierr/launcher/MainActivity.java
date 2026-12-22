@@ -9,6 +9,11 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.drawable.PictureDrawable;
+import com.caverock.androidsvg.SVG;
 import android.graphics.drawable.Drawable;
 import android.graphics.ImageDecoder;
 import android.graphics.drawable.AnimatedImageDrawable;
@@ -71,13 +76,103 @@ public class MainActivity extends Activity {
     }
 
     private void showModePicker(boolean firstRun) {
-        String[] modes = isIndonesian() ? new String[]{"QRierrM: Mode Sederhana", "QRierrM: Mode Lengkap", "QRierrM: Mode Ekstensi"} : new String[]{"QRierrM: Simple Mode", "QRierrM: Complete Mode", "QRierrM: Extended Mode"};
-        new AlertDialog.Builder(this).setTitle(firstRun ? (isIndonesian() ? "Selamat datang di QRierrM" : "Welcome to QRierrM") : (isIndonesian() ? "Pilih mode launcher" : "Choose launcher mode"))
-            .setMessage(isIndonesian() ? "Pilih tampilan launcher yang ingin digunakan." : "Choose how you want to use your launcher.")
-            .setItems(modes, (dialog, which) -> {
-                prefs.setMode(which == 0 ? LauncherPrefs.SIMPLE : which == 1 ? LauncherPrefs.COMPLETE : LauncherPrefs.EXTENDED);
+        boolean dark = prefs.isDark();
+        int ink = dark ? Color.WHITE : Color.rgb(35,31,27);
+        int surface = dark ? Color.rgb(38,34,30) : Color.WHITE;
+        LinearLayout choices = new LinearLayout(this);
+        choices.setOrientation(LinearLayout.VERTICAL);
+        choices.setPadding(dp(18), dp(12), dp(18), dp(8));
+        TextView heading = label(isIndonesian() ? "QRierrM" : "QRierrM", 25, true, ink);
+        heading.setGravity(Gravity.CENTER);
+        choices.addView(heading);
+        TextView intro = label(isIndonesian() ? "Pilih tampilan launcher" : "Choose your launcher experience", 13, false, ACCENT);
+        intro.setGravity(Gravity.CENTER);
+        intro.setPadding(0, dp(4), 0, dp(14));
+        choices.addView(intro);
+        String[] names = isIndonesian()
+            ? new String[]{"Simple Mode", "Complete Mode", "Extended Mode"}
+            : new String[]{"Simple Mode", "Complete Mode", "Extended Mode"};
+        String[] descriptions = isIndonesian()
+            ? new String[]{"Ringkas, satu menu, tanpa grid", "Layar utama dan daftar aplikasi", "Ruang kerja dengan kustomisasi visual"}
+            : new String[]{"Compact, one menu, no app grid", "Home workspace and app drawer", "A customizable visual workspace"};
+        for (int i = 0; i < 3; i++) {
+            final int selected = i;
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER);
+            card.setPadding(dp(12), dp(10), dp(12), dp(12));
+            card.setBackground(round(surface, 18));
+            TextView brand = label("QRierrM", 13, true, ACCENT);
+            brand.setGravity(Gravity.CENTER);
+            card.addView(brand);
+            ModePreview preview = new ModePreview(this, i, dark);
+            card.addView(preview, new LinearLayout.LayoutParams(-1, dp(112)));
+            TextView mode = label(names[i], 17, true, ink);
+            mode.setGravity(Gravity.CENTER);
+            mode.setPadding(0, dp(5), 0, dp(2));
+            card.addView(mode);
+            TextView detail = label(descriptions[i], 11, false, dark ? Color.LTGRAY : Color.DKGRAY);
+            detail.setGravity(Gravity.CENTER);
+            card.addView(detail);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.bottomMargin = dp(12);
+            choices.addView(card, params);
+            card.setOnClickListener(v -> {
+                prefs.setMode(selected == 0 ? LauncherPrefs.SIMPLE : selected == 1 ? LauncherPrefs.COMPLETE : LauncherPrefs.EXTENDED);
                 render();
-            }).setCancelable(!firstRun).show();
+            });
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(choices);
+        new AlertDialog.Builder(this)
+            .setTitle(firstRun ? (isIndonesian() ? "Selamat datang" : "Welcome") : (isIndonesian() ? "Pilih mode" : "Choose mode"))
+            .setView(scroll).setCancelable(!firstRun)
+            .setNegativeButton(firstRun ? null : (isIndonesian() ? "Batal" : "Cancel"), firstRun ? null : (d, w) -> {})
+            .show();
+    }
+
+    private static final class ModePreview extends View {
+        private final int mode;
+        private final boolean dark;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        ModePreview(Activity activity, int mode, boolean dark) { super(activity); this.mode = mode; this.dark = dark; setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
+        private void box(Canvas c, float l, float t, float r, float b, int color, float radius) {
+            paint.setColor(color); paint.setStyle(Paint.Style.FILL);
+            c.drawRoundRect(new RectF(l,t,r,b), radius, radius, paint);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w=getWidth(), h=getHeight();
+            int panel=dark?Color.rgb(27,25,23):Color.rgb(244,240,235);
+            int accent=Color.rgb(164,116,73);
+            int muted=dark?Color.rgb(90,82,74):Color.rgb(210,199,186);
+            box(canvas,w*.08f,h*.08f,w*.92f,h*.92f,panel,dp(12));
+            if(mode==0) {
+                for(int i=0;i<4;i++) {
+                    float x=w*(.16f+i*.18f);
+                    box(canvas,x,h*.31f,x+w*.13f,h*.70f,accent,dp(7));
+                    box(canvas,x+w*.035f,h*.40f,x+w*.095f,h*.52f,Color.WHITE,dp(5));
+                    box(canvas,x+w*.025f,h*.58f,x+w*.105f,h*.62f,Color.WHITE,dp(2));
+                }
+            } else if(mode==1) {
+                box(canvas,w*.37f,h*.16f,w*.63f,h*.82f,muted,dp(9));
+                box(canvas,w*.40f,h*.21f,w*.60f,h*.37f,accent,dp(5));
+                for(int row=0;row<2;row++) for(int col=0;col<3;col++) {
+                    float x=w*(.405f+col*.065f), y=h*(.44f+row*.16f);
+                    box(canvas,x,y,x+w*.05f,y+h*.10f,accent,dp(3));
+                }
+            } else {
+                box(canvas,w*.32f,h*.13f,w*.68f,h*.86f,muted,dp(10));
+                box(canvas,w*.36f,h*.19f,w*.64f,h*.39f,accent,dp(5));
+                box(canvas,w*.38f,h*.44f,w*.62f,h*.58f,Color.rgb(105,133,116),dp(4));
+                box(canvas,w*.38f,h*.63f,w*.49f,h*.78f,accent,dp(4));
+                box(canvas,w*.51f,h*.63f,w*.62f,h*.78f,Color.rgb(125,112,151),dp(4));
+                paint.setColor(Color.WHITE); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(dp(1.5f));
+                canvas.drawRoundRect(new RectF(w*.29f,h*.10f,w*.71f,h*.89f),dp(12),dp(12),paint);
+                paint.setStyle(Paint.Style.FILL);
+            }
+        }
+        private int dp(float value) { return (int)(value*getResources().getDisplayMetrics().density+.5f); }
     }
 
     @Override protected void onStart() { super.onStart(); try { widgetHost.startListening(); } catch (Exception ignored) {} }
@@ -322,7 +417,20 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void addBottomMenuButton() {\n        LinearLayout bar = new LinearLayout(this);\n        bar.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);\n        bar.setPadding(0, dp(8), 0, 0);\n        TextView menu = label("⋮  Menu", 15, true, Color.WHITE);\n        menu.setGravity(Gravity.CENTER);\n        menu.setPadding(dp(18), dp(10), dp(18), dp(10));\n        menu.setBackground(round(ACCENT, 24));\n        menu.setOnClickListener(v -> showActions());\n        bar.addView(menu, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));\n        root.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));\n    }\n\n    private void showActions() {
+    private void addBottomMenuButton() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        bar.setPadding(0, dp(8), 0, 0);
+        TextView menu = label("⋮  Menu", 15, true, Color.WHITE);
+        menu.setGravity(Gravity.CENTER);
+        menu.setPadding(dp(18), dp(10), dp(18), dp(10));
+        menu.setBackground(round(ACCENT, 24));
+        menu.setOnClickListener(v -> showActions());
+        bar.addView(menu, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
+        root.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private void showActions() {
         String[] actions = isIndonesian() ? new String[]{"Pengaturan", "Manajer Aplikasi", "PIN Kunci Aplikasi", "Bekukan aplikasi", "Ganti mode", "Info launcher"} : new String[]{"Settings", "App Manager", "App Lock PIN", "Freeze app", "Change mode", "Launcher info"};
         new AlertDialog.Builder(this).setTitle("QRierrM").setItems(actions, (d, which) -> {
             if (which == 0) showSettings();
@@ -354,10 +462,16 @@ public class MainActivity extends Activity {
         }).show();
     }
 
-    private void chooseLanguage() {\n        new AlertDialog.Builder(this).setTitle("Language").setSingleChoiceItems(new String[]{"English", "Bahasa Indonesia"}, isIndonesian() ? 1 : 0, (dialog, which) -> { prefs.setLanguage(which == 1 ? "id" : "en"); dialog.dismiss(); render(); }).setNegativeButton("Cancel", null).show();\n    }\n\n    private boolean isIndonesian() { return "id".equals(prefs.language()); }\n\n    private void appOptions(ResolveInfo app) {
+    private void chooseLanguage() {
+        new AlertDialog.Builder(this).setTitle("Language").setSingleChoiceItems(new String[]{"English", "Bahasa Indonesia"}, isIndonesian() ? 1 : 0, (dialog, which) -> { prefs.setLanguage(which == 1 ? "id" : "en"); dialog.dismiss(); render(); }).setNegativeButton("Cancel", null).show();
+    }
+
+    private boolean isIndonesian() { return "id".equals(prefs.language()); }
+
+    private void appOptions(ResolveInfo app) {
         String lockAction = prefs.isAppLocked(app.activityInfo.packageName) ? (isIndonesian() ? "Buka kunci di QRierrM" : "Unlock in QRierrM") : (isIndonesian() ? "Kunci di QRierrM" : "Lock in QRierrM");
         String hideAction = prefs.isHidden(app.activityInfo.packageName) ? (isIndonesian() ? "Tampilkan di QRierrM" : "Show in QRierrM") : (isIndonesian() ? "Sembunyikan dari QRierrM" : "Hide from QRierrM");
-        String[] appActions = isIndonesian() ? new String[]{"Buka", hideAction, "Bekukan (kontrol sistem)", lockAction, "Uninstall", "Info aplikasi", "Pilih ikon khusus (PNG / GIF / JPEG)", "Reset ikon khusus"} : new String[]{"Open", hideAction, "Freeze (system controls)", lockAction, "Uninstall", "App info", "Choose custom icon (PNG / GIF / JPEG)", "Reset custom icon"};
+        String[] appActions = isIndonesian() ? new String[]{"Buka", hideAction, "Bekukan (kontrol sistem)", lockAction, "Uninstall", "Info aplikasi", "Pilih ikon khusus (PNG / JPG / JPEG / GIF / SVG)", "Reset ikon khusus"} : new String[]{"Open", hideAction, "Freeze (system controls)", lockAction, "Uninstall", "App info", "Choose custom icon (PNG / JPG / JPEG / GIF / SVG)", "Reset custom icon"};
         new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(appActions, (d, which) -> {
             if (which == 0) launch(app);
             else if (which == 1) { prefs.setHidden(app.activityInfo.packageName, !prefs.isHidden(app.activityInfo.packageName)); render(); }
@@ -490,7 +604,7 @@ public class MainActivity extends Activity {
             }).setNegativeButton("Close", null).show();
     }
 
-    private void openFreezeControls(ResolveInfo app) {\n        new AlertDialog.Builder(this).setTitle("Freeze app").setMessage("Android does not allow a regular launcher to suspend another app silently. Open system app settings to use any available battery, pause, or disable controls.").setPositiveButton("Open app settings", (d, w) -> openAppInfo(app)).setNegativeButton("Cancel", null).show();\n    }\n\n    private void openFreezeControls(ResolveInfo app) {
+    private void openFreezeControls(ResolveInfo app) {
         new AlertDialog.Builder(this).setTitle("Freeze app").setMessage("Android does not allow a regular launcher to suspend another app silently. Open system app settings to use any available battery, pause, or disable controls.").setPositiveButton("Open app settings", (d, w) -> openAppInfo(app)).setNegativeButton("Cancel", null).show();
     }
 
@@ -515,7 +629,7 @@ public class MainActivity extends Activity {
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.setType("image/*");
-        pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/png", "image/gif", "image/jpeg"});
+        pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/png", "image/gif", "image/jpeg", "image/svg+xml"});
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         try { startActivityForResult(pick, PICK_CUSTOM_ICON_REQUEST); }
         catch (Exception e) { pendingCustomIconPackage = null; showMessage("No compatible image picker is available."); }
@@ -549,13 +663,18 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setMessage(message).setPositiveButton("OK", null).show();
     }
 
-    private ImageView appIcon(ResolveInfo app, int sizeDp) {
+    private boolean isSvgUri(android.net.Uri uri) {\n        String type = getContentResolver().getType(uri);\n        String value = uri.toString().toLowerCase(Locale.ROOT);\n        return "image/svg+xml".equalsIgnoreCase(type) || value.endsWith(".svg");\n    }\n\n    private ImageView appIcon(ResolveInfo app, int sizeDp) {
         ImageView image = new ImageView(this);
         String customUri = prefs.customIconUri(app.activityInfo.packageName);
         if (customUri != null) {
             try {
                 android.net.Uri uri = android.net.Uri.parse(customUri);
-                if (Build.VERSION.SDK_INT >= 28) {
+                if (isSvgUri(uri)) {
+                    SVG svg = SVG.getFromInputStream(getContentResolver().openInputStream(uri));
+                    PictureDrawable vector = new PictureDrawable(svg.renderToPicture());
+                    image.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+                    image.setImageDrawable(vector);
+                } else if (Build.VERSION.SDK_INT >= 28) {
                     Drawable drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(getContentResolver(), uri));
                     image.setImageDrawable(drawable);
                     if (drawable instanceof AnimatedImageDrawable) ((AnimatedImageDrawable) drawable).start();
