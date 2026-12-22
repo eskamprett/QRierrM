@@ -368,6 +368,86 @@ public class MainActivity extends Activity {
 
     private int darkAccent() { return ACCENT; }
 
+    private java.util.Set<String> homePackages() {
+        return new java.util.HashSet<>(getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            .getStringSet("home_apps", new java.util.HashSet<>()));
+    }
+
+    private void addPackageToHome(String packageName) {
+        if (findApp(packageName) == null) return;
+        java.util.Set<String> pinned = homePackages();
+        if (pinned.add(packageName)) {
+            getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit().putStringSet("home_apps", pinned).apply();
+            render();
+        }
+    }
+
+    private void removePackageFromHome(String packageName) {
+        java.util.Set<String> pinned = homePackages();
+        pinned.remove(packageName);
+        getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit().putStringSet("home_apps", pinned).apply();
+        render();
+    }
+
+    private void renderWorkspacePages(FrameLayout host, int textColor) {
+        java.util.List<ResolveInfo> pinned = new ArrayList<>();
+        java.util.Set<String> packageNames = homePackages();
+        for (ResolveInfo app : apps) if (packageNames.contains(app.activityInfo.packageName)) pinned.add(app);
+        Collections.sort(pinned, Comparator.comparing(a ->
+            a.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT)));
+        HorizontalScrollView pager = new HorizontalScrollView(this);
+        pager.setHorizontalScrollBarEnabled(false);
+        pager.setFillViewport(false);
+        LinearLayout pages = new LinearLayout(this);
+        pages.setOrientation(LinearLayout.HORIZONTAL);
+        int pageWidth = getResources().getDisplayMetrics().widthPixels - dp(36);
+        for (int pageIndex = 0; pageIndex < 3; pageIndex++) {
+            LinearLayout page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.setPadding(dp(4), dp(8), dp(4), dp(64));
+            int start = pageIndex * 12;
+            int end = Math.min(pinned.size(), start + 12);
+            for (int index = start; index < end; index += 4) {
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(Gravity.TOP);
+                for (int j = index; j < Math.min(end, index + 4); j++) {
+                    ResolveInfo app = pinned.get(j);
+                    LinearLayout cell = new LinearLayout(this);
+                    cell.setGravity(Gravity.CENTER);
+                    cell.setOrientation(LinearLayout.VERTICAL);
+                    cell.setPadding(dp(4), dp(8), dp(4), dp(8));
+                    cell.addView(appIcon(app, 42));
+                    TextView title = label(app.loadLabel(getPackageManager()).toString(), 11, false, textColor);
+                    title.setGravity(Gravity.CENTER);
+                    title.setMaxLines(2);
+                    cell.addView(title, new LinearLayout.LayoutParams(-1, -2));
+                    cell.setOnClickListener(v -> launch(app));
+                    cell.setOnLongClickListener(v -> {
+                        new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager()))
+                            .setItems(new String[]{isIndonesian() ? "Buka" : "Open",
+                                isIndonesian() ? "Hapus dari Home" : "Remove from Home",
+                                isIndonesian() ? "Opsi aplikasi" : "App options"}, (dialog, which) -> {
+                                if (which == 0) launch(app);
+                                else if (which == 1) removePackageFromHome(app.activityInfo.packageName);
+                                else appOptions(app);
+                            }).show();
+                        return true;
+                    });
+                    row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
+                }
+                page.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            }
+            TextView pageLabel = label((pageIndex + 1) + " / 3", 10, false, ACCENT);
+            pageLabel.setGravity(Gravity.CENTER);
+            page.addView(pageLabel);
+            pages.addView(page, new LinearLayout.LayoutParams(pageWidth, -1));
+        }
+        pager.addView(pages);
+        FrameLayout.LayoutParams pagerParams = new FrameLayout.LayoutParams(-1, -1);
+        pagerParams.bottomMargin = dp(58);
+        host.addView(pager, pagerParams);
+    }
+
     private void renderFull(int textColor, int pageColor) {
         if (LauncherPrefs.EXTENDED.equals(prefs.mode())) {
             TextView hint = label("Extended workspace · custom visuals", 13, false, ACCENT);
@@ -399,6 +479,15 @@ public class MainActivity extends Activity {
         drawerHandle.setBackground(round(pageColor == Color.rgb(247,244,240) ? Color.rgb(235,229,221) : Color.rgb(42,38,34), 16));
         FrameLayout.LayoutParams handleParams = new FrameLayout.LayoutParams(-1, dp(54), Gravity.BOTTOM);
         workspaceGestureArea.addView(drawerHandle, handleParams);
+        renderWorkspacePages(workspaceGestureArea, textColor);
+        workspaceGestureArea.setOnDragListener((view, event) -> {
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null) {
+                String packageName = event.getClipData().getItemAt(0).getText().toString();
+                addPackageToHome(packageName);
+                return true;
+            }
+            return true;
+        });
         final float[] touchStartY = new float[1];
         workspaceGestureArea.setOnTouchListener((view, event) -> {
             if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
@@ -1156,17 +1245,26 @@ public class MainActivity extends Activity {
     private void appOptions(ResolveInfo app) {
         String lockAction = prefs.isAppLocked(app.activityInfo.packageName) ? (isIndonesian() ? "Buka kunci di QRierrM" : "Unlock in QRierrM") : (isIndonesian() ? "Kunci di QRierrM" : "Lock in QRierrM");
         String hideAction = prefs.isHidden(app.activityInfo.packageName) ? (isIndonesian() ? "Tampilkan di QRierrM" : "Show in QRierrM") : (isIndonesian() ? "Sembunyikan dari QRierrM" : "Hide from QRierrM");
-        String[] appActions = isIndonesian()
-            ? new String[]{"Buka", "Tambahkan ke Folder", hideAction, "Bekukan (kontrol sistem)", lockAction, "Uninstall", "Info aplikasi"}
-            : new String[]{"Open", "Add to Folder", hideAction, "Freeze (system controls)", lockAction, "Uninstall", "App info"};
+        boolean fullMode = !LauncherPrefs.SIMPLE.equals(prefs.mode());
+        String[] appActions = fullMode
+            ? (isIndonesian()
+                ? new String[]{"Buka", "Tambahkan ke Home", "Tambahkan ke Folder", hideAction, "Bekukan (kontrol sistem)", lockAction, "Uninstall", "Info aplikasi"}
+                : new String[]{"Open", "Add to Home", "Add to Folder", hideAction, "Freeze (system controls)", lockAction, "Uninstall", "App info"})
+            : (isIndonesian()
+                ? new String[]{"Buka", "Tambahkan ke Folder", hideAction, "Bekukan (kontrol sistem)", lockAction, "Uninstall", "Info aplikasi"}
+                : new String[]{"Open", "Add to Folder", hideAction, "Freeze (system controls)", lockAction, "Uninstall", "App info"});
         new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(appActions, (d, which) -> {
             if (which == 0) launch(app);
-            else if (which == 1) addToFolder(app);
-            else if (which == 2) { prefs.setHidden(app.activityInfo.packageName, !prefs.isHidden(app.activityInfo.packageName)); render(); }
-            else if (which == 3) openFreezeControls(app);
-            else if (which == 4) toggleAppLock(app);
-            else if (which == 5) requestUninstall(app);
-            else if (which == 6) openAppInfo(app);
+            else if (fullMode && which == 1) addPackageToHome(app.activityInfo.packageName);
+            else if (which == (fullMode ? 2 : 1)) addToFolder(app);
+            else {
+                int action = which - (fullMode ? 1 : 0);
+                if (action == 2) { prefs.setHidden(app.activityInfo.packageName, !prefs.isHidden(app.activityInfo.packageName)); render(); }
+                else if (action == 3) openFreezeControls(app);
+                else if (action == 4) toggleAppLock(app);
+                else if (action == 5) requestUninstall(app);
+                else if (action == 6) openAppInfo(app);
+            }
         }).show();
     }
 
