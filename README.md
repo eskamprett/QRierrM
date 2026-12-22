@@ -20,7 +20,7 @@ A lightweight Android launcher project built around three selectable experiences
 - Persistent mode, theme, tile orientation/shape, presentation and sorting preferences.
 - Installed launcher-app discovery, real app icons and live application-name search.
 - Simple Mode vertical tiles and horizontally scrollable compact tiles.
-- Complete/Extended app presentation scaffolding with grid/list layouts.
+- Complete/Extended app presentation with grid/list layouts and a basic Android AppWidgetHost picker/restore surface.
 - Configurable app-icon border visibility, rounded/circle/square border shape, and HEX border color.
 - Per-app launcher PIN gate using a random salt and PBKDF2-HMAC-SHA256 credential hash; unlocking a protected app from QRierrM requires the PIN.
 - App Manager shortcuts to Android App Info/storage settings and the user-confirmed Android uninstall flow.
@@ -28,6 +28,6 @@ A lightweight Android launcher project built around three selectable experiences
 
 ## Not implemented or not verified yet
 
-Editable multi-page home screens, Android widgets, custom PNG/SVG/GIF artwork and image-library widget, hue picker, advanced icon editor, privileged app freezing, cache clearing/force-stop controls, and final performance/security hardening remain planned. Android App Lock is only a QRierrM launch gate; it cannot prevent launching the same app from other launchers or system entry points.
+Editable multi-page home screens, widget resizing/removal and polished workspace placement, custom PNG/SVG/GIF artwork and image-library widget, hue picker, advanced icon editor, privileged app freezing, cache clearing/force-stop controls, and final performance/security hardening remain planned. Android App Lock is only a QRierrM launch gate; it cannot prevent launching the same app from other launchers or system entry points.
 
 The project **has not yet been built or device-tested**. Compilation, runtime behavior and the under-5-MB release target are therefore not verified. See [implementation plan](docs/IMPLEMENTATION-PLAN.md).
