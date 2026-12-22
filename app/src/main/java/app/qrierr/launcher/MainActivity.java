@@ -13,6 +13,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
+import android.text.InputType;
+import android.widget.ArrayAdapter;
 import android.widget.GridView;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -31,6 +33,7 @@ import java.util.Locale;
 public class MainActivity extends Activity {
     private static final int ACCENT = Color.rgb(164, 116, 73);
     private LauncherPrefs prefs;
+    private AppLock appLock;
     private LinearLayout root;
     private LinearLayout simplePanel;
     private final List<ResolveInfo> apps = new ArrayList<>();
@@ -43,6 +46,7 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = new LauncherPrefs(this);
+        appLock = new AppLock(this);
         if (prefs.mode().isEmpty()) { showModePicker(true); return; }
         render();
     }
@@ -203,16 +207,19 @@ public class MainActivity extends Activity {
     }
 
     private void showActions() {
-        String[] actions = {"Settings", "Change mode", "Launcher info"};
+        String[] actions = {"Settings", "App Manager", "App Lock PIN", "Freezer (limited)", "Change mode", "Launcher info"};
         new AlertDialog.Builder(this).setTitle("QRierrM").setItems(actions, (d, which) -> {
             if (which == 0) showSettings();
-            else if (which == 1) showModePicker(false);
+            else if (which == 1) showAppManager();
+            else if (which == 2) setOrChangePin();
+            else if (which == 3) showFreezerLimits();
+            else if (which == 4) showModePicker(false);
             else new AlertDialog.Builder(this).setMessage("QRierrM · Lightweight Android Launcher").setPositiveButton("OK", null).show();
         }).show();
     }
 
     private void showSettings() {
-        String[] options = {"Change mode", "Dark / Light theme", "App layout: Grid / List", "App order: A–Z / Z–A", "Simple tiles: Vertical / Horizontal", "Tile shape: Rounded / Circle / Square"};
+        String[] options = {"Change mode", "Dark / Light theme", "App layout: Grid / List", "App order: A–Z / Z–A", "Simple tiles: Vertical / Horizontal", "Tile shape: Rounded / Circle / Square", "Set / change App Lock PIN", "Open App Manager", "Freezer information"};
         new AlertDialog.Builder(this).setTitle("Launcher settings").setItems(options, (d, which) -> {
             if (which == 0) { showModePicker(false); return; }
             if (which == 1) prefs.setDark(!prefs.isDark());
@@ -220,13 +227,19 @@ public class MainActivity extends Activity {
             if (which == 3) prefs.setSorting("name".equals(prefs.sorting()) ? "reverse" : "name");
             if (which == 4) prefs.setOrientation("vertical".equals(prefs.orientation()) ? "horizontal" : "vertical");
             if (which == 5) prefs.setTileShape((prefs.tileShape() + 1) % 3);
+            if (which == 6) { setOrChangePin(); return; }
+            if (which == 7) { showAppManager(); return; }
+            if (which == 8) { showFreezerLimits(); return; }
             render();
         }).show();
     }
 
     private void appOptions(ResolveInfo app) {
-        new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(new String[]{"Open", "App info"}, (d, which) -> {
+        String lockAction = prefs.isAppLocked(app.activityInfo.packageName) ? "Unlock in QRierrM" : "Lock in QRierrM";
+        new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(new String[]{"Open", "App info", lockAction, "Uninstall"}, (d, which) -> {
             if (which == 0) launch(app);
+            else if (which == 2) toggleAppLock(app);
+            else if (which == 3) requestUninstall(app);
             else {
                 Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
                 i.setData(android.net.Uri.parse("package:" + app.activityInfo.packageName));
@@ -236,8 +249,139 @@ public class MainActivity extends Activity {
     }
 
     private void launch(ResolveInfo app) {
+        String packageName = app.activityInfo.packageName;
+        if (prefs.isAppLocked(packageName)) {
+            promptUnlock(app);
+            return;
+        }
+        launchUnlocked(app);
+    }
+
+    private void launchUnlocked(ResolveInfo app) {
         Intent i = getPackageManager().getLaunchIntentForPackage(app.activityInfo.packageName);
         if (i != null) startActivity(i);
+    }
+
+    private void toggleAppLock(ResolveInfo app) {
+        String packageName = app.activityInfo.packageName;
+        if (prefs.isAppLocked(packageName)) {
+            prefs.setAppLocked(packageName, false);
+            appOptions(app);
+            return;
+        }
+        if (!appLock.hasPin()) {
+            new AlertDialog.Builder(this).setTitle("Create App Lock PIN")
+                .setMessage("Buat PIN terlebih dahulu. App Lock hanya melindungi peluncuran melalui QRierrM.")
+                .setPositiveButton("Set PIN", (d, w) -> setPinThenLock(app))
+                .setNegativeButton("Cancel", null).show();
+        } else {
+            prefs.setAppLocked(packageName, true);
+            appOptions(app);
+        }
+    }
+
+    private void setPinThenLock(ResolveInfo app) {
+        showPinEntry("Create a PIN (minimum 4 digits)", pin -> {
+            if (pin.length < 4) {
+                showMessage("PIN must contain at least 4 characters.");
+                return;
+            }
+            try {
+                appLock.setPin(pin);
+                prefs.setAppLocked(app.activityInfo.packageName, true);
+                showMessage("App Lock enabled for " + app.loadLabel(getPackageManager()) + ".");
+            } catch (Exception e) {
+                showMessage("Could not save PIN securely on this device.");
+            } finally { java.util.Arrays.fill(pin, '\\0'); }
+        });
+    }
+
+    private interface PinCallback { void onPin(char[] pin); }
+
+    private void showPinEntry(String hint, PinCallback callback) {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        input.setHint(hint);
+        new AlertDialog.Builder(this).setTitle("QRierrM App Lock").setView(input)
+            .setPositiveButton("Continue", (d, w) -> callback.onPin(input.getText().toString().toCharArray()))
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void promptUnlock(ResolveInfo app) {
+        showPinEntry("Enter PIN", pin -> {
+            boolean valid = appLock.verify(pin);
+            java.util.Arrays.fill(pin, '\\0');
+            if (valid) launchUnlocked(app);
+            else showMessage("Incorrect PIN.");
+        });
+    }
+
+    private void setOrChangePin() {
+        if (!appLock.hasPin()) {
+            showPinEntry("Create a PIN (minimum 4 digits)", pin -> {
+                if (pin.length < 4) { showMessage("PIN must contain at least 4 characters."); return; }
+                try { appLock.setPin(pin); showMessage("App Lock PIN saved."); }
+                catch (Exception e) { showMessage("Could not save PIN securely."); }
+                finally { java.util.Arrays.fill(pin, '\\0'); }
+            });
+        } else {
+            showPinEntry("Enter current PIN", pin -> {
+                boolean valid = appLock.verify(pin);
+                java.util.Arrays.fill(pin, '\\0');
+                if (!valid) { showMessage("Incorrect PIN."); return; }
+                showPinEntry("Enter new PIN (minimum 4 digits)", next -> {
+                    if (next.length < 4) { showMessage("PIN must contain at least 4 characters."); return; }
+                    try { appLock.setPin(next); showMessage("App Lock PIN changed."); }
+                    catch (Exception e) { showMessage("Could not update PIN."); }
+                    finally { java.util.Arrays.fill(next, '\\0'); }
+                });
+            });
+        }
+    }
+
+    private void showAppManager() {
+        loadApps();
+        String[] names = new String[apps.size()];
+        for (int i = 0; i < apps.size(); i++) names[i] = apps.get(i).loadLabel(getPackageManager()).toString();
+        new AlertDialog.Builder(this).setTitle("App Manager")
+            .setItems(names, (d, which) -> {
+                ResolveInfo app = apps.get(which);
+                String[] actions = {"Open", "App info / storage", "Uninstall"};
+                new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager()))
+                    .setItems(actions, (dialog, action) -> {
+                        if (action == 0) launch(app);
+                        else if (action == 1) openAppInfo(app);
+                        else requestUninstall(app);
+                    }).show();
+            }).setNegativeButton("Close", null).show();
+    }
+
+    private void openAppInfo(ResolveInfo app) {
+        Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+        intent.setData(android.net.Uri.parse("package:" + app.activityInfo.packageName));
+        startActivity(intent);
+    }
+
+    private void requestUninstall(ResolveInfo app) {
+        if (getPackageName().equals(app.activityInfo.packageName)) {
+            showMessage("QRierrM cannot uninstall itself from its own App Manager.");
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + app.activityInfo.packageName));
+        try { startActivity(intent); }
+        catch (Exception e) { showMessage("Android did not provide an uninstall screen for this app."); }
+    }
+
+    private void showFreezerLimits() {
+        new AlertDialog.Builder(this).setTitle("Freezer · Android limitation")
+            .setMessage("A regular launcher cannot suspend or freeze other apps silently. QRierrM can open Android App Info so you can use system-provided controls where available. True managed freezing requires device-owner privileges, which are not enabled by this app.")
+            .setPositiveButton("Open App Manager", (d, w) -> showAppManager())
+            .setNegativeButton("Close", null).show();
+    }
+
+    private void showMessage(String message) {
+        new AlertDialog.Builder(this).setMessage(message).setPositiveButton("OK", null).show();
     }
 
     private ImageView appIcon(ResolveInfo app, int sizeDp) {
