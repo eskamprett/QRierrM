@@ -36,4 +36,6 @@ final class LauncherPrefs {
     void setIconShape(int shape) { prefs.edit().putInt("icon_shape", shape).apply(); }
     String customIconUri(String packageName) { return prefs.getString("custom_icon_" + packageName, null); }
     void setCustomIconUri(String packageName, String uri) { prefs.edit().putString("custom_icon_" + packageName, uri).apply(); }
+    boolean isHidden(String packageName) { return prefs.getBoolean("hidden_" + packageName, false); }
+    void setHidden(String packageName, boolean hidden) { prefs.edit().putBoolean("hidden_" + packageName, hidden).apply(); }
 }
