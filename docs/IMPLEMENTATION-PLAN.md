@@ -8,11 +8,11 @@
 | Tile orientation and shape | Implemented foundation | — | Planned advanced |
 | Installed app icons and search | Implemented foundation | Implemented foundation | Implemented foundation |
 | Grid/list app presentation | — | Implemented foundation | Implemented foundation |
-| Home pages and editable workspace | — | Planned | Planned |
-| Android widgets | — | Basic host/picker/restore foundation | Basic host/picker/restore foundation |
-| Custom PNG/GIF/JPEG app icons | — | — | Basic per-app URI override |
-| SVG app artwork and image-library widget | — | — | Planned |
-| Image-library widget | — | — | Planned |
+| Home pages and editable workspace | — | Three fixed pages with persisted app shortcuts; management incomplete | Three fixed pages with persisted app shortcuts; management incomplete |
+| Android widgets | — | Host/picker/configure/restore, resize and remove foundations | Host/picker/configure/restore, resize and remove foundations |
+| Custom PNG/GIF/JPEG/SVG app icons | — | — | Theme Editor asset mapping foundation |
+| Theme archive import/export | — | — | Versioned ZIP manifest, media validation and settings application foundation |
+| Theme library and theme switching | — | — | Planned |
 | Icon border visibility/shape/HEX color | Implemented foundation | Implemented foundation | Implemented foundation |
 
 ## Shared visual system
@@ -30,9 +30,9 @@
 2. **App presentation — committed, build-unverified:** real icons, live search, Simple Mode orientation/shape and A–Z/Z–A ordering, Complete/Extended grid/list scaffolding.
 3. **Visual customization — partial:** icon border toggle, rounded/circle/square shape and HEX border color committed; hue picker and advanced editor remain.
 4. **App utilities — partial:** PIN-gated app launch, authenticated unlock, Android App Info/storage deep link, user-confirmed uninstall intent and launcher-only hide/restore committed. Cache clearing and force-stop remain system-controlled.
-5. **Complete Mode — partial:** basic `AppWidgetHost`, system widget picker, provider configuration launch and widget ID restore are committed. Editable multi-page workspace, widget resize/removal and polished layout remain.
-6. **Extended Mode — planned:** custom image assets, SVG rendering and image-library widget. PNG/JPEG URI overrides and GIF animation on Android 9+ are implemented; SVG decoding and library widget remain.
-7. **Release hardening — pending:** accessibility, performance, security review, automated tests, device tests and release-size measurements.
+5. **Complete Mode — partial:** Home has three horizontally paged shortcut surfaces with persisted app pins; app drawer has search, grid/list and sorting; widget host supports picker/configuration/restore and basic resize/remove actions. Page management, true drag-to-place, and a full-screen drawer remain.
+6. **Extended Mode — partial:** Theme Manager exports/imports versioned `.qrierrm.theme` archives with JSON settings, icon mappings and validated PNG/JPG/JPEG/GIF/SVG assets. Theme Editor selects per-app artwork only in Extended Mode. Multiple-theme library management, wallpaper packaging and complete theme switching remain.
+7. **Release hardening — pending:** accessibility, performance, lifecycle, PIN abuse protection review, automated tests, device tests and release-size measurements.
 
 ## Android platform boundaries
 
