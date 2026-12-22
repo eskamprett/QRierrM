@@ -465,6 +465,13 @@ public class MainActivity extends Activity {
             pages.addView(page, new LinearLayout.LayoutParams(pageWidth, -1));
         }
         pager.addView(pages);
+        final float[] swipeStart = new float[1];
+        pager.setOnTouchListener((view, event) -> {
+            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) swipeStart[0] = event.getY();
+            else if (event.getAction() == android.view.MotionEvent.ACTION_UP
+                    && swipeStart[0] - event.getY() > dp(48)) showAppDrawer(textColor);
+            return false;
+        });
         FrameLayout.LayoutParams pagerParams = new FrameLayout.LayoutParams(-1, -1);
         pagerParams.bottomMargin = dp(58);
         host.addView(pager, pagerParams);
