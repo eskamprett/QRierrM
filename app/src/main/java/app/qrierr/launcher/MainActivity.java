@@ -41,6 +41,7 @@ import android.widget.TextView;
 import android.widget.SeekBar;
 import android.text.Editable;
 import android.text.TextWatcher;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -628,6 +629,16 @@ public class MainActivity extends Activity {
             .setPositiveButton(isIndonesian() ? "Buat" : "Create", (d, w) -> {
                 String name = input.getText().toString().trim();
                 if (name.isEmpty()) { showMessage("Folder name cannot be empty."); return; }
+                if (name.length() > 32 || name.contains("/") || name.contains("\\\\")) {
+                    showMessage("Folder names must be 1–32 characters and cannot contain slashes.");
+                    return;
+                }
+                for (String existing : prefs.folderNames()) {
+                    if (existing.equalsIgnoreCase(name)) {
+                        showMessage("A folder with that name already exists.");
+                        return;
+                    }
+                }
                 prefs.setFolderFor(app.activityInfo.packageName, name);
                 render();
             }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
@@ -674,6 +685,16 @@ public class MainActivity extends Activity {
                     .setPositiveButton("Save", (dialog, w) -> {
                         String next = input.getText().toString().trim();
                         if (next.isEmpty()) return;
+                        if (next.length() > 32 || next.contains("/") || next.contains("\\\\")) {
+                            showMessage("Folder names must be 1–32 characters and cannot contain slashes.");
+                            return;
+                        }
+                        for (String existing : prefs.folderNames()) {
+                            if (!existing.equals(folder) && existing.equalsIgnoreCase(next)) {
+                                showMessage("A folder with that name already exists.");
+                                return;
+                            }
+                        }
                         for (String pkg : prefs.packagesInFolder(folder)) prefs.setFolderFor(pkg, next);
                         prefs.setFolderInDock(folder, false);
                         render();
