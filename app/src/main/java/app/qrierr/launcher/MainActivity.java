@@ -517,11 +517,25 @@ public class MainActivity extends Activity {
         java.util.List<ResolveInfo> members = new ArrayList<>();
         for (ResolveInfo app : apps) if (packages.contains(app.activityInfo.packageName)) members.add(app);
         Collections.sort(members, Comparator.comparing(a -> a.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT)));
+        ListView list = new ListView(this);
         String[] labels = new String[members.size()];
         for (int i = 0; i < members.size(); i++) labels[i] = members.get(i).loadLabel(getPackageManager()).toString();
-        new AlertDialog.Builder(this).setTitle(folder).setItems(labels, (d, which) -> launch(members.get(which)))
+        list.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(folder).setView(list)
             .setNeutralButton(isIndonesian() ? "Atur folder" : "Folder options", (d, w) -> showFolderActions(folder))
-            .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).show();
+            .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).create();
+        list.setOnItemClickListener((parent, view, position, id) -> launch(members.get(position)));
+        list.setOnItemLongClickListener((parent, view, position, id) -> {
+            ResolveInfo selected = members.get(position);
+            new AlertDialog.Builder(this).setTitle(selected.loadLabel(getPackageManager()))
+                .setItems(new String[]{isIndonesian() ? "Buka" : "Open", isIndonesian() ? "Keluarkan dari folder" : "Remove from folder", isIndonesian() ? "Opsi aplikasi" : "App options"}, (d, which) -> {
+                    if (which == 0) launch(selected);
+                    else if (which == 1) { prefs.setFolderFor(selected.activityInfo.packageName, ""); render(); }
+                    else appOptions(selected);
+                }).show();
+            return true;
+        });
+        dialog.show();
     }
 
     private void showFolderActions(String folder) {
