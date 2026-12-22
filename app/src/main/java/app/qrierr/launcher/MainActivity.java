@@ -20,6 +20,8 @@ import android.graphics.drawable.AnimatedImageDrawable;
 import android.os.Build;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -36,6 +38,7 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.SeekBar;
 import android.text.Editable;
 import android.text.TextWatcher;
 import java.util.ArrayList;
@@ -62,6 +65,7 @@ public class MainActivity extends Activity {
     private BaseAdapter appAdapter;
     private EditText searchField;
     private static final int PICK_CUSTOM_ICON_REQUEST = 4103;
+    private static final int PICK_WALLPAPER_REQUEST = 4104;
     private String pendingCustomIconPackage;
     private int foreground;
     private int background;
@@ -175,6 +179,15 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_WALLPAPER_REQUEST) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                android.net.Uri uri = data.getData();
+                try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
+                prefs.setWallpaperUri(uri.toString());
+                render();
+            }
+            return;
+        }
         if (requestCode == PICK_CUSTOM_ICON_REQUEST) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null && pendingCustomIconPackage != null) {
                 android.net.Uri uri = data.getData();
@@ -222,6 +235,7 @@ public class MainActivity extends Activity {
         root.setPadding(dp(18), dp(24), dp(18), dp(12));
         root.setBackgroundColor(background);
         setContentView(root);
+        applyWallpaper();
 
         TextView title = label("QRierrM", 27, true, foreground);
         root.addView(title);
@@ -246,6 +260,7 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable e) {}
         });
 
+        renderFolderDockRows();
         if (LauncherPrefs.SIMPLE.equals(prefs.mode())) renderSimple(foreground, background);
         else renderFull(foreground, background);
         addBottomMenuButton();
@@ -256,7 +271,7 @@ public class MainActivity extends Activity {
         String needle = query.trim().toLowerCase(Locale.ROOT);
         for (ResolveInfo app : apps) {
             String name = app.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT);
-            if (!prefs.isHidden(app.activityInfo.packageName) && (needle.isEmpty() || name.contains(needle))) visibleApps.add(app);
+            if (!prefs.isHidden(app.activityInfo.packageName) && prefs.folderFor(app.activityInfo.packageName).isEmpty() && (needle.isEmpty() || name.contains(needle))) visibleApps.add(app);
         }
         if (appAdapter != null) appAdapter.notifyDataSetChanged();
         if (simplePanel != null) rebuildSimpleTiles();
@@ -312,6 +327,7 @@ public class MainActivity extends Activity {
             dots.setGravity(Gravity.CENTER);
             dots.setPadding(dp(10), dp(2), dp(10), dp(2));
             dots.setOnClickListener(v -> appOptions(app));
+            dots.setOnLongClickListener(v -> { startAppDrag(app, v); return true; });
             tile.addView(dots);
             tile.setOnLongClickListener(v -> { appOptions(app); return true; });
         }
@@ -371,7 +387,7 @@ public class MainActivity extends Activity {
         apps.addAll(getPackageManager().queryIntentActivities(query, 0));
         Collections.sort(apps, Comparator.comparing(a -> a.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT)));
         if ("reverse".equals(prefs.sorting())) Collections.reverse(apps);
-        for (ResolveInfo app : apps) if (!prefs.isHidden(app.activityInfo.packageName)) visibleApps.add(app);
+        for (ResolveInfo app : apps) if (!prefs.isHidden(app.activityInfo.packageName) && prefs.folderFor(app.activityInfo.packageName).isEmpty()) visibleApps.add(app);
         appAdapter = null;
         simplePanel = null;
     }
@@ -412,6 +428,186 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    private void renderFolderDockRows() {
+        java.util.Set<String> folders = prefs.folderNames();
+        if (folders.isEmpty()) return;
+        TextView heading = label(isIndonesian() ? "Folder" : "Folders", 14, true, foreground);
+        heading.setPadding(0, dp(8), 0, dp(4));
+        root.addView(heading);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        java.util.List<String> names = new ArrayList<>(folders);
+        Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
+        for (String folder : names) {
+            TextView item = label("▣  " + folder, 13, true, Color.WHITE);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(dp(14), dp(10), dp(14), dp(10));
+            item.setBackground(round(ACCENT, 16));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
+            lp.rightMargin = dp(8);
+            row.addView(item, lp);
+            item.setOnClickListener(v -> openFolder(folder));
+            item.setOnLongClickListener(v -> { showFolderActions(folder); return true; });
+            item.setOnDragListener((v, event) -> {
+                if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null) {
+                    prefs.setFolderFor(event.getClipData().getItemAt(0).getText().toString(), folder);
+                    render();
+                    return true;
+                }
+                return true;
+            });
+        }
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.addView(row);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, dp(52)));
+        java.util.Set<String> dock = prefs.dockFolders();
+        if (!dock.isEmpty()) {
+            TextView dockTitle = label("Dock", 13, true, ACCENT);
+            dockTitle.setPadding(0, dp(5), 0, dp(3));
+            root.addView(dockTitle);
+            LinearLayout dockRow = new LinearLayout(this);
+            for (String folder : dock) {
+                if (!folders.contains(folder)) continue;
+                TextView item = label("▣\n" + folder, 11, true, foreground);
+                item.setGravity(Gravity.CENTER);
+                item.setBackground(round(prefs.isDark() ? Color.rgb(49,43,37) : Color.rgb(235,229,221), 12));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(76), dp(54));
+                lp.rightMargin = dp(7);
+                dockRow.addView(item, lp);
+                item.setOnClickListener(v -> openFolder(folder));
+                item.setOnLongClickListener(v -> { showFolderActions(folder); return true; });
+            }
+            HorizontalScrollView dockScroll = new HorizontalScrollView(this);
+            dockScroll.setHorizontalScrollBarEnabled(false);
+            dockScroll.addView(dockRow);
+            root.addView(dockScroll, new LinearLayout.LayoutParams(-1, dp(60)));
+        }
+    }
+
+    private void addToFolder(ResolveInfo app) {
+        java.util.List<String> names = new ArrayList<>(prefs.folderNames());
+        Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
+        String[] choices = new String[names.size() + 1];
+        choices[0] = isIndonesian() ? "＋ Buat folder baru" : "＋ Create new folder";
+        for (int i = 0; i < names.size(); i++) choices[i + 1] = names.get(i);
+        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Tambahkan ke folder" : "Add to folder")
+            .setItems(choices, (d, which) -> {
+                if (which == 0) createFolderFor(app);
+                else { prefs.setFolderFor(app.activityInfo.packageName, names.get(which - 1)); render(); }
+            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+    }
+
+    private void createFolderFor(ResolveInfo app) {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint(isIndonesian() ? "Nama folder" : "Folder name");
+        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Folder baru" : "New folder").setView(input)
+            .setPositiveButton(isIndonesian() ? "Buat" : "Create", (d, w) -> {
+                String name = input.getText().toString().trim();
+                if (name.isEmpty()) { showMessage("Folder name cannot be empty."); return; }
+                prefs.setFolderFor(app.activityInfo.packageName, name);
+                render();
+            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+    }
+
+    private void openFolder(String folder) {
+        java.util.Set<String> packages = prefs.packagesInFolder(folder);
+        java.util.List<ResolveInfo> members = new ArrayList<>();
+        for (ResolveInfo app : apps) if (packages.contains(app.activityInfo.packageName)) members.add(app);
+        Collections.sort(members, Comparator.comparing(a -> a.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT)));
+        String[] labels = new String[members.size()];
+        for (int i = 0; i < members.size(); i++) labels[i] = members.get(i).loadLabel(getPackageManager()).toString();
+        new AlertDialog.Builder(this).setTitle(folder).setItems(labels, (d, which) -> launch(members.get(which)))
+            .setNeutralButton(isIndonesian() ? "Atur folder" : "Folder options", (d, w) -> showFolderActions(folder))
+            .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).show();
+    }
+
+    private void showFolderActions(String folder) {
+        boolean docked = prefs.dockFolders().contains(folder);
+        String[] actions = new String[]{
+            docked ? (isIndonesian() ? "Hapus dari Dock" : "Remove from Dock") : (isIndonesian() ? "Tambahkan ke Dock" : "Add to Dock"),
+            isIndonesian() ? "Ganti nama folder" : "Rename folder",
+            isIndonesian() ? "Hapus folder dan keluarkan aplikasi" : "Delete folder and move apps out"
+        };
+        new AlertDialog.Builder(this).setTitle(folder).setItems(actions, (d, which) -> {
+            if (which == 0) { prefs.setFolderInDock(folder, !docked); render(); }
+            else if (which == 1) {
+                EditText input = new EditText(this); input.setText(folder);
+                new AlertDialog.Builder(this).setTitle("Rename folder").setView(input)
+                    .setPositiveButton("Save", (dialog, w) -> {
+                        String next = input.getText().toString().trim();
+                        if (next.isEmpty()) return;
+                        for (String pkg : prefs.packagesInFolder(folder)) prefs.setFolderFor(pkg, next);
+                        prefs.setFolderInDock(folder, false);
+                        render();
+                    }).setNegativeButton("Cancel", null).show();
+            } else {
+                for (String pkg : prefs.packagesInFolder(folder)) prefs.setFolderFor(pkg, "");
+                prefs.setFolderInDock(folder, false);
+                render();
+            }
+        }).show();
+    }
+
+    private void startAppDrag(ResolveInfo app, View source) {
+        android.content.ClipData data = android.content.ClipData.newPlainText("qrierr-package", app.activityInfo.packageName);
+        if (Build.VERSION.SDK_INT >= 24) source.startDragAndDrop(data, new View.DragShadowBuilder(source), null, 0);
+        else source.startDrag(data, new View.DragShadowBuilder(source), null, 0);
+    }
+
+    private void showWallpaperSettings() {
+        String[] actions = isIndonesian()
+            ? new String[]{"Pilih wallpaper dari galeri", "Atur opacity lapisan gelap", "Hapus wallpaper"}
+            : new String[]{"Choose wallpaper from gallery", "Adjust dark overlay opacity", "Clear wallpaper"};
+        new AlertDialog.Builder(this).setTitle("Wallpaper").setItems(actions, (d, which) -> {
+            if (which == 0) {
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                pick.setType("image/*");
+                pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
+                catch (Exception e) { showMessage("No compatible image picker is available."); }
+            } else if (which == 1) adjustWallpaperDim();
+            else { prefs.setWallpaperUri(null); prefs.setWallpaperDimOpacity(0); render(); }
+        }).show();
+    }
+
+    private void adjustWallpaperDim() {
+        SeekBar slider = new SeekBar(this);
+        slider.setMax(100);
+        slider.setProgress(prefs.wallpaperDimOpacity());
+        TextView value = label("Overlay: " + slider.getProgress() + "%", 14, true, foreground);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) { value.setText("Overlay: " + progress + "%"); }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(12), dp(18), dp(4));
+        panel.addView(value);
+        panel.addView(slider);
+        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Gelapkan wallpaper" : "Dim wallpaper")
+            .setView(panel).setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", (d, w) -> {
+                prefs.setWallpaperDimOpacity(slider.getProgress());
+                render();
+            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+    }
+
+    private void applyWallpaper() {
+        String saved = prefs.wallpaperUri();
+        if (saved == null || root == null) return;
+        try {
+            Drawable image = Drawable.createFromStream(getContentResolver().openInputStream(android.net.Uri.parse(saved)), null);
+            if (image == null) return;
+            ColorDrawable shade = new ColorDrawable(Color.BLACK);
+            shade.setAlpha(prefs.wallpaperDimOpacity() * 255 / 100);
+            root.setBackground(new LayerDrawable(new Drawable[]{image, shade}));
+        } catch (Exception ignored) {}
+    }
+
     private void addBottomMenuButton() {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
@@ -438,7 +634,7 @@ public class MainActivity extends Activity {
     }
 
     private void showSettings() {
-        String[] options = isIndonesian() ? new String[]{"Ganti mode", "Bahasa: Bahasa Indonesia", "Tema Gelap / Terang", "Tampilan aplikasi: Grid / Daftar", "Urutan aplikasi: A–Z / Z–A", "Arah ubin: Vertikal / Horizontal", "Bentuk ubin: Bulat / Lingkaran / Kotak", "Atur / ubah PIN Kunci Aplikasi", "Buka Manajer Aplikasi", "Informasi fitur Bekukan", "Aktifkan / nonaktifkan bingkai ikon", "Atur warna HEX bingkai ikon", "Bentuk ikon: Bulat / Lingkaran / Kotak"} : new String[]{"Change mode", "Language: English", "Dark / Light theme", "App layout: Grid / List", "App order: A–Z / Z–A", "Simple tiles: Vertical / Horizontal", "Tile shape: Rounded / Circle / Square", "Set / change App Lock PIN", "Open App Manager", "Freezer information", "Toggle icon borders", "Set icon border HEX color", "Icon shape: Rounded / Circle / Square"};
+        String[] options = isIndonesian() ? new String[]{"Ganti mode", "Bahasa: Bahasa Indonesia", "Tema Gelap / Terang", "Tampilan aplikasi: Grid / Daftar", "Urutan aplikasi: A–Z / Z–A", "Arah ubin: Vertikal / Horizontal", "Bentuk ubin: Bulat / Lingkaran / Kotak", "Atur / ubah PIN Kunci Aplikasi", "Buka Manajer Aplikasi", "Informasi fitur Bekukan", "Aktifkan / nonaktifkan bingkai ikon", "Atur warna HEX bingkai ikon", "Bentuk ikon: Bulat / Lingkaran / Kotak", "Wallpaper & lapisan gelap"} : new String[]{"Change mode", "Language: English", "Dark / Light theme", "App layout: Grid / List", "App order: A–Z / Z–A", "Simple tiles: Vertical / Horizontal", "Tile shape: Rounded / Circle / Square", "Set / change App Lock PIN", "Open App Manager", "Freezer information", "Toggle icon borders", "Set icon border HEX color", "Icon shape: Rounded / Circle / Square", "Wallpaper & dim overlay"};
         new AlertDialog.Builder(this).setTitle("Launcher settings").setItems(options, (d, which) -> {
             if (which == 0) { showModePicker(false); return; }
             if (which == 1) { chooseLanguage(); return; }
@@ -453,6 +649,7 @@ public class MainActivity extends Activity {
             if (which == 10) prefs.setIconBorderEnabled(!prefs.iconBorderEnabled());
             if (which == 11) { chooseIconBorderColor(); return; }
             if (which == 12) prefs.setIconShape((prefs.iconShape() + 1) % 3);
+            if (which == 13) { showWallpaperSettings(); return; }
             render();
         }).show();
     }
@@ -466,16 +663,17 @@ public class MainActivity extends Activity {
     private void appOptions(ResolveInfo app) {
         String lockAction = prefs.isAppLocked(app.activityInfo.packageName) ? (isIndonesian() ? "Buka kunci di QRierrM" : "Unlock in QRierrM") : (isIndonesian() ? "Kunci di QRierrM" : "Lock in QRierrM");
         String hideAction = prefs.isHidden(app.activityInfo.packageName) ? (isIndonesian() ? "Tampilkan di QRierrM" : "Show in QRierrM") : (isIndonesian() ? "Sembunyikan dari QRierrM" : "Hide from QRierrM");
-        String[] appActions = isIndonesian() ? new String[]{"Buka", hideAction, "Bekukan (kontrol sistem)", lockAction, "Uninstall", "Info aplikasi", "Pilih ikon khusus (PNG / JPG / JPEG / GIF / SVG)", "Reset ikon khusus"} : new String[]{"Open", hideAction, "Freeze (system controls)", lockAction, "Uninstall", "App info", "Choose custom icon (PNG / JPG / JPEG / GIF / SVG)", "Reset custom icon"};
+        String[] appActions = isIndonesian() ? new String[]{"Buka", "Tambahkan ke Folder", hideAction, "Bekukan (kontrol sistem)", lockAction, "Uninstall", "Info aplikasi", "Pilih ikon khusus (PNG / JPG / JPEG / GIF / SVG)", "Reset ikon khusus"} : new String[]{"Open", "Add to Folder", hideAction, "Freeze (system controls)", lockAction, "Uninstall", "App info", "Choose custom icon (PNG / JPG / JPEG / GIF / SVG)", "Reset custom icon"};
         new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(appActions, (d, which) -> {
             if (which == 0) launch(app);
-            else if (which == 1) { prefs.setHidden(app.activityInfo.packageName, !prefs.isHidden(app.activityInfo.packageName)); render(); }
-            else if (which == 2) openFreezeControls(app);
-            else if (which == 3) toggleAppLock(app);
-            else if (which == 4) requestUninstall(app);
-            else if (which == 5) openAppInfo(app);
-            else if (which == 6) chooseCustomIcon(app);
-            else if (which == 7) { prefs.setCustomIconUri(app.activityInfo.packageName, null); render(); }
+            else if (which == 1) addToFolder(app);
+            else if (which == 2) { prefs.setHidden(app.activityInfo.packageName, !prefs.isHidden(app.activityInfo.packageName)); render(); }
+            else if (which == 3) openFreezeControls(app);
+            else if (which == 4) toggleAppLock(app);
+            else if (which == 5) requestUninstall(app);
+            else if (which == 6) openAppInfo(app);
+            else if (which == 7) chooseCustomIcon(app);
+            else if (which == 8) { prefs.setCustomIconUri(app.activityInfo.packageName, null); render(); }
             else {
                 Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
                 i.setData(android.net.Uri.parse("package:" + app.activityInfo.packageName));
@@ -750,6 +948,7 @@ public class MainActivity extends Activity {
             dots.setGravity(Gravity.CENTER);
             dots.setPadding(dp(8), dp(4), dp(8), dp(4));
             dots.setOnClickListener(v -> appOptions(app));
+            dots.setOnLongClickListener(v -> { startAppDrag(app, v); return true; });
             cell.addView(dots, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             cell.setOnClickListener(v -> launch(app));
             cell.setOnLongClickListener(v -> { appOptions(app); return true; });
