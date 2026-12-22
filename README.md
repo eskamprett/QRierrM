@@ -1,33 +1,61 @@
 # QRierrM
 
-A lightweight Android launcher project built around three selectable experiences:
+QRierrM is a native Android launcher with three selectable experiences. The implementation is being brought into alignment with the product specification before any APK build is run.
 
-- **Simple Mode** — a compact single-surface app launcher with configurable tile shape, orientation and alphabetical ordering.
-- **Complete Mode** — the planned conventional launcher experience with home pages, app drawer, grid/list layouts and Android widgets.
-- **Extended Mode** — the planned customization-focused experience with custom app artwork and an image-library widget.
+## Product modes
 
-## Product constraints
+### QRierrM: Simple Mode
+- Minimal launcher inspired by the supplied Tiny Launcher reference.
+- App icon with its name directly underneath; no per-app card backgrounds or grid outlines.
+- Sort control and Change View control at the left of the app area.
+- Borderless icon grid and compact list presentation.
+- Icon shape is a launcher-wide setting (circle, square, rounded square and supported variants).
+- No custom app-icon replacement action in app long-press menus.
 
-- Native Android implementation (Java + Android Views), with no mandatory third-party runtime libraries.
-- Target APK size: **under 5 MB**. This is a release-build goal and has not yet been measured.
-- Accent color: `#A47449`; dark and light themes.
-- Long-press the workspace to open launcher actions and settings.
-- App lock, freezer and app management must respect Android platform restrictions and user consent.
+### QRierrM: Complete Mode
+- Conventional launcher structure with a Home workspace and a separate app drawer.
+- Home workspace is intended for widgets, shortcuts, apps and folders.
+- Swipe-up opens the installed-app drawer.
+- Drawer supports grid/list presentation and sorting.
+- Custom app-icon replacement is not available in this mode.
 
-## Implemented source features
+### QRierrM: Extended Mode
+- All Complete Mode workspace and app-drawer capabilities.
+- Theme Manager and Theme Editor in Settings.
+- App icon replacement is performed only in Theme Editor, never from app icon tap/long-press menus.
+- User themes are named archives with the `.qrierrm.theme` extension.
+- Theme archives are intended to contain a manifest, JSON settings, app-to-icon mappings and packaged media assets (PNG, JPG, JPEG, GIF and SVG).
+- Default theme and user-created themes are selectable; user themes can be exported and imported.
 
-- Android HOME activity and first-run selection among the three modes.
-- Persistent mode, theme, tile orientation/shape, presentation and sorting preferences.
-- Installed launcher-app discovery, real app icons and live application-name search.
-- Simple Mode vertical tiles and horizontally scrollable compact tiles.
-- Complete/Extended app presentation with grid/list layouts and a basic Android AppWidgetHost picker/restore surface.
-- Configurable app-icon border visibility, rounded/circle/square border shape, and HEX border color.
-- Per-app launcher PIN gate using a random salt and PBKDF2-HMAC-SHA256 credential hash; unlocking a protected app from QRierrM requires the PIN.
-- App Manager shortcuts to Android App Info/storage settings, user-confirmed uninstall, and hide/restore apps within QRierrM.
-- Launcher-level hide/restore for unused apps, plus Freezer limitation information explaining why ordinary launchers cannot silently suspend apps.
+## Platform and design constraints
 
-## Not implemented or not verified yet
+- Native Android implementation (Java + Android Views).
+- Application ID: `app.qrierr.launcher`.
+- Minimum SDK 24; target SDK 35.
+- Version 1.0.0.
+- Accent color: `#A47449`; dark and light appearance.
+- QRierrM can be opened from its app icon without becoming the default HOME app. It may also be selected as the Android HOME handler.
+- App hiding affects QRierrM only.
+- A normal launcher cannot silently freeze/suspend third-party apps. QRierrM must use Android-provided settings or a separately authorized device-owner implementation.
+- App Lock is a QRierrM launch gate, not a system-wide lock.
+- Target release APK size: below 5 MB. This is a goal, not a verified measurement.
 
-Editable multi-page home screens, widget resizing/removal and polished workspace placement, custom PNG/JPG/JPEG/GIF/SVG app-icon overrides are implemented; the image-library widget, hue picker, advanced icon editor, privileged app freezing, cache clearing/force-stop controls, and final performance/security hardening remain planned. Android App Lock is only a QRierrM launch gate; it cannot prevent launching the same app from other launchers or system entry points.
+## Current implementation audit
 
-The app is exposed both as a normal app-drawer launch target and as an optional Android HOME handler. Opening QRierrM from its app icon does **not** require selecting it as the default launcher. First launch presents three visual mode cards (brand above the preview, mode title below it). English is the default language; Bahasa Indonesia is selectable in Settings. Per-app overflow menus include Open, Hide/Show, Freeze guidance, Lock/Unlock, Uninstall, App info and custom icon selection. Custom icons accept PNG, JPG/JPEG, GIF and SVG; SVG is rendered with AndroidSVG.\n\nThe latest source changes are committed, but the build for the final commit and installation/runtime behavior still need verification. See [implementation plan](docs/IMPLEMENTATION-PLAN.md).
+The repository currently contains a first-run mode chooser, basic installed-app discovery, Simple grid/list controls, sort preference, folder membership, wallpaper selection, app lock, app manager entry points, and a basic AppWidgetHost picker.
+
+The following requirements are **not yet complete or runtime-verified**:
+- Tiny Launcher-accurate Simple Mode visual polish and device-specific icon-mask verification.
+- Complete Mode's true separate Home workspace and swipe-up app drawer (current screen still renders both in one vertical surface).
+- Multi-page workspace, shortcut placement, drag/drop, widget resizing and removal.
+- Extended Mode's distinct advanced customization experience.
+- Theme Manager, Theme Editor, and a validated portable `.qrierrm.theme` archive with media packaging and import/export.
+- Full settings localization and end-to-end persistence validation.
+- Accessibility, lifecycle, performance and security hardening.
+- Unit/instrumentation tests and Android device runtime testing.
+
+## Build policy
+
+**Do not run APK builds while implementation and audit work is in progress.** Build only after the mode-specific requirements above are implemented, code-reviewed, and the user explicitly approves the final build stage.
+
+All active implementation work is isolated on `work/launcher-completion`. The `main` branch is not modified or merged.
