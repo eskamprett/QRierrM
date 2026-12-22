@@ -69,6 +69,7 @@ final class CrashLogger {
             out.getFD().sync();
         }
         writeExternal(context, log);
+        log.delete();
     }
 
     private static void flushPending(Context context) {
@@ -86,9 +87,9 @@ final class CrashLogger {
     private static void writeExternal(Context context, File source) throws Exception {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String value = prefs.getString(TREE_KEY, null);
-        if (value == null) return;
+        if (value == null) throw new java.io.IOException("QRierr Documents folder has not been selected.");
         DocumentFile root = DocumentFile.fromTreeUri(context, Uri.parse(value));
-        if (root == null || !root.canWrite()) return;
+        if (root == null || !root.canWrite()) throw new java.io.IOException("QRierr Documents folder is not writable.");
         DocumentFile app = root.findFile("QRierrM");
         if (app == null) app = root.createDirectory("QRierrM");
         if (app == null) throw new java.io.IOException("Cannot create QRierrM folder.");
