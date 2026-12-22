@@ -109,6 +109,7 @@ final class ThemeArchive {
 
         JSONObject manifest = null;
         Set<String> declaredAssets = new HashSet<>();
+        Set<String> seenEntries = new HashSet<>();
         long total = 0;
         int entries = 0;
         try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(new FileInputStream(archive)))) {
@@ -116,6 +117,9 @@ final class ThemeArchive {
             while ((entry = zip.getNextEntry()) != null) {
                 if (++entries > MAX_ENTRIES) throw new IOException("Theme archive contains too many entries.");
                 String name = entry.getName();
+                if (!isSafeRelativePath(name) || !seenEntries.add(name)) {
+                    throw new IOException("Unsafe or duplicate path in theme archive.");
+                }
                 if (entry.isDirectory()) { zip.closeEntry(); continue; }
                 if (!isSafeRelativePath(name)) throw new IOException("Unsafe path in theme archive.");
                 File target = new File(staging, name);
@@ -144,7 +148,12 @@ final class ThemeArchive {
         }
 
         if (manifest == null) { deleteTree(staging); throw new IOException("Theme manifest is missing."); }
-        validateManifest(manifest, declaredAssets);
+        try {
+            validateManifest(manifest, declaredAssets);
+        } catch (IOException e) {
+            deleteTree(staging);
+            throw e;
+        }
         deleteTree(destinationDirectory);
         if (!staging.renameTo(destinationDirectory)) {
             deleteTree(staging);
