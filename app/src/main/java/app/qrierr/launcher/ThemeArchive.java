@@ -130,6 +130,9 @@ final class ThemeArchive {
                     total += bytes.length;
                     try { manifest = new JSONObject(new String(bytes, StandardCharsets.UTF_8)); }
                     catch (JSONException e) { throw new IOException("Invalid theme manifest.", e); }
+                    try (FileOutputStream manifestOut = new FileOutputStream(target)) {
+                        manifestOut.write(bytes);
+                    }
                 } else {
                     String normalized = normalizeAssetPath(name);
                     File parent = target.getParentFile();
