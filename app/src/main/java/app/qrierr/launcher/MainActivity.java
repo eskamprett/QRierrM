@@ -271,7 +271,7 @@ public class MainActivity extends Activity {
         apps.addAll(getPackageManager().queryIntentActivities(query, 0));
         Collections.sort(apps, Comparator.comparing(a -> a.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT)));
         if ("reverse".equals(prefs.sorting())) Collections.reverse(apps);
-        visibleApps.addAll(apps);
+        for (ResolveInfo app : apps) if (!prefs.isHidden(app.activityInfo.packageName)) visibleApps.add(app);
         appAdapter = null;
         simplePanel = null;
     }
