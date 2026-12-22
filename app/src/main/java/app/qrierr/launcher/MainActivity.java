@@ -466,7 +466,7 @@ public class MainActivity extends Activity {
         widgetContainer.setOrientation(LinearLayout.VERTICAL);
         ScrollView widgetScroll = new ScrollView(this);
         widgetScroll.setFillViewport(false);
-        widgetScroll.addView(widgetContainer, new ScrollView.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        widgetScroll.addView(widgetContainer, new FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams widgetParams = new LinearLayout.LayoutParams(-1, dp(220));
         widgetParams.topMargin = dp(8);
         root.addView(widgetScroll, widgetParams);
