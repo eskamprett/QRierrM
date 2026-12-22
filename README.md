@@ -44,13 +44,13 @@ QRierrM is a native Android launcher with three selectable experiences. The impl
 
 The current work branch includes the first-run mode chooser, app discovery, Simple grid/list and sort controls, drawer search/layout/sort controls, drag gesture handling, folder collision checks, persisted Home shortcuts across three horizontal workspace pages, Android widget add/restore/resize/remove controls, wallpaper selection, app manager, launcher App Lock with progressive cooldown, and an Extended-only Theme Manager.
 
-The Theme Manager can export and import a validated `.qrierrm.theme` ZIP archive. The archive contains a JSON manifest, launcher settings, app icon mappings and packaged PNG/JPG/JPEG/GIF/SVG media. Import validates entry paths, duplicate entries, media extensions and archive size limits before applying supported settings. Custom app icons are selected only through the Extended Mode Theme Editor.
+The Theme Manager can export and import named `.qrierrm.theme` ZIP archives, and imported themes are listed for later reapplication. The archive contains a JSON manifest, launcher settings, app icon mappings and packaged PNG/JPG/JPEG/GIF/SVG media. Import validates entry paths, duplicate entries, media extensions and archive size limits before applying supported settings. Custom app icons are selected only through the Extended Mode Theme Editor.
 
 The following requirements are **still incomplete or not runtime-verified**:
 - Simple Mode visual matching against the Tiny Launcher reference, exact horizontal/vertical tile behavior and icon-mask verification on devices.
-- Complete/Extended workspace polish: user-managed page creation/deletion/reordering, true drag-to-place shortcuts, movable/resizable widgets, and a full-screen app drawer rather than the current modal drawer surface.
+- Complete/Extended workspace polish: user-managed page creation/deletion/reordering, drag-to-place shortcuts from the drawer, movable widgets and a native in-activity drawer transition (the current full-height drawer is still modal).
 - Stable internal folder IDs and full folder placement/reordering across workspace pages.
-- Theme library management (multiple named themes, switching, rename/delete), wallpaper/media inclusion in exports, and complete restoration of all theme properties.
+- Theme library management still needs rename/delete and a true default-theme reset; wallpaper/media inclusion in exports and complete restoration of all theme properties remain.
 - Full settings localization, accessibility, lifecycle/performance review and broader security hardening.
 - Automated unit/instrumentation tests and Android device runtime testing.
 - Actual APK compilation, install verification and release-size measurement.
