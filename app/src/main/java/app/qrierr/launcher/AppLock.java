@@ -27,10 +27,22 @@ final class AppLock {
         store.edit()
             .putString("pin_salt", Base64.encodeToString(salt, Base64.NO_WRAP))
             .putString("pin_hash", Base64.encodeToString(hash, Base64.NO_WRAP))
+            .putInt("failed_attempts", 0)
+            .putLong("locked_until", 0L)
             .apply();
     }
 
+    boolean isLockedOut() {
+        return System.currentTimeMillis() < store.getLong("locked_until", 0L);
+    }
+
+    long lockoutRemainingMillis() {
+        return Math.max(0L, store.getLong("locked_until", 0L) - System.currentTimeMillis());
+    }
+
     boolean verify(char[] pin) {
+        if (isLockedOut()) return false;
+        boolean valid = false;
         try {
             String saltText = store.getString("pin_salt", null);
             String hashText = store.getString("pin_hash", null);
@@ -40,10 +52,23 @@ final class AppLock {
             if (expected.length != actual.length) return false;
             int diff = 0;
             for (int i = 0; i < expected.length; i++) diff |= expected[i] ^ actual[i];
-            return diff == 0;
-        } catch (Exception e) {
-            return false;
+            valid = diff == 0;
+        } catch (Exception ignored) {
+            valid = false;
         }
+        if (valid) {
+            store.edit().putInt("failed_attempts", 0).putLong("locked_until", 0L).apply();
+            return true;
+        }
+        int attempts = store.getInt("failed_attempts", 0) + 1;
+        SharedPreferences.Editor editor = store.edit().putInt("failed_attempts", attempts);
+        if (attempts >= 5) {
+            int lockoutLevel = Math.min(6, attempts - 4);
+            long duration = Math.min(30L * 60L * 1000L, (30L * 1000L) << (lockoutLevel - 1));
+            editor.putLong("locked_until", System.currentTimeMillis() + duration);
+        }
+        editor.apply();
+        return false;
     }
 
     private byte[] derive(char[] pin, byte[] salt) throws Exception {
