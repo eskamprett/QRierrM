@@ -668,11 +668,13 @@ public class MainActivity extends Activity {
 
     private void attachAppDragGesture(View target, ResolveInfo app) {
         final float[] down = new float[2];
+        final long[] downTime = new long[1];
         final boolean[] dragging = new boolean[1];
         target.setOnTouchListener((view, event) -> {
             if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
                 down[0] = event.getRawX();
                 down[1] = event.getRawY();
+                downTime[0] = event.getEventTime();
                 dragging[0] = false;
                 return true;
             }
@@ -685,16 +687,21 @@ public class MainActivity extends Activity {
                     android.content.ClipData data = android.content.ClipData.newPlainText("qrierr-package", app.activityInfo.packageName);
                     if (Build.VERSION.SDK_INT >= 24) view.startDragAndDrop(data, new View.DragShadowBuilder(view), null, 0);
                     else view.startDrag(data, new View.DragShadowBuilder(view), null, 0);
-                    return true;
                 }
+                return true;
             }
             if (event.getAction() == android.view.MotionEvent.ACTION_UP || event.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
                 boolean wasDragging = dragging[0];
+                long held = event.getEventTime() - downTime[0];
                 dragging[0] = false;
-                if (!wasDragging && event.getAction() == android.view.MotionEvent.ACTION_UP) view.performClick();
+                if (!wasDragging && event.getAction() == android.view.MotionEvent.ACTION_UP) {
+                    View parent = (View) view.getParent();
+                    if (held >= android.view.ViewConfiguration.getLongPressTimeout()) parent.performLongClick();
+                    else parent.performClick();
+                }
                 return true;
             }
-            return dragging[0];
+            return true;
         });
     }
 
