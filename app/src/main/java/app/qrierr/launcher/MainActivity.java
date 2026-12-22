@@ -1334,10 +1334,17 @@ public class MainActivity extends Activity {
     }
 
     private void promptUnlock(ResolveInfo app) {
+        if (appLock.isLockedOut()) {
+            showMessage("Too many incorrect attempts. Try again in " +
+                Math.max(1L, (appLock.lockoutRemainingMillis() + 999L) / 1000L) + " seconds.");
+            return;
+        }
         showPinEntry("Enter PIN", pin -> {
             boolean valid = appLock.verify(pin);
             java.util.Arrays.fill(pin, (char) 0);
             if (valid) launchUnlocked(app);
+            else if (appLock.isLockedOut()) showMessage("Too many incorrect attempts. Try again in " +
+                Math.max(1L, (appLock.lockoutRemainingMillis() + 999L) / 1000L) + " seconds.");
             else showMessage("Incorrect PIN.");
         });
     }
