@@ -1,0 +1,7 @@
+<resources>
+    <color name="qrierr_accent">#A47449</color>
+    <color name="qrierr_dark">#171513</color>
+    <color name="qrierr_light">#F7F4F0</color>
+    <color name="qrierr_surface_dark">#24211E</color>
+    <color name="qrierr_surface_light">#FFFFFF</color>
+</resources>
