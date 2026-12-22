@@ -4,38 +4,38 @@
 
 | Capability | Simple | Complete | Extended |
 |---|---:|---:|---:|
-| One compact app surface | Yes | Optional | Optional |
-| Tile orientation and shape | Implemented foundation | — | Advanced |
-| Home pages and app drawer | — | Planned | Planned |
-| Grid/list app presentation | — | Foundation | Foundation |
-| Application search | Foundation | Foundation | Foundation |
+| Compact single app surface | Implemented foundation | Optional | Optional |
+| Tile orientation and shape | Implemented foundation | — | Planned advanced |
+| Installed app icons and search | Implemented foundation | Implemented foundation | Implemented foundation |
+| Grid/list app presentation | — | Implemented foundation | Implemented foundation |
+| Home pages and editable workspace | — | Planned | Planned |
 | Android widgets | — | Planned | Planned |
-| Custom app artwork | — | — | Planned |
+| Custom PNG/SVG/GIF app artwork | — | — | Planned |
 | Image-library widget | — | — | Planned |
-| Advanced borders, outlines and colors | Shared settings planned | Shared settings planned | Extended controls planned |
+| Icon border visibility/shape/HEX color | Implemented foundation | Implemented foundation | Implemented foundation |
 
 ## Shared visual system
 
 - Accent: `#A47449`.
 - Dark and light appearance.
-- Real installed-app icons are displayed in the current app surfaces.
-- Live name filtering is available through the launcher search field.
-- Per-icon border, outline color, shape and size remain planned shared launcher settings.
-- Long-press the workspace to open launcher actions and settings.
+- Real installed-app icons and live app-name filtering.
+- Configurable icon border visibility, border shape and HEX color.
+- Per-app launcher PIN gate using a salted PBKDF2-HMAC-SHA256 hash.
+- Long-press app actions and workspace launcher actions.
 
 ## Implementation status and sequence
 
-1. **Foundation — committed:** Android project, first-run mode choice, mode persistence and basic app discovery.
-2. **App presentation — committed, build-unverified:** real installed-app icons, live app-name search, Simple Mode orientation/shape and A–Z/Z–A ordering, plus Complete/Extended grid/list scaffolding.
-3. **Complete Mode — planned:** editable home pages, app drawer behavior, Android `AppWidgetHost` integration, widget configuration and resize.
-4. **Extended Mode — planned:** custom image assets, app-icon overrides and image-library widget. PNG is first; GIF depends on Android API support; SVG requires a small renderer or carefully selected parser.
-5. **Shared visual customization — planned:** border editor, hue/HEX color picker, icon shapes, themes and gesture settings.
-6. **App utilities — planned:** app-lock UX and credential storage; freezer feasibility and user-consent design; app-manager deep links.
-7. **Release hardening — pending:** accessibility, performance, security, device tests and release-size measurements.
+1. **Foundation — committed:** Android project, first-run mode choice, mode persistence and installed-app discovery.
+2. **App presentation — committed, build-unverified:** real icons, live search, Simple Mode orientation/shape and A–Z/Z–A ordering, Complete/Extended grid/list scaffolding.
+3. **Visual customization — partial:** icon border toggle, rounded/circle/square shape and HEX border color committed; hue picker and advanced editor remain.
+4. **App utilities — partial:** PIN-gated app launch, authenticated unlock, Android App Info/storage deep link and user-confirmed uninstall intent committed. Cache clearing and force-stop remain system-controlled.
+5. **Complete Mode — planned:** editable multi-page home workspace, Android `AppWidgetHost` integration, widget configuration and resize.
+6. **Extended Mode — planned:** custom image assets, app-icon overrides and image-library widget. PNG is first; GIF depends on Android API support; SVG needs a small renderer.
+7. **Release hardening — pending:** accessibility, performance, security review, automated tests, device tests and release-size measurements.
 
 ## Android platform boundaries
 
-A normal third-party launcher cannot silently clear another app's data/cache, force-stop arbitrary packages, or freeze apps in the same way as a privileged system app/device owner. QRierrM must use supported system settings/intents or an explicitly provisioned device-owner path; it must not promise privileged controls it does not have. Launcher-level app lock is an access gate inside QRierrM, not a substitute for Android sandbox/security controls.
+A normal third-party launcher cannot silently clear another app's data/cache, force-stop arbitrary packages, or freeze apps like a privileged system app/device owner. QRierrM must use supported Android settings/intents or an explicitly provisioned device-owner path; it must not promise privileged controls it does not have. Launcher-level App Lock only gates launches initiated through QRierrM and is not a substitute for Android's OS-level security.
 
 ## Release-size gate
 
@@ -43,4 +43,4 @@ The <5 MB APK goal is not verified yet. Measure the minified release APK after e
 
 ## Verification
 
-The current repository scaffold and latest UI changes have not yet been compiled, instrumented or tested on a physical Android device. Do not treat committed source as a verified APK.
+The current source changes have been committed, but the project has not yet been compiled, instrumented or tested on a physical Android device. Do not treat committed source as a verified APK.
