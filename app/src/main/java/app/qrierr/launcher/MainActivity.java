@@ -69,6 +69,9 @@ public class MainActivity extends Activity {
     private static final int PICK_WALLPAPER_REQUEST = 4104;
     private static final int IMPORT_THEME_REQUEST = 4105;
     private static final int EXPORT_THEME_REQUEST = 4106;
+    private static final int PICK_DOCUMENTS_ROOT_REQUEST = 4107;
+    private static final String DOCUMENTS_TREE_PREFS = "qrierr_storage";
+    private static final String DOCUMENTS_TREE_KEY = "documents_tree_uri";
     private File pendingThemeExport;
     private String pendingCustomIconPackage;
     private int foreground;
@@ -76,6 +79,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        CrashLogger.install(this);
         prefs = new LauncherPrefs(this);
         appLock = new AppLock(this);
         widgetHost = new AppWidgetHost(this, WIDGET_HOST_ID);
@@ -183,23 +187,30 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_DOCUMENTS_ROOT_REQUEST) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                android.net.Uri tree = data.getData();
+                int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                try {
+                    getContentResolver().takePersistableUriPermission(tree, flags);
+                    getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).edit().putString(DOCUMENTS_TREE_KEY, tree.toString()).apply();
+                    CrashLogger.setDocumentsTreeUri(this, tree);
+                    if (pendingThemeExport != null) savePendingThemeToDocuments();
+                    else showMessage(isIndonesian() ? "Folder QRierr Documents berhasil dihubungkan." : "QRierr Documents folder connected.");
+                } catch (Exception e) {
+                    showMessage("Could not access selected folder: " + e.getMessage());
+                }
+            } else {
+                pendingThemeExport = null;
+                showMessage(isIndonesian() ? "Pemilihan folder dibatalkan." : "Folder selection cancelled.");
+            }
+            return;
+        }
         if (requestCode == IMPORT_THEME_REQUEST) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) importThemeFromUri(data.getData());
             return;
         }
-        if (requestCode == EXPORT_THEME_REQUEST) {
-            if (resultCode == RESULT_OK && data != null && data.getData() != null && pendingThemeExport != null) {
-                try (java.io.InputStream in = new java.io.FileInputStream(pendingThemeExport);
-                     java.io.OutputStream out = getContentResolver().openOutputStream(data.getData(), "w")) {
-                    if (out == null) throw new java.io.IOException("Cannot open destination.");
-                    byte[] buffer = new byte[8192]; int count;
-                    while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
-                    showMessage("Theme archive exported.");
-                } catch (Exception e) { showMessage("Theme export failed: " + e.getMessage()); }
-            }
-            pendingThemeExport = null;
-            return;
-        }
+        if (requestCode == EXPORT_THEME_REQUEST) return;
         if (requestCode == PICK_WALLPAPER_REQUEST) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 android.net.Uri uri = data.getData();
@@ -1072,13 +1083,14 @@ public class MainActivity extends Activity {
     }
 
     private void showActions() {
-        String[] actions = isIndonesian() ? new String[]{"Pengaturan", "Manajer Aplikasi", "PIN Kunci Aplikasi", "Bekukan aplikasi", "Ganti mode", "Info launcher"} : new String[]{"Settings", "App Manager", "App Lock PIN", "Freeze app", "Change mode", "Launcher info"};
+        String[] actions = isIndonesian() ? new String[]{"Pengaturan", "Manajer Aplikasi", "PIN Kunci Aplikasi", "Bekukan aplikasi", "Ganti mode", "Pilih folder QRierr Documents", "Info launcher"} : new String[]{"Settings", "App Manager", "App Lock PIN", "Freeze app", "Change mode", "Choose QRierr Documents folder", "Launcher info"};
         new AlertDialog.Builder(this).setTitle("QRierrM").setItems(actions, (d, which) -> {
             if (which == 0) showSettings();
             else if (which == 1) showAppManager();
             else if (which == 2) setOrChangePin();
             else if (which == 3) showFreezerLimits();
             else if (which == 4) showModePicker(false);
+            else if (which == 5) requestDocumentsRoot();
             else new AlertDialog.Builder(this).setMessage("QRierrM · Lightweight Android Launcher").setPositiveButton("OK", null).show();
         }).show();
     }
@@ -1221,13 +1233,14 @@ public class MainActivity extends Activity {
             return;
         }
         String[] actions = isIndonesian()
-            ? new String[]{"Ekspor tema saat ini", "Impor tema .qrierrm.theme", "Edit ikon aplikasi", "Tema tersimpan", "Pulihkan tema bawaan"}
-            : new String[]{"Export current theme", "Import .qrierrm.theme", "Edit app icons", "Saved themes", "Reset to default theme"};
+            ? new String[]{"Ekspor tema saat ini", "Impor tema .qrierrm.theme", "Edit ikon aplikasi", "Tema tersimpan", "Pulihkan tema bawaan", "Pilih folder QRierr Documents"}
+            : new String[]{"Export current theme", "Import .qrierrm.theme", "Edit app icons", "Saved themes", "Reset to default theme", "Choose QRierr Documents folder"};
         new AlertDialog.Builder(this).setTitle("Theme Manager").setItems(actions, (dialog, which) -> {
             if (which == 0) promptThemeExportName();
             else if (which == 2) showThemeIconEditor();
             else if (which == 3) showSavedThemes();
             else if (which == 4) confirmDefaultThemeReset();
+            else if (which == 5) requestDocumentsRoot();
             else {
                 Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 pick.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1307,14 +1320,63 @@ public class MainActivity extends Activity {
                 settings.put("wallpaperAsset", wallpaperPath);
             }
             ThemeArchive.exportTheme(pendingThemeExport, themeName, settings, iconMappings, media);
-            Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-            create.addCategory(Intent.CATEGORY_OPENABLE);
-            create.setType("application/zip");
-            create.putExtra(Intent.EXTRA_TITLE, pendingThemeExport.getName());
-            startActivityForResult(create, EXPORT_THEME_REQUEST);
+            if (getDocumentsTreeUri() == null) requestDocumentsRoot();
+            else savePendingThemeToDocuments();
         } catch (Exception e) {
             pendingThemeExport = null;
             showMessage("Could not prepare theme export: " + e.getMessage());
+        }
+    }
+
+    private android.net.Uri getDocumentsTreeUri() {
+        String value = getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).getString(DOCUMENTS_TREE_KEY, null);
+        return value == null ? null : android.net.Uri.parse(value);
+    }
+
+    private void requestDocumentsRoot() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        if (Build.VERSION.SDK_INT >= 26) {
+            try { intent.putExtra("android.provider.extra.INITIAL_URI",
+                android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")); }
+            catch (Exception ignored) {}
+        }
+        try { startActivityForResult(intent, PICK_DOCUMENTS_ROOT_REQUEST); }
+        catch (Exception e) { showMessage("No folder picker is available."); pendingThemeExport = null; }
+    }
+
+    private void savePendingThemeToDocuments() {
+        if (pendingThemeExport == null || !pendingThemeExport.isFile()) return;
+        try {
+            android.net.Uri tree = getDocumentsTreeUri();
+            if (tree == null) throw new java.io.IOException("Choose the QRierr Documents folder first.");
+            androidx.documentfile.provider.DocumentFile rootFolder =
+                androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree);
+            if (rootFolder == null || !rootFolder.canWrite()) throw new java.io.IOException("Selected folder is not writable.");
+            androidx.documentfile.provider.DocumentFile appFolder = rootFolder.findFile("QRierrM");
+            if (appFolder == null) appFolder = rootFolder.createDirectory("QRierrM");
+            if (appFolder == null) throw new java.io.IOException("Cannot create QRierrM folder.");
+            androidx.documentfile.provider.DocumentFile themes = appFolder.findFile("Themes");
+            if (themes == null) themes = appFolder.createDirectory("Themes");
+            if (themes == null) throw new java.io.IOException("Cannot create Themes folder.");
+            androidx.documentfile.provider.DocumentFile existing = themes.findFile(pendingThemeExport.getName());
+            if (existing != null && !existing.delete()) throw new java.io.IOException("Cannot replace existing theme.");
+            androidx.documentfile.provider.DocumentFile output = themes.createFile("application/zip", pendingThemeExport.getName());
+            if (output == null) throw new java.io.IOException("Cannot create theme archive.");
+            try (java.io.InputStream in = new java.io.FileInputStream(pendingThemeExport);
+                 java.io.OutputStream out = getContentResolver().openOutputStream(output.getUri(), "w")) {
+                if (out == null) throw new java.io.IOException("Cannot write theme archive.");
+                byte[] buffer = new byte[8192]; int count;
+                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                out.flush();
+            }
+            pendingThemeExport.delete();
+            pendingThemeExport = null;
+            showMessage(isIndonesian() ? "Tema tersimpan di QRierr Documents/QRierrM/Themes." :
+                "Theme saved to QRierr Documents/QRierrM/Themes.");
+        } catch (Exception e) {
+            showMessage("Theme export failed: " + e.getMessage());
         }
     }
 
