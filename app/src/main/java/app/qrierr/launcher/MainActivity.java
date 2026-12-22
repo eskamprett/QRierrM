@@ -276,8 +276,9 @@ public class MainActivity extends Activity {
             String name = app.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT);
             if (!prefs.isHidden(app.activityInfo.packageName) && prefs.folderFor(app.activityInfo.packageName).isEmpty() && (needle.isEmpty() || name.contains(needle))) visibleApps.add(app);
         }
+        // The adapter owns both Simple Mode and drawer rendering. Refresh it in place;
+        // rebuilding a removed tile container caused a compile-time missing-method error.
         if (appAdapter != null) appAdapter.notifyDataSetChanged();
-        if (simplePanel != null) rebuildSimpleTiles();
     }
 
     private void renderSimple(int textColor, int pageColor) {
