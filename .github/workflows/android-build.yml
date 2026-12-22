@@ -9,6 +9,10 @@ on:
       - feature/launcher-foundation
   workflow_dispatch:
 
+concurrency:
+  group: qrierrm-android-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
