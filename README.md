@@ -28,6 +28,6 @@ A lightweight Android launcher project built around three selectable experiences
 
 ## Not implemented or not verified yet
 
-Editable multi-page home screens, widget resizing/removal and polished workspace placement, custom PNG/SVG/GIF artwork and image-library widget, hue picker, advanced icon editor, privileged app freezing, cache clearing/force-stop controls, and final performance/security hardening remain planned. Android App Lock is only a QRierrM launch gate; it cannot prevent launching the same app from other launchers or system entry points.
+Editable multi-page home screens, widget resizing/removal and polished workspace placement, custom PNG/GIF/JPEG app-icon overrides are implemented; SVG artwork and the image-library widget, hue picker, advanced icon editor, privileged app freezing, cache clearing/force-stop controls, and final performance/security hardening remain planned. Android App Lock is only a QRierrM launch gate; it cannot prevent launching the same app from other launchers or system entry points.
 
 The project **has not yet been built or device-tested**. Compilation, runtime behavior and the under-5-MB release target are therefore not verified. See [implementation plan](docs/IMPLEMENTATION-PLAN.md).
