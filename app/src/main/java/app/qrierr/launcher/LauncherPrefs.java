@@ -34,4 +34,6 @@ final class LauncherPrefs {
     void setIconBorderColor(String color) { prefs.edit().putString("icon_border_color", color).apply(); }
     int iconShape() { return prefs.getInt("icon_shape", 0); }
     void setIconShape(int shape) { prefs.edit().putInt("icon_shape", shape).apply(); }
+    String customIconUri(String packageName) { return prefs.getString("custom_icon_" + packageName, null); }
+    void setCustomIconUri(String packageName, String uri) { prefs.edit().putString("custom_icon_" + packageName, uri).apply(); }
 }
