@@ -56,7 +56,7 @@ public class MainActivity extends Activity {
     private static final int PICK_WIDGET_REQUEST = 4101;
     private static final int CONFIGURE_WIDGET_REQUEST = 4102;
     private AppWidgetHost widgetHost;
-    private FrameLayout widgetContainer;
+    private LinearLayout widgetContainer;
     private int configuringWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private int pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private LinearLayout root;
@@ -462,10 +462,14 @@ public class MainActivity extends Activity {
         addWidget.setBackground(round(pageColor == Color.rgb(247,244,240) ? Color.rgb(235,229,221) : Color.rgb(42,38,34), 12));
         addWidget.setOnClickListener(v -> pickAndroidWidget());
         root.addView(addWidget, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
-        widgetContainer = new FrameLayout(this);
-        LinearLayout.LayoutParams widgetParams = new LinearLayout.LayoutParams(-1, dp(170));
+        widgetContainer = new LinearLayout(this);
+        widgetContainer.setOrientation(LinearLayout.VERTICAL);
+        ScrollView widgetScroll = new ScrollView(this);
+        widgetScroll.setFillViewport(false);
+        widgetScroll.addView(widgetContainer, new ScrollView.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams widgetParams = new LinearLayout.LayoutParams(-1, dp(220));
         widgetParams.topMargin = dp(8);
-        root.addView(widgetContainer, widgetParams);
+        root.addView(widgetScroll, widgetParams);
         restoreAndroidWidgets();
 
         // Complete and Extended modes keep the home surface separate from the app drawer.
@@ -642,7 +646,7 @@ public class MainActivity extends Activity {
         AppWidgetHostView view = widgetHost.createView(this, id, info);
         view.setAppWidget(id, info);
         attachWidgetActions(view, id);
-        widgetContainer.addView(view, new FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        widgetContainer.addView(view, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
         java.util.Set<String> ids = new java.util.HashSet<>(getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getStringSet("ids", new java.util.HashSet<>()));
         ids.add(String.valueOf(id));
         getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().putStringSet("ids", ids).apply();
