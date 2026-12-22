@@ -4,7 +4,7 @@ android {
     namespace 'app.qrierr.launcher'
     compileSdk 35
     defaultConfig {
-        applicationId 'app.qrierr.launcher'
+        applicationId 'app.qrierrapps.m'
         minSdk 24
         targetSdk 35
         versionCode 1
@@ -19,4 +19,7 @@ android {
     }
 }
 
-dependencies { implementation 'com.caverock:androidsvg-aar:1.4' }
+dependencies {
+    implementation 'com.caverock:androidsvg-aar:1.4'
+    implementation 'androidx.documentfile:documentfile:1.0.1'
+}
