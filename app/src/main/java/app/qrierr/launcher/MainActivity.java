@@ -218,6 +218,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 4110) {
+            showSettings();
+            return;
+        }
         if (requestCode == PICK_DOCUMENTS_ROOT_REQUEST) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 android.net.Uri tree = data.getData();
@@ -1441,6 +1445,44 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean isDefaultHomeLauncher() {
+        if (Build.VERSION.SDK_INT >= 29) {
+            android.app.role.RoleManager roles = getSystemService(android.app.role.RoleManager.class);
+            return roles != null && roles.isRoleHeld(android.app.role.RoleManager.ROLE_HOME);
+        }
+        android.content.Intent home = new android.content.Intent(android.content.Intent.ACTION_MAIN);
+        home.addCategory(android.content.Intent.CATEGORY_HOME);
+        ResolveInfo resolved = getPackageManager().resolveActivity(home, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+        return resolved != null && resolved.activityInfo != null && getPackageName().equals(resolved.activityInfo.packageName);
+    }
+
+    private void promptSetDefaultLauncher() {
+        new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Jadikan launcher default?" : "Set as default launcher?")
+            .setMessage(isIndonesian()
+                ? "QRierrM dapat menjadi launcher utama saat tombol Home ditekan. Pilihan ini bisa diubah lagi di Pengaturan QRierrM."
+                : "Set QRierrM as the Home launcher. You can change this choice later in QRierrM Settings.")
+            .setNegativeButton(isIndonesian() ? "Nanti" : "Not now", (d, w) -> showSettings())
+            .setPositiveButton(isIndonesian() ? "Atur default" : "Set default", (d, w) -> requestDefaultLauncher())
+            .show();
+    }
+
+    private void requestDefaultLauncher() {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                android.app.role.RoleManager roles = getSystemService(android.app.role.RoleManager.class);
+                if (roles != null && roles.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)) {
+                    startActivityForResult(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME), 4110);
+                    return;
+                }
+            }
+            startActivity(new Intent("android.settings.HOME_SETTINGS"));
+        } catch (Exception e) {
+            showMessage(isIndonesian() ? "Android tidak menyediakan layar pengaturan launcher default." :
+                "Android did not provide the default launcher settings screen.");
+        }
+    }
+
     private void showSettings() {
         boolean dark = prefs.isDark();
         int page = dark ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
@@ -1473,6 +1515,18 @@ public class MainActivity extends Activity {
         content.setPadding(0, dp(14), 0, dp(12));
         addSettingsSection(content, isIndonesian() ? "PERSONALISASI" : "PERSONALIZATION", surface, ink, muted);
         addSettingsRow(content, "▣", isIndonesian() ? "Mode launcher" : "Launcher mode", modeName(), surface, ink, muted, () -> showModePicker(false));
+        addSettingsRow(content, "⌂", isIndonesian() ? "Launcher default" : "Default launcher",
+            isDefaultHomeLauncher() ? (isIndonesian() ? "QRierrM aktif" : "QRierrM is default") : (isIndonesian() ? "Launcher sistem lain" : "Another launcher is default"),
+            surface, ink, muted, () -> {
+                if (isDefaultHomeLauncher()) {
+                    new AlertDialog.Builder(this)
+                        .setTitle(isIndonesian() ? "Launcher default aktif" : "Default launcher active")
+                        .setMessage(isIndonesian() ? "QRierrM sudah menjadi launcher default. Untuk menggantinya, pilih aplikasi Home lain melalui pengaturan Android." :
+                            "QRierrM is currently the default. To switch away, choose another Home app in Android settings.")
+                        .setPositiveButton(isIndonesian() ? "Pengaturan Android" : "Android settings", (d, w) -> requestDefaultLauncher())
+                        .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).show();
+                } else requestDefaultLauncher();
+            });
         addSettingsRow(content, "◐", isIndonesian() ? "Tema" : "Appearance", prefs.isDark() ? (isIndonesian() ? "Gelap" : "Dark") : (isIndonesian() ? "Terang" : "Light"), surface, ink, muted, () -> { prefs.setDark(!prefs.isDark()); showSettings(); });
         addSettingsRow(content, "文", isIndonesian() ? "Bahasa" : "Language", isIndonesian() ? "Bahasa Indonesia" : "English", surface, ink, muted, () -> chooseLanguageFromSettings());
         addSettingsRow(content, "▧", "Wallpaper", isIndonesian() ? "Gambar dan lapisan gelap" : "Image and dim overlay", surface, ink, muted, () -> showWallpaperSettings());
