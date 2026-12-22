@@ -218,6 +218,11 @@ public class MainActivity extends Activity {
             tileParams.setMargins(dp(4), dp(4), dp(4), dp(4));
             simplePanel.addView(tile, tileParams);
             tile.setOnClickListener(v -> launch(app));
+            TextView dots = label("⋮", 22, true, Color.WHITE);
+            dots.setGravity(Gravity.CENTER);
+            dots.setPadding(dp(10), dp(2), dp(10), dp(2));
+            dots.setOnClickListener(v -> appOptions(app));
+            tile.addView(dots);
             tile.setOnLongClickListener(v -> { appOptions(app); return true; });
         }
         if (visibleApps.isEmpty()) {
@@ -333,17 +338,18 @@ public class MainActivity extends Activity {
         String[] options = {"Change mode", "Language: " + (isIndonesian() ? "Bahasa Indonesia" : "English"), "Dark / Light theme", "App layout: Grid / List", "App order: A–Z / Z–A", "Simple tiles: Vertical / Horizontal", "Tile shape: Rounded / Circle / Square", "Set / change App Lock PIN", "Open App Manager", "Freezer information", "Toggle icon borders", "Set icon border HEX color", "Icon shape: Rounded / Circle / Square"};
         new AlertDialog.Builder(this).setTitle("Launcher settings").setItems(options, (d, which) -> {
             if (which == 0) { showModePicker(false); return; }
-            if (which == 1) prefs.setDark(!prefs.isDark());
-            if (which == 2) prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
-            if (which == 3) prefs.setSorting("name".equals(prefs.sorting()) ? "reverse" : "name");
-            if (which == 4) prefs.setOrientation("vertical".equals(prefs.orientation()) ? "horizontal" : "vertical");
-            if (which == 5) prefs.setTileShape((prefs.tileShape() + 1) % 3);
-            if (which == 6) { setOrChangePin(); return; }
-            if (which == 7) { showAppManager(); return; }
-            if (which == 8) { showFreezerLimits(); return; }
-            if (which == 9) prefs.setIconBorderEnabled(!prefs.iconBorderEnabled());
-            if (which == 10) { chooseIconBorderColor(); return; }
-            if (which == 11) prefs.setIconShape((prefs.iconShape() + 1) % 3);
+            if (which == 1) { chooseLanguage(); return; }
+            if (which == 2) prefs.setDark(!prefs.isDark());
+            if (which == 3) prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
+            if (which == 4) prefs.setSorting("name".equals(prefs.sorting()) ? "reverse" : "name");
+            if (which == 5) prefs.setOrientation("vertical".equals(prefs.orientation()) ? "horizontal" : "vertical");
+            if (which == 6) prefs.setTileShape((prefs.tileShape() + 1) % 3);
+            if (which == 7) { setOrChangePin(); return; }
+            if (which == 8) { showAppManager(); return; }
+            if (which == 9) { showFreezerLimits(); return; }
+            if (which == 10) prefs.setIconBorderEnabled(!prefs.iconBorderEnabled());
+            if (which == 11) { chooseIconBorderColor(); return; }
+            if (which == 12) prefs.setIconShape((prefs.iconShape() + 1) % 3);
             render();
         }).show();
     }
@@ -351,13 +357,15 @@ public class MainActivity extends Activity {
     private void chooseLanguage() {\n        new AlertDialog.Builder(this).setTitle("Language").setSingleChoiceItems(new String[]{"English", "Bahasa Indonesia"}, isIndonesian() ? 1 : 0, (dialog, which) -> { prefs.setLanguage(which == 1 ? "id" : "en"); dialog.dismiss(); render(); }).setNegativeButton("Cancel", null).show();\n    }\n\n    private boolean isIndonesian() { return "id".equals(prefs.language()); }\n\n    private void appOptions(ResolveInfo app) {
         String lockAction = prefs.isAppLocked(app.activityInfo.packageName) ? "Unlock in QRierrM" : "Lock in QRierrM";
         String hideAction = prefs.isHidden(app.activityInfo.packageName) ? "Show in QRierrM" : "Hide from QRierrM";
-        new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(new String[]{"Open", "App info", lockAction, "Uninstall", "Choose custom icon (PNG / GIF / JPEG)", "Reset custom icon", hideAction}, (d, which) -> {
+        new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(new String[]{"Open", hideAction, "Freeze (system controls)", lockAction, "Uninstall", "App info", "Choose custom icon (PNG / GIF / JPEG)", "Reset custom icon"}, (d, which) -> {
             if (which == 0) launch(app);
-            else if (which == 2) toggleAppLock(app);
-            else if (which == 3) requestUninstall(app);
-            else if (which == 4) chooseCustomIcon(app);
-            else if (which == 5) { prefs.setCustomIconUri(app.activityInfo.packageName, null); render(); }
-            else if (which == 6) { prefs.setHidden(app.activityInfo.packageName, !prefs.isHidden(app.activityInfo.packageName)); render(); }
+            else if (which == 1) { prefs.setHidden(app.activityInfo.packageName, !prefs.isHidden(app.activityInfo.packageName)); render(); }
+            else if (which == 2) openFreezeControls(app);
+            else if (which == 3) toggleAppLock(app);
+            else if (which == 4) requestUninstall(app);
+            else if (which == 5) openAppInfo(app);
+            else if (which == 6) chooseCustomIcon(app);
+            else if (which == 7) { prefs.setCustomIconUri(app.activityInfo.packageName, null); render(); }
             else {
                 Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
                 i.setData(android.net.Uri.parse("package:" + app.activityInfo.packageName));
@@ -481,7 +489,11 @@ public class MainActivity extends Activity {
             }).setNegativeButton("Close", null).show();
     }
 
-    private void openFreezeControls(ResolveInfo app) {\n        new AlertDialog.Builder(this).setTitle("Freeze app").setMessage("Android does not allow a regular launcher to suspend another app silently. Open system app settings to use any available battery, pause, or disable controls.").setPositiveButton("Open app settings", (d, w) -> openAppInfo(app)).setNegativeButton("Cancel", null).show();\n    }\n\n    private void openAppInfo(ResolveInfo app) {
+    private void openFreezeControls(ResolveInfo app) {\n        new AlertDialog.Builder(this).setTitle("Freeze app").setMessage("Android does not allow a regular launcher to suspend another app silently. Open system app settings to use any available battery, pause, or disable controls.").setPositiveButton("Open app settings", (d, w) -> openAppInfo(app)).setNegativeButton("Cancel", null).show();\n    }\n\n    private void openFreezeControls(ResolveInfo app) {
+        new AlertDialog.Builder(this).setTitle("Freeze app").setMessage("Android does not allow a regular launcher to suspend another app silently. Open system app settings to use any available battery, pause, or disable controls.").setPositiveButton("Open app settings", (d, w) -> openAppInfo(app)).setNegativeButton("Cancel", null).show();
+    }
+
+    private void openAppInfo(ResolveInfo app) {
         Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
         intent.setData(android.net.Uri.parse("package:" + app.activityInfo.packageName));
         startActivity(intent);
@@ -613,6 +625,11 @@ public class MainActivity extends Activity {
                 : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (grid) nameParams.topMargin = dp(5); else nameParams.leftMargin = dp(12);
             cell.addView(name, nameParams);
+            TextView dots = label("⋮", 22, true, color);
+            dots.setGravity(Gravity.CENTER);
+            dots.setPadding(dp(8), dp(4), dp(8), dp(4));
+            dots.setOnClickListener(v -> appOptions(app));
+            cell.addView(dots, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             cell.setOnClickListener(v -> launch(app));
             cell.setOnLongClickListener(v -> { appOptions(app); return true; });
             return cell;
