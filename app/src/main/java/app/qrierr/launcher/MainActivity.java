@@ -66,6 +66,9 @@ public class MainActivity extends Activity {
     private EditText searchField;
     private static final int PICK_CUSTOM_ICON_REQUEST = 4103;
     private static final int PICK_WALLPAPER_REQUEST = 4104;
+    private static final int IMPORT_THEME_REQUEST = 4105;
+    private static final int EXPORT_THEME_REQUEST = 4106;
+    private File pendingThemeExport;
     private String pendingCustomIconPackage;
     private int foreground;
     private int background;
@@ -179,6 +182,23 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == IMPORT_THEME_REQUEST) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) importThemeFromUri(data.getData());
+            return;
+        }
+        if (requestCode == EXPORT_THEME_REQUEST) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null && pendingThemeExport != null) {
+                try (java.io.InputStream in = new java.io.FileInputStream(pendingThemeExport);
+                     java.io.OutputStream out = getContentResolver().openOutputStream(data.getData(), "w")) {
+                    if (out == null) throw new java.io.IOException("Cannot open destination.");
+                    byte[] buffer = new byte[8192]; int count;
+                    while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                    showMessage("Theme archive exported.");
+                } catch (Exception e) { showMessage("Theme export failed: " + e.getMessage()); }
+            }
+            pendingThemeExport = null;
+            return;
+        }
         if (requestCode == PICK_WALLPAPER_REQUEST) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 android.net.Uri uri = data.getData();
@@ -792,6 +812,81 @@ public class MainActivity extends Activity {
         }).show();
     }
 
+    private void showThemeManager() {
+        if (!LauncherPrefs.EXTENDED.equals(prefs.mode())) {
+            showMessage("Theme Manager is available only in Extended Mode.");
+            return;
+        }
+        String[] actions = isIndonesian()
+            ? new String[]{"Ekspor tema saat ini", "Impor tema .qrierrm.theme"}
+            : new String[]{"Export current theme", "Import .qrierrm.theme"};
+        new AlertDialog.Builder(this).setTitle("Theme Manager").setItems(actions, (dialog, which) -> {
+            if (which == 0) exportCurrentTheme();
+            else {
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                pick.setType("*/*");
+                pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/octet-stream"});
+                pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try { startActivityForResult(pick, IMPORT_THEME_REQUEST); }
+                catch (Exception e) { showMessage("No file picker is available."); }
+            }
+        }).setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).show();
+    }
+
+    private void exportCurrentTheme() {
+        try {
+            org.json.JSONObject settings = new org.json.JSONObject();
+            settings.put("dark", prefs.isDark());
+            settings.put("iconShape", prefs.iconShape());
+            settings.put("iconBorderEnabled", prefs.iconBorderEnabled());
+            settings.put("iconBorderColor", prefs.iconBorderColor());
+            settings.put("presentation", prefs.presentation());
+            settings.put("sorting", prefs.sorting());
+            settings.put("wallpaperDimOpacity", prefs.wallpaperDimOpacity());
+            File directory = new File(getCacheDir(), "theme-export");
+            if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create export directory.");
+            pendingThemeExport = new File(directory, "QRierrM-Theme" + ThemeArchive.EXTENSION);
+            ThemeArchive.exportTheme(pendingThemeExport, "QRierrM Theme", settings, new org.json.JSONObject(), new java.util.HashMap<String, File>());
+            Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            create.addCategory(Intent.CATEGORY_OPENABLE);
+            create.setType("application/zip");
+            create.putExtra(Intent.EXTRA_TITLE, pendingThemeExport.getName());
+            startActivityForResult(create, EXPORT_THEME_REQUEST);
+        } catch (Exception e) {
+            pendingThemeExport = null;
+            showMessage("Could not prepare theme export: " + e.getMessage());
+        }
+    }
+
+    private void importThemeFromUri(android.net.Uri uri) {
+        File temporary = new File(getCacheDir(), "incoming-theme.zip");
+        try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+             java.io.FileOutputStream out = new java.io.FileOutputStream(temporary)) {
+            if (in == null) throw new java.io.IOException("Cannot read selected archive.");
+            byte[] buffer = new byte[8192]; int count; long total = 0;
+            while ((count = in.read(buffer)) != -1) {
+                total += count;
+                if (total > 20L * 1024L * 1024L) throw new java.io.IOException("Theme archive exceeds 20 MB.");
+                out.write(buffer, 0, count);
+            }
+        } catch (Exception e) {
+            showMessage("Could not read theme archive: " + e.getMessage());
+            return;
+        }
+        try {
+            File rootThemes = new File(getFilesDir(), "themes");
+            if (!rootThemes.exists() && !rootThemes.mkdirs()) throw new java.io.IOException("Cannot create theme storage.");
+            File destination = new File(rootThemes, "Imported-" + System.currentTimeMillis());
+            org.json.JSONObject manifest = ThemeArchive.importTheme(temporary, destination);
+            showMessage("Imported theme: " + manifest.optString("name", "Unnamed"));
+        } catch (Exception e) {
+            showMessage("Theme import rejected: " + e.getMessage());
+        } finally {
+            temporary.delete();
+        }
+    }
+
     private void showSettings() {
         boolean dark = prefs.isDark();
         int page = dark ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
@@ -827,6 +922,11 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "◐", isIndonesian() ? "Tema" : "Appearance", prefs.isDark() ? (isIndonesian() ? "Gelap" : "Dark") : (isIndonesian() ? "Terang" : "Light"), surface, ink, muted, () -> { prefs.setDark(!prefs.isDark()); showSettings(); });
         addSettingsRow(content, "文", isIndonesian() ? "Bahasa" : "Language", isIndonesian() ? "Bahasa Indonesia" : "English", surface, ink, muted, () -> chooseLanguageFromSettings());
         addSettingsRow(content, "▧", "Wallpaper", isIndonesian() ? "Gambar dan lapisan gelap" : "Image and dim overlay", surface, ink, muted, () -> showWallpaperSettings());
+        if (LauncherPrefs.EXTENDED.equals(prefs.mode())) {
+            addSettingsRow(content, "✦", isIndonesian() ? "Theme Manager" : "Theme Manager",
+                isIndonesian() ? "Buat, impor, dan ekspor tema QRierrM" : "Create, import and export QRierrM themes",
+                surface, ink, muted, () -> showThemeManager());
+        }
         addSettingsSection(content, isIndonesian() ? "TAMPILAN APLIKASI" : "APP DISPLAY", surface, ink, muted);
         addSettingsRow(content, "▦", isIndonesian() ? "Tata letak" : "Layout", "grid".equals(prefs.presentation()) ? "Grid" : "List", surface, ink, muted, () -> { prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid"); showSettings(); });
         addSettingsRow(content, "↕", isIndonesian() ? "Urutan aplikasi" : "App order", "reverse".equals(prefs.sorting()) ? "Z–A" : "A–Z", surface, ink, muted, () -> { prefs.setSorting("name".equals(prefs.sorting()) ? "reverse" : "name"); showSettings(); });
