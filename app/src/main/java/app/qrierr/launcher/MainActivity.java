@@ -239,7 +239,7 @@ public class MainActivity extends Activity {
 
         TextView title = label("QRierrM", 27, true, foreground);
         root.addView(title);
-        TextView subtitle = label(modeName() + "  ·  Long press for settings", 12, false, ACCENT);
+        TextView subtitle = label(modeName() + "  ·  " + (isIndonesian() ? "Tekan lama ikon untuk opsi" : "Long press an icon for options"), 12, false, ACCENT);
         subtitle.setPadding(0, dp(4), 0, dp(12));
         root.addView(subtitle);
         root.setOnLongClickListener(v -> { showActions(); return true; });
@@ -323,13 +323,24 @@ public class MainActivity extends Activity {
             tileParams.setMargins(dp(4), dp(4), dp(4), dp(4));
             simplePanel.addView(tile, tileParams);
             tile.setOnClickListener(v -> launch(app));
-            TextView dots = label("⋮", 22, true, Color.WHITE);
-            dots.setGravity(Gravity.CENTER);
-            dots.setPadding(dp(10), dp(2), dp(10), dp(2));
-            dots.setOnClickListener(v -> appOptions(app));
-            dots.setOnLongClickListener(v -> { startAppDrag(app, v); return true; });
-            tile.addView(dots);
             tile.setOnLongClickListener(v -> { appOptions(app); return true; });
+            tile.setOnDragListener((v, event) -> {
+                if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null) {
+                    String packageName = event.getClipData().getItemAt(0).getText().toString();
+                    ResolveInfo dragged = findApp(packageName);
+                    if (dragged != null && !packageName.equals(app.activityInfo.packageName)) {
+                        String folder = prefs.folderFor(app.activityInfo.packageName);
+                        if (folder.isEmpty()) {
+                            String name = app.loadLabel(getPackageManager()).toString();
+                            prefs.setFolderFor(packageName, name);
+                            prefs.setFolderFor(app.activityInfo.packageName, name);
+                        } else prefs.setFolderFor(packageName, folder);
+                        render();
+                    }
+                    return true;
+                }
+                return true;
+            });
         }
         if (visibleApps.isEmpty()) {
             TextView empty = label("No applications found", 14, false, foreground);
@@ -565,6 +576,11 @@ public class MainActivity extends Activity {
         }).show();
     }
 
+    private ResolveInfo findApp(String packageName) {
+        for (ResolveInfo item : apps) if (item.activityInfo.packageName.equals(packageName)) return item;
+        return null;
+    }
+
     private void startAppDrag(ResolveInfo app, View source) {
         android.content.ClipData data = android.content.ClipData.newPlainText("qrierr-package", app.activityInfo.packageName);
         if (Build.VERSION.SDK_INT >= 24) source.startDragAndDrop(data, new View.DragShadowBuilder(source), null, 0);
@@ -626,11 +642,11 @@ public class MainActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         bar.setPadding(0, dp(8), 0, 0);
-        TextView menu = label("⋮  Menu", 15, true, Color.WHITE);
+        TextView menu = label("⚙  Settings", 14, true, Color.WHITE);
         menu.setGravity(Gravity.CENTER);
-        menu.setPadding(dp(18), dp(10), dp(18), dp(10));
-        menu.setBackground(round(ACCENT, 24));
-        menu.setOnClickListener(v -> showActions());
+        menu.setPadding(dp(20), dp(10), dp(20), dp(10));
+        menu.setBackground(round(ACCENT, 22));
+        menu.setOnClickListener(v -> showSettings());
         bar.addView(menu, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
         root.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
@@ -648,24 +664,112 @@ public class MainActivity extends Activity {
     }
 
     private void showSettings() {
-        String[] options = isIndonesian() ? new String[]{"Ganti mode", "Bahasa: Bahasa Indonesia", "Tema Gelap / Terang", "Tampilan aplikasi: Grid / Daftar", "Urutan aplikasi: A–Z / Z–A", "Arah ubin: Vertikal / Horizontal", "Bentuk ubin: Bulat / Lingkaran / Kotak", "Atur / ubah PIN Kunci Aplikasi", "Buka Manajer Aplikasi", "Informasi fitur Bekukan", "Aktifkan / nonaktifkan bingkai ikon", "Atur warna HEX bingkai ikon", "Bentuk ikon: Bulat / Lingkaran / Kotak", "Wallpaper & lapisan gelap"} : new String[]{"Change mode", "Language: English", "Dark / Light theme", "App layout: Grid / List", "App order: A–Z / Z–A", "Simple tiles: Vertical / Horizontal", "Tile shape: Rounded / Circle / Square", "Set / change App Lock PIN", "Open App Manager", "Freezer information", "Toggle icon borders", "Set icon border HEX color", "Icon shape: Rounded / Circle / Square", "Wallpaper & dim overlay"};
-        new AlertDialog.Builder(this).setTitle("Launcher settings").setItems(options, (d, which) -> {
-            if (which == 0) { showModePicker(false); return; }
-            if (which == 1) { chooseLanguage(); return; }
-            if (which == 2) prefs.setDark(!prefs.isDark());
-            if (which == 3) prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
-            if (which == 4) prefs.setSorting("name".equals(prefs.sorting()) ? "reverse" : "name");
-            if (which == 5) prefs.setOrientation("vertical".equals(prefs.orientation()) ? "horizontal" : "vertical");
-            if (which == 6) prefs.setTileShape((prefs.tileShape() + 1) % 3);
-            if (which == 7) { setOrChangePin(); return; }
-            if (which == 8) { showAppManager(); return; }
-            if (which == 9) { showFreezerLimits(); return; }
-            if (which == 10) prefs.setIconBorderEnabled(!prefs.iconBorderEnabled());
-            if (which == 11) { chooseIconBorderColor(); return; }
-            if (which == 12) prefs.setIconShape((prefs.iconShape() + 1) % 3);
-            if (which == 13) { showWallpaperSettings(); return; }
-            render();
-        }).show();
+        boolean dark = prefs.isDark();
+        int page = dark ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int surface = dark ? Color.rgb(39,35,31) : Color.WHITE;
+        int ink = dark ? Color.WHITE : Color.rgb(38,33,29);
+        int muted = dark ? Color.rgb(184,174,164) : Color.rgb(117,108,99);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(20), dp(18), dp(12));
+        root.setBackgroundColor(page);
+        setContentView(root);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = label("‹", 34, false, ink);
+        back.setGravity(Gravity.CENTER);
+        header.addView(back, new LinearLayout.LayoutParams(dp(42), dp(48)));
+        back.setOnClickListener(v -> render());
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        TextView title = label(isIndonesian() ? "Pengaturan" : "Settings", 23, true, ink);
+        TextView subtitle = label("QRierrM  ·  " + modeName(), 12, false, ACCENT);
+        titles.addView(title); titles.addView(subtitle);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        titleLp.leftMargin = dp(8);
+        header.addView(titles, titleLp);
+        root.addView(header);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(0, dp(14), 0, dp(12));
+        addSettingsSection(content, isIndonesian() ? "PERSONALISASI" : "PERSONALIZATION", surface, ink, muted);
+        addSettingsRow(content, "▣", isIndonesian() ? "Mode launcher" : "Launcher mode", modeName(), surface, ink, muted, () -> showModePicker(false));
+        addSettingsRow(content, "◐", isIndonesian() ? "Tema" : "Appearance", prefs.isDark() ? (isIndonesian() ? "Gelap" : "Dark") : (isIndonesian() ? "Terang" : "Light"), surface, ink, muted, () -> { prefs.setDark(!prefs.isDark()); showSettings(); });
+        addSettingsRow(content, "文", isIndonesian() ? "Bahasa" : "Language", isIndonesian() ? "Bahasa Indonesia" : "English", surface, ink, muted, () -> chooseLanguageFromSettings());
+        addSettingsRow(content, "▧", "Wallpaper", isIndonesian() ? "Gambar dan lapisan gelap" : "Image and dim overlay", surface, ink, muted, () -> showWallpaperSettings());
+        addSettingsSection(content, isIndonesian() ? "TAMPILAN APLIKASI" : "APP DISPLAY", surface, ink, muted);
+        addSettingsRow(content, "▦", isIndonesian() ? "Tata letak" : "Layout", "grid".equals(prefs.presentation()) ? "Grid" : "List", surface, ink, muted, () -> { prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid"); showSettings(); });
+        addSettingsRow(content, "↕", isIndonesian() ? "Urutan aplikasi" : "App order", "reverse".equals(prefs.sorting()) ? "Z–A" : "A–Z", surface, ink, muted, () -> { prefs.setSorting("name".equals(prefs.sorting()) ? "reverse" : "name"); showSettings(); });
+        addSettingsRow(content, "▣", isIndonesian() ? "Arah ubin Simple" : "Simple tile direction", "horizontal".equals(prefs.orientation()) ? (isIndonesian() ? "Mendatar" : "Horizontal") : (isIndonesian() ? "Vertikal" : "Vertical"), surface, ink, muted, () -> { prefs.setOrientation("vertical".equals(prefs.orientation()) ? "horizontal" : "vertical"); showSettings(); });
+        addSettingsRow(content, "◉", isIndonesian() ? "Bentuk ubin" : "Tile shape", new String[]{"Rounded","Circle","Square"}[prefs.tileShape()], surface, ink, muted, () -> { prefs.setTileShape((prefs.tileShape()+1)%3); showSettings(); });
+        addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape", new String[]{"Rounded","Circle","Square"}[prefs.iconShape()], surface, ink, muted, () -> { prefs.setIconShape((prefs.iconShape()+1)%3); showSettings(); });
+        addSettingsRow(content, "◌", isIndonesian() ? "Bingkai ikon" : "Icon border", prefs.iconBorderEnabled() ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"), surface, ink, muted, () -> { prefs.setIconBorderEnabled(!prefs.iconBorderEnabled()); showSettings(); });
+        addSettingsRow(content, "✎", isIndonesian() ? "Warna bingkai" : "Border color", prefs.iconBorderColor(), surface, ink, muted, () -> chooseIconBorderColorFromSettings());
+        addSettingsSection(content, isIndonesian() ? "APLIKASI & KEAMANAN" : "APPS & SECURITY", surface, ink, muted);
+        addSettingsRow(content, "▤", isIndonesian() ? "Manajer aplikasi" : "App manager", isIndonesian() ? "Kelola aplikasi terpasang" : "Manage installed apps", surface, ink, muted, () -> showAppManager());
+        addSettingsRow(content, "●", isIndonesian() ? "Kunci aplikasi" : "App lock", isIndonesian() ? "Atur PIN launcher" : "Set launcher PIN", surface, ink, muted, () -> setOrChangePin());
+        addSettingsRow(content, "Ⅱ", isIndonesian() ? "Pembatasan Freeze" : "Freeze limitations", isIndonesian() ? "Kontrol Android" : "Android system controls", surface, ink, muted, () -> showFreezerLimits());
+        addSettingsSection(content, isIndonesian() ? "TENTANG" : "ABOUT", surface, ink, muted);
+        addSettingsRow(content, "ⓘ", isIndonesian() ? "Tentang QRierrM" : "About QRierrM", "Version 1.0.0", surface, ink, muted, () -> new AlertDialog.Builder(this).setMessage("QRierrM · Lightweight Android Launcher").setPositiveButton("OK", null).show());
+        scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+    }
+
+    private void addSettingsSection(LinearLayout parent, String heading, int surface, int ink, int muted) {
+        TextView label = label(heading, 11, true, ACCENT);
+        label.setLetterSpacing(0.08f);
+        label.setPadding(dp(4), dp(18), dp(4), dp(8));
+        parent.addView(label);
+    }
+
+    private void addSettingsRow(LinearLayout parent, String icon, String title, String summary, int surface, int ink, int muted, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(11), dp(12), dp(11));
+        row.setBackground(round(surface, 15));
+        TextView glyph = label(icon, 20, true, ACCENT);
+        glyph.setGravity(Gravity.CENTER);
+        row.addView(glyph, new LinearLayout.LayoutParams(dp(34), dp(40)));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView heading = label(title, 14, true, ink);
+        TextView detail = label(summary, 11, false, muted);
+        detail.setPadding(0, dp(3), 0, 0);
+        texts.addView(heading); texts.addView(detail);
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        textLp.leftMargin = dp(10);
+        row.addView(texts, textLp);
+        TextView arrow = label("›", 24, false, muted);
+        row.addView(arrow);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(7);
+        parent.addView(row, lp);
+        row.setOnClickListener(v -> action.run());
+    }
+
+    private void chooseLanguageFromSettings() {
+        new AlertDialog.Builder(this).setTitle("Language")
+            .setSingleChoiceItems(new String[]{"English", "Bahasa Indonesia"}, isIndonesian() ? 1 : 0,
+                (dialog, which) -> { prefs.setLanguage(which == 1 ? "id" : "en"); dialog.dismiss(); showSettings(); })
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void chooseIconBorderColorFromSettings() {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint("#A47449");
+        input.setText(prefs.iconBorderColor());
+        new AlertDialog.Builder(this).setTitle("Icon border color").setView(input)
+            .setPositiveButton("Apply", (d, w) -> {
+                String value = input.getText().toString().trim();
+                try {
+                    if (!value.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException();
+                    Color.parseColor(value);
+                    prefs.setIconBorderColor(value.toUpperCase(Locale.ROOT));
+                    showSettings();
+                } catch (IllegalArgumentException e) { showMessage("Enter a valid HEX color."); }
+            }).setNegativeButton("Cancel", null).show();
     }
 
     private void chooseLanguage() {
@@ -958,14 +1062,24 @@ public class MainActivity extends Activity {
                 : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (grid) nameParams.topMargin = dp(5); else nameParams.leftMargin = dp(12);
             cell.addView(name, nameParams);
-            TextView dots = label("⋮", 22, true, color);
-            dots.setGravity(Gravity.CENTER);
-            dots.setPadding(dp(8), dp(4), dp(8), dp(4));
-            dots.setOnClickListener(v -> appOptions(app));
-            dots.setOnLongClickListener(v -> { startAppDrag(app, v); return true; });
-            cell.addView(dots, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             cell.setOnClickListener(v -> launch(app));
             cell.setOnLongClickListener(v -> { appOptions(app); return true; });
+            cell.setOnDragListener((v, event) -> {
+                if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null) {
+                    String packageName = event.getClipData().getItemAt(0).getText().toString();
+                    if (!packageName.equals(app.activityInfo.packageName)) {
+                        String folder = prefs.folderFor(app.activityInfo.packageName);
+                        if (folder.isEmpty()) {
+                            String nameValue = app.loadLabel(getPackageManager()).toString();
+                            prefs.setFolderFor(packageName, nameValue);
+                            prefs.setFolderFor(app.activityInfo.packageName, nameValue);
+                        } else prefs.setFolderFor(packageName, folder);
+                        render();
+                    }
+                    return true;
+                }
+                return true;
+            });
             return cell;
         }
     }
