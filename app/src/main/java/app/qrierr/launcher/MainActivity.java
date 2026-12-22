@@ -3,7 +3,6 @@ package app.qrierr.launcher;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -13,21 +12,33 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
+import android.widget.EditText;
 import android.widget.GridView;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.TextView;
 import android.widget.ScrollView;
+import android.widget.TextView;
+import android.text.Editable;
+import android.text.TextWatcher;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final int ACCENT = Color.rgb(164, 116, 73);
     private LauncherPrefs prefs;
     private LinearLayout root;
+    private LinearLayout simplePanel;
     private final List<ResolveInfo> apps = new ArrayList<>();
+    private final List<ResolveInfo> visibleApps = new ArrayList<>();
+    private BaseAdapter appAdapter;
+    private EditText searchField;
+    private int foreground;
+    private int background;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -48,8 +59,8 @@ public class MainActivity extends Activity {
 
     private void render() {
         boolean dark = prefs.isDark();
-        int background = dark ? Color.rgb(23,21,19) : Color.rgb(247,244,240);
-        int foreground = dark ? Color.WHITE : Color.rgb(35,31,27);
+        background = dark ? Color.rgb(23,21,19) : Color.rgb(247,244,240);
+        foreground = dark ? Color.WHITE : Color.rgb(35,31,27);
         getWindow().setStatusBarColor(background);
         getWindow().setNavigationBarColor(background);
         getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
@@ -62,67 +73,133 @@ public class MainActivity extends Activity {
         TextView title = label("QRierrM", 27, true, foreground);
         root.addView(title);
         TextView subtitle = label(modeName() + "  ·  Long press for settings", 12, false, ACCENT);
-        subtitle.setPadding(0, dp(4), 0, dp(18));
+        subtitle.setPadding(0, dp(4), 0, dp(12));
         root.addView(subtitle);
         root.setOnLongClickListener(v -> { showActions(); return true; });
 
         loadApps();
+        searchField = new EditText(this);
+        searchField.setSingleLine(true);
+        searchField.setTextSize(14);
+        searchField.setTextColor(foreground);
+        searchField.setHintTextColor(dark ? Color.LTGRAY : Color.GRAY);
+        searchField.setHint("Search applications");
+        searchField.setPadding(dp(12), dp(8), dp(12), dp(8));
+        searchField.setBackground(round(dark ? Color.rgb(42,38,34) : Color.WHITE, 14));
+        root.addView(searchField, new LinearLayout.LayoutParams(-1, dp(46)));
+        searchField.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) { filterApps(s.toString()); }
+            public void afterTextChanged(Editable e) {}
+        });
+
         if (LauncherPrefs.SIMPLE.equals(prefs.mode())) renderSimple(foreground, background);
         else renderFull(foreground, background);
     }
 
-    private void renderSimple(int foreground, int background) {
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation("horizontal".equals(prefs.orientation()) ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        panel.setPadding(dp(8), dp(8), dp(8), dp(8));
-        panel.setBackground(round(background == Color.WHITE ? Color.LTGRAY : Color.rgb(36,33,30), 18));
+    private void filterApps(String query) {
+        visibleApps.clear();
+        String needle = query.trim().toLowerCase(Locale.ROOT);
         for (ResolveInfo app : apps) {
-            TextView tile = label(app.loadLabel(getPackageManager()).toString(), 14, true, foreground);
+            String name = app.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT);
+            if (needle.isEmpty() || name.contains(needle)) visibleApps.add(app);
+        }
+        if (appAdapter != null) appAdapter.notifyDataSetChanged();
+        if (simplePanel != null) rebuildSimpleTiles();
+    }
+
+    private void renderSimple(int textColor, int pageColor) {
+        simplePanel = new LinearLayout(this);
+        boolean horizontal = "horizontal".equals(prefs.orientation());
+        simplePanel.setOrientation(horizontal ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        simplePanel.setPadding(dp(6), dp(6), dp(6), dp(6));
+        simplePanel.setBackground(round(pageColor == Color.rgb(247,244,240) ? Color.rgb(235,229,221) : Color.rgb(36,33,30), 18));
+        rebuildSimpleTiles();
+
+        if (horizontal) {
+            HorizontalScrollView scroll = new HorizontalScrollView(this);
+            scroll.setFillViewport(false);
+            scroll.setHorizontalScrollBarEnabled(false);
+            scroll.addView(simplePanel);
+            root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        } else {
+            ScrollView scroll = new ScrollView(this);
+            scroll.setFillViewport(true);
+            scroll.addView(simplePanel);
+            root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        }
+    }
+
+    private void rebuildSimpleTiles() {
+        if (simplePanel == null) return;
+        simplePanel.removeAllViews();
+        boolean horizontal = "horizontal".equals(prefs.orientation());
+        for (ResolveInfo app : visibleApps) {
+            LinearLayout tile = new LinearLayout(this);
             tile.setGravity(Gravity.CENTER);
-            tile.setPadding(dp(12), dp(14), dp(12), dp(14));
-            tile.setBackground(round(ACCENT, prefs.tileShape() == 1 ? 100 : prefs.tileShape() == 2 ? 4 : 18));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
-            panel.addView(tile, lp);
+            tile.setOrientation(horizontal ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            tile.setPadding(dp(12), dp(12), dp(12), dp(12));
+            tile.setBackground(round(darkAccent(), prefs.tileShape() == 1 ? 100 : prefs.tileShape() == 2 ? 4 : 18));
+            ImageView icon = appIcon(app, 32);
+            tile.addView(icon);
+            TextView name = label(app.loadLabel(getPackageManager()).toString(), 14, true, Color.WHITE);
+            name.setGravity(Gravity.CENTER);
+            name.setMaxLines(2);
+            LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(horizontal ? dp(92) : 0, ViewGroup.LayoutParams.WRAP_CONTENT, horizontal ? 0f : 1f);
+            if (horizontal) textParams.topMargin = dp(6); else textParams.leftMargin = dp(12);
+            tile.addView(name, textParams);
+            LinearLayout.LayoutParams tileParams = horizontal
+                ? new LinearLayout.LayoutParams(dp(124), dp(112))
+                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tileParams.setMargins(dp(4), dp(4), dp(4), dp(4));
+            simplePanel.addView(tile, tileParams);
             tile.setOnClickListener(v -> launch(app));
             tile.setOnLongClickListener(v -> { appOptions(app); return true; });
         }
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.addView(panel);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        if (visibleApps.isEmpty()) {
+            TextView empty = label("No applications found", 14, false, foreground);
+            empty.setPadding(dp(12), dp(18), dp(12), dp(18));
+            simplePanel.addView(empty);
+        }
     }
 
-    private void renderFull(int foreground, int background) {
+    private int darkAccent() { return ACCENT; }
+
+    private void renderFull(int textColor, int pageColor) {
         if (LauncherPrefs.EXTENDED.equals(prefs.mode())) {
             TextView hint = label("Extended workspace · custom visuals", 13, false, ACCENT);
             root.addView(hint);
         }
-        TextView drawerTitle = label("Applications", 18, true, foreground);
+        TextView drawerTitle = label("Applications", 18, true, textColor);
         drawerTitle.setPadding(0, dp(12), 0, dp(8));
         root.addView(drawerTitle);
         if ("list".equals(prefs.presentation())) {
             ListView list = new ListView(this);
-            list.setAdapter(new AppAdapter(false, foreground));
+            appAdapter = new AppAdapter(false, textColor);
+            list.setAdapter(appAdapter);
             root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
         } else {
             GridView grid = new GridView(this);
             grid.setNumColumns(4);
             grid.setVerticalSpacing(dp(10));
             grid.setHorizontalSpacing(dp(6));
-            grid.setAdapter(new AppAdapter(true, foreground));
+            appAdapter = new AppAdapter(true, textColor);
+            grid.setAdapter(appAdapter);
             root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
         }
     }
 
     private void loadApps() {
         apps.clear();
+        visibleApps.clear();
         Intent query = new Intent(Intent.ACTION_MAIN, null);
         query.addCategory(Intent.CATEGORY_LAUNCHER);
-        List<ResolveInfo> found = getPackageManager().queryIntentActivities(query, 0);
-        apps.addAll(found);
-        Collections.sort(apps, Comparator.comparing(a -> a.loadLabel(getPackageManager()).toString().toLowerCase()));
+        apps.addAll(getPackageManager().queryIntentActivities(query, 0));
+        Collections.sort(apps, Comparator.comparing(a -> a.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT)));
         if ("reverse".equals(prefs.sorting())) Collections.reverse(apps);
+        visibleApps.addAll(apps);
+        appAdapter = null;
+        simplePanel = null;
     }
 
     private void showActions() {
@@ -150,13 +227,25 @@ public class MainActivity extends Activity {
     private void appOptions(ResolveInfo app) {
         new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(new String[]{"Open", "App info"}, (d, which) -> {
             if (which == 0) launch(app);
-            else { Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS); i.setData(android.net.Uri.parse("package:" + app.activityInfo.packageName)); startActivity(i); }
+            else {
+                Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                i.setData(android.net.Uri.parse("package:" + app.activityInfo.packageName));
+                startActivity(i);
+            }
         }).show();
     }
 
     private void launch(ResolveInfo app) {
         Intent i = getPackageManager().getLaunchIntentForPackage(app.activityInfo.packageName);
         if (i != null) startActivity(i);
+    }
+
+    private ImageView appIcon(ResolveInfo app, int sizeDp) {
+        ImageView image = new ImageView(this);
+        image.setImageDrawable(app.loadIcon(getPackageManager()));
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
+        return image;
     }
 
     private String modeName() {
@@ -166,28 +255,48 @@ public class MainActivity extends Activity {
     }
 
     private TextView label(String text, int size, boolean bold, int color) {
-        TextView v = new TextView(this); v.setText(text); v.setTextSize(size); v.setTextColor(color);
-        if (bold) v.setTypeface(Typeface.DEFAULT, Typeface.BOLD); return v;
+        TextView v = new TextView(this);
+        v.setText(text);
+        v.setTextSize(size);
+        v.setTextColor(color);
+        if (bold) v.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        return v;
     }
+
     private GradientDrawable round(int color, int radius) {
-        GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); return d;
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(radius));
+        return d;
     }
+
     private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
     private final class AppAdapter extends BaseAdapter {
-        private final boolean grid; private final int color;
+        private final boolean grid;
+        private final int color;
         AppAdapter(boolean grid, int color) { this.grid = grid; this.color = color; }
-        public int getCount() { return apps.size(); }
-        public Object getItem(int p) { return apps.get(p); }
+        public int getCount() { return visibleApps.size(); }
+        public Object getItem(int p) { return visibleApps.get(p); }
         public long getItemId(int p) { return p; }
         public View getView(int p, View convert, ViewGroup parent) {
-            ResolveInfo app = apps.get(p);
+            ResolveInfo app = visibleApps.get(p);
             LinearLayout cell = new LinearLayout(MainActivity.this);
-            cell.setGravity(Gravity.CENTER); cell.setOrientation(LinearLayout.VERTICAL); cell.setPadding(dp(5), dp(8), dp(5), dp(8));
-            TextView icon = label("◇", 25, true, ACCENT); cell.addView(icon);
+            cell.setGravity(Gravity.CENTER);
+            cell.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            cell.setPadding(dp(8), dp(8), dp(8), dp(8));
+            ImageView icon = appIcon(app, grid ? 42 : 36);
+            cell.addView(icon);
             TextView name = label(app.loadLabel(getPackageManager()).toString(), 12, false, color);
-            name.setGravity(Gravity.CENTER); cell.addView(name);
-            cell.setOnClickListener(v -> launch(app)); cell.setOnLongClickListener(v -> { appOptions(app); return true; });
+            name.setGravity(grid ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+            name.setMaxLines(2);
+            LinearLayout.LayoutParams nameParams = grid
+                ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (grid) nameParams.topMargin = dp(5); else nameParams.leftMargin = dp(12);
+            cell.addView(name, nameParams);
+            cell.setOnClickListener(v -> launch(app));
+            cell.setOnLongClickListener(v -> { appOptions(app); return true; });
             return cell;
         }
     }
