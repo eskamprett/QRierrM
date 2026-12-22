@@ -17,8 +17,6 @@ final class LauncherPrefs {
     String mode() { return prefs.getString("mode", ""); }
     String language() { return prefs.getString("language", "en"); }
     void setLanguage(String value) { prefs.edit().putString("language", value).apply(); }
-    String language() { return prefs.getString("language", "en"); }
-    void setLanguage(String value) { prefs.edit().putString("language", value).apply(); }
     void setMode(String mode) { prefs.edit().putString("mode", mode).apply(); }
     boolean isDark() { return prefs.getBoolean("dark", true); }
     void setDark(boolean dark) { prefs.edit().putBoolean("dark", dark).apply(); }
