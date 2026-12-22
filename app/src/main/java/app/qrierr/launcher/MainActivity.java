@@ -1139,6 +1139,8 @@ public class MainActivity extends Activity {
                     copyFile(source, target);
                     prefs.setWallpaperUri(android.net.Uri.fromFile(target).toString());
                 }
+            } else {
+                prefs.setWallpaperUri(null);
             }
         }
         org.json.JSONObject mappings = manifest.optJSONObject("iconMappings");
@@ -1351,7 +1353,9 @@ public class MainActivity extends Activity {
         addSettingsSection(content, isIndonesian() ? "TAMPILAN APLIKASI" : "APP DISPLAY", surface, ink, muted);
         addSettingsRow(content, "▦", isIndonesian() ? "Tata letak" : "Layout", "grid".equals(prefs.presentation()) ? "Grid" : "List", surface, ink, muted, () -> { prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid"); showSettings(); });
         addSettingsRow(content, "↕", isIndonesian() ? "Urutan aplikasi" : "App order", "reverse".equals(prefs.sorting()) ? "Z–A" : "A–Z", surface, ink, muted, () -> { prefs.setSorting("name".equals(prefs.sorting()) ? "reverse" : "name"); showSettings(); });
-        addSettingsRow(content, "▣", isIndonesian() ? "Arah ubin Simple" : "Simple tile direction", "horizontal".equals(prefs.orientation()) ? (isIndonesian() ? "Mendatar" : "Horizontal") : (isIndonesian() ? "Vertikal" : "Vertical"), surface, ink, muted, () -> { prefs.setOrientation("vertical".equals(prefs.orientation()) ? "horizontal" : "vertical"); showSettings(); });
+        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+            addSettingsRow(content, "▣", isIndonesian() ? "Arah ubin Simple" : "Simple tile direction", "horizontal".equals(prefs.orientation()) ? (isIndonesian() ? "Mendatar" : "Horizontal") : (isIndonesian() ? "Vertikal" : "Vertical"), surface, ink, muted, () -> { prefs.setOrientation("vertical".equals(prefs.orientation()) ? "horizontal" : "vertical"); showSettings(); });
+        }
         addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape", new String[]{"Rounded","Circle","Square"}[prefs.iconShape()], surface, ink, muted, () -> { prefs.setIconShape((prefs.iconShape()+1)%3); showSettings(); });
         addSettingsRow(content, "◌", isIndonesian() ? "Bingkai ikon" : "Icon border", prefs.iconBorderEnabled() ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"), surface, ink, muted, () -> { prefs.setIconBorderEnabled(!prefs.iconBorderEnabled()); showSettings(); });
         addSettingsRow(content, "✎", isIndonesian() ? "Warna bingkai" : "Border color", prefs.iconBorderColor(), surface, ink, muted, () -> chooseIconBorderColorFromSettings());
