@@ -651,19 +651,50 @@ public class MainActivity extends Activity {
     private void attachWidgetActions(AppWidgetHostView view, int id) {
         view.setOnLongClickListener(v -> {
             new AlertDialog.Builder(this)
-                .setTitle(isIndonesian() ? "Widget" : "Widget")
-                .setMessage(isIndonesian() ? "Hapus widget ini dari Home?" : "Remove this widget from Home?")
-                .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
-                .setPositiveButton(isIndonesian() ? "Hapus" : "Remove", (dialog, which) -> {
-                    java.util.Set<String> ids = new java.util.HashSet<>(getSharedPreferences("qrierr_widgets", MODE_PRIVATE)
-                        .getStringSet("ids", new java.util.HashSet<>()));
-                    ids.remove(String.valueOf(id));
-                    getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().putStringSet("ids", ids).apply();
-                    widgetHost.deleteAppWidgetId(id);
-                    render();
+                .setTitle(isIndonesian() ? "Kelola widget" : "Manage widget")
+                .setItems(isIndonesian() ? new String[]{"Ubah ukuran", "Hapus widget"} : new String[]{"Resize widget", "Remove widget"}, (dialog, which) -> {
+                    if (which == 0) resizeWidget(view);
+                    else {
+                        java.util.Set<String> ids = new java.util.HashSet<>(getSharedPreferences("qrierr_widgets", MODE_PRIVATE)
+                            .getStringSet("ids", new java.util.HashSet<>()));
+                        ids.remove(String.valueOf(id));
+                        getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().putStringSet("ids", ids).apply();
+                        widgetHost.deleteAppWidgetId(id);
+                        render();
+                    }
                 }).show();
             return true;
         });
+    }
+
+    private void resizeWidget(AppWidgetHostView view) {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(8), dp(18), dp(8));
+        SeekBar width = new SeekBar(this);
+        SeekBar height = new SeekBar(this);
+        width.setMax(100); height.setMax(100);
+        width.setProgress(75); height.setProgress(60);
+        panel.addView(label(isIndonesian() ? "Lebar" : "Width", 13, true, foreground));
+        panel.addView(width);
+        panel.addView(label(isIndonesian() ? "Tinggi" : "Height", 13, true, foreground));
+        panel.addView(height);
+        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Ukuran widget" : "Widget size")
+            .setView(panel)
+            .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", (dialog, which) -> {
+                int minWidth = dp(120 + width.getProgress() * 2);
+                int minHeight = dp(100 + height.getProgress() * 3);
+                if (Build.VERSION.SDK_INT >= 16) {
+                    Bundle options = new Bundle();
+                    options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, minWidth);
+                    options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minWidth);
+                    options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, minHeight);
+                    options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minHeight);
+                    view.updateAppWidgetSize(options, minWidth, minHeight, minWidth, minHeight);
+                }
+                view.setMinimumHeight(minHeight);
+                view.requestLayout();
+            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
     }
 
     private void restoreAndroidWidgets() {
