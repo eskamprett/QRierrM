@@ -247,22 +247,7 @@ public class MainActivity extends Activity {
         }
         root.setOnLongClickListener(v -> { showActions(); return true; });
         loadApps();
-        if (!simpleMode) {
-            searchField = new EditText(this);
-            searchField.setSingleLine(true);
-            searchField.setTextSize(14);
-            searchField.setTextColor(foreground);
-            searchField.setHintTextColor(dark ? Color.LTGRAY : Color.GRAY);
-            searchField.setHint(isIndonesian() ? "Cari aplikasi" : "Search applications");
-            searchField.setPadding(dp(12), dp(8), dp(12), dp(8));
-            searchField.setBackground(round(dark ? Color.rgb(42,38,34) : Color.WHITE, 14));
-            root.addView(searchField, new LinearLayout.LayoutParams(-1, dp(46)));
-            searchField.addTextChangedListener(new TextWatcher() {
-                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-                public void onTextChanged(CharSequence s, int start, int before, int count) { filterApps(s.toString()); }
-                public void afterTextChanged(Editable e) {}
-            });
-        }
+        // Complete/Extended search belongs to the app drawer, not the home workspace.
         renderFolderDockRows();
         if (simpleMode) renderSimple(foreground, background);
         else renderFull(foreground, background);
