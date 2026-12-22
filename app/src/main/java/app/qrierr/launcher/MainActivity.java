@@ -52,6 +52,8 @@ public class MainActivity extends Activity {
     private final List<ResolveInfo> visibleApps = new ArrayList<>();
     private BaseAdapter appAdapter;
     private EditText searchField;
+    private static final int PICK_CUSTOM_ICON_REQUEST = 4103;
+    private String pendingCustomIconPackage;
     private int foreground;
     private int background;
 
@@ -79,6 +81,16 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_CUSTOM_ICON_REQUEST) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null && pendingCustomIconPackage != null) {
+                android.net.Uri uri = data.getData();
+                try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
+                prefs.setCustomIconUri(pendingCustomIconPackage, uri.toString());
+                pendingCustomIconPackage = null;
+                render();
+            }
+            return;
+        }
         if (requestCode == PICK_WIDGET_REQUEST) {
             if (resultCode != RESULT_OK || data == null) {
                 if (pendingPickWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) widgetHost.deleteAppWidgetId(pendingPickWidgetId);
@@ -333,10 +345,12 @@ public class MainActivity extends Activity {
 
     private void appOptions(ResolveInfo app) {
         String lockAction = prefs.isAppLocked(app.activityInfo.packageName) ? "Unlock in QRierrM" : "Lock in QRierrM";
-        new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(new String[]{"Open", "App info", lockAction, "Uninstall"}, (d, which) -> {
+        new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(new String[]{"Open", "App info", lockAction, "Uninstall", "Choose custom icon (PNG / GIF / JPEG)", "Reset custom icon"}, (d, which) -> {
             if (which == 0) launch(app);
             else if (which == 2) toggleAppLock(app);
             else if (which == 3) requestUninstall(app);
+            else if (which == 4) chooseCustomIcon(app);
+            else if (which == 5) { prefs.setCustomIconUri(app.activityInfo.packageName, null); render(); }
             else {
                 Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
                 i.setData(android.net.Uri.parse("package:" + app.activityInfo.packageName));
@@ -475,6 +489,17 @@ public class MainActivity extends Activity {
         catch (Exception e) { showMessage("Android did not provide an uninstall screen for this app."); }
     }
 
+    private void chooseCustomIcon(ResolveInfo app) {
+        pendingCustomIconPackage = app.activityInfo.packageName;
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("image/*");
+        pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/png", "image/gif", "image/jpeg"});
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(pick, PICK_CUSTOM_ICON_REQUEST); }
+        catch (Exception e) { pendingCustomIconPackage = null; showMessage("No compatible image picker is available."); }
+    }
+
     private void chooseIconBorderColor() {
         EditText input = new EditText(this);
         input.setSingleLine(true);
@@ -505,7 +530,11 @@ public class MainActivity extends Activity {
 
     private ImageView appIcon(ResolveInfo app, int sizeDp) {
         ImageView image = new ImageView(this);
-        image.setImageDrawable(app.loadIcon(getPackageManager()));
+        String customUri = prefs.customIconUri(app.activityInfo.packageName);
+        if (customUri != null) {
+            try { image.setImageURI(android.net.Uri.parse(customUri)); }
+            catch (Exception e) { image.setImageDrawable(app.loadIcon(getPackageManager())); }
+        } else image.setImageDrawable(app.loadIcon(getPackageManager()));
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         if (prefs.iconBorderEnabled()) {
             GradientDrawable border = new GradientDrawable();
