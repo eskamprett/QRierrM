@@ -1187,8 +1187,24 @@ public class MainActivity extends Activity {
         String[] names = new String[apps.size()];
         for (int i = 0; i < apps.size(); i++) names[i] = apps.get(i).loadLabel(getPackageManager()).toString();
         new AlertDialog.Builder(this).setTitle("Choose app to customize")
-            .setItems(names, (dialog, which) -> chooseCustomIcon(apps.get(which)))
+            .setItems(names, (dialog, which) -> showThemeIconActions(apps.get(which)))
             .setNegativeButton("Cancel", null).show();
+    }
+
+    private void showThemeIconActions(ResolveInfo app) {
+        String packageName = app.activityInfo.packageName;
+        String existing = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).getString(packageName, null);
+        String[] actions = existing == null
+            ? new String[]{"Choose replacement image"}
+            : new String[]{"Choose replacement image", "Restore original app icon"};
+        new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager()))
+            .setItems(actions, (dialog, which) -> {
+                if (which == 0) chooseCustomIcon(app);
+                else {
+                    getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit().remove(packageName).apply();
+                    render();
+                }
+            }).setNegativeButton("Cancel", null).show();
     }
 
     private void copyFile(File source, File destination) throws java.io.IOException {
