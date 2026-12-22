@@ -219,7 +219,7 @@ public class MainActivity extends Activity {
     }
 
     private void showSettings() {
-        String[] options = {"Change mode", "Dark / Light theme", "App layout: Grid / List", "App order: A–Z / Z–A", "Simple tiles: Vertical / Horizontal", "Tile shape: Rounded / Circle / Square", "Set / change App Lock PIN", "Open App Manager", "Freezer information"};
+        String[] options = {"Change mode", "Dark / Light theme", "App layout: Grid / List", "App order: A–Z / Z–A", "Simple tiles: Vertical / Horizontal", "Tile shape: Rounded / Circle / Square", "Set / change App Lock PIN", "Open App Manager", "Freezer information", "Toggle icon borders", "Set icon border HEX color", "Icon shape: Rounded / Circle / Square"};
         new AlertDialog.Builder(this).setTitle("Launcher settings").setItems(options, (d, which) -> {
             if (which == 0) { showModePicker(false); return; }
             if (which == 1) prefs.setDark(!prefs.isDark());
@@ -230,6 +230,9 @@ public class MainActivity extends Activity {
             if (which == 6) { setOrChangePin(); return; }
             if (which == 7) { showAppManager(); return; }
             if (which == 8) { showFreezerLimits(); return; }
+            if (which == 9) prefs.setIconBorderEnabled(!prefs.iconBorderEnabled());
+            if (which == 10) { chooseIconBorderColor(); return; }
+            if (which == 11) prefs.setIconShape((prefs.iconShape() + 1) % 3);
             render();
         }).show();
     }
@@ -373,6 +376,23 @@ public class MainActivity extends Activity {
         catch (Exception e) { showMessage("Android did not provide an uninstall screen for this app."); }
     }
 
+    private void chooseIconBorderColor() {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint("#A47449");
+        input.setText(prefs.iconBorderColor());
+        new AlertDialog.Builder(this).setTitle("Icon border color (HEX)").setView(input)
+            .setPositiveButton("Apply", (d, w) -> {
+                String value = input.getText().toString().trim();
+                try {
+                    if (!value.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException();
+                    Color.parseColor(value);
+                    prefs.setIconBorderColor(value.toUpperCase(Locale.ROOT));
+                    render();
+                } catch (IllegalArgumentException e) { showMessage("Enter a valid HEX color, for example #A47449."); }
+            }).setNegativeButton("Cancel", null).show();
+    }
+
     private void showFreezerLimits() {
         new AlertDialog.Builder(this).setTitle("Freezer · Android limitation")
             .setMessage("A regular launcher cannot suspend or freeze other apps silently. QRierrM can open Android App Info so you can use system-provided controls where available. True managed freezing requires device-owner privileges, which are not enabled by this app.")
@@ -388,6 +408,18 @@ public class MainActivity extends Activity {
         ImageView image = new ImageView(this);
         image.setImageDrawable(app.loadIcon(getPackageManager()));
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        if (prefs.iconBorderEnabled()) {
+            GradientDrawable border = new GradientDrawable();
+            border.setColor(Color.TRANSPARENT);
+            int radius = prefs.iconShape() == 1 ? dp(sizeDp) : prefs.iconShape() == 2 ? dp(3) : dp(10);
+            border.setCornerRadius(radius);
+            int borderColor;
+            try { borderColor = Color.parseColor(prefs.iconBorderColor()); }
+            catch (IllegalArgumentException e) { borderColor = ACCENT; }
+            border.setStroke(dp(2), borderColor);
+            image.setBackground(border);
+            image.setPadding(dp(4), dp(4), dp(4), dp(4));
+        }
         image.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
         return image;
     }
