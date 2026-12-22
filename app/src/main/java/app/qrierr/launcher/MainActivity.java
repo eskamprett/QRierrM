@@ -215,9 +215,13 @@ public class MainActivity extends Activity {
                 try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
                 try {
                     String mime = getContentResolver().getType(uri);
-                    String extension = "image/png".equals(mime) ? ".png"
-                        : ("image/gif".equals(mime) ? ".gif"
-                        : ("image/svg+xml".equals(mime) ? ".svg" : ".jpg"));
+                    String sourceName = uri.getLastPathSegment() == null ? "" : uri.getLastPathSegment().toLowerCase(Locale.ROOT);
+                    String extension;
+                    if ("image/png".equals(mime) || sourceName.endsWith(".png")) extension = ".png";
+                    else if ("image/gif".equals(mime) || sourceName.endsWith(".gif")) extension = ".gif";
+                    else if ("image/jpeg".equals(mime) || sourceName.endsWith(".jpg") || sourceName.endsWith(".jpeg")) extension = ".jpg";
+                    else if ("image/svg+xml".equals(mime) || sourceName.endsWith(".svg")) extension = ".svg";
+                    else throw new java.io.IOException("Only PNG, JPG, JPEG, GIF and SVG images are supported.");
                     File directory = new File(getFilesDir(), "theme-icons");
                     if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create theme icon storage.");
                     String filename = pendingCustomIconPackage.replaceAll("[^A-Za-z0-9._-]", "_") + extension;
