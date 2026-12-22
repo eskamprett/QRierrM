@@ -254,6 +254,12 @@ public class MainActivity extends Activity {
         addBottomMenuButton();
     }
 
+    private void sortApps() {
+        Collections.sort(apps, Comparator.comparing(
+            a -> a.loadLabel(getPackageManager()).toString().trim().toLowerCase(Locale.ROOT)));
+        if ("reverse".equals(prefs.sorting())) Collections.reverse(apps);
+    }
+
     private void filterApps(String query) {
         visibleApps.clear();
         String needle = query.trim().toLowerCase(Locale.ROOT);
@@ -364,7 +370,47 @@ public class MainActivity extends Activity {
         drawerHandle.setOnClickListener(v -> showAppDrawer(textColor));
     }
 
+    private void dialogSafeRefreshDrawer(String query, int textColor, LinearLayout drawer) {
+        // Rebuild the list host in-place while retaining the current query.
+        View oldHost = null;
+        for (int i = 0; i < drawer.getChildCount(); i++) {
+            View child = drawer.getChildAt(i);
+            if (child instanceof FrameLayout) { oldHost = child; break; }
+        }
+        if (!(oldHost instanceof FrameLayout)) return;
+        FrameLayout host = (FrameLayout) oldHost;
+        host.removeAllViews();
+        View list;
+        if ("list".equals(prefs.presentation())) {
+            ListView view = new ListView(this);
+            view.setDivider(new ColorDrawable(Color.TRANSPARENT));
+            view.setDividerHeight(dp(1));
+            appAdapter = new AppAdapter(false, textColor);
+            view.setAdapter(appAdapter);
+            list = view;
+        } else {
+            GridView view = new GridView(this);
+            view.setNumColumns(4);
+            view.setVerticalSpacing(dp(10));
+            view.setHorizontalSpacing(dp(6));
+            view.setSelector(android.R.color.transparent);
+            appAdapter = new AppAdapter(true, textColor);
+            view.setAdapter(appAdapter);
+            list = view;
+        }
+        host.addView(list, new FrameLayout.LayoutParams(-1, -1));
+        filterApps(query);
+        for (int i = 0; i < drawer.getChildCount(); i++) {
+            View child = drawer.getChildAt(i);
+            if (child instanceof LinearLayout && ((LinearLayout) child).getChildCount() >= 2) {
+                View first = ((LinearLayout) child).getChildAt(0);
+                if (first instanceof TextView) ((TextView) first).setText("list".equals(prefs.presentation()) ? "☷  List" : "▦  Grid");
+            }
+        }
+    }
+
     private void showAppDrawer(int textColor) {
+        filterApps("");
         LinearLayout drawer = new LinearLayout(this);
         drawer.setOrientation(LinearLayout.VERTICAL);
         drawer.setPadding(dp(16), dp(12), dp(16), dp(8));
@@ -380,6 +426,27 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(46));
         searchParams.topMargin = dp(8);
         drawer.addView(search, searchParams);
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        TextView layoutToggle = label("list".equals(prefs.presentation()) ? "☷  List" : "▦  Grid", 12, true, textColor);
+        TextView sortToggle = label("reverse".equals(prefs.sorting()) ? "Z–A  ⇅" : "A–Z  ⇅", 12, true, textColor);
+        layoutToggle.setPadding(dp(12), dp(9), dp(12), dp(9));
+        sortToggle.setPadding(dp(12), dp(9), dp(12), dp(9));
+        controls.addView(layoutToggle);
+        controls.addView(sortToggle);
+        LinearLayout.LayoutParams controlsParams = new LinearLayout.LayoutParams(-1, -2);
+        controlsParams.topMargin = dp(4);
+        drawer.addView(controls, controlsParams);
+        layoutToggle.setOnClickListener(v -> {
+            prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
+            dialogSafeRefreshDrawer(search.getText().toString(), textColor, drawer);
+        });
+        sortToggle.setOnClickListener(v -> {
+            prefs.setSorting("reverse".equals(prefs.sorting()) ? "name" : "reverse");
+            sortApps();
+            filterApps(search.getText().toString());
+            sortToggle.setText("reverse".equals(prefs.sorting()) ? "Z–A  ⇅" : "A–Z  ⇅");
+        });
         FrameLayout listHost = new FrameLayout(this);
         LinearLayout.LayoutParams hostParams = new LinearLayout.LayoutParams(-1, 0, 1f);
         hostParams.topMargin = dp(8);
@@ -420,8 +487,7 @@ public class MainActivity extends Activity {
         Intent query = new Intent(Intent.ACTION_MAIN, null);
         query.addCategory(Intent.CATEGORY_LAUNCHER);
         apps.addAll(getPackageManager().queryIntentActivities(query, 0));
-        Collections.sort(apps, Comparator.comparing(a -> a.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT)));
-        if ("reverse".equals(prefs.sorting())) Collections.reverse(apps);
+        sortApps();
         for (ResolveInfo app : apps) if (!prefs.isHidden(app.activityInfo.packageName) && prefs.folderFor(app.activityInfo.packageName).isEmpty()) visibleApps.add(app);
         appAdapter = null;
         simplePanel = null;
@@ -608,7 +674,7 @@ public class MainActivity extends Activity {
                 down[0] = event.getRawX();
                 down[1] = event.getRawY();
                 dragging[0] = false;
-                return false;
+                return true;
             }
             if (event.getAction() == android.view.MotionEvent.ACTION_MOVE && !dragging[0]) {
                 float dx = event.getRawX() - down[0];
@@ -625,7 +691,8 @@ public class MainActivity extends Activity {
             if (event.getAction() == android.view.MotionEvent.ACTION_UP || event.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
                 boolean wasDragging = dragging[0];
                 dragging[0] = false;
-                return wasDragging;
+                if (!wasDragging && event.getAction() == android.view.MotionEvent.ACTION_UP) view.performClick();
+                return true;
             }
             return dragging[0];
         });
