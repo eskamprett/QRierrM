@@ -17,6 +17,7 @@ import android.widget.GridView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
+import android.widget.ScrollView;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -86,7 +87,10 @@ public class MainActivity extends Activity {
             tile.setOnClickListener(v -> launch(app));
             tile.setOnLongClickListener(v -> { appOptions(app); return true; });
         }
-        root.addView(panel, new LinearLayout.LayoutParams(-1, 0, 1f));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(panel);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
 
     private void renderFull(int foreground, int background) {
@@ -118,7 +122,7 @@ public class MainActivity extends Activity {
         List<ResolveInfo> found = getPackageManager().queryIntentActivities(query, 0);
         apps.addAll(found);
         Collections.sort(apps, Comparator.comparing(a -> a.loadLabel(getPackageManager()).toString().toLowerCase()));
-        if ("date".equals(prefs.sorting())) Collections.reverse(apps);
+        if ("reverse".equals(prefs.sorting())) Collections.reverse(apps);
     }
 
     private void showActions() {
@@ -131,12 +135,12 @@ public class MainActivity extends Activity {
     }
 
     private void showSettings() {
-        String[] options = {"Change mode", "Dark / Light theme", "App layout: Grid / List", "App order: Name / Reverse", "Simple tiles: Vertical / Horizontal", "Tile shape: Rounded / Circle / Square"};
+        String[] options = {"Change mode", "Dark / Light theme", "App layout: Grid / List", "App order: A–Z / Z–A", "Simple tiles: Vertical / Horizontal", "Tile shape: Rounded / Circle / Square"};
         new AlertDialog.Builder(this).setTitle("Launcher settings").setItems(options, (d, which) -> {
             if (which == 0) { showModePicker(false); return; }
             if (which == 1) prefs.setDark(!prefs.isDark());
             if (which == 2) prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
-            if (which == 3) prefs.setSorting("name".equals(prefs.sorting()) ? "date" : "name");
+            if (which == 3) prefs.setSorting("name".equals(prefs.sorting()) ? "reverse" : "name");
             if (which == 4) prefs.setOrientation("vertical".equals(prefs.orientation()) ? "horizontal" : "vertical");
             if (which == 5) prefs.setTileShape((prefs.tileShape() + 1) % 3);
             render();
