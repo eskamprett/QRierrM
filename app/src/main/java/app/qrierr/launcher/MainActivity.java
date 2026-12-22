@@ -268,8 +268,13 @@ public class MainActivity extends Activity {
     private void toggleAppLock(ResolveInfo app) {
         String packageName = app.activityInfo.packageName;
         if (prefs.isAppLocked(packageName)) {
-            prefs.setAppLocked(packageName, false);
-            appOptions(app);
+            showPinEntry("Enter PIN to unlock this app", pin -> {
+                boolean valid = appLock.verify(pin);
+                java.util.Arrays.fill(pin, (char) 0);
+                if (!valid) { showMessage("Incorrect PIN."); return; }
+                prefs.setAppLocked(packageName, false);
+                showMessage("App Lock disabled for " + app.loadLabel(getPackageManager()) + ".");
+            });
             return;
         }
         if (!appLock.hasPin()) {
