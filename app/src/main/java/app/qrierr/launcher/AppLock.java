@@ -30,6 +30,8 @@ final class AppLock {
             .putInt("failed_attempts", 0)
             .putLong("locked_until", 0L)
             .apply();
+        java.util.Arrays.fill(salt, (byte) 0);
+        java.util.Arrays.fill(hash, (byte) 0);
     }
 
     boolean isLockedOut() {
@@ -48,7 +50,8 @@ final class AppLock {
             String hashText = store.getString("pin_hash", null);
             if (saltText == null || hashText == null) return false;
             byte[] expected = Base64.decode(hashText, Base64.NO_WRAP);
-            byte[] actual = derive(pin, Base64.decode(saltText, Base64.NO_WRAP));
+            byte[] salt = Base64.decode(saltText, Base64.NO_WRAP);
+            byte[] actual = derive(pin, salt);
             try {
                 if (expected.length != actual.length) return false;
                 int diff = 0;
@@ -57,6 +60,7 @@ final class AppLock {
             } finally {
                 java.util.Arrays.fill(expected, (byte) 0);
                 java.util.Arrays.fill(actual, (byte) 0);
+                java.util.Arrays.fill(salt, (byte) 0);
             }
         } catch (Exception ignored) {
             valid = false;
@@ -82,7 +86,6 @@ final class AppLock {
             return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
         } finally {
             spec.clearPassword();
-            java.util.Arrays.fill(salt, (byte) 0);
         }
     }
 }
