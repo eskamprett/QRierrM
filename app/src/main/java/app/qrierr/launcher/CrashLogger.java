@@ -73,6 +73,8 @@ final class CrashLogger {
 
     private static void flushPending(Context context) {
         if (context == null) return;
+        String tree = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TREE_KEY, null);
+        if (tree == null) return;
         File internal = new File(context.getFilesDir(), "crash-logs");
         File[] logs = internal.listFiles((dir, name) -> name.endsWith(".log"));
         if (logs == null) return;
