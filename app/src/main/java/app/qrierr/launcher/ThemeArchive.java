@@ -165,6 +165,16 @@ final class ThemeArchive {
         return manifest;
     }
 
+    static JSONObject readManifest(File themeDirectory) throws IOException {
+        File file = new File(themeDirectory, MANIFEST);
+        if (!file.isFile() || file.length() > 256 * 1024) throw new IOException("Theme manifest is missing or oversized.");
+        try (InputStream in = new FileInputStream(file)) {
+            return new JSONObject(new String(readBounded(in, 256 * 1024), StandardCharsets.UTF_8));
+        } catch (JSONException e) {
+            throw new IOException("Invalid saved theme manifest.", e);
+        }
+    }
+
     private static void validateManifest(JSONObject manifest, Set<String> actualAssets) throws IOException {
         if (!"qrierrm-theme".equals(manifest.optString("format")) || manifest.optInt("version", -1) != 1
                 || manifest.optString("name").trim().isEmpty()) {
