@@ -161,7 +161,7 @@ public class MainActivity extends Activity {
         String needle = query.trim().toLowerCase(Locale.ROOT);
         for (ResolveInfo app : apps) {
             String name = app.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT);
-            if (needle.isEmpty() || name.contains(needle)) visibleApps.add(app);
+            if (!prefs.isHidden(app.activityInfo.packageName) && (needle.isEmpty() || name.contains(needle))) visibleApps.add(app);
         }
         if (appAdapter != null) appAdapter.notifyDataSetChanged();
         if (simplePanel != null) rebuildSimpleTiles();
@@ -345,12 +345,14 @@ public class MainActivity extends Activity {
 
     private void appOptions(ResolveInfo app) {
         String lockAction = prefs.isAppLocked(app.activityInfo.packageName) ? "Unlock in QRierrM" : "Lock in QRierrM";
-        new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(new String[]{"Open", "App info", lockAction, "Uninstall", "Choose custom icon (PNG / GIF / JPEG)", "Reset custom icon"}, (d, which) -> {
+        String hideAction = prefs.isHidden(app.activityInfo.packageName) ? "Show in QRierrM" : "Hide from QRierrM";
+        new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(new String[]{"Open", "App info", lockAction, "Uninstall", "Choose custom icon (PNG / GIF / JPEG)", "Reset custom icon", hideAction}, (d, which) -> {
             if (which == 0) launch(app);
             else if (which == 2) toggleAppLock(app);
             else if (which == 3) requestUninstall(app);
             else if (which == 4) chooseCustomIcon(app);
             else if (which == 5) { prefs.setCustomIconUri(app.activityInfo.packageName, null); render(); }
+            else if (which == 6) { prefs.setHidden(app.activityInfo.packageName, !prefs.isHidden(app.activityInfo.packageName)); render(); }
             else {
                 Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
                 i.setData(android.net.Uri.parse("package:" + app.activityInfo.packageName));
