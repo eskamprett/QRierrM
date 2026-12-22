@@ -1082,7 +1082,7 @@ public class MainActivity extends Activity {
             ? new String[]{"Ekspor tema saat ini", "Impor tema .qrierrm.theme", "Edit ikon aplikasi"}
             : new String[]{"Export current theme", "Import .qrierrm.theme", "Edit app icons"};
         new AlertDialog.Builder(this).setTitle("Theme Manager").setItems(actions, (dialog, which) -> {
-            if (which == 0) exportCurrentTheme();
+            if (which == 0) promptThemeExportName();
             else if (which == 2) showThemeIconEditor();
             else {
                 Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -1096,7 +1096,24 @@ public class MainActivity extends Activity {
         }).setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).show();
     }
 
-    private void exportCurrentTheme() {
+    private void promptThemeExportName() {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText("QRierrM Theme");
+        input.setHint(isIndonesian() ? "Nama tema" : "Theme name");
+        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Simpan tema" : "Save theme")
+            .setView(input)
+            .setPositiveButton(isIndonesian() ? "Ekspor" : "Export", (dialog, which) -> {
+                String name = input.getText().toString().trim();
+                if (name.isEmpty() || name.length() > 48) {
+                    showMessage("Theme name must contain 1–48 characters.");
+                    return;
+                }
+                exportCurrentTheme(name);
+            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+    }
+
+    private void exportCurrentTheme(String themeName) {
         try {
             org.json.JSONObject settings = new org.json.JSONObject();
             settings.put("dark", prefs.isDark());
@@ -1108,7 +1125,8 @@ public class MainActivity extends Activity {
             settings.put("wallpaperDimOpacity", prefs.wallpaperDimOpacity());
             File directory = new File(getCacheDir(), "theme-export");
             if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create export directory.");
-            pendingThemeExport = new File(directory, "QRierrM-Theme" + ThemeArchive.EXTENSION);
+            String filename = themeName.replaceAll("[^A-Za-z0-9._-]", "_");
+            pendingThemeExport = new File(directory, filename + ThemeArchive.EXTENSION);
             org.json.JSONObject iconMappings = new org.json.JSONObject();
             java.util.Map<String, File> media = new java.util.HashMap<>();
             java.io.File iconDirectory = new File(getFilesDir(), "theme-icons");
@@ -1122,7 +1140,7 @@ public class MainActivity extends Activity {
                     iconMappings.put(entry.getKey(), archivePath);
                 }
             }
-            ThemeArchive.exportTheme(pendingThemeExport, "QRierrM Theme", settings, iconMappings, media);
+            ThemeArchive.exportTheme(pendingThemeExport, themeName, settings, iconMappings, media);
             Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             create.addCategory(Intent.CATEGORY_OPENABLE);
             create.setType("application/zip");
