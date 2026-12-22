@@ -75,7 +75,9 @@ public class MainActivity extends Activity {
         render();
     }
 
-    private AlertDialog modeDialog;\n\n    private void showModePicker(boolean firstRun) {
+    private AlertDialog modeDialog;
+
+    private void showModePicker(boolean firstRun) {
         boolean dark = prefs.isDark();
         int ink = dark ? Color.WHITE : Color.rgb(35,31,27);
         int surface = dark ? Color.rgb(38,34,30) : Color.WHITE;
