@@ -193,6 +193,11 @@ final class ThemeArchive {
             catch (IOException e) { throw new IOException("Invalid asset reference in manifest.", e); }
         }
         if (!expected.equals(actualAssets)) throw new IOException("Theme asset list does not match archive contents.");
+        String wallpaperAsset = settings.optString("wallpaperAsset", "");
+        if (!wallpaperAsset.isEmpty()) {
+            String normalizedWallpaper = normalizeAssetPath(wallpaperAsset);
+            if (!expected.contains(normalizedWallpaper)) throw new IOException("Wallpaper asset is missing from the archive.");
+        }
         for (java.util.Iterator<String> keys = mappings.keys(); keys.hasNext();) {
             String packageName = keys.next();
             String path = mappings.optString(packageName, "");
