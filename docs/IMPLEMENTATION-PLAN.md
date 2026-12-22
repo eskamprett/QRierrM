@@ -31,7 +31,7 @@
 3. **Visual customization — partial:** icon border toggle, rounded/circle/square shape and HEX border color committed; hue picker and advanced editor remain.
 4. **App utilities — partial:** PIN-gated app launch, authenticated unlock, Android App Info/storage deep link, user-confirmed uninstall intent and launcher-only hide/restore committed. Cache clearing and force-stop remain system-controlled.
 5. **Complete Mode — partial:** Home has three horizontally paged shortcut surfaces with persisted app pins; app drawer has search, grid/list and sorting; widget host supports picker/configuration/restore and basic resize/remove actions. Page management, true drag-to-place, and a full-screen drawer remain.
-6. **Extended Mode — partial:** Theme Manager exports/imports named versioned `.qrierrm.theme` archives with JSON settings, icon mappings and validated PNG/JPG/JPEG/GIF/SVG assets. Imported themes can be selected and reapplied; Theme Editor selects per-app artwork only in Extended Mode. Theme rename/delete/default reset, wallpaper packaging and complete theme switching remain.
+6. **Extended Mode — partial:** Theme Manager exports/imports named versioned `.qrierrm.theme` archives with JSON settings, icon mappings and validated PNG/JPG/JPEG/GIF/SVG assets. Imported themes can be selected and reapplied; Theme Editor selects per-app artwork only in Extended Mode. Theme rename/delete and complete restoration of every future theme property remain; wallpaper packaging and default-theme reset are implemented foundations.
 7. **Release hardening — pending:** accessibility, performance, lifecycle, PIN abuse protection review, automated tests, device tests and release-size measurements.
 
 ## Android platform boundaries
