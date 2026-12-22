@@ -1083,6 +1083,27 @@ public class MainActivity extends Activity {
         }).show();
     }
 
+    private void confirmDefaultThemeReset() {
+        new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Tema bawaan" : "Default theme")
+            .setMessage(isIndonesian() ? "Pulihkan tampilan QRierrM dan hapus pemetaan ikon tema aktif?" :
+                "Restore QRierrM's default appearance and clear active theme icon mappings?")
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Pulihkan" : "Reset", (dialog, which) -> {
+                prefs.setDark(true);
+                prefs.setIconShape(0);
+                prefs.setIconBorderEnabled(false);
+                prefs.setIconBorderColor("#A47449");
+                prefs.setPresentation("grid");
+                prefs.setSorting("name");
+                prefs.setOrientation("vertical");
+                prefs.setWallpaperUri(null);
+                prefs.setWallpaperDimOpacity(0);
+                getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit().clear().apply();
+                render();
+            }).show();
+    }
+
     private void showSavedThemes() {
         File directory = new File(getFilesDir(), "themes");
         File[] folders = directory.listFiles(File::isDirectory);
@@ -1184,12 +1205,13 @@ public class MainActivity extends Activity {
             return;
         }
         String[] actions = isIndonesian()
-            ? new String[]{"Ekspor tema saat ini", "Impor tema .qrierrm.theme", "Edit ikon aplikasi", "Tema tersimpan"}
-            : new String[]{"Export current theme", "Import .qrierrm.theme", "Edit app icons", "Saved themes"};
+            ? new String[]{"Ekspor tema saat ini", "Impor tema .qrierrm.theme", "Edit ikon aplikasi", "Tema tersimpan", "Pulihkan tema bawaan"}
+            : new String[]{"Export current theme", "Import .qrierrm.theme", "Edit app icons", "Saved themes", "Reset to default theme"};
         new AlertDialog.Builder(this).setTitle("Theme Manager").setItems(actions, (dialog, which) -> {
             if (which == 0) promptThemeExportName();
             else if (which == 2) showThemeIconEditor();
             else if (which == 3) showSavedThemes();
+            else if (which == 4) confirmDefaultThemeReset();
             else {
                 Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 pick.addCategory(Intent.CATEGORY_OPENABLE);
