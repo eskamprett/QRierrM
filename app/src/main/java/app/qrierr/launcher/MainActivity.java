@@ -1,6 +1,10 @@
 package app.qrierr.launcher;
 
 import android.app.Activity;
+import android.appwidget.AppWidgetHost;
+import android.appwidget.AppWidgetHostView;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.ResolveInfo;
@@ -13,6 +17,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.text.InputType;
 import android.widget.ArrayAdapter;
 import android.widget.GridView;
@@ -34,6 +39,12 @@ public class MainActivity extends Activity {
     private static final int ACCENT = Color.rgb(164, 116, 73);
     private LauncherPrefs prefs;
     private AppLock appLock;
+    private static final int WIDGET_HOST_ID = 2048;
+    private static final int PICK_WIDGET_REQUEST = 4101;
+    private static final int CONFIGURE_WIDGET_REQUEST = 4102;
+    private AppWidgetHost widgetHost;
+    private FrameLayout widgetContainer;
+    private int configuringWidgetId = AppWidgetHost.INVALID_APPWIDGET_ID;
     private LinearLayout root;
     private LinearLayout simplePanel;
     private final List<ResolveInfo> apps = new ArrayList<>();
@@ -47,6 +58,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         prefs = new LauncherPrefs(this);
         appLock = new AppLock(this);
+        widgetHost = new AppWidgetHost(this, WIDGET_HOST_ID);
         if (prefs.mode().isEmpty()) { showModePicker(true); return; }
         render();
     }
@@ -59,6 +71,31 @@ public class MainActivity extends Activity {
                 prefs.setMode(which == 0 ? LauncherPrefs.SIMPLE : which == 1 ? LauncherPrefs.COMPLETE : LauncherPrefs.EXTENDED);
                 render();
             }).setCancelable(!firstRun).show();
+    }
+
+    @Override protected void onStart() { super.onStart(); try { widgetHost.startListening(); } catch (Exception ignored) {} }
+    @Override protected void onStop() { try { widgetHost.stopListening(); } catch (Exception ignored) {} super.onStop(); }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_WIDGET_REQUEST) {
+            if (resultCode != RESULT_OK || data == null) return;
+            int id = data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetHost.INVALID_APPWIDGET_ID);
+            if (id == AppWidgetHost.INVALID_APPWIDGET_ID) return;
+            AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
+            if (info != null && info.configure != null) {
+                configuringWidgetId = id;
+                Intent configure = new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
+                configure.setComponent(info.configure);
+                configure.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+                try { startActivityForResult(configure, CONFIGURE_WIDGET_REQUEST); }
+                catch (Exception e) { widgetHost.deleteAppWidgetId(id); configuringWidgetId = AppWidgetHost.INVALID_APPWIDGET_ID; }
+            } else addWidgetView(id);
+        } else if (requestCode == CONFIGURE_WIDGET_REQUEST) {
+            if (resultCode == RESULT_OK && configuringWidgetId != AppWidgetHost.INVALID_APPWIDGET_ID) addWidgetView(configuringWidgetId);
+            else if (configuringWidgetId != AppWidgetHost.INVALID_APPWIDGET_ID) widgetHost.deleteAppWidgetId(configuringWidgetId);
+            configuringWidgetId = AppWidgetHost.INVALID_APPWIDGET_ID;
+        }
     }
 
     private void render() {
@@ -174,6 +211,21 @@ public class MainActivity extends Activity {
             TextView hint = label("Extended workspace · custom visuals", 13, false, ACCENT);
             root.addView(hint);
         }
+        TextView workspaceTitle = label("Home workspace", 16, true, textColor);
+        workspaceTitle.setPadding(0, dp(12), 0, dp(6));
+        root.addView(workspaceTitle);
+        TextView addWidget = label("+ Add Android widget", 13, true, ACCENT);
+        addWidget.setGravity(Gravity.CENTER);
+        addWidget.setPadding(dp(10), dp(10), dp(10), dp(10));
+        addWidget.setBackground(round(pageColor == Color.rgb(247,244,240) ? Color.rgb(235,229,221) : Color.rgb(42,38,34), 12));
+        addWidget.setOnClickListener(v -> pickAndroidWidget());
+        root.addView(addWidget, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        widgetContainer = new FrameLayout(this);
+        LinearLayout.LayoutParams widgetParams = new LinearLayout.LayoutParams(-1, dp(170));
+        widgetParams.topMargin = dp(8);
+        root.addView(widgetContainer, widgetParams);
+        restoreAndroidWidgets();
+
         TextView drawerTitle = label("Applications", 18, true, textColor);
         drawerTitle.setPadding(0, dp(12), 0, dp(8));
         root.addView(drawerTitle);
@@ -204,6 +256,41 @@ public class MainActivity extends Activity {
         visibleApps.addAll(apps);
         appAdapter = null;
         simplePanel = null;
+    }
+
+    private void pickAndroidWidget() {
+        int id = widgetHost.allocateAppWidgetId();
+        Intent pick = new Intent(AppWidgetManager.ACTION_APPWIDGET_PICK);
+        pick.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        try { startActivityForResult(pick, PICK_WIDGET_REQUEST); }
+        catch (Exception e) { widgetHost.deleteAppWidgetId(id); showMessage("Android widget picker is unavailable."); }
+    }
+
+    private void addWidgetView(int id) {
+        AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
+        if (info == null || widgetContainer == null) { widgetHost.deleteAppWidgetId(id); return; }
+        AppWidgetHostView view = widgetHost.createView(this, id, info);
+        view.setAppWidget(id, info);
+        widgetContainer.addView(view, new FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        java.util.Set<String> ids = new java.util.HashSet<>(getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getStringSet("ids", new java.util.HashSet<>()));
+        ids.add(String.valueOf(id));
+        getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().putStringSet("ids", ids).apply();
+    }
+
+    private void restoreAndroidWidgets() {
+        if (widgetContainer == null) return;
+        java.util.Set<String> ids = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getStringSet("ids", new java.util.HashSet<>());
+        for (String value : new java.util.HashSet<>(ids)) {
+            try {
+                int id = Integer.parseInt(value);
+                AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
+                if (info != null) {
+                    AppWidgetHostView view = widgetHost.createView(this, id, info);
+                    view.setAppWidget(id, info);
+                    widgetContainer.addView(view, new FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+                }
+            } catch (Exception ignored) {}
+        }
     }
 
     private void showActions() {
