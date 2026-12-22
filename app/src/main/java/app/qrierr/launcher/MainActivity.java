@@ -352,23 +352,81 @@ public class MainActivity extends Activity {
         root.addView(widgetContainer, widgetParams);
         restoreAndroidWidgets();
 
-        TextView drawerTitle = label("Applications", 18, true, textColor);
-        drawerTitle.setPadding(0, dp(12), 0, dp(8));
-        root.addView(drawerTitle);
+        // Complete and Extended modes keep the home surface separate from the app drawer.
+        // The drawer is opened by an upward gesture on the available workspace surface.
+        FrameLayout workspaceGestureArea = new FrameLayout(this);
+        LinearLayout.LayoutParams gestureParams = new LinearLayout.LayoutParams(-1, 0, 1f);
+        gestureParams.topMargin = dp(8);
+        root.addView(workspaceGestureArea, gestureParams);
+        TextView drawerHandle = label(isIndonesian() ? "⌃  Geser ke atas untuk membuka aplikasi" : "⌃  Swipe up to open apps", 13, true, ACCENT);
+        drawerHandle.setGravity(Gravity.CENTER);
+        drawerHandle.setBackground(round(pageColor == Color.rgb(247,244,240) ? Color.rgb(235,229,221) : Color.rgb(42,38,34), 16));
+        FrameLayout.LayoutParams handleParams = new FrameLayout.LayoutParams(-1, dp(54), Gravity.BOTTOM);
+        workspaceGestureArea.addView(drawerHandle, handleParams);
+        final float[] touchStartY = new float[1];
+        workspaceGestureArea.setOnTouchListener((view, event) -> {
+            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                touchStartY[0] = event.getY();
+                return true;
+            }
+            if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
+                float delta = touchStartY[0] - event.getY();
+                if (delta > dp(48)) showAppDrawer(textColor);
+                return true;
+            }
+            return true;
+        });
+        drawerHandle.setOnClickListener(v -> showAppDrawer(textColor));
+    }
+
+    private void showAppDrawer(int textColor) {
+        LinearLayout drawer = new LinearLayout(this);
+        drawer.setOrientation(LinearLayout.VERTICAL);
+        drawer.setPadding(dp(16), dp(12), dp(16), dp(8));
+        drawer.setBackgroundColor(background);
+        TextView heading = label(isIndonesian() ? "Aplikasi" : "Applications", 20, true, textColor);
+        drawer.addView(heading);
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setTextSize(14);
+        search.setTextColor(textColor);
+        search.setHint(isIndonesian() ? "Cari aplikasi" : "Search applications");
+        search.setBackground(round(prefs.isDark() ? Color.rgb(42,38,34) : Color.WHITE, 14));
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(46));
+        searchParams.topMargin = dp(8);
+        drawer.addView(search, searchParams);
+        FrameLayout listHost = new FrameLayout(this);
+        LinearLayout.LayoutParams hostParams = new LinearLayout.LayoutParams(-1, 0, 1f);
+        hostParams.topMargin = dp(8);
+        drawer.addView(listHost, hostParams);
+        View appList;
         if ("list".equals(prefs.presentation())) {
             ListView list = new ListView(this);
+            list.setDivider(new ColorDrawable(Color.TRANSPARENT));
+            list.setDividerHeight(dp(1));
             appAdapter = new AppAdapter(false, textColor);
             list.setAdapter(appAdapter);
-            root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+            appList = list;
         } else {
             GridView grid = new GridView(this);
             grid.setNumColumns(4);
             grid.setVerticalSpacing(dp(10));
             grid.setHorizontalSpacing(dp(6));
+            grid.setSelector(android.R.color.transparent);
             appAdapter = new AppAdapter(true, textColor);
             grid.setAdapter(appAdapter);
-            root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
+            appList = grid;
         }
+        listHost.addView(appList, new FrameLayout.LayoutParams(-1, -1));
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) { filterApps(s.toString()); }
+            public void afterTextChanged(Editable e) {}
+        });
+        AlertDialog dialog = new AlertDialog.Builder(this).setView(drawer)
+            .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).create();
+        dialog.show();
+        dialog.getWindow().setLayout(-1, (int)(getResources().getDisplayMetrics().heightPixels * 0.88f));
     }
 
     private void loadApps() {
