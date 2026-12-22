@@ -71,9 +71,9 @@ public class MainActivity extends Activity {
     }
 
     private void showModePicker(boolean firstRun) {
-        String[] modes = {"QRierrM: Simple Mode", "QRierrM: Complete Mode", "QRierrM: Extended Mode"};
-        new AlertDialog.Builder(this).setTitle(firstRun ? "Welcome to QRierrM" : "Choose launcher mode")
-            .setMessage(isIndonesian() ? "Choose how you want to use your launcher." : "Choose how you want to use your launcher.")
+        String[] modes = isIndonesian() ? new String[]{"QRierrM: Mode Sederhana", "QRierrM: Mode Lengkap", "QRierrM: Mode Ekstensi"} : new String[]{"QRierrM: Simple Mode", "QRierrM: Complete Mode", "QRierrM: Extended Mode"};
+        new AlertDialog.Builder(this).setTitle(firstRun ? (isIndonesian() ? "Selamat datang di QRierrM" : "Welcome to QRierrM") : (isIndonesian() ? "Pilih mode launcher" : "Choose launcher mode"))
+            .setMessage(isIndonesian() ? "Pilih tampilan launcher yang ingin digunakan." : "Choose how you want to use your launcher.")
             .setItems(modes, (dialog, which) -> {
                 prefs.setMode(which == 0 ? LauncherPrefs.SIMPLE : which == 1 ? LauncherPrefs.COMPLETE : LauncherPrefs.EXTENDED);
                 render();
@@ -323,7 +323,7 @@ public class MainActivity extends Activity {
     }
 
     private void addBottomMenuButton() {\n        LinearLayout bar = new LinearLayout(this);\n        bar.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);\n        bar.setPadding(0, dp(8), 0, 0);\n        TextView menu = label("⋮  Menu", 15, true, Color.WHITE);\n        menu.setGravity(Gravity.CENTER);\n        menu.setPadding(dp(18), dp(10), dp(18), dp(10));\n        menu.setBackground(round(ACCENT, 24));\n        menu.setOnClickListener(v -> showActions());\n        bar.addView(menu, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));\n        root.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));\n    }\n\n    private void showActions() {
-        String[] actions = {"Settings", "App Manager", "App Lock PIN", "Freezer", "Change mode", "Launcher info"};
+        String[] actions = isIndonesian() ? new String[]{"Pengaturan", "Manajer Aplikasi", "PIN Kunci Aplikasi", "Bekukan aplikasi", "Ganti mode", "Info launcher"} : new String[]{"Settings", "App Manager", "App Lock PIN", "Freeze app", "Change mode", "Launcher info"};
         new AlertDialog.Builder(this).setTitle("QRierrM").setItems(actions, (d, which) -> {
             if (which == 0) showSettings();
             else if (which == 1) showAppManager();
@@ -335,7 +335,7 @@ public class MainActivity extends Activity {
     }
 
     private void showSettings() {
-        String[] options = {"Change mode", "Language: " + (isIndonesian() ? "Bahasa Indonesia" : "English"), "Dark / Light theme", "App layout: Grid / List", "App order: A–Z / Z–A", "Simple tiles: Vertical / Horizontal", "Tile shape: Rounded / Circle / Square", "Set / change App Lock PIN", "Open App Manager", "Freezer information", "Toggle icon borders", "Set icon border HEX color", "Icon shape: Rounded / Circle / Square"};
+        String[] options = isIndonesian() ? new String[]{"Ganti mode", "Bahasa: Bahasa Indonesia", "Tema Gelap / Terang", "Tampilan aplikasi: Grid / Daftar", "Urutan aplikasi: A–Z / Z–A", "Arah ubin: Vertikal / Horizontal", "Bentuk ubin: Bulat / Lingkaran / Kotak", "Atur / ubah PIN Kunci Aplikasi", "Buka Manajer Aplikasi", "Informasi fitur Bekukan", "Aktifkan / nonaktifkan bingkai ikon", "Atur warna HEX bingkai ikon", "Bentuk ikon: Bulat / Lingkaran / Kotak"} : new String[]{"Change mode", "Language: English", "Dark / Light theme", "App layout: Grid / List", "App order: A–Z / Z–A", "Simple tiles: Vertical / Horizontal", "Tile shape: Rounded / Circle / Square", "Set / change App Lock PIN", "Open App Manager", "Freezer information", "Toggle icon borders", "Set icon border HEX color", "Icon shape: Rounded / Circle / Square"};
         new AlertDialog.Builder(this).setTitle("Launcher settings").setItems(options, (d, which) -> {
             if (which == 0) { showModePicker(false); return; }
             if (which == 1) { chooseLanguage(); return; }
@@ -355,9 +355,10 @@ public class MainActivity extends Activity {
     }
 
     private void chooseLanguage() {\n        new AlertDialog.Builder(this).setTitle("Language").setSingleChoiceItems(new String[]{"English", "Bahasa Indonesia"}, isIndonesian() ? 1 : 0, (dialog, which) -> { prefs.setLanguage(which == 1 ? "id" : "en"); dialog.dismiss(); render(); }).setNegativeButton("Cancel", null).show();\n    }\n\n    private boolean isIndonesian() { return "id".equals(prefs.language()); }\n\n    private void appOptions(ResolveInfo app) {
-        String lockAction = prefs.isAppLocked(app.activityInfo.packageName) ? "Unlock in QRierrM" : "Lock in QRierrM";
-        String hideAction = prefs.isHidden(app.activityInfo.packageName) ? "Show in QRierrM" : "Hide from QRierrM";
-        new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(new String[]{"Open", hideAction, "Freeze (system controls)", lockAction, "Uninstall", "App info", "Choose custom icon (PNG / GIF / JPEG)", "Reset custom icon"}, (d, which) -> {
+        String lockAction = prefs.isAppLocked(app.activityInfo.packageName) ? (isIndonesian() ? "Buka kunci di QRierrM" : "Unlock in QRierrM") : (isIndonesian() ? "Kunci di QRierrM" : "Lock in QRierrM");
+        String hideAction = prefs.isHidden(app.activityInfo.packageName) ? (isIndonesian() ? "Tampilkan di QRierrM" : "Show in QRierrM") : (isIndonesian() ? "Sembunyikan dari QRierrM" : "Hide from QRierrM");
+        String[] appActions = isIndonesian() ? new String[]{"Buka", hideAction, "Bekukan (kontrol sistem)", lockAction, "Uninstall", "Info aplikasi", "Pilih ikon khusus (PNG / GIF / JPEG)", "Reset ikon khusus"} : new String[]{"Open", hideAction, "Freeze (system controls)", lockAction, "Uninstall", "App info", "Choose custom icon (PNG / GIF / JPEG)", "Reset custom icon"};
+        new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(appActions, (d, which) -> {
             if (which == 0) launch(app);
             else if (which == 1) { prefs.setHidden(app.activityInfo.packageName, !prefs.isHidden(app.activityInfo.packageName)); render(); }
             else if (which == 2) openFreezeControls(app);
