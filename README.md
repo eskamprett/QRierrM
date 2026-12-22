@@ -23,8 +23,8 @@ A lightweight Android launcher project built around three selectable experiences
 - Complete/Extended app presentation with grid/list layouts and a basic Android AppWidgetHost picker/restore surface.
 - Configurable app-icon border visibility, rounded/circle/square border shape, and HEX border color.
 - Per-app launcher PIN gate using a random salt and PBKDF2-HMAC-SHA256 credential hash; unlocking a protected app from QRierrM requires the PIN.
-- App Manager shortcuts to Android App Info/storage settings and the user-confirmed Android uninstall flow.
-- Freezer limitation information explaining why ordinary launchers cannot silently suspend apps.
+- App Manager shortcuts to Android App Info/storage settings, user-confirmed uninstall, and hide/restore apps within QRierrM.
+- Launcher-level hide/restore for unused apps, plus Freezer limitation information explaining why ordinary launchers cannot silently suspend apps.
 
 ## Not implemented or not verified yet
 
