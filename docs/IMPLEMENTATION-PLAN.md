@@ -11,7 +11,7 @@
 | Home pages and editable workspace | — | Three fixed pages with persisted app shortcuts; management incomplete | Three fixed pages with persisted app shortcuts; management incomplete |
 | Android widgets | — | Host/picker/configure/restore, resize and remove foundations | Host/picker/configure/restore, resize and remove foundations |
 | Custom PNG/GIF/JPEG/SVG app icons | — | — | Theme Editor asset mapping foundation |
-| Theme archive import/export | — | — | Versioned ZIP manifest, media validation and settings application foundation |
+| Theme archive import/export | — | — | Versioned ZIP manifest, media validation and settings application foundation; exports routed to QRierr Documents/QRierrM/Themes |
 | Theme library and theme switching | — | — | Imported themes can be reapplied; rename/delete/default reset remain |
 | Icon border visibility/shape/HEX color | Implemented foundation | Implemented foundation | Implemented foundation |
 
@@ -33,6 +33,13 @@
 5. **Complete Mode — partial:** Home has three horizontally paged shortcut surfaces with persisted app pins; app drawer has search, grid/list and sorting; widget host supports picker/configuration/restore and basic resize/remove actions. Page management, true drag-to-place, and a full-screen drawer remain.
 6. **Extended Mode — partial:** Theme Manager exports/imports named versioned `.qrierrm.theme` archives with JSON settings, icon mappings and validated PNG/JPG/JPEG/GIF/SVG assets. Imported themes can be selected and reapplied; Theme Editor selects per-app artwork only in Extended Mode. Theme rename/delete and complete restoration of every future theme property remain; wallpaper packaging and default-theme reset are implemented foundations.
 7. **Release hardening — pending:** accessibility, performance, lifecycle, PIN abuse protection review, automated tests, device tests and release-size measurements.
+
+## Shared storage and diagnostics
+
+- User-selected `QRierr Documents` directory is persisted through Android Storage Access Framework.
+- Theme archives export to `QRierr Documents/QRierrM/Themes`.
+- Uncaught crash reports are buffered privately and copied to `QRierr Documents/QRierrM/.Logs` once the folder grant exists. `.Logs` is dot-prefixed and hidden by file managers that honor hidden-directory conventions.
+- Application ID: `app.qrierrapps.m`.
 
 ## Android platform boundaries
 
