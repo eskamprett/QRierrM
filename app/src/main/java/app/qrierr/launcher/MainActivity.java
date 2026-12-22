@@ -310,6 +310,7 @@ public class MainActivity extends Activity {
             tile.setPadding(dp(12), dp(12), dp(12), dp(12));
             tile.setBackground(round(darkAccent(), prefs.tileShape() == 1 ? 100 : prefs.tileShape() == 2 ? 4 : 18));
             ImageView icon = appIcon(app, 32);
+            attachAppDragGesture(icon, app);
             tile.addView(icon);
             TextView name = label(app.loadLabel(getPackageManager()).toString(), 14, true, Color.WHITE);
             name.setGravity(Gravity.CENTER);
@@ -574,6 +575,37 @@ public class MainActivity extends Activity {
                 render();
             }
         }).show();
+    }
+
+    private void attachAppDragGesture(View target, ResolveInfo app) {
+        final float[] down = new float[2];
+        final boolean[] dragging = new boolean[1];
+        target.setOnTouchListener((view, event) -> {
+            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                down[0] = event.getRawX();
+                down[1] = event.getRawY();
+                dragging[0] = false;
+                return false;
+            }
+            if (event.getAction() == android.view.MotionEvent.ACTION_MOVE && !dragging[0]) {
+                float dx = event.getRawX() - down[0];
+                float dy = event.getRawY() - down[1];
+                float threshold = android.view.ViewConfiguration.get(this).getScaledTouchSlop() * 2.5f;
+                if ((dx * dx) + (dy * dy) > threshold * threshold) {
+                    dragging[0] = true;
+                    android.content.ClipData data = android.content.ClipData.newPlainText("qrierr-package", app.activityInfo.packageName);
+                    if (Build.VERSION.SDK_INT >= 24) view.startDragAndDrop(data, new View.DragShadowBuilder(view), null, 0);
+                    else view.startDrag(data, new View.DragShadowBuilder(view), null, 0);
+                    return true;
+                }
+            }
+            if (event.getAction() == android.view.MotionEvent.ACTION_UP || event.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+                boolean wasDragging = dragging[0];
+                dragging[0] = false;
+                return wasDragging;
+            }
+            return dragging[0];
+        });
     }
 
     private ResolveInfo findApp(String packageName) {
@@ -1053,6 +1085,7 @@ public class MainActivity extends Activity {
             cell.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
             cell.setPadding(dp(8), dp(8), dp(8), dp(8));
             ImageView icon = appIcon(app, grid ? 42 : 36);
+            attachAppDragGesture(icon, app);
             cell.addView(icon);
             TextView name = label(app.loadLabel(getPackageManager()).toString(), 12, false, color);
             name.setGravity(grid ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
