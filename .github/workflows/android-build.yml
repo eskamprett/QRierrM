@@ -48,8 +48,8 @@ jobs:
           bytes="$(stat -c%s "$apk")"
           mib="$(awk -v n="$bytes" 'BEGIN { printf "%.2f", n / 1048576 }')"
           echo "Release APK: ${mib} MiB (${bytes} bytes)"
-          if [ "$bytes" -ge 5242880 ]; then
-            echo "::error::Release APK is not below the 5 MiB target."
+          if [ "$bytes" -ge 5000000 ]; then
+            echo "::error::Release APK is not below the 5 MB target."
             exit 1
           fi
 
