@@ -465,12 +465,13 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("App Manager")
             .setItems(names, (d, which) -> {
                 ResolveInfo app = apps.get(which);
-                String[] actions = {"Open", "App info / storage", "Uninstall"};
+                String[] actions = {"Open", "App info / storage", "Uninstall", prefs.isHidden(app.activityInfo.packageName) ? "Show in QRierrM" : "Hide from QRierrM"};
                 new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager()))
                     .setItems(actions, (dialog, action) -> {
                         if (action == 0) launch(app);
                         else if (action == 1) openAppInfo(app);
-                        else requestUninstall(app);
+                        else if (action == 2) requestUninstall(app);
+                        else { prefs.setHidden(app.activityInfo.packageName, !prefs.isHidden(app.activityInfo.packageName)); showMessage("Launcher visibility updated."); }
                     }).show();
             }).setNegativeButton("Close", null).show();
     }
