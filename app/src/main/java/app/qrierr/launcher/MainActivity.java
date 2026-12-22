@@ -213,9 +213,33 @@ public class MainActivity extends Activity {
             if (resultCode == RESULT_OK && data != null && data.getData() != null && pendingCustomIconPackage != null) {
                 android.net.Uri uri = data.getData();
                 try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
-                prefs.setCustomIconUri(pendingCustomIconPackage, uri.toString());
-                pendingCustomIconPackage = null;
-                render();
+                try {
+                    String mime = getContentResolver().getType(uri);
+                    String extension = "image/png".equals(mime) ? ".png"
+                        : ("image/gif".equals(mime) ? ".gif"
+                        : ("image/svg+xml".equals(mime) ? ".svg" : ".jpg"));
+                    File directory = new File(getFilesDir(), "theme-icons");
+                    if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create theme icon storage.");
+                    String filename = pendingCustomIconPackage.replaceAll("[^A-Za-z0-9._-]", "_") + extension;
+                    File target = new File(directory, filename);
+                    try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+                         java.io.OutputStream out = new java.io.FileOutputStream(target)) {
+                        if (in == null) throw new java.io.IOException("Cannot read selected image.");
+                        byte[] buffer = new byte[8192]; int count; long total = 0;
+                        while ((count = in.read(buffer)) != -1) {
+                            total += count;
+                            if (total > 5L * 1024L * 1024L) throw new java.io.IOException("Icon image exceeds 5 MB.");
+                            out.write(buffer, 0, count);
+                        }
+                    }
+                    getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit()
+                        .putString(pendingCustomIconPackage, filename).apply();
+                    pendingCustomIconPackage = null;
+                    render();
+                } catch (Exception e) {
+                    pendingCustomIconPackage = null;
+                    showMessage("Could not save theme icon: " + e.getMessage());
+                }
             }
             return;
         }
@@ -833,16 +857,34 @@ public class MainActivity extends Activity {
         }).show();
     }
 
+    private void showThemeIconEditor() {
+        loadApps();
+        String[] names = new String[apps.size()];
+        for (int i = 0; i < apps.size(); i++) names[i] = apps.get(i).loadLabel(getPackageManager()).toString();
+        new AlertDialog.Builder(this).setTitle("Choose app to customize")
+            .setItems(names, (dialog, which) -> chooseCustomIcon(apps.get(which)))
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void copyFile(File source, File destination) throws java.io.IOException {
+        try (java.io.InputStream in = new java.io.FileInputStream(source);
+             java.io.OutputStream out = new java.io.FileOutputStream(destination)) {
+            byte[] buffer = new byte[8192]; int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+        }
+    }
+
     private void showThemeManager() {
         if (!LauncherPrefs.EXTENDED.equals(prefs.mode())) {
             showMessage("Theme Manager is available only in Extended Mode.");
             return;
         }
         String[] actions = isIndonesian()
-            ? new String[]{"Ekspor tema saat ini", "Impor tema .qrierrm.theme"}
-            : new String[]{"Export current theme", "Import .qrierrm.theme"};
+            ? new String[]{"Ekspor tema saat ini", "Impor tema .qrierrm.theme", "Edit ikon aplikasi"}
+            : new String[]{"Export current theme", "Import .qrierrm.theme", "Edit app icons"};
         new AlertDialog.Builder(this).setTitle("Theme Manager").setItems(actions, (dialog, which) -> {
             if (which == 0) exportCurrentTheme();
+            else if (which == 2) showThemeIconEditor();
             else {
                 Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 pick.addCategory(Intent.CATEGORY_OPENABLE);
@@ -868,7 +910,20 @@ public class MainActivity extends Activity {
             File directory = new File(getCacheDir(), "theme-export");
             if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create export directory.");
             pendingThemeExport = new File(directory, "QRierrM-Theme" + ThemeArchive.EXTENSION);
-            ThemeArchive.exportTheme(pendingThemeExport, "QRierrM Theme", settings, new org.json.JSONObject(), new java.util.HashMap<String, File>());
+            org.json.JSONObject iconMappings = new org.json.JSONObject();
+            java.util.Map<String, File> media = new java.util.HashMap<>();
+            java.io.File iconDirectory = new File(getFilesDir(), "theme-icons");
+            java.util.Map<String, ?> savedIcons = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).getAll();
+            for (java.util.Map.Entry<String, ?> entry : savedIcons.entrySet()) {
+                if (!(entry.getValue() instanceof String)) continue;
+                File asset = new File(iconDirectory, (String) entry.getValue());
+                if (asset.isFile()) {
+                    String archivePath = "media/" + asset.getName();
+                    media.put(archivePath, asset);
+                    iconMappings.put(entry.getKey(), archivePath);
+                }
+            }
+            ThemeArchive.exportTheme(pendingThemeExport, "QRierrM Theme", settings, iconMappings, media);
             Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             create.addCategory(Intent.CATEGORY_OPENABLE);
             create.setType("application/zip");
@@ -900,7 +955,37 @@ public class MainActivity extends Activity {
             if (!rootThemes.exists() && !rootThemes.mkdirs()) throw new java.io.IOException("Cannot create theme storage.");
             File destination = new File(rootThemes, "Imported-" + System.currentTimeMillis());
             org.json.JSONObject manifest = ThemeArchive.importTheme(temporary, destination);
-            showMessage("Imported theme: " + manifest.optString("name", "Unnamed"));
+            org.json.JSONObject settings = manifest.optJSONObject("settings");
+            if (settings != null) {
+                prefs.setDark(settings.optBoolean("dark", prefs.isDark()));
+                prefs.setIconShape(settings.optInt("iconShape", prefs.iconShape()));
+                prefs.setIconBorderEnabled(settings.optBoolean("iconBorderEnabled", prefs.iconBorderEnabled()));
+                String border = settings.optString("iconBorderColor", prefs.iconBorderColor());
+                try { Color.parseColor(border); prefs.setIconBorderColor(border); } catch (IllegalArgumentException ignored) {}
+                String presentation = settings.optString("presentation", prefs.presentation());
+                if ("grid".equals(presentation) || "list".equals(presentation)) prefs.setPresentation(presentation);
+                String sorting = settings.optString("sorting", prefs.sorting());
+                if ("name".equals(sorting) || "reverse".equals(sorting)) prefs.setSorting(sorting);
+                prefs.setWallpaperDimOpacity(settings.optInt("wallpaperDimOpacity", prefs.wallpaperDimOpacity()));
+            }
+            org.json.JSONObject mappings = manifest.optJSONObject("iconMappings");
+            if (mappings != null) {
+                File iconDirectory = new File(getFilesDir(), "theme-icons");
+                if (!iconDirectory.exists() && !iconDirectory.mkdirs()) throw new java.io.IOException("Cannot create icon storage.");
+                android.content.SharedPreferences.Editor iconPrefs = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit();
+                for (java.util.Iterator<String> keys = mappings.keys(); keys.hasNext();) {
+                    String packageName = keys.next();
+                    String relative = mappings.optString(packageName, "");
+                    File source = new File(destination, relative);
+                    if (!source.getCanonicalPath().startsWith(destination.getCanonicalPath() + File.separator) || !source.isFile()) continue;
+                    File target = new File(iconDirectory, source.getName());
+                    copyFile(source, target);
+                    iconPrefs.putString(packageName, target.getName());
+                }
+                iconPrefs.apply();
+            }
+            showMessage("Imported and applied theme: " + manifest.optString("name", "Unnamed"));
+            render();
         } catch (Exception e) {
             showMessage("Theme import rejected: " + e.getMessage());
         } finally {
@@ -1227,7 +1312,15 @@ public class MainActivity extends Activity {
 
     private ImageView appIcon(ResolveInfo app, int sizeDp) {
         ImageView image = new ImageView(this);
-        String customUri = prefs.customIconUri(app.activityInfo.packageName);
+        String customUri = null;
+        if (LauncherPrefs.EXTENDED.equals(prefs.mode())) {
+            String filename = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE)
+                .getString(app.activityInfo.packageName, null);
+            if (filename != null) {
+                File candidate = new File(new File(getFilesDir(), "theme-icons"), filename);
+                if (candidate.isFile()) customUri = android.net.Uri.fromFile(candidate).toString();
+            }
+        }
         if (customUri != null) {
             try {
                 android.net.Uri uri = android.net.Uri.parse(customUri);
