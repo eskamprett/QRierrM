@@ -74,6 +74,7 @@ final class ThemeArchive {
         long total = 0;
         try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(temporary)))) {
             byte[] manifestBytes = manifest.toString().getBytes(StandardCharsets.UTF_8);
+            if (manifestBytes.length > 256 * 1024) throw new IOException("Theme manifest exceeds the size limit.");
             total += manifestBytes.length;
             putEntry(zip, MANIFEST, manifestBytes);
             if (media != null) {
@@ -189,8 +190,9 @@ final class ThemeArchive {
         Set<String> expected = new HashSet<>();
         for (int i = 0; i < assets.length(); i++) {
             String path = assets.optString(i, "");
-            try { expected.add(normalizeAssetPath(path)); }
-            catch (IOException e) { throw new IOException("Invalid asset reference in manifest.", e); }
+            try {
+                if (!expected.add(normalizeAssetPath(path))) throw new IOException("Duplicate asset reference.");
+            } catch (IOException e) { throw new IOException("Invalid asset reference in manifest.", e); }
         }
         if (!expected.equals(actualAssets)) throw new IOException("Theme asset list does not match archive contents.");
         String wallpaperAsset = settings.optString("wallpaperAsset", "");
