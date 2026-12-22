@@ -75,60 +75,53 @@ public class MainActivity extends Activity {
         render();
     }
 
-    private void showModePicker(boolean firstRun) {
+    private AlertDialog modeDialog;\n\n    private void showModePicker(boolean firstRun) {
         boolean dark = prefs.isDark();
         int ink = dark ? Color.WHITE : Color.rgb(35,31,27);
         int surface = dark ? Color.rgb(38,34,30) : Color.WHITE;
         LinearLayout choices = new LinearLayout(this);
-        choices.setOrientation(LinearLayout.VERTICAL);
-        choices.setPadding(dp(18), dp(12), dp(18), dp(8));
-        TextView heading = label(isIndonesian() ? "QRierrM" : "QRierrM", 25, true, ink);
-        heading.setGravity(Gravity.CENTER);
-        choices.addView(heading);
+        choices.setOrientation(LinearLayout.HORIZONTAL);
+        choices.setPadding(dp(12), dp(12), dp(12), dp(12));
         TextView intro = label(isIndonesian() ? "Pilih tampilan launcher" : "Choose your launcher experience", 13, false, ACCENT);
         intro.setGravity(Gravity.CENTER);
-        intro.setPadding(0, dp(4), 0, dp(14));
-        choices.addView(intro);
-        String[] names = isIndonesian()
-            ? new String[]{"Simple Mode", "Complete Mode", "Extended Mode"}
-            : new String[]{"Simple Mode", "Complete Mode", "Extended Mode"};
-        String[] descriptions = isIndonesian()
-            ? new String[]{"Ringkas, satu menu, tanpa grid", "Layar utama dan daftar aplikasi", "Ruang kerja dengan kustomisasi visual"}
-            : new String[]{"Compact, one menu, no app grid", "Home workspace and app drawer", "A customizable visual workspace"};
+        intro.setPadding(0, dp(4), 0, dp(10));
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.addView(intro);
+        String[] names = new String[]{"Simple Mode", "Complete Mode", "Extended Mode"};
         for (int i = 0; i < 3; i++) {
             final int selected = i;
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setGravity(Gravity.CENTER);
-            card.setPadding(dp(12), dp(10), dp(12), dp(12));
+            card.setPadding(dp(12), dp(12), dp(12), dp(12));
             card.setBackground(round(surface, 18));
-            TextView brand = label("QRierrM", 13, true, ACCENT);
-            brand.setGravity(Gravity.CENTER);
-            card.addView(brand);
             ModePreview preview = new ModePreview(this, i, dark);
-            card.addView(preview, new LinearLayout.LayoutParams(-1, dp(112)));
-            TextView mode = label(names[i], 17, true, ink);
+            card.addView(preview, new LinearLayout.LayoutParams(-1, dp(142)));
+            TextView mode = label("QRierrM: " + names[i], 16, true, ink);
             mode.setGravity(Gravity.CENTER);
-            mode.setPadding(0, dp(5), 0, dp(2));
+            mode.setPadding(0, dp(10), 0, dp(2));
             card.addView(mode);
-            TextView detail = label(descriptions[i], 11, false, dark ? Color.LTGRAY : Color.DKGRAY);
-            detail.setGravity(Gravity.CENTER);
-            card.addView(detail);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT);
-            params.bottomMargin = dp(12);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(250), ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.rightMargin = dp(12);
             choices.addView(card, params);
             card.setOnClickListener(v -> {
                 prefs.setMode(selected == 0 ? LauncherPrefs.SIMPLE : selected == 1 ? LauncherPrefs.COMPLETE : LauncherPrefs.EXTENDED);
+                modeDialog.dismiss();
                 render();
             });
         }
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(choices);
-        new AlertDialog.Builder(this)
+        HorizontalScrollView horizontal = new HorizontalScrollView(this);
+        horizontal.setHorizontalScrollBarEnabled(false);
+        horizontal.setFillViewport(false);
+        horizontal.addView(choices);
+        content.addView(horizontal, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        modeDialog = new AlertDialog.Builder(this)
             .setTitle(firstRun ? (isIndonesian() ? "Selamat datang" : "Welcome") : (isIndonesian() ? "Pilih mode" : "Choose mode"))
-            .setView(scroll).setCancelable(!firstRun)
+            .setView(content).setCancelable(!firstRun)
             .setNegativeButton(firstRun ? null : (isIndonesian() ? "Batal" : "Cancel"), firstRun ? null : (d, w) -> {})
-            .show();
+            .create();
+        modeDialog.show();
     }
 
     private static final class ModePreview extends View {
