@@ -1467,6 +1467,18 @@ public class MainActivity extends Activity {
             .show();
     }
 
+    private void openAndroidHomeSettings() {
+        try {
+            startActivity(new Intent("android.settings.HOME_SETTINGS"));
+        } catch (Exception first) {
+            try { startActivity(new Intent("android.settings.MANAGE_DEFAULT_APPS_SETTINGS")); }
+            catch (Exception second) {
+                showMessage(isIndonesian() ? "Pengaturan aplikasi default tidak tersedia di perangkat ini." :
+                    "Default-app settings are unavailable on this device.");
+            }
+        }
+    }
+
     private void requestDefaultLauncher() {
         try {
             if (Build.VERSION.SDK_INT >= 29) {
@@ -1523,7 +1535,7 @@ public class MainActivity extends Activity {
                         .setTitle(isIndonesian() ? "Launcher default aktif" : "Default launcher active")
                         .setMessage(isIndonesian() ? "QRierrM sudah menjadi launcher default. Untuk menggantinya, pilih aplikasi Home lain melalui pengaturan Android." :
                             "QRierrM is currently the default. To switch away, choose another Home app in Android settings.")
-                        .setPositiveButton(isIndonesian() ? "Pengaturan Android" : "Android settings", (d, w) -> requestDefaultLauncher())
+                        .setPositiveButton(isIndonesian() ? "Pengaturan Android" : "Android settings", (d, w) -> openAndroidHomeSettings())
                         .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).show();
                 } else requestDefaultLauncher();
             });
