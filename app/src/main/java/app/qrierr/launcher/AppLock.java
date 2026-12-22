@@ -53,10 +53,11 @@ final class AppLock {
             byte[] salt = Base64.decode(saltText, Base64.NO_WRAP);
             byte[] actual = derive(pin, salt);
             try {
-                if (expected.length != actual.length) return false;
-                int diff = 0;
-                for (int i = 0; i < expected.length; i++) diff |= expected[i] ^ actual[i];
-                valid = diff == 0;
+                if (expected.length == actual.length) {
+                    int diff = 0;
+                    for (int i = 0; i < expected.length; i++) diff |= expected[i] ^ actual[i];
+                    valid = diff == 0;
+                }
             } finally {
                 java.util.Arrays.fill(expected, (byte) 0);
                 java.util.Arrays.fill(actual, (byte) 0);
