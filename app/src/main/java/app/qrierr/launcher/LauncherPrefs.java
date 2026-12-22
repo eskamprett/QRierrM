@@ -26,4 +26,6 @@ final class LauncherPrefs {
     void setSorting(String value) { prefs.edit().putString("sorting", value).apply(); }
     int tileShape() { return prefs.getInt("tile_shape", 0); }
     void setTileShape(int value) { prefs.edit().putInt("tile_shape", value).apply(); }
+    boolean isAppLocked(String packageName) { return prefs.getBoolean("locked_" + packageName, false); }
+    void setAppLocked(String packageName, boolean locked) { prefs.edit().putBoolean("locked_" + packageName, locked).apply(); }
 }
