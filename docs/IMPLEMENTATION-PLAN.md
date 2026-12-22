@@ -10,7 +10,8 @@
 | Grid/list app presentation | — | Implemented foundation | Implemented foundation |
 | Home pages and editable workspace | — | Planned | Planned |
 | Android widgets | — | Basic host/picker/restore foundation | Basic host/picker/restore foundation |
-| Custom PNG/SVG/GIF app artwork | — | — | Planned |
+| Custom PNG/GIF/JPEG app icons | — | — | Basic per-app URI override |
+| SVG app artwork and image-library widget | — | — | Planned |
 | Image-library widget | — | — | Planned |
 | Icon border visibility/shape/HEX color | Implemented foundation | Implemented foundation | Implemented foundation |
 
@@ -30,7 +31,7 @@
 3. **Visual customization — partial:** icon border toggle, rounded/circle/square shape and HEX border color committed; hue picker and advanced editor remain.
 4. **App utilities — partial:** PIN-gated app launch, authenticated unlock, Android App Info/storage deep link and user-confirmed uninstall intent committed. Cache clearing and force-stop remain system-controlled.
 5. **Complete Mode — partial:** basic `AppWidgetHost`, system widget picker, provider configuration launch and widget ID restore are committed. Editable multi-page workspace, widget resize/removal and polished layout remain.
-6. **Extended Mode — planned:** custom image assets, app-icon overrides and image-library widget. PNG is first; GIF depends on Android API support; SVG needs a small renderer.
+6. **Extended Mode — planned:** custom image assets, SVG rendering and image-library widget. PNG/GIF/JPEG URI overrides are implemented at a basic level; GIF animation, SVG decoding and library widget remain.
 7. **Release hardening — pending:** accessibility, performance, security review, automated tests, device tests and release-size measurements.
 
 ## Android platform boundaries
