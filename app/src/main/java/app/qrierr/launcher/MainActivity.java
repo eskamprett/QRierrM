@@ -1027,8 +1027,31 @@ public class MainActivity extends Activity {
         String saved = prefs.wallpaperUri();
         if (saved == null || root == null) return;
         try {
-            Drawable image = Drawable.createFromStream(getContentResolver().openInputStream(android.net.Uri.parse(saved)), null);
-            if (image == null) return;
+            android.net.Uri uri = android.net.Uri.parse(saved);
+            Drawable image;
+            if (isSvgUri(uri)) {
+                SVG svg = SVG.getFromInputStream(getContentResolver().openInputStream(uri));
+                image = new PictureDrawable(svg.renderToPicture());
+                root.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            } else {
+                android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                try (java.io.InputStream probe = getContentResolver().openInputStream(uri)) {
+                    android.graphics.BitmapFactory.decodeStream(probe, null, bounds);
+                }
+                int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels * 2);
+                int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels * 2);
+                int sample = 1;
+                while (bounds.outWidth / sample > targetWidth * 2 || bounds.outHeight / sample > targetHeight * 2) sample *= 2;
+                android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+                options.inSampleSize = sample;
+                android.graphics.Bitmap bitmap;
+                try (java.io.InputStream stream = getContentResolver().openInputStream(uri)) {
+                    bitmap = android.graphics.BitmapFactory.decodeStream(stream, null, options);
+                }
+                if (bitmap == null) return;
+                image = new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
+            }
             ColorDrawable shade = new ColorDrawable(Color.BLACK);
             shade.setAlpha(prefs.wallpaperDimOpacity() * 255 / 100);
             root.setBackground(new LayerDrawable(new Drawable[]{image, shade}));
