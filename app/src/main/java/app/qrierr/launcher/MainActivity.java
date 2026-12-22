@@ -292,7 +292,7 @@ public class MainActivity extends Activity {
                 showMessage("App Lock enabled for " + app.loadLabel(getPackageManager()) + ".");
             } catch (Exception e) {
                 showMessage("Could not save PIN securely on this device.");
-            } finally { java.util.Arrays.fill(pin, '\\0'); }
+            } finally { java.util.Arrays.fill(pin, (char) 0); }
         });
     }
 
@@ -311,7 +311,7 @@ public class MainActivity extends Activity {
     private void promptUnlock(ResolveInfo app) {
         showPinEntry("Enter PIN", pin -> {
             boolean valid = appLock.verify(pin);
-            java.util.Arrays.fill(pin, '\\0');
+            java.util.Arrays.fill(pin, (char) 0);
             if (valid) launchUnlocked(app);
             else showMessage("Incorrect PIN.");
         });
@@ -323,18 +323,18 @@ public class MainActivity extends Activity {
                 if (pin.length < 4) { showMessage("PIN must contain at least 4 characters."); return; }
                 try { appLock.setPin(pin); showMessage("App Lock PIN saved."); }
                 catch (Exception e) { showMessage("Could not save PIN securely."); }
-                finally { java.util.Arrays.fill(pin, '\\0'); }
+                finally { java.util.Arrays.fill(pin, (char) 0); }
             });
         } else {
             showPinEntry("Enter current PIN", pin -> {
                 boolean valid = appLock.verify(pin);
-                java.util.Arrays.fill(pin, '\\0');
+                java.util.Arrays.fill(pin, (char) 0);
                 if (!valid) { showMessage("Incorrect PIN."); return; }
                 showPinEntry("Enter new PIN (minimum 4 digits)", next -> {
                     if (next.length < 4) { showMessage("PIN must contain at least 4 characters."); return; }
                     try { appLock.setPin(next); showMessage("App Lock PIN changed."); }
                     catch (Exception e) { showMessage("Could not update PIN."); }
-                    finally { java.util.Arrays.fill(next, '\\0'); }
+                    finally { java.util.Arrays.fill(next, (char) 0); }
                 });
             });
         }
