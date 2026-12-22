@@ -44,7 +44,8 @@ public class MainActivity extends Activity {
     private static final int CONFIGURE_WIDGET_REQUEST = 4102;
     private AppWidgetHost widgetHost;
     private FrameLayout widgetContainer;
-    private int configuringWidgetId = AppWidgetHost.INVALID_APPWIDGET_ID;
+    private int configuringWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+    private int pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private LinearLayout root;
     private LinearLayout simplePanel;
     private final List<ResolveInfo> apps = new ArrayList<>();
@@ -79,9 +80,14 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == PICK_WIDGET_REQUEST) {
-            if (resultCode != RESULT_OK || data == null) return;
-            int id = data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetHost.INVALID_APPWIDGET_ID);
-            if (id == AppWidgetHost.INVALID_APPWIDGET_ID) return;
+            if (resultCode != RESULT_OK || data == null) {
+                if (pendingPickWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) widgetHost.deleteAppWidgetId(pendingPickWidgetId);
+                pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+                return;
+            }
+            int id = data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingPickWidgetId);
+            pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+            if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return;
             AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
             if (info != null && info.configure != null) {
                 configuringWidgetId = id;
@@ -89,12 +95,12 @@ public class MainActivity extends Activity {
                 configure.setComponent(info.configure);
                 configure.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
                 try { startActivityForResult(configure, CONFIGURE_WIDGET_REQUEST); }
-                catch (Exception e) { widgetHost.deleteAppWidgetId(id); configuringWidgetId = AppWidgetHost.INVALID_APPWIDGET_ID; }
+                catch (Exception e) { widgetHost.deleteAppWidgetId(id); configuringWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID; }
             } else addWidgetView(id);
         } else if (requestCode == CONFIGURE_WIDGET_REQUEST) {
-            if (resultCode == RESULT_OK && configuringWidgetId != AppWidgetHost.INVALID_APPWIDGET_ID) addWidgetView(configuringWidgetId);
-            else if (configuringWidgetId != AppWidgetHost.INVALID_APPWIDGET_ID) widgetHost.deleteAppWidgetId(configuringWidgetId);
-            configuringWidgetId = AppWidgetHost.INVALID_APPWIDGET_ID;
+            if (resultCode == RESULT_OK && configuringWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) addWidgetView(configuringWidgetId);
+            else if (configuringWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) widgetHost.deleteAppWidgetId(configuringWidgetId);
+            configuringWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
         }
     }
 
@@ -260,10 +266,11 @@ public class MainActivity extends Activity {
 
     private void pickAndroidWidget() {
         int id = widgetHost.allocateAppWidgetId();
+        pendingPickWidgetId = id;
         Intent pick = new Intent(AppWidgetManager.ACTION_APPWIDGET_PICK);
         pick.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
         try { startActivityForResult(pick, PICK_WIDGET_REQUEST); }
-        catch (Exception e) { widgetHost.deleteAppWidgetId(id); showMessage("Android widget picker is unavailable."); }
+        catch (Exception e) { widgetHost.deleteAppWidgetId(id); pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID; showMessage("Android widget picker is unavailable."); }
     }
 
     private void addWidgetView(int id) {
