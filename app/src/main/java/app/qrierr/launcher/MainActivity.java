@@ -663,7 +663,13 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setMessage(message).setPositiveButton("OK", null).show();
     }
 
-    private boolean isSvgUri(android.net.Uri uri) {\n        String type = getContentResolver().getType(uri);\n        String value = uri.toString().toLowerCase(Locale.ROOT);\n        return "image/svg+xml".equalsIgnoreCase(type) || value.endsWith(".svg");\n    }\n\n    private ImageView appIcon(ResolveInfo app, int sizeDp) {
+    private boolean isSvgUri(android.net.Uri uri) {
+        String type = getContentResolver().getType(uri);
+        String value = uri.toString().toLowerCase(Locale.ROOT);
+        return "image/svg+xml".equalsIgnoreCase(type) || value.endsWith(".svg");
+    }
+
+    private ImageView appIcon(ResolveInfo app, int sizeDp) {
         ImageView image = new ImageView(this);
         String customUri = prefs.customIconUri(app.activityInfo.packageName);
         if (customUri != null) {
