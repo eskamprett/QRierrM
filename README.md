@@ -30,7 +30,7 @@ QRierrM is a native Android launcher with three selectable experiences. The impl
 ## Platform and design constraints
 
 - Native Android implementation (Java + Android Views).
-- Application ID: `app.qrierr.launcher`.
+- Application ID: `app.qrierrapps.m`.
 - Minimum SDK 24; target SDK 35.
 - Version 1.0.0.
 - Accent color: `#A47449`; dark and light appearance.
@@ -44,7 +44,7 @@ QRierrM is a native Android launcher with three selectable experiences. The impl
 
 The current work branch includes the first-run mode chooser, app discovery, Simple grid/list and sort controls, drawer search/layout/sort controls, drag gesture handling, folder collision checks, persisted Home shortcuts across three horizontal workspace pages, Android widget add/restore/resize/remove controls, wallpaper selection, app manager, launcher App Lock with progressive cooldown, and an Extended-only Theme Manager.
 
-The Theme Manager can export and import named `.qrierrm.theme` ZIP archives, and imported themes are listed for later reapplication. The archive contains a JSON manifest, launcher settings, app icon mappings and packaged PNG/JPG/JPEG/GIF/SVG media. Import validates entry paths, duplicate entries, media extensions and archive size limits before applying supported settings. Custom app icons are selected only through the Extended Mode Theme Editor.
+The Extended Theme Manager exports named `.qrierrm.theme` ZIP archives directly into `QRierr Documents/QRierrM/Themes` using a persisted Android folder grant; importing remains available through Android's document picker. QRierrM also captures uncaught crashes in `QRierr Documents/QRierrM/.Logs` after the user grants access to the `QRierr Documents` root. The dot-prefixed `.Logs` directory is hidden in file managers that honor hidden-directory conventions. Crash reports are first buffered in private app storage so they can be copied out when the shared folder is selected. The archive contains a JSON manifest, launcher settings, app icon mappings and packaged PNG/JPG/JPEG/GIF/SVG media. Import validates entry paths, duplicate entries, media extensions and archive size limits before applying supported settings. Custom app icons are selected only through the Extended Mode Theme Editor.
 
 The following requirements are **still incomplete or not runtime-verified**:
 - Simple Mode visual matching against the Tiny Launcher reference and icon-mask verification on devices.
