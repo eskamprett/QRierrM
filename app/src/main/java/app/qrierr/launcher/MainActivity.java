@@ -237,31 +237,34 @@ public class MainActivity extends Activity {
         setContentView(root);
         applyWallpaper();
 
-        TextView title = label("QRierrM", 27, true, foreground);
-        root.addView(title);
-        TextView subtitle = label(modeName() + "  ·  " + (isIndonesian() ? "Tekan lama ikon untuk opsi" : "Long press an icon for options"), 12, false, ACCENT);
-        subtitle.setPadding(0, dp(4), 0, dp(12));
-        root.addView(subtitle);
+        boolean simpleMode = LauncherPrefs.SIMPLE.equals(prefs.mode());
+        if (!simpleMode) {
+            TextView title = label("QRierrM", 27, true, foreground);
+            root.addView(title);
+            TextView subtitle = label(modeName() + "  ·  " + (isIndonesian() ? "Tekan lama ikon untuk opsi" : "Long press an icon for options"), 12, false, ACCENT);
+            subtitle.setPadding(0, dp(4), 0, dp(12));
+            root.addView(subtitle);
+        }
         root.setOnLongClickListener(v -> { showActions(); return true; });
-
         loadApps();
-        searchField = new EditText(this);
-        searchField.setSingleLine(true);
-        searchField.setTextSize(14);
-        searchField.setTextColor(foreground);
-        searchField.setHintTextColor(dark ? Color.LTGRAY : Color.GRAY);
-        searchField.setHint("Search applications");
-        searchField.setPadding(dp(12), dp(8), dp(12), dp(8));
-        searchField.setBackground(round(dark ? Color.rgb(42,38,34) : Color.WHITE, 14));
-        root.addView(searchField, new LinearLayout.LayoutParams(-1, dp(46)));
-        searchField.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            public void onTextChanged(CharSequence s, int start, int before, int count) { filterApps(s.toString()); }
-            public void afterTextChanged(Editable e) {}
-        });
-
+        if (!simpleMode) {
+            searchField = new EditText(this);
+            searchField.setSingleLine(true);
+            searchField.setTextSize(14);
+            searchField.setTextColor(foreground);
+            searchField.setHintTextColor(dark ? Color.LTGRAY : Color.GRAY);
+            searchField.setHint(isIndonesian() ? "Cari aplikasi" : "Search applications");
+            searchField.setPadding(dp(12), dp(8), dp(12), dp(8));
+            searchField.setBackground(round(dark ? Color.rgb(42,38,34) : Color.WHITE, 14));
+            root.addView(searchField, new LinearLayout.LayoutParams(-1, dp(46)));
+            searchField.addTextChangedListener(new TextWatcher() {
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                public void onTextChanged(CharSequence s, int start, int before, int count) { filterApps(s.toString()); }
+                public void afterTextChanged(Editable e) {}
+            });
+        }
         renderFolderDockRows();
-        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) renderSimple(foreground, background);
+        if (simpleMode) renderSimple(foreground, background);
         else renderFull(foreground, background);
         addBottomMenuButton();
     }
@@ -278,75 +281,51 @@ public class MainActivity extends Activity {
     }
 
     private void renderSimple(int textColor, int pageColor) {
-        simplePanel = new LinearLayout(this);
-        boolean horizontal = "horizontal".equals(prefs.orientation());
-        simplePanel.setOrientation(horizontal ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        simplePanel.setPadding(dp(6), dp(6), dp(6), dp(6));
-        simplePanel.setBackground(round(pageColor == Color.rgb(247,244,240) ? Color.rgb(235,229,221) : Color.rgb(36,33,30), 18));
-        rebuildSimpleTiles();
-
-        if (horizontal) {
-            HorizontalScrollView scroll = new HorizontalScrollView(this);
-            scroll.setFillViewport(false);
-            scroll.setHorizontalScrollBarEnabled(false);
-            scroll.addView(simplePanel);
-            root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        simplePanel = null;
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        controls.setPadding(dp(4), dp(4), dp(4), dp(10));
+        TextView sort = label(isIndonesian() ? "⇅  Urutkan" : "⇅  Sort", 13, true, textColor);
+        sort.setGravity(Gravity.CENTER);
+        sort.setPadding(dp(14), dp(9), dp(14), dp(9));
+        sort.setBackground(round(prefs.isDark() ? Color.rgb(42,38,34) : Color.WHITE, 18));
+        TextView change = label(isIndonesian() ? "▦  Ubah tampilan" : "▦  Change View", 13, true, textColor);
+        change.setGravity(Gravity.CENTER);
+        change.setPadding(dp(14), dp(9), dp(14), dp(9));
+        change.setBackground(round(prefs.isDark() ? Color.rgb(42,38,34) : Color.WHITE, 18));
+        LinearLayout.LayoutParams changeLp = new LinearLayout.LayoutParams(-2, -2);
+        changeLp.leftMargin = dp(8);
+        controls.addView(sort);
+        controls.addView(change, changeLp);
+        root.addView(controls);
+        sort.setOnClickListener(v -> new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Urutkan aplikasi" : "Sort applications")
+            .setSingleChoiceItems(new String[]{"A–Z", "Z–A"}, "reverse".equals(prefs.sorting()) ? 1 : 0, (dialog, which) -> {
+                prefs.setSorting(which == 1 ? "reverse" : "name");
+                dialog.dismiss();
+                render();
+            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show());
+        change.setOnClickListener(v -> {
+            prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
+            render();
+        });
+        if ("list".equals(prefs.presentation())) {
+            ListView list = new ListView(this);
+            list.setDivider(new ColorDrawable(Color.TRANSPARENT));
+            list.setDividerHeight(dp(1));
+            appAdapter = new AppAdapter(false, textColor);
+            list.setAdapter(appAdapter);
+            root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
         } else {
-            ScrollView scroll = new ScrollView(this);
-            scroll.setFillViewport(true);
-            scroll.addView(simplePanel);
-            root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        }
-    }
-
-    private void rebuildSimpleTiles() {
-        if (simplePanel == null) return;
-        simplePanel.removeAllViews();
-        boolean horizontal = "horizontal".equals(prefs.orientation());
-        for (ResolveInfo app : visibleApps) {
-            LinearLayout tile = new LinearLayout(this);
-            tile.setGravity(Gravity.CENTER);
-            tile.setOrientation(horizontal ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-            tile.setPadding(dp(12), dp(12), dp(12), dp(12));
-            tile.setBackground(round(darkAccent(), prefs.tileShape() == 1 ? 100 : prefs.tileShape() == 2 ? 4 : 18));
-            ImageView icon = appIcon(app, 32);
-            attachAppDragGesture(icon, app);
-            tile.addView(icon);
-            TextView name = label(app.loadLabel(getPackageManager()).toString(), 14, true, Color.WHITE);
-            name.setGravity(Gravity.CENTER);
-            name.setMaxLines(2);
-            LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(horizontal ? dp(92) : 0, ViewGroup.LayoutParams.WRAP_CONTENT, horizontal ? 0f : 1f);
-            if (horizontal) textParams.topMargin = dp(6); else textParams.leftMargin = dp(12);
-            tile.addView(name, textParams);
-            LinearLayout.LayoutParams tileParams = horizontal
-                ? new LinearLayout.LayoutParams(dp(124), dp(112))
-                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            tileParams.setMargins(dp(4), dp(4), dp(4), dp(4));
-            simplePanel.addView(tile, tileParams);
-            tile.setOnClickListener(v -> launch(app));
-            tile.setOnLongClickListener(v -> { appOptions(app); return true; });
-            tile.setOnDragListener((v, event) -> {
-                if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null) {
-                    String packageName = event.getClipData().getItemAt(0).getText().toString();
-                    ResolveInfo dragged = findApp(packageName);
-                    if (dragged != null && !packageName.equals(app.activityInfo.packageName)) {
-                        String folder = prefs.folderFor(app.activityInfo.packageName);
-                        if (folder.isEmpty()) {
-                            String name = app.loadLabel(getPackageManager()).toString();
-                            prefs.setFolderFor(packageName, name);
-                            prefs.setFolderFor(app.activityInfo.packageName, name);
-                        } else prefs.setFolderFor(packageName, folder);
-                        render();
-                    }
-                    return true;
-                }
-                return true;
-            });
-        }
-        if (visibleApps.isEmpty()) {
-            TextView empty = label("No applications found", 14, false, foreground);
-            empty.setPadding(dp(12), dp(18), dp(12), dp(18));
-            simplePanel.addView(empty);
+            GridView grid = new GridView(this);
+            grid.setNumColumns(4);
+            grid.setVerticalSpacing(dp(12));
+            grid.setHorizontalSpacing(dp(4));
+            grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+            grid.setSelector(android.R.color.transparent);
+            appAdapter = new AppAdapter(true, textColor);
+            grid.setAdapter(appAdapter);
+            root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
         }
     }
 
@@ -813,7 +792,9 @@ public class MainActivity extends Activity {
     private void appOptions(ResolveInfo app) {
         String lockAction = prefs.isAppLocked(app.activityInfo.packageName) ? (isIndonesian() ? "Buka kunci di QRierrM" : "Unlock in QRierrM") : (isIndonesian() ? "Kunci di QRierrM" : "Lock in QRierrM");
         String hideAction = prefs.isHidden(app.activityInfo.packageName) ? (isIndonesian() ? "Tampilkan di QRierrM" : "Show in QRierrM") : (isIndonesian() ? "Sembunyikan dari QRierrM" : "Hide from QRierrM");
-        String[] appActions = isIndonesian() ? new String[]{"Buka", "Tambahkan ke Folder", hideAction, "Bekukan (kontrol sistem)", lockAction, "Uninstall", "Info aplikasi", "Pilih ikon khusus (PNG / JPG / JPEG / GIF / SVG)", "Reset ikon khusus"} : new String[]{"Open", "Add to Folder", hideAction, "Freeze (system controls)", lockAction, "Uninstall", "App info", "Choose custom icon (PNG / JPG / JPEG / GIF / SVG)", "Reset custom icon"};
+        String[] appActions = isIndonesian()
+            ? new String[]{"Buka", "Tambahkan ke Folder", hideAction, "Bekukan (kontrol sistem)", lockAction, "Uninstall", "Info aplikasi"}
+            : new String[]{"Open", "Add to Folder", hideAction, "Freeze (system controls)", lockAction, "Uninstall", "App info"};
         new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(appActions, (d, which) -> {
             if (which == 0) launch(app);
             else if (which == 1) addToFolder(app);
@@ -822,13 +803,6 @@ public class MainActivity extends Activity {
             else if (which == 4) toggleAppLock(app);
             else if (which == 5) requestUninstall(app);
             else if (which == 6) openAppInfo(app);
-            else if (which == 7) chooseCustomIcon(app);
-            else if (which == 8) { prefs.setCustomIconUri(app.activityInfo.packageName, null); render(); }
-            else {
-                Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                i.setData(android.net.Uri.parse("package:" + app.activityInfo.packageName));
-                startActivity(i);
-            }
         }).show();
     }
 
@@ -1031,17 +1005,28 @@ public class MainActivity extends Activity {
             } catch (Exception e) { image.setImageDrawable(app.loadIcon(getPackageManager())); }
         } else image.setImageDrawable(app.loadIcon(getPackageManager()));
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        final int shape = prefs.iconShape();
+        final float radius = shape == 1 ? dp(sizeDp) / 2f : shape == 2 ? 0f : dp(sizeDp) * 0.22f;
+        if (Build.VERSION.SDK_INT >= 21) {
+            image.setClipToOutline(true);
+            image.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override public void getOutline(View view, android.graphics.Outline outline) {
+                    if (shape == 1) outline.setOval(0, 0, view.getWidth(), view.getHeight());
+                    else outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+                }
+            });
+        }
         if (prefs.iconBorderEnabled()) {
             GradientDrawable border = new GradientDrawable();
             border.setColor(Color.TRANSPARENT);
-            int radius = prefs.iconShape() == 1 ? dp(sizeDp) : prefs.iconShape() == 2 ? dp(3) : dp(10);
-            border.setCornerRadius(radius);
+            if (shape == 1) border.setShape(GradientDrawable.OVAL);
+            else border.setCornerRadius(radius);
             int borderColor;
             try { borderColor = Color.parseColor(prefs.iconBorderColor()); }
             catch (IllegalArgumentException e) { borderColor = ACCENT; }
             border.setStroke(dp(2), borderColor);
             image.setBackground(border);
-            image.setPadding(dp(4), dp(4), dp(4), dp(4));
+            image.setPadding(dp(3), dp(3), dp(3), dp(3));
         }
         image.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
         return image;
