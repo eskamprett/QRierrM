@@ -2427,7 +2427,7 @@ public class MainActivity extends Activity {
         TextView header = label("‹      Wallpaper", 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
-        wallpaperContent.addView(header);
+        root.addView(header);
         ScrollView wallpaperScroll = new ScrollView(this);
         LinearLayout wallpaperContent = new LinearLayout(this);
         wallpaperContent.setOrientation(LinearLayout.VERTICAL);
