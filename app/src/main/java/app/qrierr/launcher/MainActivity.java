@@ -729,6 +729,7 @@ public class MainActivity extends Activity {
         AppWidgetHostView view = widgetHost.createView(this, id, info);
         view.setAppWidget(id, info);
         attachWidgetActions(view, id);
+        applyStoredWidgetSize(view, id);
         widgetContainer.addView(view, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
         java.util.Set<String> ids = new java.util.HashSet<>(getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getStringSet("ids", new java.util.HashSet<>()));
         ids.add(String.valueOf(id));
