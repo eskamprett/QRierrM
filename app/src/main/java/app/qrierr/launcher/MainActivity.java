@@ -1645,9 +1645,12 @@ public class MainActivity extends Activity {
             if (prefs.wallpaperUri() != null) {
                 android.net.Uri wallpaper = android.net.Uri.parse(prefs.wallpaperUri());
                 String mime = getContentResolver().getType(wallpaper);
-                String extension = "image/png".equals(mime) ? ".png"
-                    : ("image/gif".equals(mime) ? ".gif"
-                    : ("image/svg+xml".equals(mime) ? ".svg" : ".jpg"));
+                String extension;
+                if ("image/png".equalsIgnoreCase(mime)) extension = ".png";
+                else if ("image/jpeg".equalsIgnoreCase(mime) || "image/jpg".equalsIgnoreCase(mime)) extension = ".jpg";
+                else if ("image/gif".equalsIgnoreCase(mime)) extension = ".gif";
+                else if ("image/svg+xml".equalsIgnoreCase(mime)) extension = ".svg";
+                else throw new java.io.IOException("Unsupported wallpaper format. Use PNG, JPG, JPEG, GIF, or SVG.");
                 File wallpaperAsset = new File(directory, "wallpaper" + extension);
                 try (java.io.InputStream in = getContentResolver().openInputStream(wallpaper);
                      java.io.OutputStream out = new java.io.FileOutputStream(wallpaperAsset)) {
