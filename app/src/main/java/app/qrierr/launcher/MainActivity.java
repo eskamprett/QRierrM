@@ -2432,7 +2432,7 @@ public class MainActivity extends Activity {
         LinearLayout wallpaperContent = new LinearLayout(this);
         wallpaperContent.setOrientation(LinearLayout.VERTICAL);
         wallpaperContent.setPadding(0, 0, 0, dp(14));
-        wallpaperScroll.addView(wallpaperContent, new ScrollView.LayoutParams(-1, -2));
+        wallpaperScroll.addView(wallpaperContent, new ViewGroup.LayoutParams(-1, -2));
 
         LinearLayout previews = new LinearLayout(this);
         previews.setOrientation(LinearLayout.HORIZONTAL);
