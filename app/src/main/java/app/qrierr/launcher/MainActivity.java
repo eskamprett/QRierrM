@@ -60,6 +60,8 @@ public class MainActivity extends Activity {
     private int configuringWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private int pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private LinearLayout root;
+    private FrameLayout screenRoot;
+    private FrameLayout drawerOverlay;
     private LinearLayout simplePanel;
     private final List<ResolveInfo> apps = new ArrayList<>();
     private final List<ResolveInfo> visibleApps = new ArrayList<>();
@@ -345,7 +347,10 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(24), dp(18), dp(12));
         root.setBackgroundColor(background);
-        setContentView(root);
+        screenRoot = new FrameLayout(this);
+        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(screenRoot);
+        drawerOverlay = null;
         applyWallpaper();
 
         boolean simpleMode = LauncherPrefs.SIMPLE.equals(prefs.mode());
@@ -766,12 +771,34 @@ public class MainActivity extends Activity {
             public void onTextChanged(CharSequence s, int start, int before, int count) { filterApps(s.toString()); }
             public void afterTextChanged(Editable e) {}
         });
-        AlertDialog dialog = new AlertDialog.Builder(this).setView(drawer)
-            .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).create();
-        dialog.show();
-        dialog.getWindow().setLayout(-1, ViewGroup.LayoutParams.MATCH_PARENT);
-        dialog.getWindow().setBackgroundDrawable(new ColorDrawable(background));
-        dialog.getWindow().setGravity(Gravity.BOTTOM);
+        // Keep the app drawer inside the launcher activity rather than presenting
+        // it as a modal AlertDialog. This preserves the workspace as the real home surface.
+        TextView close = label(isIndonesian() ? "Tutup  ×" : "Close  ×", 13, true, ACCENT);
+        close.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        close.setPadding(dp(8), dp(8), dp(4), dp(8));
+        drawer.addView(close, 0);
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(Color.argb(150, 0, 0, 0));
+        overlay.setClickable(true);
+        overlay.setOnClickListener(v -> {
+            if (screenRoot != null && drawerOverlay == overlay) {
+                screenRoot.removeView(overlay);
+                drawerOverlay = null;
+            }
+        });
+        drawer.setOnClickListener(v -> { });
+        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.BOTTOM);
+        overlay.addView(drawer, panelParams);
+        close.setOnClickListener(v -> {
+            if (screenRoot != null && drawerOverlay == overlay) {
+                screenRoot.removeView(overlay);
+                drawerOverlay = null;
+            }
+        });
+        if (drawerOverlay != null) screenRoot.removeView(drawerOverlay);
+        drawerOverlay = overlay;
+        screenRoot.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
     }
 
     private void loadApps() {
