@@ -397,7 +397,7 @@ public class MainActivity extends Activity {
 
     private void sortApps() {
         Collections.sort(apps, Comparator.comparing(
-            a -> a.loadLabel(getPackageManager()).toString().trim().toLowerCase(Locale.ROOT)));
+            a -> appLabel(a).trim().toLowerCase(Locale.ROOT)));
         if ("reverse".equals(prefs.sorting())) Collections.reverse(apps);
     }
 
@@ -405,7 +405,7 @@ public class MainActivity extends Activity {
         visibleApps.clear();
         String needle = query.trim().toLowerCase(Locale.ROOT);
         for (ResolveInfo app : apps) {
-            String name = app.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT);
+            String name = appLabel(app).toLowerCase(Locale.ROOT);
             if (!prefs.isHidden(app.activityInfo.packageName) && prefs.folderFor(app.activityInfo.packageName).isEmpty() && (needle.isEmpty() || name.contains(needle))) visibleApps.add(app);
         }
         // The adapter owns both Simple Mode and drawer rendering. Refresh it in place;
@@ -479,8 +479,8 @@ public class MainActivity extends Activity {
         missing.removeAll(ordered);
         java.util.Collections.sort(missing, (a, b) -> {
             ResolveInfo left = findApp(a), right = findApp(b);
-            String leftName = left == null ? a : left.loadLabel(getPackageManager()).toString();
-            String rightName = right == null ? b : right.loadLabel(getPackageManager()).toString();
+            String leftName = left == null ? a : appLabel(left);
+            String rightName = right == null ? b : appLabel(right);
             return leftName.compareToIgnoreCase(rightName);
         });
         ordered.addAll(missing);
