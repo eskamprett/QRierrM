@@ -42,21 +42,21 @@ QRierrM is a native Android launcher with three selectable experiences. The impl
 
 ## Current implementation audit
 
-The current work branch includes a responsive first-run mode chooser with all three mode cards visible horizontally, explicit selection followed by a separate centered confirmation button, and an optional Android default-Home role request. The default launcher can later be changed through the Default launcher row in QRierrM Settings, which opens Android Home settings. Other implemented foundations include app discovery, Simple grid/list and sort controls, drawer search/layout/sort controls, drag gesture handling, folder collision checks, persisted Home shortcuts across three horizontal workspace pages, Android widget add/restore/resize/remove controls, wallpaper selection, app manager, launcher App Lock with progressive cooldown, and an Extended-only Theme Manager.
+The current work branch includes a responsive first-run mode chooser with all three mode cards visible horizontally, explicit selection followed by a separate centered confirmation button, and an optional Android default-Home role request. The default launcher can later be changed through the Default launcher row in QRierrM Settings, which opens Android Home settings. Other implemented foundations include app discovery, Simple grid/list and sort controls, drawer search/layout/sort controls, drag gesture handling, folder collision checks, persisted Home shortcuts across dynamically growing horizontal workspace pages, drag-to-reorder Home shortcuts, drawer-to-workspace shortcut placement, Android widget add/restore/resize/remove and reorder controls, wallpaper selection, app manager, launcher App Lock with progressive cooldown, and an Extended-only Theme Manager.
 
 The Extended Theme Manager exports named `.qrierrm.theme` ZIP archives directly into `QRierr Documents/QRierrM/Themes` using a persisted Android folder grant; importing remains available through Android's document picker. QRierrM also captures uncaught crashes in `QRierr Documents/QRierrM/.Logs` after the user grants access to the `QRierr Documents` root. The dot-prefixed `.Logs` directory is hidden in file managers that honor hidden-directory conventions. Crash reports are first buffered in private app storage so they can be copied out when the shared folder is selected. The archive contains a JSON manifest, launcher settings, app icon mappings and packaged PNG/JPG/JPEG/GIF/SVG media. Import validates entry paths, duplicate entries, media extensions and archive size limits before applying supported settings. Custom app icons are selected only through the Extended Mode Theme Editor.
 
 The following requirements are **still incomplete or not runtime-verified**:
 - Simple Mode visual matching against the Tiny Launcher reference and icon-mask verification on devices.
-- Complete/Extended workspace polish: user-managed page creation/deletion/reordering, drag-to-place shortcuts from the drawer, movable widgets and a native in-activity drawer transition (the current full-height drawer is still modal).
+- Complete/Extended workspace polish: user-managed page creation/deletion/reordering, drag-to-place shortcuts from the drawer, movable widgets and a native animated drawer transition and drag-target polish (the drawer is now an in-activity overlay, not an AlertDialog).
 - Stable internal folder IDs and full folder placement/reordering across workspace pages.
 - Theme library management still needs rename/delete; wallpaper, app-icon media and supported settings are packaged, while additional theme properties still need full restoration coverage.
 - Full settings localization, accessibility, lifecycle/performance review and broader security hardening.
-- Automated unit/instrumentation tests and Android device runtime testing.
+- Automated coverage currently includes ThemeArchive JVM regression tests; broader unit/instrumentation tests and Android device runtime testing remain outstanding.
 - Actual APK compilation, install verification and release-size measurement.
 
 ## Build policy
 
-**Do not run APK builds while implementation and audit work is in progress.** Build only after the mode-specific requirements above are implemented, code-reviewed, and the user explicitly approves the final build stage.
+**Do not run APK builds while implementation and audit work is in progress.** The manual GitHub Actions workflow builds debug and release APKs and runs JVM unit tests; it also enforces the release APK size target. Build only after the remaining mode-specific requirements above are implemented and reviewed.
 
 All active implementation work is isolated on `work/launcher-completion`. The `main` branch is not modified or merged.
