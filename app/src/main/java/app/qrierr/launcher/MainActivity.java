@@ -3537,7 +3537,7 @@ public class MainActivity extends Activity {
             ColorDrawable shade = new ColorDrawable(Color.BLACK);
             shade.setAlpha(dimOpacity * 255 / 100);
             targetRoot.setBackground(new LayerDrawable(new Drawable[]{base, shade}));
-            targetRoot.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            targetRoot.setLayerType(View.LAYER_TYPE_NONE, null);
             return;
         }
         if (saved == null && targetRoot.getBackground() instanceof LayerDrawable) {
@@ -3624,7 +3624,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 if (decoded != null) {
-                    targetRoot.setLayerType(useSoftwareLayer ? View.LAYER_TYPE_SOFTWARE : View.LAYER_TYPE_HARDWARE, null);
+                    targetRoot.setLayerType(useSoftwareLayer ? View.LAYER_TYPE_SOFTWARE : View.LAYER_TYPE_NONE, null);
                     ColorDrawable shade = new ColorDrawable(Color.BLACK);
                     shade.setAlpha(dimOpacity * 255 / 100);
                     targetRoot.setBackground(new LayerDrawable(new Drawable[]{decoded, shade}));
