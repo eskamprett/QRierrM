@@ -2631,6 +2631,7 @@ public class MainActivity extends Activity {
                 cell.setTag(new AppRowHolder(icon, name));
             }
             bindAppIcon(icon, app, grid ? 42 : 36);
+            attachAppDragGesture(icon, app);
             name.setText(appLabel(app));
             cell.setOnClickListener(v -> launch(app));
             cell.setOnLongClickListener(v -> { appOptions(app); return true; });
