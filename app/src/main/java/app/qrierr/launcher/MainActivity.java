@@ -2452,15 +2452,10 @@ public class MainActivity extends Activity {
         TextView glyph = label(icon, 20, true, ACCENT);
         glyph.setGravity(Gravity.CENTER);
         row.addView(glyph, new LinearLayout.LayoutParams(dp(34), dp(40)));
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
         TextView heading = label(title, 14, true, ink);
-        TextView detail = label(summary, 11, false, muted);
-        detail.setPadding(0, dp(3), 0, 0);
-        texts.addView(heading); texts.addView(detail);
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, -2, 1f);
         textLp.leftMargin = dp(10);
-        row.addView(texts, textLp);
+        row.addView(heading, textLp);
         TextView arrow = label("›", 24, false, muted);
         row.addView(arrow);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -2705,10 +2700,9 @@ public class MainActivity extends Activity {
         android.app.admin.DevicePolicyManager policy =
             (android.app.admin.DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
         if (policy == null || !policy.isDeviceOwnerApp(getPackageName())) {
-            new AlertDialog.Builder(this).setTitle("Freezer")
-                .setMessage("Android only permits an app to suspend other packages when QRierrM is provisioned as the device owner. Ordinary device-admin activation is not sufficient. This device has not granted device-owner status, so QRierrM will not pretend the app is frozen.")
-                .setPositiveButton("App info", (d, w) -> openAppInfo(app))
-                .setNegativeButton("Cancel", null).show();
+            showMessage(isIndonesian()
+                ? "Freezer memerlukan QRierrM diprovisikan sebagai Device Owner Android."
+                : "Freezer requires QRierrM to be provisioned as Android Device Owner.");
             return;
         }
         boolean frozen = isPackageFrozen(app.activityInfo.packageName);
@@ -2721,7 +2715,7 @@ public class MainActivity extends Activity {
                 return;
             }
             showMessage(frozen ? "App unfrozen." : "App frozen.");
-            render();
+            showFreezerLimits();
         } catch (SecurityException e) {
             showMessage("Android denied package suspension. QRierrM must be device owner.");
         } catch (Exception e) {
