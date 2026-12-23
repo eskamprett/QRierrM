@@ -2427,7 +2427,12 @@ public class MainActivity extends Activity {
         TextView header = label("‹      Wallpaper", 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
-        root.addView(header);
+        wallpaperContent.addView(header);
+        ScrollView wallpaperScroll = new ScrollView(this);
+        LinearLayout wallpaperContent = new LinearLayout(this);
+        wallpaperContent.setOrientation(LinearLayout.VERTICAL);
+        wallpaperContent.setPadding(0, 0, 0, dp(14));
+        wallpaperScroll.addView(wallpaperContent, new ScrollView.LayoutParams(-1, -2));
 
         LinearLayout previews = new LinearLayout(this);
         previews.setOrientation(LinearLayout.HORIZONTAL);
@@ -2445,7 +2450,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams col2 = new LinearLayout.LayoutParams(0, -2, 1f);
         col2.leftMargin = dp(6);
         previews.addView(lockColumn, col2);
-        root.addView(previews);
+        wallpaperContent.addView(previews);
 
         TextView chooseHome = wallpaperAction(isIndonesian() ? "Pilih gambar" : "Choose image", ink);
         TextView clearHome = wallpaperAction(isIndonesian() ? "Hapus wallpaper" : "Clear wallpaper", ink);
@@ -2464,21 +2469,21 @@ public class MainActivity extends Activity {
         lockClearLp.topMargin = dp(5);
         lockColumn.addView(clearLock, lockClearLp);
 
-        addSettingsSection(root, isIndonesian() ? "WALLPAPER LANDSCAPE (COMPLETE MODE)" : "LANDSCAPE WALLPAPER (COMPLETE MODE)", page, ink, muted);
+        addSettingsSection(wallpaperContent, isIndonesian() ? "WALLPAPER LANDSCAPE (COMPLETE MODE)" : "LANDSCAPE WALLPAPER (COMPLETE MODE)", page, ink, muted);
         ImageView landscapePreview = new ImageView(this);
         landscapePreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         landscapePreview.setBackgroundColor(prefs.isDark() ? Color.rgb(35,31,28) : Color.WHITE);
         bindLandscapeWallpaperPreview(landscapePreview);
-        root.addView(landscapePreview, new LinearLayout.LayoutParams(-1, dp(104)));
+        wallpaperContent.addView(landscapePreview, new LinearLayout.LayoutParams(-1, dp(104)));
         TextView chooseLandscape = wallpaperAction(isIndonesian() ? "Pilih wallpaper landscape" : "Choose landscape wallpaper", ink);
         LinearLayout.LayoutParams chooseLandscapeParams = new LinearLayout.LayoutParams(-1, dp(42));
         chooseLandscapeParams.topMargin = dp(5);
-        root.addView(chooseLandscape, chooseLandscapeParams);
+        wallpaperContent.addView(chooseLandscape, chooseLandscapeParams);
         chooseLandscape.setOnClickListener(v -> chooseLandscapeWallpaper());
         TextView clearLandscape = wallpaperAction(isIndonesian() ? "Hapus wallpaper landscape" : "Clear landscape wallpaper", ink);
         LinearLayout.LayoutParams clearLandscapeParams = new LinearLayout.LayoutParams(-1, dp(38));
         clearLandscapeParams.topMargin = dp(5);
-        root.addView(clearLandscape, clearLandscapeParams);
+        wallpaperContent.addView(clearLandscape, clearLandscapeParams);
         clearLandscape.setOnClickListener(v -> {
             prefs.setLandscapeWallpaperUri(null);
             render();
@@ -2487,7 +2492,7 @@ public class MainActivity extends Activity {
 
         TextView dimLabel = label((isIndonesian() ? "Dim wallpaper: " : "Dim wallpaper: ") + prefs.wallpaperDimOpacity() + "%", 14, true, ink);
         dimLabel.setPadding(dp(4), dp(12), dp(4), 0);
-        root.addView(dimLabel);
+        wallpaperContent.addView(dimLabel);
         SeekBar dim = new SeekBar(this);
         dim.setMax(100);
         dim.setProgress(prefs.wallpaperDimOpacity());
@@ -2500,15 +2505,15 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {}
         });
-        root.addView(dim);
+        wallpaperContent.addView(dim);
 
         TextView solid = wallpaperAction(isIndonesian() ? "Warna solid" : "Solid color", ink);
         LinearLayout.LayoutParams solidParams = new LinearLayout.LayoutParams(-1, dp(44));
         solidParams.topMargin = dp(12);
-        root.addView(solid, solidParams);
+        wallpaperContent.addView(solid, solidParams);
         solid.setOnClickListener(v -> showSolidWallpaperPicker());
-        View spacer = new View(this);
-        root.addView(spacer, new LinearLayout.LayoutParams(1, 0, 1f));
+        wallpaperContent.addView(new View(this), new LinearLayout.LayoutParams(1, dp(12)));
+        root.addView(wallpaperScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
 
     private LinearLayout wallpaperPreviewColumn(String title, ImageView preview, int ink) {
