@@ -4529,9 +4529,6 @@ public class MainActivity extends Activity {
             selectedChip.setBackground(round(color, 8));
         });
 
-            preview.setTextColor(color);
-            hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
-        });
         SeekBar brightness = new SeekBar(this);
         brightness.setMax(100);
         float[] hsv = new float[3];
