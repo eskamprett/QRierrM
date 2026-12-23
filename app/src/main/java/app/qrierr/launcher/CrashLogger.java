@@ -70,6 +70,14 @@ final class CrashLogger {
         }
         writeExternal(context, log);
         log.delete();
+        pruneInternal(internal, 10);
+    }
+
+    private static void pruneInternal(File directory, int keep) {
+        File[] logs = directory.listFiles((dir, name) -> name.endsWith(".log"));
+        if (logs == null || logs.length <= keep) return;
+        java.util.Arrays.sort(logs, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        for (int i = keep; i < logs.length; i++) logs[i].delete();
     }
 
     private static void flushPending(Context context) {
@@ -79,9 +87,11 @@ final class CrashLogger {
         File internal = new File(context.getFilesDir(), "crash-logs");
         File[] logs = internal.listFiles((dir, name) -> name.endsWith(".log"));
         if (logs == null) return;
+        java.util.Arrays.sort(logs, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
         for (File log : logs) {
             try { writeExternal(context, log); log.delete(); } catch (Exception ignored) {}
         }
+        pruneInternal(internal, 10);
     }
 
     private static void writeExternal(Context context, File source) throws Exception {
@@ -107,6 +117,12 @@ final class CrashLogger {
             int count;
             while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
             out.flush();
+        }
+        DocumentFile[] reports = hiddenLogs.listFiles();
+        java.util.Arrays.sort(reports, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+        int excess = reports.length - 20;
+        for (int i = 0; i < excess; i++) {
+            if (!reports[i].getName().equals(source.getName())) reports[i].delete();
         }
     }
 }
