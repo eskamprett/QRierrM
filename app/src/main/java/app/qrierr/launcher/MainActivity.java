@@ -82,6 +82,8 @@ public class MainActivity extends Activity {
     private String pendingCustomIconPackage;
     private int foreground;
     private int background;
+    private android.graphics.Bitmap cachedBorderBitmap;
+    private String cachedBorderUri;
     private boolean showingSettings;
     private boolean showingAppManager;
 
@@ -292,6 +294,7 @@ public class MainActivity extends Activity {
                             throw new java.io.IOException("Invalid PNG border image.");
                     }
                     if (!prefs.setIconBorderImageUri(uri.toString())) throw new java.io.IOException("Could not save border.");
+                    cachedBorderUri = null; cachedBorderBitmap = null;
                     render();
                     showIconSettings();
                 } catch (Exception e) { showMessage("Could not import PNG border: " + e.getMessage()); }
@@ -949,8 +952,6 @@ public class MainActivity extends Activity {
     private void loadApps() {
         apps.clear();
         visibleApps.clear();
-        appLabelCache.clear();
-        appIconCache.clear();
         Intent query = new Intent(Intent.ACTION_MAIN, null);
         query.addCategory(Intent.CATEGORY_LAUNCHER);
         apps.addAll(getPackageManager().queryIntentActivities(query, 0));
@@ -1516,7 +1517,7 @@ public class MainActivity extends Activity {
             prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Tidak ada" : "None") : (isIndonesian() ? "Terpasang" : "Installed"),
             page, ink, ink, () -> openBorderImagePicker());
         addSettingsRow(root, "×", isIndonesian() ? "Hapus bingkai PNG" : "Remove PNG border",
-            "", page, ink, ink, () -> { prefs.setIconBorderImageUri(null); render(); showIconSettings(); });
+            "", page, ink, ink, () -> { prefs.setIconBorderImageUri(null); cachedBorderUri = null; cachedBorderBitmap = null; render(); showIconSettings(); });
     }
 
     private void showWallpaperSettings() {
@@ -2786,6 +2787,34 @@ public class MainActivity extends Activity {
         return image;
     }
 
+    private android.graphics.Bitmap loadBorderBitmap() {
+        String uri = prefs.iconBorderImageUri();
+        if (uri == null) {
+            cachedBorderUri = null;
+            cachedBorderBitmap = null;
+            return null;
+        }
+        if (uri.equals(cachedBorderUri)) return cachedBorderBitmap;
+        cachedBorderUri = uri;
+        cachedBorderBitmap = null;
+        try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(uri))) {
+            android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeStream(input);
+            if (bitmap != null) {
+                int max = Math.max(bitmap.getWidth(), bitmap.getHeight());
+                if (max > 512) {
+                    float scale = 512f / max;
+                    android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(bitmap,
+                        Math.max(1, Math.round(bitmap.getWidth() * scale)),
+                        Math.max(1, Math.round(bitmap.getHeight() * scale)), true);
+                    if (scaled != bitmap) bitmap.recycle();
+                    bitmap = scaled;
+                }
+                cachedBorderBitmap = bitmap;
+            }
+        } catch (Exception ignored) { }
+        return cachedBorderBitmap;
+    }
+
     private void configureAppIcon(ImageView image, ResolveInfo app, int sizeDp) {
         String customUri = null;
         if (LauncherPrefs.EXTENDED.equals(prefs.mode())) {
@@ -2836,13 +2865,9 @@ public class MainActivity extends Activity {
                 }
             });
         }
-        String borderUri = prefs.iconBorderImageUri();
-        if (borderUri != null && Build.VERSION.SDK_INT >= 23) {
-            try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(borderUri))) {
-                android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeStream(input);
-                if (bitmap != null) image.setForeground(new android.graphics.drawable.BitmapDrawable(getResources(), bitmap));
-            } catch (Exception ignored) { }
-        }
+        android.graphics.Bitmap borderBitmap = loadBorderBitmap();
+        if (borderBitmap != null && Build.VERSION.SDK_INT >= 23)
+            image.setForeground(new android.graphics.drawable.BitmapDrawable(getResources(), borderBitmap));
         if (prefs.iconBorderEnabled() && borderUri == null) {
             GradientDrawable border = new GradientDrawable();
             border.setColor(Color.TRANSPARENT);
