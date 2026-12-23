@@ -1629,8 +1629,8 @@ public class MainActivity extends Activity {
                 throw new java.io.IOException("Cannot clear an incomplete temporary theme archive.");
             }
             androidx.documentfile.provider.DocumentFile staleBackup = themes.findFile(backupName);
-            if (staleBackup != null && !staleBackup.delete()) {
-                throw new java.io.IOException("Cannot clear the previous theme archive backup.");
+            if (staleBackup != null) {
+                throw new java.io.IOException("A previous theme archive backup remains. Preserve it and resolve the backup before exporting again.");
             }
             androidx.documentfile.provider.DocumentFile temporary = themes.createFile("application/octet-stream", temporaryName);
             if (temporary == null) throw new java.io.IOException("Cannot create temporary theme archive.");
