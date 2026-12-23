@@ -861,8 +861,11 @@ public class MainActivity extends Activity {
         for (ResolveInfo app : apps) {
             boolean hiddenApp = prefs.isHidden(app.activityInfo.packageName);
             boolean inFolder = !prefs.folderFor(app.activityInfo.packageName).isEmpty();
-            if (inFolder) continue;
-            if (showingHiddenSimpleApps ? hiddenApp : !hiddenApp) visibleApps.add(app);
+            if (showingHiddenSimpleApps) {
+                if (hiddenApp) visibleApps.add(app);
+                continue;
+            }
+            if (!hiddenApp && !inFolder) visibleApps.add(app);
         }
         if ("list".equals(prefs.presentation())) {
             ListView list = new ListView(this);
