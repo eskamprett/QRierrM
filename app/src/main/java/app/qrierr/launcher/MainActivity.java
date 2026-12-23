@@ -90,7 +90,7 @@ public class MainActivity extends Activity {
     private long hiddenControlFirstTap;
     private boolean pendingLockWallpaper;
     private boolean showAllFreezerApps;
-    private View workspaceGestureArea;
+    private FrameLayout workspaceGestureArea;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
