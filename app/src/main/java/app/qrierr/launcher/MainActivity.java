@@ -2866,8 +2866,11 @@ public class MainActivity extends Activity {
             });
         }
         android.graphics.Bitmap borderBitmap = loadBorderBitmap();
-        if (borderBitmap != null && Build.VERSION.SDK_INT >= 23)
-            image.setForeground(new android.graphics.drawable.BitmapDrawable(getResources(), borderBitmap));
+        if (borderBitmap != null && image.getDrawable() != null) {
+            Drawable iconLayer = image.getDrawable();
+            Drawable borderLayer = new android.graphics.drawable.BitmapDrawable(getResources(), borderBitmap);
+            image.setImageDrawable(new LayerDrawable(new Drawable[]{iconLayer, borderLayer}));
+        }
         if (prefs.iconBorderEnabled() && borderUri == null) {
             GradientDrawable border = new GradientDrawable();
             border.setColor(Color.TRANSPARENT);
