@@ -634,8 +634,10 @@ public class MainActivity extends Activity {
             int density = Math.max(1, (int)getResources().getDisplayMetrics().density);
             int availableWidthDp = Math.max(160,
                 (getResources().getDisplayMetrics().widthPixels - dp(36)) / density);
+            // Reserve the controls, group strip, bottom Dock, Settings button,
+            // status/navigation bars and root padding before sizing a non-scrolling grid.
             int availableHeightDp = Math.max(96,
-                (getResources().getDisplayMetrics().heightPixels - dp(260)) / density);
+                getResources().getDisplayMetrics().heightPixels / density - 360);
             int targetRows = Math.max(1, Math.min(6, availableHeightDp / 58));
             int columns = Math.max(1, (visibleApps.size() + targetRows - 1) / targetRows);
             int minCellWidth = Math.max(34, availableWidthDp / Math.max(1, columns));
