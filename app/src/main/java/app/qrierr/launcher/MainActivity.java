@@ -2653,10 +2653,58 @@ public class MainActivity extends Activity {
     }
 
     private void showFreezerLimits() {
-        new AlertDialog.Builder(this).setTitle("Freezer · Android limitation")
-            .setMessage("A regular launcher cannot suspend or freeze other apps silently. QRierrM can open Android App Info so you can use system-provided controls where available. True managed freezing requires device-owner privileges, which are not enabled by this app.")
-            .setPositiveButton("Open App Manager", (d, w) -> showAppManager())
-            .setNegativeButton("Close", null).show();
+        showingSettings = false;
+        showingAppManager = true;
+        loadApps();
+        int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(18), dp(16), dp(12));
+        root.setBackgroundColor(page);
+        screenRoot = new FrameLayout(this);
+        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(screenRoot);
+        TextView header = label("‹      Freezer", 22, true, ink);
+        header.setPadding(0, 0, 0, dp(12));
+        header.setOnClickListener(v -> render());
+        root.addView(header);
+        android.app.admin.DevicePolicyManager policy =
+            (android.app.admin.DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
+        boolean managed = policy != null && policy.isDeviceOwnerApp(getPackageName());
+        if (!managed) {
+            TextView notice = label(isIndonesian()
+                ? "Pembekuan aplikasi memerlukan QRierrM sebagai Device Owner Android."
+                : "App suspension requires QRierrM to be provisioned as Android Device Owner.", 12, false, ACCENT);
+            notice.setPadding(0, 0, 0, dp(12));
+            root.addView(notice);
+        }
+        ListView list = new ListView(this);
+        list.setDivider(new ColorDrawable(Color.TRANSPARENT));
+        list.setDividerHeight(dp(4));
+        BaseAdapter freezerAdapter = new BaseAdapter() {
+            public int getCount() { return apps.size(); }
+            public Object getItem(int position) { return apps.get(position); }
+            public long getItemId(int position) { return position; }
+            public View getView(int position, View recycled, ViewGroup parent) {
+                ResolveInfo app = apps.get(position);
+                LinearLayout row = new LinearLayout(MainActivity.this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(10), dp(8), dp(10), dp(8));
+                ImageView icon = appIcon(app, 40);
+                row.addView(icon);
+                TextView name = label(appLabel(app), 14, false, ink);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+                lp.leftMargin = dp(12);
+                row.addView(name, lp);
+                TextView state = label(isPackageFrozen(app.activityInfo.packageName) ? "●" : "○", 18, true, ACCENT);
+                row.addView(state);
+                row.setOnClickListener(v -> openFreezeControls(app));
+                return row;
+            }
+        };
+        list.setAdapter(freezerAdapter);
+        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
 
     private void showMessage(String message) {
