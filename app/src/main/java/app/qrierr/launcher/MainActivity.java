@@ -70,7 +70,13 @@ public class MainActivity extends Activity {
     private final List<ResolveInfo> apps = new ArrayList<>();
     private final List<ResolveInfo> visibleApps = new ArrayList<>();
     private final java.util.Map<String, String> appLabelCache = new java.util.HashMap<>();
-    private final java.util.Map<String, Drawable.ConstantState> appIconCache = new java.util.HashMap<>();
+    private final java.util.Map<String, Drawable.ConstantState> appIconCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Set<String> pendingAppIconLoads = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final java.util.concurrent.ExecutorService iconExecutor = java.util.concurrent.Executors.newFixedThreadPool(2, runnable -> {
+        Thread thread = new Thread(runnable, "QRierrM-AppIcons");
+        thread.setPriority(Thread.NORM_PRIORITY - 1);
+        return thread;
+    });
     private BaseAdapter appAdapter;
     private EditText searchField;
     private static final int PICK_CUSTOM_ICON_REQUEST = 4103;
@@ -3421,6 +3427,8 @@ public class MainActivity extends Activity {
         wallpaperLoadGeneration++;
         if (wallpaperLoadTask != null) wallpaperLoadTask.cancel(true);
         wallpaperExecutor.shutdownNow();
+        iconExecutor.shutdownNow();
+        pendingAppIconLoads.clear();
         super.onDestroy();
     }
 
@@ -5363,6 +5371,8 @@ public class MainActivity extends Activity {
         image.setBackground(null);
         image.setPadding(0, 0, 0, 0);
         if (Build.VERSION.SDK_INT >= 21) image.setClipToOutline(false);
+        String packageName = app.activityInfo.packageName;
+        image.setTag(packageName);
         String customUri = null;
         if (LauncherPrefs.EXTENDED.equals(prefs.mode()) || LauncherPrefs.COMPLETE.equals(prefs.mode())) {
             String filename = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE)
@@ -5387,15 +5397,10 @@ public class MainActivity extends Activity {
                 } else image.setImageURI(uri);
             } catch (Exception e) { image.setImageDrawable(safeAppIcon(app)); }
         } else {
-            String packageName = app.activityInfo.packageName;
             Drawable.ConstantState cached = appIconCache.get(packageName);
             if (cached == null) {
-                Drawable loaded = safeAppIcon(app);
-                if (loaded != null && loaded.getConstantState() != null) {
-                    cached = loaded.getConstantState();
-                    appIconCache.put(packageName, cached);
-                }
-                image.setImageDrawable(loaded);
+                image.setImageDrawable(getDrawable(android.R.drawable.sym_def_app_icon));
+                requestAppIconLoad(image, app, sizeDp);
             } else {
                 image.setImageDrawable(cached.newDrawable(getResources()).mutate());
             }
@@ -5488,6 +5493,32 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { label = packageName; }
         appLabelCache.put(packageName, label);
         return label;
+    }
+
+    private void requestAppIconLoad(ImageView target, ResolveInfo app, int sizeDp) {
+        if (app == null || app.activityInfo == null) return;
+        final String packageName = app.activityInfo.packageName;
+        if (!pendingAppIconLoads.add(packageName)) return;
+        try {
+            iconExecutor.execute(() -> {
+                try {
+                    Drawable loaded = safeAppIcon(app);
+                    Drawable.ConstantState state = loaded == null ? null : loaded.getConstantState();
+                    if (state != null) appIconCache.put(packageName, state);
+                } catch (Exception error) {
+                    android.util.Log.w("QRierrM", "Could not preload app icon: " + packageName, error);
+                } finally {
+                    pendingAppIconLoads.remove(packageName);
+                }
+                gestureHandler.post(() -> {
+                    if (!isFinishing() && packageName.equals(target.getTag()) && target.getParent() != null) {
+                        configureAppIcon(target, app, sizeDp);
+                    }
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            pendingAppIconLoads.remove(packageName);
+        }
     }
 
     private Drawable safeAppIcon(ResolveInfo app) {
