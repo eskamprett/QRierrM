@@ -488,6 +488,70 @@ public class MainActivity extends Activity {
         if (appAdapter != null) appAdapter.notifyDataSetChanged();
     }
 
+    private View folderIconView(String folder, int sizeDp, int textColor) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        FrameLayout iconBox = new FrameLayout(this);
+        GradientDrawable box = round(prefs.isDark() ? Color.rgb(43, 38, 34) : Color.rgb(238, 232, 224), 15);
+        box.setStroke(dp(1), ACCENT);
+        iconBox.setBackground(box);
+        java.util.List<String> members = new java.util.ArrayList<>(prefs.packagesInFolder(folder));
+        Collections.sort(members, String.CASE_INSENSITIVE_ORDER);
+        for (int i = 0; i < Math.min(4, members.size()); i++) {
+            ResolveInfo member = findApp(members.get(i));
+            if (member == null) continue;
+            ImageView mini = appIcon(member, Math.max(14, sizeDp / 2 - 8));
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(sizeDp / 2 - 8), dp(sizeDp / 2 - 8));
+            p.leftMargin = dp(i % 2 == 0 ? 5 : sizeDp / 2 + 1);
+            p.topMargin = dp(i < 2 ? 5 : sizeDp / 2 + 1);
+            iconBox.addView(mini, p);
+        }
+        if (members.size() > 4) {
+            TextView more = label("…", Math.max(12, sizeDp / 4), true, ACCENT);
+            more.setGravity(Gravity.CENTER);
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(sizeDp / 2 - 8), dp(sizeDp / 2 - 8));
+            p.leftMargin = dp(sizeDp / 2 + 1);
+            p.topMargin = dp(sizeDp / 2 + 1);
+            iconBox.addView(more, p);
+        }
+        tile.addView(iconBox, new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
+        TextView title = label(folder, 10, false, textColor);
+        title.setGravity(Gravity.CENTER);
+        title.setMaxLines(1);
+        tile.addView(title, new LinearLayout.LayoutParams(dp(sizeDp + 12), -2));
+        tile.setOnClickListener(v -> openFolder(folder));
+        tile.setOnLongClickListener(v -> { showFolderActions(folder); return true; });
+        tile.setOnDragListener((v, event) -> {
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
+                    && event.getClipData().getItemCount() > 0) {
+                CharSequence value = event.getClipData().getItemAt(0).getText();
+                if (value != null && assignPackagesToFolder(folder, value.toString())) render();
+                return true;
+            }
+            return true;
+        });
+        return tile;
+    }
+
+    private void addFolderIconStrip(LinearLayout parent, int textColor) {
+        java.util.List<String> names = new java.util.ArrayList<>(prefs.folderNames());
+        Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
+        if (names.isEmpty()) return;
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(3), 0, dp(3));
+        for (String folder : names) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(prefs.iconSizeDp() + 18), -2);
+            p.rightMargin = dp(8);
+            row.addView(folderIconView(folder, prefs.iconSizeDp(), textColor), p);
+        }
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.addView(row);
+        parent.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
+    }
+
     private void renderSimple(int textColor, int pageColor) {
         simplePanel = null;
         LinearLayout controls = new LinearLayout(this);
@@ -511,6 +575,7 @@ public class MainActivity extends Activity {
         controls.addView(change, lp);
         controls.addView(hidden, lp);
         root.addView(controls);
+        addFolderIconStrip(root, textColor);
 
         sort.setOnClickListener(v -> new AlertDialog.Builder(this)
             .setTitle(isIndonesian() ? "Urutkan aplikasi" : "Sort applications")
@@ -831,6 +896,16 @@ public class MainActivity extends Activity {
                 }
                 ((LinearLayout) page.getChildAt(page.getChildCount() - 1)).addView(cell,
                     new LinearLayout.LayoutParams(0, dp(88), 1f));
+            }
+            if (pageIndex == 0 && !prefs.folderNames().isEmpty()) {
+                LinearLayout folderRow = new LinearLayout(this);
+                folderRow.setGravity(Gravity.CENTER_VERTICAL);
+                for (String folder : new java.util.TreeSet<>(prefs.folderNames())) {
+                    LinearLayout.LayoutParams folderLp = new LinearLayout.LayoutParams(dp(76), dp(92));
+                    folderLp.rightMargin = dp(6);
+                    folderRow.addView(folderIconView(folder, 52, textColor), folderLp);
+                }
+                page.addView(folderRow, new LinearLayout.LayoutParams(-1, dp(96)));
             }
             page.setOnClickListener(v -> showWorkspaceOptions());
             page.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
