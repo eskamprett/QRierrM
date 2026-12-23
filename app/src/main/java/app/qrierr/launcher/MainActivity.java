@@ -1959,6 +1959,7 @@ public class MainActivity extends Activity {
     private void setPinThenLock(ResolveInfo app) {
         showPinEntry("Create a PIN (minimum 4 digits)", pin -> {
             if (pin.length < 4) {
+                java.util.Arrays.fill(pin, (char) 0);
                 showMessage("PIN must contain at least 4 characters.");
                 return;
             }
@@ -2003,7 +2004,11 @@ public class MainActivity extends Activity {
     private void setOrChangePin() {
         if (!appLock.hasPin()) {
             showPinEntry("Create a PIN (minimum 4 digits)", pin -> {
-                if (pin.length < 4) { showMessage("PIN must contain at least 4 characters."); return; }
+                if (pin.length < 4) {
+                    java.util.Arrays.fill(pin, (char) 0);
+                    showMessage("PIN must contain at least 4 characters.");
+                    return;
+                }
                 try { appLock.setPin(pin); showMessage("App Lock PIN saved."); }
                 catch (Exception e) { showMessage("Could not save PIN securely."); }
                 finally { java.util.Arrays.fill(pin, (char) 0); }
@@ -2014,7 +2019,11 @@ public class MainActivity extends Activity {
                 java.util.Arrays.fill(pin, (char) 0);
                 if (!valid) { showMessage("Incorrect PIN."); return; }
                 showPinEntry("Enter new PIN (minimum 4 digits)", next -> {
-                    if (next.length < 4) { showMessage("PIN must contain at least 4 characters."); return; }
+                    if (next.length < 4) {
+                        java.util.Arrays.fill(next, (char) 0);
+                        showMessage("PIN must contain at least 4 characters.");
+                        return;
+                    }
                     try { appLock.setPin(next); showMessage("App Lock PIN changed."); }
                     catch (Exception e) { showMessage("Could not update PIN."); }
                     finally { java.util.Arrays.fill(next, (char) 0); }
