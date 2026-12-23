@@ -92,6 +92,8 @@ public class MainActivity extends Activity {
     private String settingsSubpage = "";
     private boolean showingAppManager;
     private boolean showingHiddenSimpleApps;
+    private boolean temporaryHideAll;
+    private ScrollView settingsScrollView;
     private long hiddenControlFirstTap;
     private int hiddenControlTapCount;
     private Runnable hiddenControlTapAction;
@@ -737,7 +739,7 @@ public class MainActivity extends Activity {
             hiddenControlTapCount = 0;
             hiddenControlTapAction = null;
             if (taps >= 3) {
-                for (ResolveInfo app : apps) prefs.setHidden(app.activityInfo.packageName, true);
+                temporaryHideAll = !temporaryHideAll;
                 showingHiddenSimpleApps = false;
                 if (drawerOverlay != null && screenRoot != null) {
                     screenRoot.removeView(drawerOverlay);
@@ -745,7 +747,9 @@ public class MainActivity extends Activity {
                     drawerSortToggle = null;
                 }
                 render();
-                showMessage(isIndonesian() ? "Semua aplikasi disembunyikan." : "All applications are hidden.");
+                showMessage(temporaryHideAll
+                    ? (isIndonesian() ? "Semua aplikasi disembunyikan sementara." : "All apps are temporarily hidden.")
+                    : (isIndonesian() ? "Semua aplikasi dipulihkan." : "All apps are restored."));
             } else if (taps == 2) {
                 showingHiddenSimpleApps = !showingHiddenSimpleApps;
                 if (drawerOverlay != null) {
@@ -873,7 +877,7 @@ public class MainActivity extends Activity {
         hidden.setOnClickListener(v -> handleHiddenControlTap());
 
         visibleApps.clear();
-        for (ResolveInfo app : apps) {
+        if (!temporaryHideAll) for (ResolveInfo app : apps) {
             boolean hiddenApp = prefs.isHidden(app.activityInfo.packageName);
             boolean inFolder = !prefs.folderFor(app.activityInfo.packageName).isEmpty();
             if (showingHiddenSimpleApps) {
@@ -2413,6 +2417,14 @@ public class MainActivity extends Activity {
         addSettingsRow(root, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape",
             new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], page, ink, ink,
             () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); showIconSettings(); });
+        boolean stackGroups = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getBoolean("group_stack_style", false);
+        addSettingsRow(root, "▣", isIndonesian() ? "Gaya ikon group" : "Group icon style",
+            stackGroups ? "Stack" : "Grid", page, ink, muted, () -> {
+                getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                    .putBoolean("group_stack_style", !stackGroups).apply();
+                showIconSettings();
+            });
     }
 
     private void showBorderSettings() {
@@ -2721,10 +2733,14 @@ public class MainActivity extends Activity {
         int initial = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
             .getInt("solid_wallpaper_color", ACCENT);
         TextView preview = label("●", 34, true, initial);
+        preview.setTextSize(56f);
         preview.setGravity(Gravity.CENTER);
         ColorWheelView wheel = new ColorWheelView(this);
         wheel.setColor(initial);
-        wheel.setOnColorChanged(color -> preview.setTextColor(color));
+        wheel.setOnColorChanged(color -> {
+            preview.setTextColor(color);
+            hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
+        });
         SeekBar brightness = new SeekBar(this);
         brightness.setMax(100);
         float[] initialHsv = new float[3];
@@ -2948,7 +2964,7 @@ public class MainActivity extends Activity {
                 .setTitle(isIndonesian() ? "Atur posisi wallpaper" : "Position wallpaper")
                 .setView(panel)
                 .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
-                .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", null).create();
+                .setPositiveButton(isIndonesian() ? "Konfirmasi" : "Confirm", null).create();
             dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 try {
                     getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -4059,6 +4075,7 @@ public class MainActivity extends Activity {
         header.addView(titles, titleLp);
         root.addView(header);
         ScrollView scroll = new ScrollView(this);
+        settingsScrollView = scroll;
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(0, dp(14), 0, dp(12));
@@ -4177,12 +4194,6 @@ public class MainActivity extends Activity {
         groupPreview.addView(groupPreviewTile);
         content.addView(groupPreview, new LinearLayout.LayoutParams(-1, dp(prefs.iconSizeDp() + 42)));
         boolean stackGroups = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false);
-        addSettingsRow(content, "▣", isIndonesian() ? "Gaya ikon group" : "Group icon style",
-            stackGroups ? "Stack" : "Grid", surface, ink, muted, () -> {
-                settingsScrollY = scroll.getScrollY();
-                getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit().putBoolean("group_stack_style", !stackGroups).apply();
-                showSettings();
-            });
         addSettingsSection(content, isIndonesian() ? "CADANGAN PENGATURAN" : "SETTINGS BACKUP", surface, ink, muted);
         addSettingsRow(content, "⇧", isIndonesian() ? "Ekspor pengaturan" : "Export settings", "", surface, ink, muted, () -> startSettingsExport());
         addSettingsRow(content, "⇩", isIndonesian() ? "Impor pengaturan" : "Import settings", "", surface, ink, muted, () -> startSettingsImport());
@@ -4273,7 +4284,11 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(7);
         parent.addView(row, lp);
-        row.setOnClickListener(v -> action.run());
+        row.setOnClickListener(v -> {
+            if (settingsScrollView != null && settingsScrollView.getParent() != null)
+                settingsScrollY = settingsScrollView.getScrollY();
+            action.run();
+        });
     }
 
     private void chooseLanguageFromSettings() {
@@ -4288,13 +4303,17 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(10), dp(16), dp(8));
         TextView preview = label("●", 34, true, ACCENT);
+        preview.setTextSize(56f);
         preview.setGravity(Gravity.CENTER);
         ColorWheelView wheel = new ColorWheelView(this);
         int initial;
         try { initial = Color.parseColor(prefs.iconBorderColor()); }
         catch (Exception ignored) { initial = ACCENT; }
         wheel.setColor(initial);
-        wheel.setOnColorChanged(color -> preview.setTextColor(color));
+        wheel.setOnColorChanged(color -> {
+            preview.setTextColor(color);
+            hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
+        });
         SeekBar brightness = new SeekBar(this);
         brightness.setMax(100);
         float[] hsv = new float[3];
@@ -4311,7 +4330,7 @@ public class MainActivity extends Activity {
         hex.setSingleLine(true);
         hex.setHint("#A47449");
         hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
-        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(42)));
+        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(64)));
         panel.addView(wheel, new LinearLayout.LayoutParams(-1, dp(220)));
         panel.addView(label(isIndonesian() ? "Terang / Gelap" : "Brightness", 12, true,
             prefs.isDark() ? Color.WHITE : Color.DKGRAY));
