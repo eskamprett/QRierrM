@@ -61,7 +61,7 @@ final class LauncherPrefs {
             if (folder == null || folder.trim().isEmpty()) editor.remove("folder_app_" + packageName);
             else {
                 String normalized = folder.trim();
-                if (normalized.length() > 32 || normalized.contains("/") || normalized.contains("\\\\")) return false;
+                if (normalized.length() > 32 || normalized.contains("/") || normalized.contains("\\")) return false;
                 editor.putString("folder_app_" + packageName, normalized);
             }
         }
@@ -115,7 +115,7 @@ final class LauncherPrefs {
         if (oldName == null || newName == null || oldName.trim().isEmpty() || newName.trim().isEmpty()) return false;
         String oldValue = oldName.trim();
         String newValue = newName.trim();
-        if (newValue.length() > 32 || newValue.contains("/") || newValue.contains("\\\\")) return false;
+        if (newValue.length() > 32 || newValue.contains("/") || newValue.contains("\\")) return false;
         Set<String> names = folderNames();
         if (!names.contains(oldValue)) return false;
         for (String name : names) {
