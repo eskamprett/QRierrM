@@ -92,8 +92,8 @@ public class MainActivity extends Activity {
     private AlertDialog appOptionsDialog;
     private final android.os.Handler gestureHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean wallpaperPickerForLock;
-    private static final int PICK_LOCK_WALLPAPER_REQUEST = 4105;
-    private static final int PICK_HOME_WALLPAPER_REQUEST = 4106;
+    private static final int EXPORT_SETTINGS_REQUEST = 4112;
+    private static final int IMPORT_SETTINGS_REQUEST = 4113;
     private boolean showAllFreezerApps;
     private FrameLayout workspaceGestureArea;
 
@@ -314,6 +314,20 @@ public class MainActivity extends Activity {
                     render();
                     showIconSettings();
                 } catch (Exception e) { showMessage("Could not import PNG border: " + e.getMessage()); }
+            }
+            return;
+        }
+        if (requestCode == EXPORT_SETTINGS_REQUEST) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                try { writeSettingsBackup(data.getData()); showMessage("QRierrM settings exported."); }
+                catch (Exception e) { showMessage("Could not export settings: " + e.getMessage()); }
+            }
+            return;
+        }
+        if (requestCode == IMPORT_SETTINGS_REQUEST) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                try { readSettingsBackup(data.getData()); render(); showSettings(); }
+                catch (Exception e) { showMessage("Could not import settings: " + e.getMessage()); }
             }
             return;
         }
@@ -1874,31 +1888,166 @@ public class MainActivity extends Activity {
         showingAppManager = false;
         int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(20), dp(18), dp(12));
+        root.setPadding(dp(16), dp(16), dp(16), dp(12));
         root.setBackgroundColor(page);
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
         TextView header = label("‹      Wallpaper", 22, true, ink);
-        header.setPadding(0, 0, 0, dp(18));
+        header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
         root.addView(header);
-        addSettingsRow(root, "▧", isIndonesian() ? "Pilih gambar" : "Choose image",
-            prefs.wallpaperUri() == null ? (isIndonesian() ? "Tidak ada" : "None") : (isIndonesian() ? "Terpasang" : "Applied"),
-            page, ink, ink, () -> {
-                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                pick.addCategory(Intent.CATEGORY_OPENABLE);
-                pick.setType("image/*");
-                pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-                try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
-                catch (Exception e) { showMessage("No compatible image picker is available."); }
+
+        LinearLayout previews = new LinearLayout(this);
+        previews.setOrientation(LinearLayout.HORIZONTAL);
+        ImageView homePreview = new ImageView(this);
+        homePreview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        ImageView lockPreview = new ImageView(this);
+        lockPreview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        bindWallpaperPreview(homePreview, false);
+        bindWallpaperPreview(lockPreview, true);
+        LinearLayout homeColumn = wallpaperPreviewColumn(isIndonesian() ? "Home" : "Home", homePreview, ink);
+        LinearLayout lockColumn = wallpaperPreviewColumn(isIndonesian() ? "Layar kunci" : "Lock screen", lockPreview, ink);
+        LinearLayout.LayoutParams col = new LinearLayout.LayoutParams(0, -2, 1f);
+        col.rightMargin = dp(6);
+        previews.addView(homeColumn, col);
+        LinearLayout.LayoutParams col2 = new LinearLayout.LayoutParams(0, -2, 1f);
+        col2.leftMargin = dp(6);
+        previews.addView(lockColumn, col2);
+        root.addView(previews);
+
+        LinearLayout pickers = new LinearLayout(this);
+        pickers.setGravity(Gravity.CENTER);
+        TextView chooseHome = wallpaperAction(isIndonesian() ? "Pilih gambar" : "Choose image", ink);
+        TextView chooseLock = wallpaperAction(isIndonesian() ? "Pilih gambar" : "Choose image", ink);
+        chooseHome.setOnClickListener(v -> chooseWorkspaceWallpaper(false));
+        chooseLock.setOnClickListener(v -> chooseWorkspaceWallpaper(true));
+        pickers.addView(chooseHome, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        LinearLayout.LayoutParams lockLp = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        lockLp.leftMargin = dp(8);
+        pickers.addView(chooseLock, lockLp);
+        root.addView(pickers);
+
+        TextView dimLabel = label((isIndonesian() ? "Dim wallpaper: " : "Dim wallpaper: ") + prefs.wallpaperDimOpacity() + "%", 14, true, ink);
+        dimLabel.setPadding(dp(4), dp(12), dp(4), 0);
+        root.addView(dimLabel);
+        SeekBar dim = new SeekBar(this);
+        dim.setMax(100);
+        dim.setProgress(prefs.wallpaperDimOpacity());
+        dim.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                dimLabel.setText("Dim wallpaper: " + value + "%");
+                prefs.setWallpaperDimOpacity(value);
+                applyWallpaper();
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        root.addView(dim);
+
+        TextView clear = wallpaperAction(isIndonesian() ? "Hapus wallpaper" : "Clear wallpaper", ink);
+        LinearLayout clearWrap = new LinearLayout(this);
+        clearWrap.setGravity(Gravity.CENTER);
+        clearWrap.addView(clear, new LinearLayout.LayoutParams(dp(180), dp(42)));
+        root.addView(clearWrap);
+        clear.setOnClickListener(v -> {
+            prefs.setWallpaperUri(null);
+            prefs.setWallpaperDimOpacity(0);
+            applyWallpaper();
+            showWallpaperSettings();
+        });
+
+        TextView solid = wallpaperAction(isIndonesian() ? "Warna solid" : "Solid color", ink);
+        root.addView(solid, new LinearLayout.LayoutParams(-1, dp(44)));
+        solid.setOnClickListener(v -> showSolidWallpaperPicker());
+        View spacer = new View(this);
+        root.addView(spacer, new LinearLayout.LayoutParams(1, 0, 1f));
+    }
+
+    private LinearLayout wallpaperPreviewColumn(String title, ImageView preview, int ink) {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        TextView label = label(title, 13, true, ink);
+        label.setGravity(Gravity.CENTER);
+        column.addView(label);
+        FrameLayout frame = new FrameLayout(this);
+        GradientDrawable border = round(prefs.isDark() ? Color.rgb(42,37,33) : Color.WHITE, 14);
+        border.setStroke(dp(1), ACCENT);
+        frame.setBackground(border);
+        frame.setPadding(dp(3), dp(3), dp(3), dp(3));
+        frame.addView(preview, new FrameLayout.LayoutParams(-1, dp(150)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(158));
+        lp.topMargin = dp(5);
+        column.addView(frame, lp);
+        return column;
+    }
+
+    private TextView wallpaperAction(String text, int ink) {
+        TextView action = label(text, 13, true, ink);
+        action.setGravity(Gravity.CENTER);
+        action.setPadding(dp(8), dp(8), dp(8), dp(8));
+        GradientDrawable bg = round(prefs.isDark() ? Color.rgb(40,35,31) : Color.WHITE, 13);
+        bg.setStroke(dp(1), ACCENT);
+        action.setBackground(bg);
+        return action;
+    }
+
+    private void bindWallpaperPreview(ImageView view, boolean lock) {
+        try {
+            if (!lock && prefs.wallpaperUri() != null) {
+                android.net.Uri uri = android.net.Uri.parse(prefs.wallpaperUri());
+                try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                    view.setImageDrawable(Drawable.createFromStream(in, null));
+                }
+                return;
+            }
+            android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+            if (lock && Build.VERSION.SDK_INT >= 24) {
+                try (java.io.InputStream in = manager.getWallpaperFile(android.app.WallpaperManager.FLAG_LOCK)) {
+                    if (in != null) view.setImageBitmap(android.graphics.BitmapFactory.decodeStream(in));
+                    else view.setImageDrawable(manager.getDrawable());
+                }
+            } else view.setImageDrawable(manager.getDrawable());
+        } catch (Exception ignored) { view.setBackgroundColor(prefs.isDark() ? Color.rgb(48,43,39) : Color.rgb(225,219,211)); }
+    }
+
+    private void showSolidWallpaperPicker() {
+        int[] colors = {0xFFDED8CF,0xFFC9BFB2,0xFFB8C1B5,0xFFB7C5C8,0xFFC5B9C9,0xFFD4C1B3,0xFFAAB7A8,0xFFC5C7B4,0xFFB7B0A5,0xFFE2D8C8,0xFFB6C0CE,0xFFD8C4C4};
+        String[] names = {"Oat","Sand","Sage","Mist","Lilac","Clay","Moss","Olive","Stone","Cream","Cloud","Rose"};
+        android.widget.GridLayout grid = new android.widget.GridLayout(this);
+        grid.setColumnCount(3);
+        grid.setPadding(dp(12), dp(12), dp(12), dp(12));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Pilih warna" : "Choose a color")
+            .setView(grid).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).create();
+        for (int i = 0; i < colors.length; i++) {
+            final int color = colors[i];
+            LinearLayout swatch = new LinearLayout(this);
+            swatch.setOrientation(LinearLayout.VERTICAL);
+            swatch.setGravity(Gravity.CENTER);
+            TextView tile = label("", 12, true, Color.DKGRAY);
+            tile.setBackground(round(color, 10));
+            swatch.addView(tile, new LinearLayout.LayoutParams(dp(78), dp(38)));
+            TextView name = label(names[i], 11, false, prefs.isDark() ? Color.WHITE : Color.DKGRAY);
+            swatch.addView(name);
+            android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
+            lp.setMargins(dp(5), dp(5), dp(5), dp(5));
+            grid.addView(swatch, lp);
+            swatch.setOnClickListener(v -> {
+                getWindow().getDecorView().setBackgroundColor(color);
+                getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit().putInt("solid_wallpaper_color", color).apply();
+                if (root != null) root.setBackgroundColor(color);
+                dialog.dismiss();
+                showWallpaperSettings();
             });
-        addSettingsRow(root, "◐", isIndonesian() ? "Kecerahan lapisan" : "Dim overlay",
-            prefs.wallpaperDimOpacity() + "%", page, ink, ink, () -> adjustWallpaperDim());
-        addSettingsRow(root, "×", isIndonesian() ? "Hapus wallpaper" : "Clear wallpaper", "",
-            page, ink, ink, () -> { prefs.setWallpaperUri(null); prefs.setWallpaperDimOpacity(0); render(); showWallpaperSettings(); });
+        }
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(48), dp(330)), -2);
+        }
     }
 
     private void adjustWallpaperDim() {
@@ -1939,7 +2088,20 @@ public class MainActivity extends Activity {
 
     private void applyWallpaper() {
         String saved = prefs.wallpaperUri();
-        if (saved == null || root == null) return;
+        if (root == null) return;
+        if (saved == null) {
+            try {
+                Drawable system = android.app.WallpaperManager.getInstance(this).getDrawable();
+                if (system != null) {
+                    int solid = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getInt("solid_wallpaper_color", Color.TRANSPARENT);
+                    Drawable base = solid == Color.TRANSPARENT ? system : new ColorDrawable(solid);
+                    ColorDrawable shade = new ColorDrawable(Color.BLACK);
+                    shade.setAlpha(prefs.wallpaperDimOpacity() * 255 / 100);
+                    root.setBackground(new LayerDrawable(new Drawable[]{base, shade}));
+                }
+            } catch (Exception ignored) {}
+            return;
+        }
         try {
             android.net.Uri uri = android.net.Uri.parse(saved);
             Drawable image;
