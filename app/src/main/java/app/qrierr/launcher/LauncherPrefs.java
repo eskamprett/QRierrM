@@ -32,7 +32,10 @@ final class LauncherPrefs {
     int tileShape() { return prefs.getInt("tile_shape", 0); }
     void setTileShape(int value) { prefs.edit().putInt("tile_shape", value).apply(); }
     boolean isAppLocked(String packageName) { return prefs.getBoolean("locked_" + packageName, false); }
-    void setAppLocked(String packageName, boolean locked) { prefs.edit().putBoolean("locked_" + packageName, locked).apply(); }
+    boolean setAppLocked(String packageName, boolean locked) {
+        if (packageName == null || packageName.trim().isEmpty()) return false;
+        return prefs.edit().putBoolean("locked_" + packageName, locked).commit();
+    }
     boolean iconBorderEnabled() { return prefs.getBoolean("icon_border_enabled", false); }
     void setIconBorderEnabled(boolean enabled) { prefs.edit().putBoolean("icon_border_enabled", enabled).apply(); }
     String iconBorderColor() { return prefs.getString("icon_border_color", "#A47449"); }
