@@ -827,6 +827,15 @@ public class MainActivity extends Activity {
             }
         });
         drawer.setOnClickListener(v -> { });
+        drawer.setOnDragListener((view, event) -> {
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
+                    && event.getClipData().getItemCount() > 0) {
+                CharSequence dropped = event.getClipData().getItemAt(0).getText();
+                if (dropped != null) addPackageToHome(dropped.toString());
+                return true;
+            }
+            return true;
+        });
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.BOTTOM);
         overlay.addView(drawer, panelParams);
@@ -839,6 +848,15 @@ public class MainActivity extends Activity {
         if (drawerOverlay != null) screenRoot.removeView(drawerOverlay);
         drawerOverlay = overlay;
         screenRoot.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    @Override public void onBackPressed() {
+        if (drawerOverlay != null && screenRoot != null) {
+            screenRoot.removeView(drawerOverlay);
+            drawerOverlay = null;
+            return;
+        }
+        super.onBackPressed();
     }
 
     private void loadApps() {
