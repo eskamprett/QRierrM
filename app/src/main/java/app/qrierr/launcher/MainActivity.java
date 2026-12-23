@@ -105,6 +105,8 @@ public class MainActivity extends Activity {
     private FrameLayout workspaceGestureArea;
 
     @Override public void onCreate(Bundle state) {
+        boolean darkTheme = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("dark", true);
+        setTheme(darkTheme ? app.qrierr.launcher.R.style.AppThemeDark : app.qrierr.launcher.R.style.AppThemeLight);
         super.onCreate(state);
         CrashLogger.install(this);
         prefs = new LauncherPrefs(this);
@@ -155,8 +157,8 @@ public class MainActivity extends Activity {
     private void showModePicker(boolean firstRun) {
         boolean dark = prefs.isDark();
         int ink = dark ? Color.WHITE : Color.rgb(35,31,27);
-        int surface = dark ? Color.rgb(38,34,30) : Color.WHITE;
-        int selectedSurface = dark ? Color.rgb(68,51,37) : Color.rgb(250,243,235);
+        int surface = dark ? Color.BLACK : Color.WHITE;
+        int selectedSurface = dark ? Color.rgb(43,31,22) : Color.rgb(250,243,235);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(12), dp(8), dp(12), dp(12));
@@ -227,7 +229,10 @@ public class MainActivity extends Activity {
         });
         modeDialog.show();
         android.view.Window window = modeDialog.getWindow();
-        if (window != null) window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(520)), ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(dark ? Color.BLACK : Color.WHITE));
+            window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(520)), ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
     }
 
     private static final class ModePreview extends View {
@@ -1035,10 +1040,20 @@ public class MainActivity extends Activity {
             getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getInt("home_current_page", 0)));
         pager.post(() -> pager.scrollTo(currentPage * pageWidth, 0));
         final float[] swipeStart = new float[1];
+        final boolean[] drawerOpened = {false};
         pager.setOnTouchListener((view, event) -> {
-            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) swipeStart[0] = event.getY();
-            else if (event.getAction() == android.view.MotionEvent.ACTION_UP
-                    && swipeStart[0] - event.getY() > dp(48)) showAppDrawer(textColor);
+            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                swipeStart[0] = event.getY();
+                drawerOpened[0] = false;
+            } else if (event.getAction() == android.view.MotionEvent.ACTION_MOVE
+                    && !drawerOpened[0] && swipeStart[0] - event.getY() > dp(24)) {
+                drawerOpened[0] = true;
+                showAppDrawer(textColor);
+            } else if (event.getAction() == android.view.MotionEvent.ACTION_UP
+                    && !drawerOpened[0] && swipeStart[0] - event.getY() > dp(24)) {
+                drawerOpened[0] = true;
+                showAppDrawer(textColor);
+            }
             return false;
         });
         FrameLayout.LayoutParams pagerParams = new FrameLayout.LayoutParams(-1, -1);
@@ -1141,14 +1156,23 @@ public class MainActivity extends Activity {
             return true;
         });
         final float[] touchStartY = new float[1];
+        final boolean[] drawerOpened = {false};
         workspaceGestureArea.setOnTouchListener((view, event) -> {
             if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
                 touchStartY[0] = event.getY();
+                drawerOpened[0] = false;
                 return true;
             }
-            if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
-                float delta = touchStartY[0] - event.getY();
-                if (delta > dp(48)) showAppDrawer(textColor);
+            if (event.getAction() == android.view.MotionEvent.ACTION_MOVE
+                    && !drawerOpened[0] && touchStartY[0] - event.getY() > dp(24)) {
+                drawerOpened[0] = true;
+                showAppDrawer(textColor);
+                return true;
+            }
+            if (event.getAction() == android.view.MotionEvent.ACTION_UP
+                    && !drawerOpened[0] && touchStartY[0] - event.getY() > dp(24)) {
+                drawerOpened[0] = true;
+                showAppDrawer(textColor);
                 return true;
             }
             return true;
@@ -2385,10 +2409,11 @@ public class MainActivity extends Activity {
         private float saturation = 0.32f;
         private float centerX, centerY, radius;
         private int color = Color.HSVToColor(new float[]{hue, saturation, 0.9f});
-        private java.util.function.IntConsumer listener;
+        interface ColorChangeListener { void onColorChanged(int color); }
+        private ColorChangeListener listener;
 
         ColorWheelView(android.content.Context context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
-        void setOnColorChanged(java.util.function.IntConsumer callback) { listener = callback; }
+        void setOnColorChanged(ColorChangeListener callback) { listener = callback; }
         int selectedColor() { return color; }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -3408,7 +3433,8 @@ public class MainActivity extends Activity {
                         || value instanceof Number || value instanceof String || value == JSONObject.NULL)) {
                     throw new java.io.IOException("Backup contains an unsupported value type.");
                 }
-                if (value instanceof Number && !Double.isFinite(((Number) value).doubleValue()))
+                if (value instanceof Number && (Double.isNaN(((Number) value).doubleValue())
+                        || Double.isInfinite(((Number) value).doubleValue())))
                     throw new java.io.IOException("Backup contains a non-finite number.");
                 if (value instanceof String && ((String) value).length() > 65536)
                     throw new java.io.IOException("Backup contains an oversized text value.");
