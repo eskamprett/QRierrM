@@ -2858,6 +2858,7 @@ public class MainActivity extends Activity {
         panel.addView(label(isIndonesian() ? "Terang / Gelap" : "Brightness", 12, true, foreground));
         panel.addView(brightness);
         panel.addView(hex);
+        bindHexToWheel(hex, wheel, preview, selectedChip);
         AlertDialog picker = new AlertDialog.Builder(this)
             .setTitle(isIndonesian() ? "Pilih warna" : "Color wheel")
             .setView(panel)
@@ -2877,6 +2878,29 @@ public class MainActivity extends Activity {
             picker.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
             picker.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(40), dp(360)), -2);
         }
+    }
+
+    private void bindHexToWheel(EditText hex, ColorWheelView wheel, TextView preview, TextView selectedChip) {
+        hex.addTextChangedListener(new TextWatcher() {
+            private boolean updating;
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable value) {
+                if (updating) return;
+                String text = value.toString().trim();
+                if (!text.matches("#[0-9a-fA-F]{6}")) return;
+                try {
+                    int color = Color.parseColor(text);
+                    updating = true;
+                    wheel.setColor(color);
+                    preview.setTextColor(color);
+                    selectedChip.setBackground(round(color, 8));
+                } catch (IllegalArgumentException ignored) {
+                } finally {
+                    updating = false;
+                }
+            }
+        });
     }
 
     private LinearLayout buildColorPaletteColumn(ColorWheelView wheel, TextView preview,
@@ -4529,6 +4553,7 @@ public class MainActivity extends Activity {
             prefs.isDark() ? Color.WHITE : Color.DKGRAY));
         panel.addView(brightness);
         panel.addView(hex);
+        bindHexToWheel(hex, wheel, preview, selectedChip);
         AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle(isIndonesian() ? "Pilih warna border" : "Choose border color")
             .setView(panel)
