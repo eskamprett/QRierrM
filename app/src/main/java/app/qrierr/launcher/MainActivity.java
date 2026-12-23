@@ -1178,8 +1178,7 @@ public class MainActivity extends Activity {
                     options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minHeight);
                     view.updateAppWidgetSize(options, minWidth, minHeight, minWidth, minHeight);
                 }
-                view.setMinimumHeight(minHeight);
-                view.requestLayout();
+                applyWidgetFrameSize(view, widthProgress, heightProgress);
                 if (!widgetPrefs.edit().putInt("width_" + id, widthProgress)
                         .putInt("height_" + id, heightProgress).commit()) {
                     applyStoredWidgetSize(view, id);
@@ -1203,7 +1202,22 @@ public class MainActivity extends Activity {
             options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minHeight);
             view.updateAppWidgetSize(options, minWidth, minHeight, minWidth, minHeight);
         }
-        view.setMinimumHeight(minHeight);
+        applyWidgetFrameSize(view, widthProgress, heightProgress);
+    }
+
+    private void applyWidgetFrameSize(AppWidgetHostView view, int widthProgress, int heightProgress) {
+        int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
+        int width = Math.max(dp(140), Math.min(available, available * (35 + widthProgress * 65 / 100) / 100));
+        int height = dp(100 + heightProgress * 3);
+        view.setMinimumHeight(height);
+        ViewGroup.LayoutParams current = view.getLayoutParams();
+        if (current == null || current.width != width || current.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.gravity = Gravity.CENTER_HORIZONTAL;
+            params.bottomMargin = dp(8);
+            view.setLayoutParams(params);
+        }
+        view.requestLayout();
     }
 
     private void restoreAndroidWidgets() {
