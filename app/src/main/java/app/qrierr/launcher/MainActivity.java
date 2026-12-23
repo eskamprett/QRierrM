@@ -345,6 +345,11 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode == PICK_WALLPAPER_REQUEST) {
+            // Clear the one-shot lock-screen selection even when the system picker is cancelled.
+            if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+                pendingLockWallpaper = false;
+                return;
+            }
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 android.net.Uri uri = data.getData();
                 int grantedFlags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
