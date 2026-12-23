@@ -644,20 +644,22 @@ public class MainActivity extends Activity {
             int density = Math.max(1, (int)getResources().getDisplayMetrics().density);
             int availableWidthDp = Math.max(160,
                 (getResources().getDisplayMetrics().widthPixels - dp(36)) / density);
-            // Reserve the controls, group strip, bottom Dock, Settings button,
-            // status/navigation bars and root padding before sizing a non-scrolling grid.
-            int availableHeightDp = Math.max(96,
-                getResources().getDisplayMetrics().heightPixels / density - 360);
-            int targetRows = Math.max(1, Math.min(6, availableHeightDp / 58));
-            int columns = Math.max(1, (visibleApps.size() + targetRows - 1) / targetRows);
-            int minCellWidth = Math.max(34, availableWidthDp / Math.max(1, columns));
-            int rows = Math.max(1, (visibleApps.size() + columns - 1) / columns);
-            int cellHeightDp = Math.max(44, Math.min(availableHeightDp / rows, availableHeightDp / targetRows));
-            int fittedIconDp = Math.max(16, Math.min(prefs.iconSizeDp(), Math.min(cellHeightDp - 25, minCellWidth - 8)));
+
+            // Keep the grid geometry independent of the number of installed apps.
+            // A fixed, width-derived column count prevents large app libraries from
+            // collapsing every tile into a very narrow column. GridView then scrolls
+            // vertically when the number of rows exceeds the available viewport.
+            int minCellWidthDp = 84;
+            int columns = Math.max(2, availableWidthDp / minCellWidthDp);
+            int cellWidthDp = Math.max(minCellWidthDp, availableWidthDp / columns);
+            int fittedIconDp = Math.max(20,
+                Math.min(prefs.iconSizeDp(), Math.min(52, cellWidthDp - 16)));
+            int cellHeightDp = Math.max(82, fittedIconDp + 30);
+
             GridView grid = new GridView(this);
             grid.setNumColumns(columns);
-            grid.setVerticalSpacing(0);
-            grid.setHorizontalSpacing(0);
+            grid.setVerticalSpacing(dp(2));
+            grid.setHorizontalSpacing(dp(2));
             grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
             grid.setSelector(android.R.color.transparent);
             grid.setVerticalScrollBarEnabled(false);
