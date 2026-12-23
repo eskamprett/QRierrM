@@ -650,7 +650,7 @@ public class MainActivity extends Activity {
             // collapsing every tile into a very narrow column. GridView then scrolls
             // vertically when the number of rows exceeds the available viewport.
             int minCellWidthDp = 84;
-            int columns = Math.max(2, availableWidthDp / minCellWidthDp);
+            int columns = Math.max(1, availableWidthDp / minCellWidthDp);
             int cellWidthDp = Math.max(minCellWidthDp, availableWidthDp / columns);
             int fittedIconDp = Math.max(20,
                 Math.min(prefs.iconSizeDp(), Math.min(52, cellWidthDp - 16)));
