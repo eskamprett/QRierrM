@@ -1316,6 +1316,8 @@ public class MainActivity extends Activity {
         File wallpaperDirectory = new File(getFilesDir(), "theme-wallpapers");
         java.util.Map<String, String> iconFiles = new java.util.HashMap<>();
         java.util.Map<String, File> stagedFiles = new java.util.HashMap<>();
+        java.util.List<File> installedAssets = new java.util.ArrayList<>();
+        boolean settingsCommitted = false;
         String wallpaperUri = null;
         try {
             if (!stagedIcons.mkdirs() && !stagedIcons.isDirectory()) throw new java.io.IOException("Cannot stage theme icons.");
@@ -1356,6 +1358,7 @@ public class MainActivity extends Activity {
                 File destination = item.getKey().startsWith("icon:")
                     ? new File(iconDirectory, filename) : new File(wallpaperDirectory, filename);
                 copyFile(item.getValue(), destination);
+                installedAssets.add(destination);
             }
 
             android.content.SharedPreferences iconStore = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE);
@@ -1384,7 +1387,11 @@ public class MainActivity extends Activity {
                 rollback.commit();
                 throw new java.io.IOException("Could not save theme settings; previous icon mappings were restored.");
             }
+            settingsCommitted = true;
         } finally {
+            if (!settingsCommitted) {
+                for (File installed : installedAssets) if (installed.exists()) installed.delete();
+            }
             deleteThemeFiles(staging);
         }
     }
