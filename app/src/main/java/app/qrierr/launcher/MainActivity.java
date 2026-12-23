@@ -97,6 +97,7 @@ public class MainActivity extends Activity {
     private Runnable hiddenControlTapAction;
     private boolean pendingLockWallpaper;
     private boolean pendingLandscapeWallpaper;
+    private boolean wallpaperPickerFromSettings;
     private AlertDialog appOptionsDialog;
     private final android.os.Handler gestureHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean wallpaperPickerForLock;
@@ -443,6 +444,8 @@ public class MainActivity extends Activity {
             // Clear the one-shot lock-screen selection even when the system picker is cancelled.
             if (resultCode != RESULT_OK || data == null || data.getData() == null) {
                 pendingLockWallpaper = false;
+                pendingLandscapeWallpaper = false;
+                wallpaperPickerFromSettings = false;
                 return;
             }
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
@@ -469,6 +472,7 @@ public class MainActivity extends Activity {
                             manager.setStream(input, null, true, android.app.WallpaperManager.FLAG_LOCK);
                         }
                         showMessage(isIndonesian() ? "Wallpaper Lock Screen diperbarui." : "Lock screen wallpaper updated.");
+                        if (wallpaperPickerFromSettings) showWallpaperSettings();
                     } else {
                         showWallpaperPositionPicker(uri);
                     }
@@ -1285,6 +1289,7 @@ public class MainActivity extends Activity {
     private void chooseWorkspaceWallpaper(boolean lockScreen) {
         pendingLockWallpaper = lockScreen;
         pendingLandscapeWallpaper = false;
+        wallpaperPickerFromSettings = showingSettings;
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.setType("image/*");
@@ -1306,6 +1311,7 @@ public class MainActivity extends Activity {
     private void chooseLandscapeWallpaper() {
         pendingLockWallpaper = false;
         pendingLandscapeWallpaper = true;
+        wallpaperPickerFromSettings = true;
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.setType("image/*");
@@ -2936,7 +2942,8 @@ public class MainActivity extends Activity {
                         .putFloat("wallpaper_position_x", offset).remove("solid_wallpaper_color").apply();
                     dialog.dismiss();
                     render();
-                    showWallpaperSettings();
+                    if (wallpaperPickerFromSettings) showWallpaperSettings();
+                    wallpaperPickerFromSettings = false;
                 } catch (Exception e) {
                     showMessage(isIndonesian() ? "Wallpaper gagal diterapkan." : "Could not apply wallpaper.");
                 }
