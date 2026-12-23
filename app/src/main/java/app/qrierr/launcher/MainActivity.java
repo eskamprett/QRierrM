@@ -5013,7 +5013,7 @@ public class MainActivity extends Activity {
         panel.addView(hex);
         bindHexToWheel(hex, wheel, preview, selectedChip);
         AlertDialog dialog = new AlertDialog.Builder(this)
-            .setTitle(isIndonesian() ? "Pilih warna border" : "Choose border color")
+            .setTitle(isIndonesian() ? "Pilih warna aksen global" : "Choose global accent color")
             .setView(panel)
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
             .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", null).create();
@@ -5023,7 +5023,6 @@ public class MainActivity extends Activity {
                 int selected = value.isEmpty() ? wheel.selectedColor() : Color.parseColor(value);
                 rememberRecentColor(selected);
                 prefs.setIconBorderColor(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & selected));
-                prefs.setIconBorderEnabled(true);
                 dialog.dismiss();
                 showSettings();
             } catch (IllegalArgumentException e) {
