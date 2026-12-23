@@ -3194,10 +3194,23 @@ public class MainActivity extends Activity {
             groupParams.rightMargin = dp(3);
             dock.addView(group, groupParams);
         }
+        HorizontalScrollView dockScroll = new HorizontalScrollView(this);
+        dockScroll.setHorizontalScrollBarEnabled(false);
+        dockScroll.setFillViewport(true);
+        dockScroll.addView(dock, new HorizontalScrollView.LayoutParams(-2, -2));
+        dockScroll.setOnDragListener((target, event) -> {
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP
+                    && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
+                CharSequence value = event.getClipData().getItemAt(0).getText();
+                if (value != null) addToDock(value.toString());
+                return true;
+            }
+            return true;
+        });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(6);
         params.bottomMargin = dp(2);
-        root.addView(dock, params);
+        root.addView(dockScroll, params);
     }
 
     private java.util.List<String> orderedDockApps() {
