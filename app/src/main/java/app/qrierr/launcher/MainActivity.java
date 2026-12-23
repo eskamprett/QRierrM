@@ -1608,6 +1608,11 @@ public class MainActivity extends Activity {
             showMessage(isIndonesian() ? "Daftar aplikasi tidak dapat dimuat." : "Could not load the application list.");
         }
         if (querySucceeded) {
+            for (int index = apps.size() - 1; index >= 0; index--) {
+                ResolveInfo item = apps.get(index);
+                if (item == null || item.activityInfo == null || item.activityInfo.packageName == null
+                        || item.activityInfo.packageName.trim().isEmpty()) apps.remove(index);
+            }
             java.util.Set<String> installedPackages = new java.util.HashSet<>();
             for (ResolveInfo app : apps) installedPackages.add(app.activityInfo.packageName);
             appLabelCache.keySet().retainAll(installedPackages);
