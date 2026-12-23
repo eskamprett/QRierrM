@@ -4150,7 +4150,11 @@ public class MainActivity extends Activity {
         String previewGroupName = prefs.folderNames().isEmpty()
             ? (isIndonesian() ? "Contoh Group" : "Sample Group")
             : new java.util.TreeSet<>(prefs.folderNames()).iterator().next();
-        groupPreview.addView(folderIconView(previewGroupName, prefs.iconSizeDp(), ink));
+        View groupPreviewTile = folderIconView(previewGroupName, prefs.iconSizeDp(), ink);
+        groupPreviewTile.setOnClickListener(null);
+        groupPreviewTile.setOnLongClickListener(null);
+        groupPreviewTile.setOnDragListener(null);
+        groupPreview.addView(groupPreviewTile);
         content.addView(groupPreview, new LinearLayout.LayoutParams(-1, dp(prefs.iconSizeDp() + 42)));
         boolean stackGroups = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false);
         addSettingsRow(content, "▣", isIndonesian() ? "Gaya ikon group" : "Group icon style",
