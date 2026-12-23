@@ -719,12 +719,42 @@ public class MainActivity extends Activity {
         visibleApps.clear();
         String needle = query.trim().toLowerCase(Locale.ROOT);
         for (ResolveInfo app : apps) {
+            String packageName = app.activityInfo.packageName;
+            boolean hidden = prefs.isHidden(packageName);
+            boolean inFolder = !prefs.folderFor(packageName).isEmpty();
+            boolean eligible = showingHiddenSimpleApps ? hidden : (!hidden && !inFolder);
             String name = appLabel(app).toLowerCase(Locale.ROOT);
-            if (!prefs.isHidden(app.activityInfo.packageName) && prefs.folderFor(app.activityInfo.packageName).isEmpty() && (needle.isEmpty() || name.contains(needle))) visibleApps.add(app);
+            if (eligible && (needle.isEmpty() || name.contains(needle))) visibleApps.add(app);
         }
-        // The adapter owns both Simple Mode and drawer rendering. Refresh it in place;
-        // rebuilding a removed tile container caused a compile-time missing-method error.
         if (appAdapter != null) appAdapter.notifyDataSetChanged();
+    }
+
+    private void handleHiddenControlTap() {
+        hiddenControlTapCount++;
+        if (hiddenControlTapAction != null) gestureHandler.removeCallbacks(hiddenControlTapAction);
+        hiddenControlTapAction = () -> {
+            int taps = hiddenControlTapCount;
+            hiddenControlTapCount = 0;
+            hiddenControlTapAction = null;
+            if (taps >= 3) {
+                for (ResolveInfo app : apps) prefs.setHidden(app.activityInfo.packageName, true);
+                showingHiddenSimpleApps = false;
+                if (drawerOverlay != null && screenRoot != null) {
+                    screenRoot.removeView(drawerOverlay);
+                    drawerOverlay = null;
+                    drawerSortToggle = null;
+                }
+                render();
+                showMessage(isIndonesian() ? "Semua aplikasi disembunyikan." : "All applications are hidden.");
+            } else if (taps == 2) {
+                showingHiddenSimpleApps = !showingHiddenSimpleApps;
+                if (drawerOverlay != null) {
+                    filterApps(drawerSearchQuery);
+                    if (appAdapter != null) appAdapter.notifyDataSetChanged();
+                } else render();
+            }
+        };
+        gestureHandler.postDelayed(hiddenControlTapAction, 450);
     }
 
     private java.util.List<String> visiblePackagesInFolder(String folder) {
@@ -837,29 +867,10 @@ public class MainActivity extends Activity {
             prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
             render();
         });
-        hidden.setContentDescription(isIndonesian() ? "Tersembunyi (ketuk dua kali)" : "Hidden (double tap)");
         hidden.setContentDescription(isIndonesian()
             ? "Sembunyikan aplikasi: ketuk dua kali untuk melihat aplikasi tersembunyi, tiga kali untuk menyembunyikan semua"
             : "Hide apps: double tap to reveal hidden apps, triple tap to hide all");
-        hidden.setOnClickListener(v -> {
-            hiddenControlTapCount++;
-            if (hiddenControlTapAction != null) gestureHandler.removeCallbacks(hiddenControlTapAction);
-            hiddenControlTapAction = () -> {
-                int taps = hiddenControlTapCount;
-                hiddenControlTapCount = 0;
-                hiddenControlTapAction = null;
-                if (taps >= 3) {
-                    for (ResolveInfo app : apps) prefs.setHidden(app.activityInfo.packageName, true);
-                    showingHiddenSimpleApps = false;
-                    render();
-                    showMessage(isIndonesian() ? "Semua aplikasi disembunyikan." : "All applications are hidden.");
-                } else if (taps == 2) {
-                    showingHiddenSimpleApps = !showingHiddenSimpleApps;
-                    render();
-                }
-            };
-            gestureHandler.postDelayed(hiddenControlTapAction, 450);
-        });
+        hidden.setOnClickListener(v -> handleHiddenControlTap());
 
         visibleApps.clear();
         for (ResolveInfo app : apps) {
@@ -1471,11 +1482,17 @@ public class MainActivity extends Activity {
         controls.setGravity(Gravity.CENTER_VERTICAL);
         TextView layoutToggle = label("list".equals(prefs.presentation()) ? "☷  List" : "▦  Grid", 12, true, textColor);
         TextView sortToggle = label(sortDisplayLabel(), 12, true, textColor);
+        TextView hiddenToggle = label("◉", 16, true, ACCENT);
         drawerSortToggle = sortToggle;
         layoutToggle.setPadding(dp(10), dp(7), dp(10), dp(7));
         sortToggle.setPadding(dp(10), dp(7), dp(10), dp(7));
+        hiddenToggle.setPadding(dp(10), dp(7), dp(10), dp(7));
+        hiddenToggle.setContentDescription(isIndonesian()
+            ? "Sembunyikan aplikasi: dua ketukan untuk melihat, tiga ketukan untuk menyembunyikan semua"
+            : "Hide apps: double tap to reveal, triple tap to hide all");
         controls.addView(layoutToggle);
         controls.addView(sortToggle);
+        controls.addView(hiddenToggle);
         searchPanel.addView(controls);
         LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, -2);
         searchParams.topMargin = dp(8);
@@ -1486,6 +1503,7 @@ public class MainActivity extends Activity {
             dialogSafeRefreshDrawer(search.getText().toString(), textColor, drawer);
         });
         sortToggle.setOnClickListener(v -> showSortDialog());
+        hiddenToggle.setOnClickListener(v -> handleHiddenControlTap());
         FrameLayout listHost = new FrameLayout(this);
         LinearLayout.LayoutParams hostParams = new LinearLayout.LayoutParams(-1, 0, 1f);
         hostParams.topMargin = dp(8);
@@ -5065,7 +5083,7 @@ public class MainActivity extends Activity {
             if (grid && cellHeight > 0) cell.setLayoutParams(new GridView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(cellHeight)));
             bindAppIcon(icon, app, iconSize);
-            boolean hiddenPreview = LauncherPrefs.SIMPLE.equals(prefs.mode()) && showingHiddenSimpleApps;
+            boolean hiddenPreview = showingHiddenSimpleApps && prefs.isHidden(app.activityInfo.packageName);
             icon.setAlpha(hiddenPreview ? 0.48f : 1f);
             name.setAlpha(hiddenPreview ? 0.58f : 1f);
             name.setText(appLabel(app));
