@@ -497,9 +497,52 @@ public class MainActivity extends Activity {
     }
 
     private void sortApps() {
-        Collections.sort(apps, Comparator.comparing(
-            a -> appLabel(a).trim().toLowerCase(Locale.ROOT)));
-        if ("reverse".equals(prefs.sorting())) Collections.reverse(apps);
+        Comparator<ResolveInfo> byName = Comparator.comparing(
+            a -> appLabel(a).trim().toLowerCase(Locale.ROOT));
+        String order = prefs.sorting();
+        Comparator<ResolveInfo> comparator = byName;
+        if ("recent".equals(order)) {
+            comparator = Comparator.comparingLong(this::lastOpenedAt).reversed().thenComparing(byName);
+        } else if ("least_recent".equals(order)) {
+            comparator = Comparator.comparingLong(this::lastOpenedAt).thenComparing(byName);
+        } else if ("installed_newest".equals(order)) {
+            comparator = Comparator.comparingLong(this::installedAt).reversed().thenComparing(byName);
+        } else if ("installed_oldest".equals(order)) {
+            comparator = Comparator.comparingLong(this::installedAt).thenComparing(byName);
+        } else if ("reverse".equals(order)) {
+            comparator = byName.reversed();
+        }
+        Collections.sort(apps, comparator);
+    }
+
+    private long lastOpenedAt(ResolveInfo app) {
+        return getSharedPreferences("qrierr_app_usage", MODE_PRIVATE)
+            .getLong("last_opened_" + app.activityInfo.packageName, 0L);
+    }
+
+    private long installedAt(ResolveInfo app) {
+        try {
+            android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(app.activityInfo.packageName, 0);
+            return info.firstInstallTime;
+        } catch (Exception ignored) {
+            return 0L;
+        }
+    }
+
+    private void showSortDialog() {
+        final String[] keys = {"name", "reverse", "recent", "least_recent", "installed_newest", "installed_oldest"};
+        final String[] labels = isIndonesian()
+            ? new String[]{"Nama A–Z", "Nama Z–A", "Terakhir dibuka", "Paling lama tidak dibuka", "Terbaru diinstal", "Paling lama diinstal"}
+            : new String[]{"Name A–Z", "Name Z–A", "Recently opened", "Least recently opened", "Recently installed", "Oldest installed"};
+        int selected = 0;
+        for (int i = 0; i < keys.length; i++) if (keys[i].equals(prefs.sorting())) selected = i;
+        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Urutkan aplikasi" : "Sort applications")
+            .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                prefs.setSorting(keys[which]);
+                sortApps();
+                dialog.dismiss();
+                render();
+            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
     }
 
     private void filterApps(String query) {
@@ -610,13 +653,7 @@ public class MainActivity extends Activity {
         root.addView(controls);
         addFolderIconStrip(root, textColor);
 
-        sort.setOnClickListener(v -> new AlertDialog.Builder(this)
-            .setTitle(isIndonesian() ? "Urutkan aplikasi" : "Sort applications")
-            .setSingleChoiceItems(new String[]{"A–Z", "Z–A"}, "reverse".equals(prefs.sorting()) ? 1 : 0, (dialog, which) -> {
-                prefs.setSorting(which == 1 ? "reverse" : "name");
-                dialog.dismiss();
-                render();
-            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show());
+        sort.setOnClickListener(v -> showSortDialog());
         change.setOnClickListener(v -> {
             prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
             render();
@@ -1189,12 +1226,7 @@ public class MainActivity extends Activity {
             prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
             dialogSafeRefreshDrawer(search.getText().toString(), textColor, drawer);
         });
-        sortToggle.setOnClickListener(v -> {
-            prefs.setSorting("reverse".equals(prefs.sorting()) ? "name" : "reverse");
-            sortApps();
-            filterApps(search.getText().toString());
-            sortToggle.setText("reverse".equals(prefs.sorting()) ? "Z–A  ⇅" : "A–Z  ⇅");
-        });
+        sortToggle.setOnClickListener(v -> showSortDialog());
         FrameLayout listHost = new FrameLayout(this);
         LinearLayout.LayoutParams hostParams = new LinearLayout.LayoutParams(-1, 0, 1f);
         hostParams.topMargin = dp(8);
@@ -3386,7 +3418,7 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "▧", isIndonesian() ? "Border ikon PNG" : "PNG icon border", "", surface, ink, muted, () -> showBorderSettings());
         addSettingsSection(content, isIndonesian() ? "TAMPILAN APLIKASI" : "APP DISPLAY", surface, ink, muted);
         addSettingsRow(content, "▦", isIndonesian() ? "Tata letak" : "Layout", "grid".equals(prefs.presentation()) ? "Grid" : "List", surface, ink, muted, () -> { prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid"); showSettings(); });
-        addSettingsRow(content, "↕", isIndonesian() ? "Urutan aplikasi" : "App order", "reverse".equals(prefs.sorting()) ? "Z–A" : "A–Z", surface, ink, muted, () -> { prefs.setSorting("name".equals(prefs.sorting()) ? "reverse" : "name"); showSettings(); });
+        addSettingsRow(content, "↕", isIndonesian() ? "Urutan aplikasi" : "App order", prefs.sorting(), surface, ink, muted, () -> showSortDialog());
                 addSettingsSection(content, isIndonesian() ? "APLIKASI & KEAMANAN" : "APPS & SECURITY", surface, ink, muted);
         addSettingsRow(content, "▤", isIndonesian() ? "Manajer aplikasi" : "App manager", "", surface, ink, muted, () -> showAppManager());
         addSettingsRow(content, "●", isIndonesian() ? "Kunci aplikasi" : "App lock", "", surface, ink, muted, () -> setOrChangePin());
@@ -3556,7 +3588,15 @@ public class MainActivity extends Activity {
 
     private void launchUnlocked(ResolveInfo app) {
         Intent i = getPackageManager().getLaunchIntentForPackage(app.activityInfo.packageName);
-        if (i != null) startActivity(i);
+        if (i != null) {
+            try {
+                startActivity(i);
+                getSharedPreferences("qrierr_app_usage", MODE_PRIVATE).edit()
+                    .putLong("last_opened_" + app.activityInfo.packageName, System.currentTimeMillis()).apply();
+            } catch (Exception error) {
+                showMessage(isIndonesian() ? "Aplikasi tidak dapat dibuka." : "Could not launch this application.");
+            }
+        }
     }
 
     private void toggleAppLock(ResolveInfo app) {
