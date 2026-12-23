@@ -869,15 +869,18 @@ public class MainActivity extends Activity {
         view.setOnLongClickListener(v -> {
             new AlertDialog.Builder(this)
                 .setTitle(isIndonesian() ? "Kelola widget" : "Manage widget")
-                .setItems(isIndonesian() ? new String[]{"Ubah ukuran", "Hapus widget"} : new String[]{"Resize widget", "Remove widget"}, (dialog, which) -> {
+                .setItems(isIndonesian()
+                    ? new String[]{"Ubah ukuran", "Pindah ke atas", "Pindah ke bawah", "Hapus widget"}
+                    : new String[]{"Resize widget", "Move earlier", "Move later", "Remove widget"}, (dialog, which) -> {
                     if (which == 0) resizeWidget(view, id);
+                    else if (which == 1) moveWidget(id, -1);
+                    else if (which == 2) moveWidget(id, 1);
                     else {
                         android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
                         java.util.Set<String> stored = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
                         java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
                         ids.remove(String.valueOf(id));
                         java.util.List<String> order = orderedWidgetIds(ids);
-                        order.remove(String.valueOf(id));
                         if (!widgetPrefs.edit().putStringSet("ids", ids)
                                 .putString("order", android.text.TextUtils.join("\n", order))
                                 .remove("width_" + id).remove("height_" + id).commit()) {
@@ -891,6 +894,22 @@ public class MainActivity extends Activity {
                 }).show();
             return true;
         });
+    }
+
+    private void moveWidget(int id, int delta) {
+        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        java.util.Set<String> stored = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
+        java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
+        java.util.List<String> order = orderedWidgetIds(ids);
+        int from = order.indexOf(String.valueOf(id));
+        int to = from + delta;
+        if (from < 0 || to < 0 || to >= order.size()) return;
+        java.util.Collections.swap(order, from, to);
+        if (!saveWidgetIds(ids, order)) {
+            showMessage("Could not save the new widget order.");
+            return;
+        }
+        render();
     }
 
     private void resizeWidget(AppWidgetHostView view, int id) {
