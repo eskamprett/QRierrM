@@ -950,7 +950,7 @@ public class MainActivity extends Activity {
         }
         boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
             .putStringSet("home_apps", pinned)
-            .putString("home_app_order", android.text.TextUtils.join("\\n", order))
+            .putString("home_app_order", android.text.TextUtils.join("\n", order))
             .commit();
         if (!saved) {
             showMessage("Could not update the workspace. No folder assignment was changed.");
