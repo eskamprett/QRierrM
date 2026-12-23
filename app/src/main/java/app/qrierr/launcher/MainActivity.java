@@ -484,7 +484,7 @@ public class MainActivity extends Activity {
             root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
         } else {
             GridView grid = new GridView(this);
-            grid.setNumColumns(4);
+            grid.setNumColumns(Math.max(2, Math.min(5, getResources().getDisplayMetrics().widthPixels / dp(prefs.iconSizeDp() + 28))));
             grid.setVerticalSpacing(dp(12));
             grid.setHorizontalSpacing(dp(4));
             grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
@@ -881,15 +881,6 @@ public class MainActivity extends Activity {
         if (drawerOverlay != null) screenRoot.removeView(drawerOverlay);
         drawerOverlay = overlay;
         screenRoot.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
-    }
-
-    @Override public void onBackPressed() {
-        if (drawerOverlay != null && screenRoot != null) {
-            screenRoot.removeView(drawerOverlay);
-            drawerOverlay = null;
-            return;
-        }
-        super.onBackPressed();
     }
 
     private void loadApps() {
@@ -1403,7 +1394,7 @@ public class MainActivity extends Activity {
                 if (!wasDragging && event.getAction() == android.view.MotionEvent.ACTION_UP) {
                     View parent = (View) view.getParent();
                     if (held >= android.view.ViewConfiguration.getLongPressTimeout()) parent.performLongClick();
-                    else parent.performClick();
+                    else launch(app);
                 }
                 return true;
             }
@@ -2380,8 +2371,8 @@ public class MainActivity extends Activity {
                 ? new String[]{"Buka", "Tambahkan ke Home", "Tambahkan ke Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Buka pembekuan" : "Bekukan"), lockAction, "Uninstall", "Info aplikasi"}
                 : new String[]{"Open", "Add to Home", "Add to Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Unfreeze" : "Freeze"), lockAction, "Uninstall", "App info"})
             : (isIndonesian()
-                ? new String[]{"Buka", "Tambahkan ke Folder", hideAction, "Bekukan (kontrol sistem)", lockAction, "Uninstall", "Info aplikasi"}
-                : new String[]{"Open", "Add to Folder", hideAction, "Freeze (system controls)", lockAction, "Uninstall", "App info"});
+                ? new String[]{"Buka", "Tambahkan ke Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Buka pembekuan" : "Bekukan"), lockAction, "Uninstall", "Info aplikasi"}
+                : new String[]{"Open", "Add to Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Unfreeze" : "Freeze"), lockAction, "Uninstall", "App info"});
         new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(appActions, (d, which) -> {
             if (which == 0) launch(app);
             else if (fullMode && which == 1) addPackageToHome(app.activityInfo.packageName);
