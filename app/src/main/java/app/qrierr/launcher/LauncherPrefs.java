@@ -70,6 +70,36 @@ final class LauncherPrefs {
         }
         return result;
     }
+    boolean renameFolder(String oldName, String newName) {
+        if (oldName == null || newName == null || oldName.trim().isEmpty() || newName.trim().isEmpty()) return false;
+        String oldValue = oldName.trim();
+        String newValue = newName.trim();
+        SharedPreferences.Editor editor = prefs.edit();
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            if (entry.getKey().startsWith("folder_app_") && oldValue.equals(entry.getValue())) {
+                editor.putString(entry.getKey(), newValue);
+            }
+        }
+        Set<String> dock = dockFolders();
+        boolean wasDocked = dock.remove(oldValue);
+        if (wasDocked) dock.add(newValue);
+        editor.putStringSet("dock_folders", dock);
+        return editor.commit();
+    }
+    boolean deleteFolder(String name) {
+        if (name == null || name.trim().isEmpty()) return false;
+        String target = name.trim();
+        SharedPreferences.Editor editor = prefs.edit();
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            if (entry.getKey().startsWith("folder_app_") && target.equals(entry.getValue())) {
+                editor.remove(entry.getKey());
+            }
+        }
+        Set<String> dock = dockFolders();
+        dock.remove(target);
+        editor.putStringSet("dock_folders", dock);
+        return editor.commit();
+    }
     Set<String> dockFolders() { return new HashSet<>(prefs.getStringSet("dock_folders", new HashSet<>())); }
     void setFolderInDock(String folder, boolean enabled) {
         Set<String> values = dockFolders();
