@@ -118,6 +118,9 @@ public class MainActivity extends Activity {
     private int wallpaperLoadGeneration;
     private android.graphics.Bitmap cachedWallpaperBitmap;
     private String cachedWallpaperBitmapUri;
+    private android.graphics.Bitmap cachedLandscapeWallpaperBitmap;
+    private String cachedLandscapeWallpaperUri;
+    private int landscapeWallpaperGeneration;
 
     private boolean wallpaperPickerForLock;
     private static final int EXPORT_SETTINGS_REQUEST = 4112;
@@ -1261,10 +1264,7 @@ public class MainActivity extends Activity {
             });
             pages.addView(page, new LinearLayout.LayoutParams(pageWidth, -1));
         }
-        android.graphics.Bitmap landscapeBitmap = loadLandscapeWallpaperBitmap();
-        if (landscapeBitmap != null) {
-            pages.setBackground(new LandscapeWallpaperDrawable(landscapeBitmap));
-        }
+        requestLandscapeWallpaper(pages);
         pager.addView(pages);
         int currentPage = Math.max(0, Math.min(pageCount - 1,
             getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getInt("home_current_page", 0)));
@@ -2736,8 +2736,30 @@ public class MainActivity extends Activity {
         }
     }
 
-    private android.graphics.Bitmap loadLandscapeWallpaperBitmap() {
-        String saved = prefs.landscapeWallpaperUri();
+    private void requestLandscapeWallpaper(LinearLayout pages) {
+        final String saved = prefs.landscapeWallpaperUri();
+        if (saved == null) return;
+        final int generation = ++landscapeWallpaperGeneration;
+        if (saved.equals(cachedLandscapeWallpaperUri) && cachedLandscapeWallpaperBitmap != null) {
+            pages.setBackground(new LandscapeWallpaperDrawable(cachedLandscapeWallpaperBitmap));
+            return;
+        }
+        wallpaperExecutor.execute(() -> {
+            android.graphics.Bitmap bitmap = loadLandscapeWallpaperBitmap(saved);
+            if (bitmap != null) {
+                cachedLandscapeWallpaperBitmap = bitmap;
+                cachedLandscapeWallpaperUri = saved;
+            }
+            final android.graphics.Bitmap decoded = bitmap;
+            gestureHandler.post(() -> {
+                if (isFinishing() || generation != landscapeWallpaperGeneration
+                        || !saved.equals(prefs.landscapeWallpaperUri()) || decoded == null) return;
+                pages.setBackground(new LandscapeWallpaperDrawable(decoded));
+            });
+        });
+    }
+
+    private android.graphics.Bitmap loadLandscapeWallpaperBitmap(String saved) {
         if (saved == null) return null;
         try {
             android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
