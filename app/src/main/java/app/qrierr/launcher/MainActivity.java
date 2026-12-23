@@ -1509,11 +1509,40 @@ public class MainActivity extends Activity {
         addSettingsRow(root, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape",
             new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], page, ink, ink,
             () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); showIconSettings(); });
-        addSettingsRow(root, "▧", isIndonesian() ? "Impor bingkai PNG" : "Import PNG border",
-            prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Tidak ada" : "None") : (isIndonesian() ? "Terpasang" : "Installed"),
+    }
+
+    private void showBorderSettings() {
+        showingSettings = true;
+        showingAppManager = false;
+        int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(20), dp(18), dp(12));
+        root.setBackgroundColor(page);
+        screenRoot = new FrameLayout(this);
+        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(screenRoot);
+        TextView header = label("‹      " + (isIndonesian() ? "Border ikon" : "Icon border"), 22, true, ink);
+        header.setPadding(0, 0, 0, dp(18));
+        header.setOnClickListener(v -> showSettings());
+        root.addView(header);
+        addSettingsRow(root, "▧", isIndonesian() ? "Impor PNG" : "Import PNG",
+            prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Tidak ada" : "None") : (isIndonesian() ? "Terpasang untuk semua ikon" : "Applied to all icons"),
             page, ink, ink, () -> openBorderImagePicker());
-        addSettingsRow(root, "×", isIndonesian() ? "Hapus bingkai PNG" : "Remove PNG border",
-            "", page, ink, ink, () -> { prefs.setIconBorderImageUri(null); cachedBorderUri = null; cachedBorderBitmap = null; render(); showIconSettings(); });
+        addSettingsRow(root, "×", isIndonesian() ? "Hapus PNG" : "Remove PNG",
+            "", page, ink, ink, () -> {
+                prefs.setIconBorderImageUri(null);
+                cachedBorderUri = null;
+                cachedBorderBitmap = null;
+                render();
+                showBorderSettings();
+            });
+        addSettingsRow(root, "◌", isIndonesian() ? "Border warna" : "Color border",
+            prefs.iconBorderEnabled() ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"),
+            page, ink, ink, () -> { prefs.setIconBorderEnabled(!prefs.iconBorderEnabled()); render(); showBorderSettings(); });
+        addSettingsRow(root, "✎", isIndonesian() ? "Warna" : "Color",
+            prefs.iconBorderColor(), page, ink, ink, () -> chooseIconBorderColorFromSettings());
     }
 
     private void showWallpaperSettings() {
@@ -2385,7 +2414,8 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "◐", isIndonesian() ? "Tema" : "Appearance", prefs.isDark() ? (isIndonesian() ? "Gelap" : "Dark") : (isIndonesian() ? "Terang" : "Light"), surface, ink, muted, () -> { prefs.setDark(!prefs.isDark()); showSettings(); });
         addSettingsRow(content, "文", isIndonesian() ? "Bahasa" : "Language", isIndonesian() ? "Bahasa Indonesia" : "English", surface, ink, muted, () -> chooseLanguageFromSettings());
         addSettingsRow(content, "▧", "Wallpaper", isIndonesian() ? "Gambar dan lapisan gelap" : "Image and dim overlay", surface, ink, muted, () -> showWallpaperSettings());
-        addSettingsRow(content, "◇", isIndonesian() ? "Ikon" : "Icons", isIndonesian() ? "Ukuran, bentuk, bingkai PNG" : "Size, shape, PNG border", surface, ink, muted, () -> showIconSettings());
+        addSettingsRow(content, "◇", isIndonesian() ? "Ikon" : "Icons", isIndonesian() ? "Ukuran dan bentuk" : "Size and shape", surface, ink, muted, () -> showIconSettings());
+        addSettingsRow(content, "▧", isIndonesian() ? "Border" : "Icon border", isIndonesian() ? "Impor PNG untuk semua ikon" : "Import one PNG for all icons", surface, ink, muted, () -> showBorderSettings());
         if (LauncherPrefs.EXTENDED.equals(prefs.mode())) {
             addSettingsRow(content, "✦", isIndonesian() ? "Theme Manager" : "Theme Manager",
                 isIndonesian() ? "Buat, impor, dan ekspor tema QRierrM" : "Create, import and export QRierrM themes",
