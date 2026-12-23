@@ -3370,6 +3370,7 @@ public class MainActivity extends Activity {
             final float offset = preview.positionOffset();
             android.widget.Button confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             confirm.setEnabled(false);
+            dialog.setCancelable(false);
             confirm.setText(isIndonesian() ? "Menerapkan..." : "Applying...");
             wallpaperExecutor.execute(() -> {
                 Exception applyFailure = null;
@@ -3391,6 +3392,7 @@ public class MainActivity extends Activity {
                     if (isFinishing()) return;
                     if (result != null) {
                         confirm.setEnabled(true);
+                        dialog.setCancelable(true);
                         confirm.setText(isIndonesian() ? "Konfirmasi" : "Confirm");
                         showMessage(isIndonesian() ? "Wallpaper gagal diterapkan." : "Could not apply wallpaper.");
                         android.util.Log.w("QRierrM", "Could not apply selected wallpaper.", result);
@@ -4616,14 +4618,14 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape",
             new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted,
             () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); render(); showSettings(); });
-        addSettingsSection(content, isIndonesian() ? "BORDER IKON" : "ICON BORDER", surface, ink, muted);
+        addSettingsSection(content, isIndonesian() ? "WARNA AKSEN GLOBAL" : "GLOBAL ACCENT COLOR", surface, ink, muted);
         addSettingsSwitchRow(content, "◌", isIndonesian() ? "Aktifkan border ikon" : "Enable icon border",
             prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
                 prefs.setIconBorderEnabled(enabled);
                 render();
                 showSettings();
             });
-        addSettingsRow(content, "✎", isIndonesian() ? "Warna border" : "Border color",
+        addSettingsRow(content, "✎", isIndonesian() ? "Warna aksen global" : "Global accent color",
             prefs.iconBorderColor(), surface, ink, muted, () -> chooseIconBorderColorFromSettings());
         addSettingsRow(content, "▧", isIndonesian() ? "Impor border PNG" : "Import PNG border",
             prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Belum ada" : "Not set") : (isIndonesian() ? "PNG terpasang" : "PNG applied"),
@@ -4647,6 +4649,15 @@ public class MainActivity extends Activity {
             surface, ink, muted, () -> openDeviceSecuritySettings());
         addSettingsSwitchRow(content, "🔐", isIndonesian() ? "Kunci menu Pengaturan" : "Lock Settings menu",
             prefs.isSettingsLockEnabled(), surface, ink, muted, enabled -> {
+                if (enabled && !hasSecureDeviceCredential()) {
+                    prefs.setSettingsLockEnabled(false);
+                    settingsAuthenticated = false;
+                    showSettings();
+                    showMessage(isIndonesian()
+                        ? "Atur PIN, pola, atau sandi perangkat terlebih dahulu."
+                        : "Set a device PIN, pattern or password first.");
+                    return;
+                }
                 prefs.setSettingsLockEnabled(enabled);
                 settingsAuthenticated = enabled;
                 showSettings();
@@ -5431,7 +5442,7 @@ public class MainActivity extends Activity {
         input.setSingleLine(true);
         input.setHint("#A47449");
         input.setText(prefs.iconBorderColor());
-        new AlertDialog.Builder(this).setTitle("Icon border color (HEX)").setView(input)
+        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Warna aksen global (HEX)" : "Global accent color (HEX)").setView(input)
             .setPositiveButton("Apply", (d, w) -> {
                 String value = input.getText().toString().trim();
                 try {
