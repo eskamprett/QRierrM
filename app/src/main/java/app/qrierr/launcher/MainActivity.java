@@ -1599,28 +1599,32 @@ public class MainActivity extends Activity {
         visibleApps.clear();
         Intent query = new Intent(Intent.ACTION_MAIN, null);
         query.addCategory(Intent.CATEGORY_LAUNCHER);
+        boolean querySucceeded = false;
         try {
             apps.addAll(getPackageManager().queryIntentActivities(query, 0));
+            querySucceeded = true;
         } catch (Exception error) {
             android.util.Log.e("QRierrM", "Could not query launchable applications.", error);
             showMessage(isIndonesian() ? "Daftar aplikasi tidak dapat dimuat." : "Could not load the application list.");
         }
-        java.util.Set<String> installedPackages = new java.util.HashSet<>();
-        for (ResolveInfo app : apps) installedPackages.add(app.activityInfo.packageName);
-        if (!prefs.pruneMissingFolderPackages(installedPackages)) {
-            android.util.Log.w("QRierrM", "Could not persist cleanup of stale folder assignments.");
-        }
-        java.util.Set<String> pinned = homePackages();
-        java.util.List<String> order = orderedHomePackages();
-        boolean workspaceChanged = pinned.retainAll(installedPackages);
-        workspaceChanged |= order.retainAll(installedPackages);
-        if (workspaceChanged && !saveWorkspaceState(pinned, order)) {
-            android.util.Log.w("QRierrM", "Could not persist cleanup of stale workspace shortcuts.");
-        }
-        java.util.List<String> dockOrder = orderedDockApps();
-        boolean dockChanged = dockOrder.retainAll(installedPackages);
-        if (dockChanged && !saveDockApps(dockOrder)) {
-            android.util.Log.w("QRierrM", "Could not persist cleanup of stale Dock shortcuts.");
+        if (querySucceeded) {
+            java.util.Set<String> installedPackages = new java.util.HashSet<>();
+            for (ResolveInfo app : apps) installedPackages.add(app.activityInfo.packageName);
+            if (!prefs.pruneMissingFolderPackages(installedPackages)) {
+                android.util.Log.w("QRierrM", "Could not persist cleanup of stale folder assignments.");
+            }
+            java.util.Set<String> pinned = homePackages();
+            java.util.List<String> order = orderedHomePackages();
+            boolean workspaceChanged = pinned.retainAll(installedPackages);
+            workspaceChanged |= order.retainAll(installedPackages);
+            if (workspaceChanged && !saveWorkspaceState(pinned, order)) {
+                android.util.Log.w("QRierrM", "Could not persist cleanup of stale workspace shortcuts.");
+            }
+            java.util.List<String> dockOrder = orderedDockApps();
+            boolean dockChanged = dockOrder.retainAll(installedPackages);
+            if (dockChanged && !saveDockApps(dockOrder)) {
+                android.util.Log.w("QRierrM", "Could not persist cleanup of stale Dock shortcuts.");
+            }
         }
         sortApps();
         for (ResolveInfo app : apps) if (!prefs.isHidden(app.activityInfo.packageName) && prefs.folderFor(app.activityInfo.packageName).isEmpty()) visibleApps.add(app);
