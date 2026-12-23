@@ -1712,6 +1712,7 @@ public class MainActivity extends Activity {
         showingAppManager = false;
         int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(20), dp(18), dp(12));
@@ -3047,7 +3048,7 @@ public class MainActivity extends Activity {
         }
         java.util.List<ResolveInfo> freezerApps = new java.util.ArrayList<>();
         for (ResolveInfo app : apps)
-            if (!showAllFreezerApps && isPackageFrozen(app.activityInfo.packageName) || showAllFreezerApps)
+            if (showAllFreezerApps || isPackageFrozen(app.activityInfo.packageName))
                 freezerApps.add(app);
         ListView list = new ListView(this);
         list.setDivider(new ColorDrawable(Color.TRANSPARENT));
