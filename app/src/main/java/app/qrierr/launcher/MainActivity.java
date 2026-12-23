@@ -1263,6 +1263,20 @@ public class MainActivity extends Activity {
             }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
     }
 
+    private String wallpaperExtension(String mime, String path) {
+        if ("image/png".equalsIgnoreCase(mime)) return ".png";
+        if ("image/jpeg".equalsIgnoreCase(mime) || "image/jpg".equalsIgnoreCase(mime)) return ".jpg";
+        if ("image/gif".equalsIgnoreCase(mime)) return ".gif";
+        if ("image/svg+xml".equalsIgnoreCase(mime)) return ".svg";
+        if (path == null) return null;
+        String lower = path.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".png")) return ".png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return ".jpg";
+        if (lower.endsWith(".gif")) return ".gif";
+        if (lower.endsWith(".svg")) return ".svg";
+        return null;
+    }
+
     private void applyWallpaper() {
         String saved = prefs.wallpaperUri();
         if (saved == null || root == null) return;
@@ -1694,12 +1708,9 @@ public class MainActivity extends Activity {
             if (prefs.wallpaperUri() != null) {
                 android.net.Uri wallpaper = android.net.Uri.parse(prefs.wallpaperUri());
                 String mime = getContentResolver().getType(wallpaper);
-                String extension;
-                if ("image/png".equalsIgnoreCase(mime)) extension = ".png";
-                else if ("image/jpeg".equalsIgnoreCase(mime) || "image/jpg".equalsIgnoreCase(mime)) extension = ".jpg";
-                else if ("image/gif".equalsIgnoreCase(mime)) extension = ".gif";
-                else if ("image/svg+xml".equalsIgnoreCase(mime)) extension = ".svg";
-                else throw new java.io.IOException("Unsupported wallpaper format. Use PNG, JPG, JPEG, GIF, or SVG.");
+                String extension = wallpaperExtension(mime, wallpaper.getLastPathSegment());
+                if (extension == null)
+                    throw new java.io.IOException("Unsupported wallpaper format. Use PNG, JPG, JPEG, GIF, or SVG.");
                 File wallpaperAsset = new File(directory, "wallpaper" + extension);
                 try (java.io.InputStream in = getContentResolver().openInputStream(wallpaper);
                      java.io.OutputStream out = new java.io.FileOutputStream(wallpaperAsset)) {
