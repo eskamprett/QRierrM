@@ -81,7 +81,7 @@ final class AppLock {
             valid = false;
         }
         if (valid) {
-            store.edit().putInt("failed_attempts", 0).putLong("locked_until", 0L).apply();
+            store.edit().putInt("failed_attempts", 0).putLong("locked_until", 0L).commit();
             return true;
         }
 
@@ -95,7 +95,7 @@ final class AppLock {
             long lockedUntil = now > Long.MAX_VALUE - duration ? Long.MAX_VALUE : now + duration;
             editor.putLong("locked_until", lockedUntil);
         }
-        editor.apply();
+        editor.commit();
         return false;
     }
 
