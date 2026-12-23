@@ -1808,6 +1808,7 @@ public class MainActivity extends Activity {
             return true;
         });
         java.util.List<String> names = orderedDockApps();
+        if (names.isEmpty()) dock.setMinimumHeight(dp(56));
 
         for (String packageName : names) {
             ResolveInfo app = findApp(packageName);
