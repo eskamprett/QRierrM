@@ -474,46 +474,18 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode == PICK_WALLPAPER_REQUEST) {
-            // Clear the one-shot lock-screen selection even when the system picker is cancelled.
             if (resultCode != RESULT_OK || data == null || data.getData() == null) {
                 pendingLockWallpaper = false;
                 pendingLandscapeWallpaper = false;
                 wallpaperPickerFromSettings = false;
                 return;
             }
-            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                android.net.Uri uri = data.getData();
-                int grantedFlags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
-                try {
-                    if (grantedFlags == 0) throw new SecurityException("The selected image did not grant read access.");
-                    if (pendingLandscapeWallpaper) {
-                        if (!isLandscapeWallpaperUri(uri))
-                            throw new java.io.IOException(isIndonesian()
-                                ? "Pilih gambar landscape dengan lebar lebih besar dari tinggi."
-                                : "Choose a landscape image whose width is greater than its height.");
-                        uri = ensurePersistentWallpaperUri(uri, grantedFlags);
-                        prefs.setLandscapeWallpaperUri(uri.toString());
-                        render();
-                        showWallpaperSettings();
-                        showMessage(isIndonesian() ? "Wallpaper landscape disimpan untuk halaman Home Complete Mode." :
-                            "Landscape wallpaper saved for Complete Mode home pages.");
-                    } else if (pendingLockWallpaper) {
-                        if (Build.VERSION.SDK_INT < 24) throw new UnsupportedOperationException("Lock-screen wallpaper requires Android 7.0 or newer.");
-                        android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
-                        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
-                            if (input == null) throw new java.io.IOException("The selected image cannot be opened.");
-                            manager.setStream(input, null, true, android.app.WallpaperManager.FLAG_LOCK);
-                        }
-                        showMessage(isIndonesian() ? "Wallpaper Lock Screen diperbarui." : "Lock screen wallpaper updated.");
-                        if (wallpaperPickerFromSettings) showWallpaperSettings();
-                    } else {
-                        uri = ensurePersistentWallpaperUri(uri, grantedFlags);
-                        showWallpaperPositionPicker(uri);
-                    }
-                } catch (Exception e) {
-                    showMessage("Could not apply wallpaper: " + e.getMessage());
-                } finally { pendingLockWallpaper = false; pendingLandscapeWallpaper = false; }
-            }
+            boolean landscape = pendingLandscapeWallpaper;
+            boolean lock = pendingLockWallpaper;
+            handleSelectedWallpaper(data.getData(),
+                data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION, landscape, lock);
+            pendingLockWallpaper = false;
+            pendingLandscapeWallpaper = false;
             return;
         }
         if (requestCode == PICK_CUSTOM_ICON_REQUEST) {
@@ -1357,6 +1329,66 @@ public class MainActivity extends Activity {
         parent.addView(item, lp);
         item.setOnClickListener(v -> {
             action.run();
+        });
+    }
+
+    private void handleSelectedWallpaper(android.net.Uri selectedUri, int grantedFlags,
+            boolean landscape, boolean lockScreen) {
+        final boolean fromSettings = wallpaperPickerFromSettings;
+        final AlertDialog loading = new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Menyiapkan wallpaper..." : "Preparing wallpaper...")
+            .setView(new android.widget.ProgressBar(this))
+            .setCancelable(false).create();
+        loading.show();
+        wallpaperExecutor.execute(() -> {
+            android.net.Uri preparedUri = selectedUri;
+            Exception failure = null;
+            try {
+                if (grantedFlags == 0) throw new SecurityException("The selected image did not grant read access.");
+                if (landscape) {
+                    if (!isLandscapeWallpaperUri(selectedUri))
+                        throw new java.io.IOException(isIndonesian()
+                            ? "Pilih gambar landscape dengan lebar lebih besar dari tinggi."
+                            : "Choose a landscape image whose width is greater than its height.");
+                    preparedUri = ensurePersistentWallpaperUri(selectedUri, grantedFlags);
+                    prefs.setLandscapeWallpaperUri(preparedUri.toString());
+                } else if (lockScreen) {
+                    if (Build.VERSION.SDK_INT < 24)
+                        throw new UnsupportedOperationException("Lock-screen wallpaper requires Android 7.0 or newer.");
+                    try (java.io.InputStream input = getContentResolver().openInputStream(selectedUri)) {
+                        if (input == null) throw new java.io.IOException("The selected image cannot be opened.");
+                        android.app.WallpaperManager.getInstance(MainActivity.this)
+                            .setStream(input, null, true, android.app.WallpaperManager.FLAG_LOCK);
+                    }
+                } else {
+                    preparedUri = ensurePersistentWallpaperUri(selectedUri, grantedFlags);
+                }
+            } catch (Exception error) {
+                failure = error;
+            }
+            final android.net.Uri readyUri = preparedUri;
+            final Exception result = failure;
+            gestureHandler.post(() -> {
+                if (loading.isShowing()) loading.dismiss();
+                if (isFinishing()) return;
+                if (result != null) {
+                    android.util.Log.w("QRierrM", "Could not prepare selected wallpaper.", result);
+                    showMessage("Could not apply wallpaper: " + result.getMessage());
+                    return;
+                }
+                if (landscape) {
+                    render();
+                    showWallpaperSettings();
+                    showMessage(isIndonesian()
+                        ? "Wallpaper landscape disimpan untuk halaman Home Complete Mode."
+                        : "Landscape wallpaper saved for Complete Mode home pages.");
+                } else if (lockScreen) {
+                    showMessage(isIndonesian() ? "Wallpaper Lock Screen diperbarui." : "Lock screen wallpaper updated.");
+                    if (fromSettings) showWallpaperSettings();
+                } else {
+                    showWallpaperPositionPicker(readyUri);
+                }
+            });
         });
     }
 
