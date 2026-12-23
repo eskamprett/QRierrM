@@ -1290,49 +1290,102 @@ public class MainActivity extends Activity {
     private void applyThemeDirectory(File directory) throws java.io.IOException {
         org.json.JSONObject manifest = ThemeArchive.readManifest(directory);
         org.json.JSONObject settings = manifest.optJSONObject("settings");
-        if (settings != null) {
-            prefs.setDark(settings.optBoolean("dark", prefs.isDark()));
-            prefs.setIconShape(Math.max(0, Math.min(2, settings.optInt("iconShape", prefs.iconShape()))));
-            prefs.setIconBorderEnabled(settings.optBoolean("iconBorderEnabled", prefs.iconBorderEnabled()));
-            String border = settings.optString("iconBorderColor", prefs.iconBorderColor());
-            try { Color.parseColor(border); prefs.setIconBorderColor(border); } catch (IllegalArgumentException ignored) {}
-            String presentation = settings.optString("presentation", prefs.presentation());
-            if ("grid".equals(presentation) || "list".equals(presentation)) prefs.setPresentation(presentation);
-            String sorting = settings.optString("sorting", prefs.sorting());
-            if ("name".equals(sorting) || "reverse".equals(sorting)) prefs.setSorting(sorting);
-            String orientation = settings.optString("orientation", prefs.orientation());
-            if ("vertical".equals(orientation) || "horizontal".equals(orientation)) prefs.setOrientation(orientation);
-            prefs.setWallpaperDimOpacity(settings.optInt("wallpaperDimOpacity", prefs.wallpaperDimOpacity()));
+        org.json.JSONObject mappings = manifest.optJSONObject("iconMappings");
+        if (settings == null || mappings == null) throw new java.io.IOException("Theme manifest is incomplete.");
+
+        boolean dark = settings.optBoolean("dark", prefs.isDark());
+        int iconShape = Math.max(0, Math.min(2, settings.optInt("iconShape", prefs.iconShape())));
+        boolean borderEnabled = settings.optBoolean("iconBorderEnabled", prefs.iconBorderEnabled());
+        String borderColor = settings.optString("iconBorderColor", prefs.iconBorderColor());
+        try { Color.parseColor(borderColor); }
+        catch (IllegalArgumentException invalidColor) { borderColor = prefs.iconBorderColor(); }
+        String presentation = settings.optString("presentation", prefs.presentation());
+        if (!"grid".equals(presentation) && !"list".equals(presentation)) presentation = prefs.presentation();
+        String sorting = settings.optString("sorting", prefs.sorting());
+        if (!"name".equals(sorting) && !"reverse".equals(sorting)) sorting = prefs.sorting();
+        String orientation = settings.optString("orientation", prefs.orientation());
+        if (!"vertical".equals(orientation) && !"horizontal".equals(orientation)) orientation = prefs.orientation();
+        int dimOpacity = Math.max(0, Math.min(100, settings.optInt("wallpaperDimOpacity", prefs.wallpaperDimOpacity())));
+
+        File themeRoot = directory.getCanonicalFile();
+        File staging = new File(getFilesDir(), "theme-apply-" + System.currentTimeMillis());
+        File stagedIcons = new File(staging, "icons");
+        File stagedWallpaper = new File(staging, "wallpaper");
+        File iconDirectory = new File(getFilesDir(), "theme-icons");
+        File wallpaperDirectory = new File(getFilesDir(), "theme-wallpapers");
+        java.util.Map<String, String> iconFiles = new java.util.HashMap<>();
+        java.util.Map<String, File> stagedFiles = new java.util.HashMap<>();
+        String wallpaperUri = null;
+        try {
+            if (!stagedIcons.mkdirs() && !stagedIcons.isDirectory()) throw new java.io.IOException("Cannot stage theme icons.");
+            if (!stagedWallpaper.mkdirs() && !stagedWallpaper.isDirectory()) throw new java.io.IOException("Cannot stage theme wallpaper.");
+
             String wallpaperAsset = settings.optString("wallpaperAsset", "");
             if (!wallpaperAsset.isEmpty()) {
-                File source = new File(directory, wallpaperAsset);
-                if (source.getCanonicalPath().startsWith(directory.getCanonicalPath() + File.separator) && source.isFile()) {
-                    File wallpaperDirectory = new File(getFilesDir(), "theme-wallpapers");
-                    if (!wallpaperDirectory.exists() && !wallpaperDirectory.mkdirs()) throw new java.io.IOException("Cannot create wallpaper storage.");
-                    File target = new File(wallpaperDirectory, source.getName());
-                    copyFile(source, target);
-                    prefs.setWallpaperUri(android.net.Uri.fromFile(target).toString());
-                }
-            } else {
-                prefs.setWallpaperUri(null);
+                File source = new File(directory, wallpaperAsset).getCanonicalFile();
+                if (!source.getPath().startsWith(themeRoot.getPath() + File.separator) || !source.isFile())
+                    throw new java.io.IOException("Theme wallpaper asset is missing or unsafe.");
+                String filename = "wallpaper-" + System.currentTimeMillis() + "-" + source.getName();
+                File staged = new File(stagedWallpaper, filename);
+                copyFile(source, staged);
+                stagedFiles.put(filename, staged);
+                wallpaperUri = android.net.Uri.fromFile(new File(wallpaperDirectory, filename)).toString();
             }
+
+            for (java.util.Iterator<String> keys = mappings.keys(); keys.hasNext();) {
+                String packageName = keys.next();
+                if (!packageName.matches("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+"))
+                    throw new java.io.IOException("Theme contains an invalid application package name.");
+                String relative = mappings.optString(packageName, "");
+                File source = new File(directory, relative).getCanonicalFile();
+                if (!source.getPath().startsWith(themeRoot.getPath() + File.separator) || !source.isFile())
+                    throw new java.io.IOException("Theme icon asset is missing or unsafe.");
+                String safePackage = packageName.replaceAll("[^A-Za-z0-9._-]", "_");
+                String filename = safePackage + "-" + System.currentTimeMillis() + "-" + source.getName();
+                File staged = new File(stagedIcons, filename);
+                copyFile(source, staged);
+                stagedFiles.put("icon:" + filename, staged);
+                iconFiles.put(packageName, filename);
+            }
+
+            if (!iconDirectory.exists() && !iconDirectory.mkdirs()) throw new java.io.IOException("Cannot create icon storage.");
+            if (!wallpaperDirectory.exists() && !wallpaperDirectory.mkdirs()) throw new java.io.IOException("Cannot create wallpaper storage.");
+            for (java.util.Map.Entry<String, File> item : stagedFiles.entrySet()) {
+                String filename = item.getKey().startsWith("icon:") ? item.getKey().substring(5) : item.getKey();
+                File destination = item.getKey().startsWith("icon:")
+                    ? new File(iconDirectory, filename) : new File(wallpaperDirectory, filename);
+                copyFile(item.getValue(), destination);
+            }
+
+            android.content.SharedPreferences iconStore = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE);
+            java.util.Map<String, ?> oldIcons = iconStore.getAll();
+            android.content.SharedPreferences.Editor iconEditor = iconStore.edit().clear();
+            for (java.util.Map.Entry<String, String> item : iconFiles.entrySet())
+                iconEditor.putString(item.getKey(), item.getValue());
+            if (!iconEditor.commit()) throw new java.io.IOException("Could not save theme icon mappings.");
+
+            android.content.SharedPreferences launcherStore = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+            android.content.SharedPreferences.Editor launcherEditor = launcherStore.edit()
+                .putBoolean("dark", dark)
+                .putInt("icon_shape", iconShape)
+                .putBoolean("icon_border_enabled", borderEnabled)
+                .putString("icon_border_color", borderColor)
+                .putString("presentation", presentation)
+                .putString("sorting", sorting)
+                .putString("orientation", orientation)
+                .putInt("wallpaper_dim_opacity", dimOpacity);
+            if (wallpaperUri == null) launcherEditor.remove("wallpaper_uri");
+            else launcherEditor.putString("wallpaper_uri", wallpaperUri);
+            if (!launcherEditor.commit()) {
+                android.content.SharedPreferences.Editor rollback = iconStore.edit().clear();
+                for (java.util.Map.Entry<String, ?> item : oldIcons.entrySet())
+                    if (item.getValue() instanceof String) rollback.putString(item.getKey(), (String) item.getValue());
+                rollback.commit();
+                throw new java.io.IOException("Could not save theme settings; previous icon mappings were restored.");
+            }
+        } finally {
+            deleteThemeFiles(staging);
         }
-        org.json.JSONObject mappings = manifest.optJSONObject("iconMappings");
-        android.content.SharedPreferences.Editor iconPrefs = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit();
-        iconPrefs.clear();
-        if (mappings == null) { iconPrefs.apply(); return; }
-        File iconDirectory = new File(getFilesDir(), "theme-icons");
-        if (!iconDirectory.exists() && !iconDirectory.mkdirs()) throw new java.io.IOException("Cannot create icon storage.");
-        for (java.util.Iterator<String> keys = mappings.keys(); keys.hasNext();) {
-            String packageName = keys.next();
-            String relative = mappings.optString(packageName, "");
-            File source = new File(directory, relative);
-            if (!source.getCanonicalPath().startsWith(directory.getCanonicalPath() + File.separator) || !source.isFile()) continue;
-            File target = new File(iconDirectory, source.getName());
-            copyFile(source, target);
-            iconPrefs.putString(packageName, target.getName());
-        }
-        iconPrefs.apply();
     }
 
     private void showThemeIconEditor() {
