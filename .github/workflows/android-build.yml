@@ -1,5 +1,5 @@
 name: Android build
-# Run final Android validation after the latest interaction and theme changes.
+# Build the current launcher-completion tree after all UI and wallpaper fixes.
 
 on:
   push:
