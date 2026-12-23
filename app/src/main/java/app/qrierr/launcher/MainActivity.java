@@ -853,27 +853,48 @@ public class MainActivity extends Activity {
 
     private void restoreAndroidWidgets() {
         if (widgetContainer == null) return;
-        java.util.Set<String> ids = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getStringSet("ids", new java.util.HashSet<>());
-        for (String value : new java.util.HashSet<>(ids)) {
+        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        java.util.Set<String> stored = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
+        java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
+        java.util.Set<String> remaining = new java.util.HashSet<>(ids);
+        android.content.SharedPreferences.Editor cleanup = widgetPrefs.edit();
+        boolean changed = false;
+        for (String value : ids) {
+            final int id;
             try {
-                int id = Integer.parseInt(value);
-                AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
-                if (info != null) {
-                    AppWidgetHostView view = widgetHost.createView(this, id, info);
-                    view.setAppWidget(id, info);
-                    attachWidgetActions(view, id);
-                    applyStoredWidgetSize(view, id);
-                    widgetContainer.addView(view, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
-                } else {
-                    java.util.Set<String> remaining = new java.util.HashSet<>(ids);
-                    remaining.remove(value);
-                    getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
-                        .putStringSet("ids", remaining).remove("width_" + id).remove("height_" + id).apply();
-                    widgetHost.deleteAppWidgetId(id);
-                }
-            } catch (Exception error) {
-                android.util.Log.w("QRierrM", "Unable to restore widget " + value, error);
+                id = Integer.parseInt(value);
+                if (id <= 0) throw new NumberFormatException("Widget ID must be positive.");
+            } catch (RuntimeException malformed) {
+                android.util.Log.w("QRierrM", "Discarding malformed saved widget ID: " + value, malformed);
+                remaining.remove(value);
+                cleanup.remove("width_" + value).remove("height_" + value);
+                changed = true;
+                continue;
             }
+            try {
+                AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
+                if (info == null) {
+                    remaining.remove(value);
+                    cleanup.remove("width_" + id).remove("height_" + id);
+                    try { widgetHost.deleteAppWidgetId(id); }
+                    catch (Exception deleteError) { android.util.Log.w("QRierrM", "Could not release stale widget ID " + id, deleteError); }
+                    changed = true;
+                    continue;
+                }
+                AppWidgetHostView view = widgetHost.createView(this, id, info);
+                if (view == null) throw new IllegalStateException("Widget host returned no view.");
+                view.setAppWidget(id, info);
+                attachWidgetActions(view, id);
+                applyStoredWidgetSize(view, id);
+                widgetContainer.addView(view, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+            } catch (Exception error) {
+                // Retain valid IDs when host creation fails so a later activity start can retry.
+                android.util.Log.w("QRierrM", "Unable to restore widget " + value + "; it will be retried.", error);
+            }
+        }
+        if (changed) {
+            cleanup.putStringSet("ids", remaining);
+            if (!cleanup.commit()) android.util.Log.e("QRierrM", "Could not persist stale widget cleanup.");
         }
     }
 
