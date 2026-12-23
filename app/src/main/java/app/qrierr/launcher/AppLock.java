@@ -11,6 +11,8 @@ final class AppLock {
     private static final String FILE = "qrierr_app_lock";
     private static final int ITERATIONS = 120000;
     private static final int KEY_BITS = 256;
+    private static final int MIN_PIN_LENGTH = 4;
+    private static final int MAX_PIN_LENGTH = 64;
     private static final int MAX_FAILED_ATTEMPTS = Integer.MAX_VALUE;
     private static final long MAX_LOCKOUT_MILLIS = 30L * 60L * 1000L;
     private final SharedPreferences store;
@@ -22,6 +24,9 @@ final class AppLock {
     boolean hasPin() { return store.contains("pin_hash") && store.contains("pin_salt"); }
 
     void setPin(char[] pin) throws Exception {
+        if (pin == null || pin.length < MIN_PIN_LENGTH || pin.length > MAX_PIN_LENGTH) {
+            throw new IllegalArgumentException("PIN must contain between 4 and 64 digits.");
+        }
         byte[] salt = new byte[16];
         byte[] hash = null;
         try {
@@ -54,7 +59,8 @@ final class AppLock {
         try {
             String saltText = store.getString("pin_salt", null);
             String hashText = store.getString("pin_hash", null);
-            if (saltText != null && hashText != null) {
+            if (pin != null && pin.length >= MIN_PIN_LENGTH && pin.length <= MAX_PIN_LENGTH
+                    && saltText != null && hashText != null) {
                 byte[] expected = Base64.decode(hashText, Base64.NO_WRAP);
                 byte[] salt = Base64.decode(saltText, Base64.NO_WRAP);
                 byte[] actual = null;
