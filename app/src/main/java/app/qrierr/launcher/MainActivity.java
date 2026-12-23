@@ -1206,12 +1206,85 @@ public class MainActivity extends Activity {
         }
         new AlertDialog.Builder(this).setTitle("Saved themes")
             .setItems(labels.toArray(new String[0]), (dialog, which) -> {
-                try {
-                    applyThemeDirectory(valid.get(which));
-                    showMessage("Theme applied: " + labels.get(which));
-                    render();
-                } catch (Exception e) { showMessage("Could not apply theme: " + e.getMessage()); }
+                File selected = valid.get(which);
+                String[] actions = isIndonesian()
+                    ? new String[]{"Terapkan", "Ganti nama", "Hapus"}
+                    : new String[]{"Apply", "Rename", "Delete"};
+                new AlertDialog.Builder(this).setTitle(labels.get(which)).setItems(actions, (actionDialog, action) -> {
+                    if (action == 0) {
+                        try {
+                            applyThemeDirectory(selected);
+                            showMessage("Theme applied: " + labels.get(which));
+                            render();
+                        } catch (Exception e) { showMessage("Could not apply theme: " + e.getMessage()); }
+                    } else if (action == 1) renameSavedTheme(selected);
+                    else confirmDeleteSavedTheme(selected, labels.get(which));
+                }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
             }).setNegativeButton("Close", null).show();
+    }
+
+    private void renameSavedTheme(File directory) {
+        EditText input = new EditText(this);
+        try { input.setText(ThemeArchive.readManifest(directory).optString("name", directory.getName())); }
+        catch (Exception e) { showMessage("Could not read saved theme: " + e.getMessage()); return; }
+        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Ganti nama tema" : "Rename theme")
+            .setView(input)
+            .setPositiveButton(isIndonesian() ? "Simpan" : "Save", (dialog, which) -> {
+                String name = input.getText().toString().trim();
+                if (name.isEmpty() || name.length() > 48) {
+                    showMessage("Theme name must contain 1–48 characters.");
+                    return;
+                }
+                File rootThemes = new File(getFilesDir(), "themes");
+                try {
+                    if (!directory.getCanonicalPath().startsWith(rootThemes.getCanonicalPath() + File.separator))
+                        throw new java.io.IOException("Invalid saved theme location.");
+                    org.json.JSONObject manifest = ThemeArchive.readManifest(directory);
+                    manifest.put("name", name);
+                    File current = new File(directory, "manifest.json");
+                    File temporary = new File(directory, "manifest.json.tmp");
+                    File backup = new File(directory, "manifest.json.bak");
+                    try (java.io.FileOutputStream out = new java.io.FileOutputStream(temporary)) {
+                        out.write(manifest.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        out.flush();
+                        out.getFD().sync();
+                    }
+                    if (backup.exists() && !backup.delete()) throw new java.io.IOException("Cannot clear old manifest backup.");
+                    if (!current.renameTo(backup)) throw new java.io.IOException("Cannot stage current manifest.");
+                    if (!temporary.renameTo(current)) {
+                        backup.renameTo(current);
+                        throw new java.io.IOException("Cannot save renamed theme.");
+                    }
+                    backup.delete();
+                    showMessage("Theme renamed to: " + name);
+                } catch (Exception e) {
+                    showMessage("Could not rename theme: " + e.getMessage());
+                }
+            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+    }
+
+    private void confirmDeleteSavedTheme(File directory, String name) {
+        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Hapus tema?" : "Delete theme?")
+            .setMessage(name)
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Hapus" : "Delete", (dialog, which) -> {
+                try {
+                    File rootThemes = new File(getFilesDir(), "themes");
+                    if (!directory.getCanonicalPath().startsWith(rootThemes.getCanonicalPath() + File.separator))
+                        throw new java.io.IOException("Invalid saved theme location.");
+                    if (!deleteThemeFiles(directory)) throw new java.io.IOException("Some theme files could not be deleted.");
+                    showMessage("Theme deleted: " + name);
+                } catch (Exception e) { showMessage("Could not delete theme: " + e.getMessage()); }
+            }).show();
+    }
+
+    private boolean deleteThemeFiles(File file) {
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children == null) return false;
+            for (File child : children) if (!deleteThemeFiles(child)) return false;
+        }
+        return !file.exists() || file.delete();
     }
 
     private void applyThemeDirectory(File directory) throws java.io.IOException {
