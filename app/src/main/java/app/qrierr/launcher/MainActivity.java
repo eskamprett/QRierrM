@@ -111,6 +111,7 @@ public class MainActivity extends Activity {
     private String pendingLaunchPackage;
     private String pendingUnlockPackage;
     private boolean settingsAuthenticated;
+    private boolean launchedExternalApp;
     private int settingsScrollY;
     private FrameLayout workspaceGestureArea;
 
@@ -292,6 +293,20 @@ public class MainActivity extends Activity {
 
     @Override protected void onStart() { super.onStart(); try { widgetHost.startListening(); } catch (Exception ignored) {} }
     @Override protected void onStop() { try { widgetHost.stopListening(); } catch (Exception ignored) {} super.onStop(); }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (launchedExternalApp) {
+            launchedExternalApp = false;
+            if (showingSettings || showingAppManager) {
+                showingSettings = false;
+                showingAppManager = false;
+                settingsSubpage = "";
+                settingsAuthenticated = false;
+                render();
+            }
+        }
+    }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
@@ -4269,10 +4284,12 @@ public class MainActivity extends Activity {
         Intent i = getPackageManager().getLaunchIntentForPackage(app.activityInfo.packageName);
         if (i != null) {
             try {
+                launchedExternalApp = true;
                 startActivity(i);
                 getSharedPreferences("qrierr_app_usage", MODE_PRIVATE).edit()
                     .putLong("last_opened_" + app.activityInfo.packageName, System.currentTimeMillis()).apply();
             } catch (Exception error) {
+                launchedExternalApp = false;
                 showMessage(isIndonesian() ? "Aplikasi tidak dapat dibuka." : "Could not launch this application.");
             }
         }
