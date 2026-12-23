@@ -593,11 +593,15 @@ public class MainActivity extends Activity {
         Comparator<ResolveInfo> byName = Comparator.comparing(
             a -> appLabel(a).trim().toLowerCase(Locale.ROOT));
         String order = prefs.sorting();
+        java.util.Map<String, Long> usage = ("recent".equals(order) || "least_recent".equals(order))
+            ? querySystemLastUsedTimes() : java.util.Collections.emptyMap();
         Comparator<ResolveInfo> comparator = byName;
         if ("recent".equals(order)) {
-            comparator = Comparator.comparingLong(this::lastOpenedAt).reversed().thenComparing(byName);
+            comparator = Comparator.comparingLong((ResolveInfo app) ->
+                usage.getOrDefault(app.activityInfo.packageName, lastOpenedAt(app))).reversed().thenComparing(byName);
         } else if ("least_recent".equals(order)) {
-            comparator = Comparator.comparingLong(this::lastOpenedAt).thenComparing(byName);
+            comparator = Comparator.comparingLong((ResolveInfo app) ->
+                usage.getOrDefault(app.activityInfo.packageName, lastOpenedAt(app))).thenComparing(byName);
         } else if ("installed_newest".equals(order)) {
             comparator = Comparator.comparingLong(this::installedAt).reversed().thenComparing(byName);
         } else if ("installed_oldest".equals(order)) {
@@ -611,6 +615,44 @@ public class MainActivity extends Activity {
     private long lastOpenedAt(ResolveInfo app) {
         return getSharedPreferences("qrierr_app_usage", MODE_PRIVATE)
             .getLong("last_opened_" + app.activityInfo.packageName, 0L);
+    }
+
+    private boolean hasUsageStatsAccess() {
+        try {
+            android.app.AppOpsManager ops = (android.app.AppOpsManager) getSystemService(APP_OPS_SERVICE);
+            return ops != null && ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+                android.os.Process.myUid(), getPackageName()) == android.app.AppOpsManager.MODE_ALLOWED;
+        } catch (Exception ignored) { return false; }
+    }
+
+    private java.util.Map<String, Long> querySystemLastUsedTimes() {
+        java.util.Map<String, Long> result = new java.util.HashMap<>();
+        if (!hasUsageStatsAccess()) return result;
+        try {
+            android.app.usage.UsageStatsManager manager =
+                (android.app.usage.UsageStatsManager) getSystemService(USAGE_STATS_SERVICE);
+            if (manager == null) return result;
+            long end = System.currentTimeMillis();
+            long begin = end - 90L * 24L * 60L * 60L * 1000L;
+            java.util.List<android.app.usage.UsageStats> stats =
+                manager.queryUsageStats(android.app.usage.UsageStatsManager.INTERVAL_DAILY, begin, end);
+            if (stats != null) for (android.app.usage.UsageStats item : stats) {
+                String packageName = item.getPackageName();
+                long used = item.getLastTimeUsed();
+                if (packageName != null && used > result.getOrDefault(packageName, 0L))
+                    result.put(packageName, used);
+            }
+        } catch (Exception ignored) { }
+        return result;
+    }
+
+    private void requestUsageStatsAccess() {
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS));
+        } catch (Exception e) {
+            showMessage(isIndonesian() ? "Pengaturan akses penggunaan tidak tersedia." :
+                "Usage access settings are unavailable.");
+        }
     }
 
     private long installedAt(ResolveInfo app) {
@@ -651,6 +693,11 @@ public class MainActivity extends Activity {
             .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                 prefs.setSorting(keys[which]);
                 sortApps();
+                if (("recent".equals(keys[which]) || "least_recent".equals(keys[which])) && !hasUsageStatsAccess()) {
+                    showMessage(isIndonesian()
+                        ? "Sort memakai riwayat QRierrM. Aktifkan Akses penggunaan aplikasi untuk riwayat sistem lengkap."
+                        : "Sorting uses QRierrM launch history. Enable App usage access for full system-wide history.");
+                }
                 dialog.dismiss();
                 if (drawerOverlay != null) {
                     filterApps(drawerSearchQuery);
@@ -4003,6 +4050,10 @@ public class MainActivity extends Activity {
                 showSettings();
             });
         addSettingsSection(content, isIndonesian() ? "APLIKASI & KEAMANAN" : "APPS & SECURITY", surface, ink, muted);
+        addSettingsRow(content, "◷", isIndonesian() ? "Akses penggunaan aplikasi" : "App usage access",
+            hasUsageStatsAccess() ? (isIndonesian() ? "Aktif — sort memakai data sistem" : "Enabled — sorting uses system data")
+                : (isIndonesian() ? "Opsional — untuk sort akurat" : "Optional — for accurate recent sorting"),
+            surface, ink, muted, () -> requestUsageStatsAccess());
         addSettingsRow(content, "▤", isIndonesian() ? "Manajer aplikasi" : "App manager", "", surface, ink, muted, () -> showAppManager());
         addSettingsRow(content, "●", isIndonesian() ? "PIN QRierrM" : "QRierrM PIN", "", surface, ink, muted, () -> setOrChangePin());
         addSettingsRow(content, "🔐", isIndonesian() ? "Kunci menu Pengaturan" : "Lock Settings menu",
