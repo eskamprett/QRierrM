@@ -691,7 +691,8 @@ public class MainActivity extends Activity {
                             CharSequence value = event.getClipData().getItemAt(0).getText();
                             if (value != null) {
                                 String source = value.toString();
-                                if (homePageFor(source) == targetPage) reorderHomePackage(source, app.activityInfo.packageName);
+                                if (!homePackages().contains(source)) addPackageToHomeAtPage(source, targetPage);
+                                else if (homePageFor(source) == targetPage) reorderHomePackage(source, app.activityInfo.packageName);
                                 else moveHomePackageToPage(source, targetPage);
                             }
                             return true;
