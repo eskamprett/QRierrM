@@ -4384,7 +4384,7 @@ public class MainActivity extends Activity {
         addSettingsSwitchRow(content, "🔐", isIndonesian() ? "Kunci menu Pengaturan" : "Lock Settings menu",
             prefs.isSettingsLockEnabled(), surface, ink, muted, enabled -> {
                 prefs.setSettingsLockEnabled(enabled);
-                settingsAuthenticated = false;
+                settingsAuthenticated = enabled;
                 showSettings();
             });
         addSettingsRow(content, "Ⅱ", "Freezer", "", surface, ink, muted, () -> showFreezerLimits());
@@ -4572,8 +4572,10 @@ public class MainActivity extends Activity {
         parent.addView(label);
     }
 
+    private interface BooleanSettingAction { void accept(boolean enabled); }
+
     private void addSettingsSwitchRow(LinearLayout parent, String icon, String title, boolean checked,
-            int surface, int ink, int muted, java.util.function.Consumer<Boolean> onChanged) {
+            int surface, int ink, int muted, BooleanSettingAction onChanged) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(14), dp(9), dp(12), dp(9));
@@ -4587,6 +4589,10 @@ public class MainActivity extends Activity {
         row.addView(heading, titleLp);
         android.widget.Switch toggle = new android.widget.Switch(this);
         toggle.setChecked(checked);
+        if (Build.VERSION.SDK_INT >= 21) {
+            if (toggle.getThumbDrawable() != null) toggle.getThumbDrawable().setTint(ACCENT);
+            if (toggle.getTrackDrawable() != null) toggle.getTrackDrawable().setTint(ACCENT);
+        }
         toggle.setOnCheckedChangeListener((button, value) -> onChanged.accept(value));
         row.addView(toggle);
         row.setOnClickListener(v -> toggle.setChecked(!toggle.isChecked()));
