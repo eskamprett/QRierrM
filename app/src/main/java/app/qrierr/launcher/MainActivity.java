@@ -1917,6 +1917,7 @@ public class MainActivity extends Activity {
     }
 
     private void showIconSettings() {
+        settingsSubpage = "icons";
         showingSettings = true;
         showingAppManager = false;
         int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
@@ -1956,6 +1957,7 @@ public class MainActivity extends Activity {
     }
 
     private void showBorderSettings() {
+        settingsSubpage = "border";
         showingSettings = true;
         showingAppManager = false;
         int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
@@ -1990,6 +1992,7 @@ public class MainActivity extends Activity {
     }
 
     private void showWallpaperSettings() {
+        settingsSubpage = "wallpaper";
         showingSettings = true;
         showingAppManager = false;
         int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
@@ -3200,8 +3203,44 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "◐", isIndonesian() ? "Tema" : "Appearance", prefs.isDark() ? (isIndonesian() ? "Gelap" : "Dark") : (isIndonesian() ? "Terang" : "Light"), surface, ink, muted, () -> { prefs.setDark(!prefs.isDark()); showSettings(); });
         addSettingsRow(content, "文", isIndonesian() ? "Bahasa" : "Language", isIndonesian() ? "Bahasa Indonesia" : "English", surface, ink, muted, () -> chooseLanguageFromSettings());
         addSettingsRow(content, "▧", "Wallpaper", "", surface, ink, muted, () -> showWallpaperSettings());
-        addSettingsRow(content, "◇", isIndonesian() ? "Ikon" : "Icons", "", surface, ink, muted, () -> showIconSettings());
-        addSettingsRow(content, "▧", isIndonesian() ? "Border" : "Icon border", "", surface, ink, muted, () -> showBorderSettings());
+        addSettingsSection(content, isIndonesian() ? "UKURAN & GAYA IKON" : "ICON SIZE & STYLE", surface, ink, muted);
+        LinearLayout iconPreview = new LinearLayout(this);
+        iconPreview.setGravity(Gravity.CENTER);
+        iconPreview.setPadding(dp(12), dp(12), dp(12), dp(12));
+        iconPreview.setBackground(round(surface, 15));
+        ResolveInfo previewApp = apps.isEmpty() ? null : apps.get(0);
+        if (previewApp != null) {
+            ImageView previewIcon = appIcon(previewApp, Math.min(64, prefs.iconSizeDp()));
+            iconPreview.addView(previewIcon);
+            TextView previewName = label(appLabel(previewApp), 12, false, ink);
+            previewName.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams previewNameLp = new LinearLayout.LayoutParams(-2, -2);
+            previewNameLp.leftMargin = dp(12);
+            iconPreview.addView(previewName, previewNameLp);
+        }
+        content.addView(iconPreview, new LinearLayout.LayoutParams(-1, dp(88)));
+        TextView iconSizeLabel = label((isIndonesian() ? "Ukuran ikon " : "Icon size ") + prefs.iconSizeDp() + " dp", 13, true, ink);
+        iconSizeLabel.setPadding(dp(4), dp(8), dp(4), 0);
+        content.addView(iconSizeLabel);
+        SeekBar iconSizeControl = new SeekBar(this);
+        iconSizeControl.setMax(72);
+        iconSizeControl.setProgress(prefs.iconSizeDp() - 24);
+        iconSizeControl.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                iconSizeLabel.setText((isIndonesian() ? "Ukuran ikon " : "Icon size ") + (value + 24) + " dp");
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {
+                prefs.setIconSizeDp(bar.getProgress() + 24);
+                render();
+                showSettings();
+            }
+        });
+        content.addView(iconSizeControl);
+        addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape",
+            new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted,
+            () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); render(); showSettings(); });
+        addSettingsRow(content, "▧", isIndonesian() ? "Border ikon PNG" : "PNG icon border", "", surface, ink, muted, () -> showBorderSettings());
         if (LauncherPrefs.EXTENDED.equals(prefs.mode())) {
             addSettingsRow(content, "✦", "Theme Manager", "",
                 surface, ink, muted, () -> showThemeManager());
