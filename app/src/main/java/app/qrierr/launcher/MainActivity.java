@@ -354,6 +354,11 @@ public class MainActivity extends Activity {
                             if (probe == null) throw new java.io.IOException("The selected image cannot be opened.");
                         }
                         prefs.setWallpaperUri(uri.toString());
+                        android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                            if (input == null) throw new java.io.IOException("The selected image cannot be opened.");
+                            manager.setStream(input, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
+                        }
                         render();
                     }
                 } catch (Exception e) {
@@ -2089,13 +2094,6 @@ public class MainActivity extends Activity {
                     .getInt("solid_wallpaper_color", Color.TRANSPARENT);
                 if (solid != Color.TRANSPARENT) {
                     view.setBackgroundColor(solid);
-                    return;
-                }
-            }
-            if (!lock && prefs.wallpaperUri() == null) {
-                int solid = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getInt("solid_wallpaper_color", Color.TRANSPARENT);
-                if (solid != Color.TRANSPARENT) {
-                    view.setImageDrawable(new ColorDrawable(solid));
                     return;
                 }
             }
