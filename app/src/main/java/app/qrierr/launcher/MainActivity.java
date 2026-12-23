@@ -96,6 +96,7 @@ public class MainActivity extends Activity {
     private int hiddenControlTapCount;
     private Runnable hiddenControlTapAction;
     private boolean pendingLockWallpaper;
+    private boolean pendingLandscapeWallpaper;
     private AlertDialog appOptionsDialog;
     private final android.os.Handler gestureHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean wallpaperPickerForLock;
@@ -365,7 +366,14 @@ public class MainActivity extends Activity {
                 int grantedFlags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
                 try {
                     if (grantedFlags == 0) throw new SecurityException("The selected image did not grant read access.");
-                    if (pendingLockWallpaper) {
+                    if (pendingLandscapeWallpaper) {
+                        getContentResolver().takePersistableUriPermission(uri, grantedFlags);
+                        prefs.setLandscapeWallpaperUri(uri.toString());
+                        render();
+                        showWallpaperSettings();
+                        showMessage(isIndonesian() ? "Wallpaper landscape disimpan untuk halaman Home Complete Mode." :
+                            "Landscape wallpaper saved for Complete Mode home pages.");
+                    } else if (pendingLockWallpaper) {
                         if (Build.VERSION.SDK_INT < 24) throw new UnsupportedOperationException("Lock-screen wallpaper requires Android 7.0 or newer.");
                         android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
                         try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
@@ -378,7 +386,7 @@ public class MainActivity extends Activity {
                     }
                 } catch (Exception e) {
                     showMessage("Could not apply wallpaper: " + e.getMessage());
-                } finally { pendingLockWallpaper = false; }
+                } finally { pendingLockWallpaper = false; pendingLandscapeWallpaper = false; }
             }
             return;
         }
@@ -1021,6 +1029,10 @@ public class MainActivity extends Activity {
             });
             pages.addView(page, new LinearLayout.LayoutParams(pageWidth, -1));
         }
+        android.graphics.Bitmap landscapeBitmap = loadLandscapeWallpaperBitmap();
+        if (landscapeBitmap != null) {
+            pages.setBackground(new LandscapeWallpaperDrawable(landscapeBitmap));
+        }
         pager.addView(pages);
         int currentPage = Math.max(0, Math.min(pageCount - 1,
             getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getInt("home_current_page", 0)));
@@ -1093,12 +1105,24 @@ public class MainActivity extends Activity {
 
     private void chooseWorkspaceWallpaper(boolean lockScreen) {
         pendingLockWallpaper = lockScreen;
+        pendingLandscapeWallpaper = false;
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.setType("image/*");
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
         catch (Exception e) { pendingLockWallpaper = false; showMessage("No image picker is available."); }
+    }
+
+    private void chooseLandscapeWallpaper() {
+        pendingLockWallpaper = false;
+        pendingLandscapeWallpaper = true;
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("image/*");
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
+        catch (Exception e) { pendingLandscapeWallpaper = false; showMessage("No image picker is available."); }
     }
 
     private void renderFull(int textColor, int pageColor) {
@@ -2232,6 +2256,27 @@ public class MainActivity extends Activity {
         lockClearLp.topMargin = dp(5);
         lockColumn.addView(clearLock, lockClearLp);
 
+        addSettingsSection(root, isIndonesian() ? "WALLPAPER LANDSCAPE (COMPLETE MODE)" : "LANDSCAPE WALLPAPER (COMPLETE MODE)", page, ink, muted);
+        ImageView landscapePreview = new ImageView(this);
+        landscapePreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        landscapePreview.setBackgroundColor(prefs.isDark() ? Color.rgb(35,31,28) : Color.WHITE);
+        bindLandscapeWallpaperPreview(landscapePreview);
+        root.addView(landscapePreview, new LinearLayout.LayoutParams(-1, dp(104)));
+        TextView chooseLandscape = wallpaperAction(isIndonesian() ? "Pilih wallpaper landscape" : "Choose landscape wallpaper", ink);
+        LinearLayout.LayoutParams chooseLandscapeParams = new LinearLayout.LayoutParams(-1, dp(42));
+        chooseLandscapeParams.topMargin = dp(5);
+        root.addView(chooseLandscape, chooseLandscapeParams);
+        chooseLandscape.setOnClickListener(v -> chooseLandscapeWallpaper());
+        TextView clearLandscape = wallpaperAction(isIndonesian() ? "Hapus wallpaper landscape" : "Clear landscape wallpaper", ink);
+        LinearLayout.LayoutParams clearLandscapeParams = new LinearLayout.LayoutParams(-1, dp(38));
+        clearLandscapeParams.topMargin = dp(5);
+        root.addView(clearLandscape, clearLandscapeParams);
+        clearLandscape.setOnClickListener(v -> {
+            prefs.setLandscapeWallpaperUri(null);
+            render();
+            showWallpaperSettings();
+        });
+
         TextView dimLabel = label((isIndonesian() ? "Dim wallpaper: " : "Dim wallpaper: ") + prefs.wallpaperDimOpacity() + "%", 14, true, ink);
         dimLabel.setPadding(dp(4), dp(12), dp(4), 0);
         root.addView(dimLabel);
@@ -2284,6 +2329,50 @@ public class MainActivity extends Activity {
         bg.setStroke(dp(1), ACCENT);
         action.setBackground(bg);
         return action;
+    }
+
+    private void bindLandscapeWallpaperPreview(ImageView view) {
+        String saved = prefs.landscapeWallpaperUri();
+        if (saved == null) {
+            view.setImageDrawable(null);
+            return;
+        }
+        try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(saved))) {
+            if (input == null) throw new java.io.IOException("Landscape wallpaper unavailable.");
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (java.io.InputStream probe = getContentResolver().openInputStream(android.net.Uri.parse(saved))) {
+                android.graphics.BitmapFactory.decodeStream(probe, null, bounds);
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new java.io.IOException("Invalid landscape image.");
+            int sample = Math.max(1, (int)Math.ceil(Math.max(bounds.outWidth, bounds.outHeight) / 2048.0));
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inSampleSize = sample;
+            view.setImageBitmap(android.graphics.BitmapFactory.decodeStream(input, null, options));
+        } catch (Exception ignored) {
+            view.setImageDrawable(null);
+            view.setBackgroundColor(prefs.isDark() ? Color.rgb(48,43,39) : Color.rgb(225,219,211));
+        }
+    }
+
+    private android.graphics.Bitmap loadLandscapeWallpaperBitmap() {
+        String saved = prefs.landscapeWallpaperUri();
+        if (saved == null) return null;
+        try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(saved))) {
+                if (input == null) return null;
+                android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+            int sample = Math.max(1, (int)Math.ceil(Math.max(bounds.outWidth, bounds.outHeight) / 4096.0));
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inSampleSize = sample;
+            try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(saved))) {
+                return input == null ? null : android.graphics.BitmapFactory.decodeStream(input, null, options);
+            }
+        } catch (Exception ignored) { return null; }
     }
 
     private void bindWallpaperPreview(ImageView view, boolean lock) {
@@ -2443,6 +2532,24 @@ public class MainActivity extends Activity {
             }
             return event.getActionMasked() == android.view.MotionEvent.ACTION_UP;
         }
+    }
+
+    private static final class LandscapeWallpaperDrawable extends Drawable {
+        private final android.graphics.Bitmap bitmap;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        LandscapeWallpaperDrawable(android.graphics.Bitmap bitmap) { this.bitmap = bitmap; }
+        @Override public void draw(Canvas canvas) {
+            if (bitmap == null || bitmap.isRecycled()) return;
+            android.graphics.Rect bounds = getBounds();
+            if (bounds.isEmpty()) return;
+            float scale = bounds.height() / (float) bitmap.getHeight();
+            float width = bitmap.getWidth() * scale;
+            float left = bounds.left + (bounds.width() - width) / 2f;
+            canvas.drawBitmap(bitmap, null, new RectF(left, bounds.top, left + width, bounds.bottom), paint);
+        }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     private static final class CenterCropDrawable extends Drawable {
