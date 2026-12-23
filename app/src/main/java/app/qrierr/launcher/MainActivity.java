@@ -1436,12 +1436,39 @@ public class MainActivity extends Activity {
         java.util.List<String> names = new ArrayList<>(folders);
         Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
         for (String folder : names) {
-            TextView item = label("▣  " + folder, 13, true, Color.WHITE);
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(14), dp(10), dp(14), dp(10));
-            item.setBackground(round(ACCENT, 16));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
-            lp.rightMargin = dp(8);
+            FrameLayout preview = new FrameLayout(this);
+            preview.setBackground(round(prefs.isDark() ? Color.rgb(48,42,36) : Color.rgb(235,229,221), 15));
+            java.util.List<ResolveInfo> members = new ArrayList<>();
+            java.util.Set<String> packageNames = prefs.packagesInFolder(folder);
+            for (ResolveInfo candidate : apps) if (packageNames.contains(candidate.activityInfo.packageName)) members.add(candidate);
+            Collections.sort(members, Comparator.comparing(a -> appLabel(a).toLowerCase(Locale.ROOT)));
+            for (int i = 0; i < Math.min(4, members.size()); i++) {
+                int cellSize = dp(26);
+                int left = (i % 2) * dp(29) + dp(5);
+                int top = (i / 2) * dp(29) + dp(5);
+                if (i == 3 && members.size() > 4) {
+                    TextView more = label("…", 20, true, ACCENT);
+                    more.setGravity(Gravity.CENTER);
+                    FrameLayout.LayoutParams moreLp = new FrameLayout.LayoutParams(cellSize, cellSize);
+                    moreLp.leftMargin = left; moreLp.topMargin = top;
+                    preview.addView(more, moreLp);
+                } else {
+                    ImageView mini = appIcon(members.get(i), 25);
+                    FrameLayout.LayoutParams miniLp = new FrameLayout.LayoutParams(cellSize, cellSize);
+                    miniLp.leftMargin = left; miniLp.topMargin = top;
+                    preview.addView(mini, miniLp);
+                }
+            }
+            item.addView(preview, new LinearLayout.LayoutParams(dp(68), dp(68)));
+            TextView name = label(folder, 11, true, foreground);
+            name.setGravity(Gravity.CENTER);
+            name.setMaxLines(1);
+            item.addView(name, new LinearLayout.LayoutParams(dp(76), dp(22)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(80), dp(96));
+            lp.rightMargin = dp(6);
             row.addView(item, lp);
             item.setOnClickListener(v -> openFolder(folder));
             item.setOnLongClickListener(v -> { showFolderActions(folder); return true; });
