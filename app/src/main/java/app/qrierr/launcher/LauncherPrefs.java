@@ -46,10 +46,19 @@ final class LauncherPrefs {
 
     String folderFor(String packageName) { return prefs.getString("folder_app_" + packageName, ""); }
     void setFolderFor(String packageName, String folder) {
+        setFolderAssignments(java.util.Collections.singletonMap(packageName, folder));
+    }
+    boolean setFolderAssignments(Map<String, String> assignments) {
+        if (assignments == null || assignments.isEmpty()) return false;
         SharedPreferences.Editor editor = prefs.edit();
-        if (folder == null || folder.trim().isEmpty()) editor.remove("folder_app_" + packageName);
-        else editor.putString("folder_app_" + packageName, folder.trim());
-        editor.apply();
+        for (Map.Entry<String, String> item : assignments.entrySet()) {
+            String packageName = item.getKey();
+            if (packageName == null || packageName.trim().isEmpty()) return false;
+            String folder = item.getValue();
+            if (folder == null || folder.trim().isEmpty()) editor.remove("folder_app_" + packageName);
+            else editor.putString("folder_app_" + packageName, folder.trim());
+        }
+        return editor.commit();
     }
     Set<String> folderNames() {
         Set<String> result = new HashSet<>();
