@@ -108,6 +108,7 @@ public class MainActivity extends Activity {
     private int gearTapCount;
     private Runnable gearTapAction;
     private String pendingUninstallPackage;
+    private int settingsScrollY;
     private FrameLayout workspaceGestureArea;
 
     @Override public void onCreate(Bundle state) {
@@ -3887,11 +3888,21 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "●", isIndonesian() ? "Kunci aplikasi" : "App lock", "", surface, ink, muted, () -> setOrChangePin());
         addSettingsRow(content, "Ⅱ", "Freezer", "", surface, ink, muted, () -> showFreezerLimits());
         addSettingsSection(content, isIndonesian() ? "TAMPILAN GROUP" : "GROUP APPEARANCE", surface, ink, muted);
+        LinearLayout groupPreview = new LinearLayout(this);
+        groupPreview.setGravity(Gravity.CENTER);
+        groupPreview.setPadding(dp(12), dp(8), dp(12), dp(8));
+        groupPreview.setBackground(round(surface, 15));
+        String previewGroupName = prefs.folderNames().isEmpty()
+            ? (isIndonesian() ? "Contoh Group" : "Sample Group")
+            : new java.util.TreeSet<>(prefs.folderNames()).iterator().next();
+        groupPreview.addView(folderIconView(previewGroupName, prefs.iconSizeDp(), ink));
+        content.addView(groupPreview, new LinearLayout.LayoutParams(-1, dp(prefs.iconSizeDp() + 42)));
         boolean stackGroups = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false);
         addSettingsRow(content, "▣", isIndonesian() ? "Gaya ikon group" : "Group icon style",
             stackGroups ? "Stack" : "Grid", surface, ink, muted, () -> {
+                settingsScrollY = scroll.getScrollY();
                 getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit().putBoolean("group_stack_style", !stackGroups).apply();
-                render(); showSettings();
+                showSettings();
             });
         addSettingsSection(content, isIndonesian() ? "CADANGAN PENGATURAN" : "SETTINGS BACKUP", surface, ink, muted);
         addSettingsRow(content, "⇧", isIndonesian() ? "Ekspor pengaturan" : "Export settings", "", surface, ink, muted, () -> startSettingsExport());
@@ -3904,6 +3915,11 @@ public class MainActivity extends Activity {
         content.addView(credits);
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        if (settingsScrollY > 0) {
+            int restoreY = settingsScrollY;
+            settingsScrollY = 0;
+            scroll.post(() -> scroll.scrollTo(0, restoreY));
+        }
     }
 
     private void addModeSelector(LinearLayout parent, int surface, int ink, int muted) {
@@ -4254,7 +4270,7 @@ public class MainActivity extends Activity {
                 nameParams.leftMargin = dp(8);
                 nameParams.rightMargin = dp(4);
                 row.addView(name, nameParams);
-                addManagerAction(row, "▤", isIndonesian() ? "Uninstall" : "Uninstall", () -> requestUninstall(app), ink);
+                addManagerAction(row, "🗑", isIndonesian() ? "Uninstall" : "Uninstall", () -> requestUninstall(app), ink);
                 addManagerAction(row, "❄", isIndonesian() ? "Bekukan" : "Freeze", () -> openFreezeControls(app), ink);
                 addManagerAction(row, "ⓘ", isIndonesian() ? "Info aplikasi" : "App info", () -> openAppInfo(app), ink);
                 addManagerAction(row, prefs.isHidden(packageName) ? "◉" : "◎",
