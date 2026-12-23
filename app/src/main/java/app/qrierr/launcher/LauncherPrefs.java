@@ -1,0 +1,183 @@
+package app.qrierr.launcher;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+final class LauncherPrefs {
+    static final String SIMPLE = "simple";
+    static final String COMPLETE = "complete";
+    static final String EXTENDED = "extended";
+    private static final String FILE = "qrierr_launcher";
+    private final SharedPreferences prefs;
+
+    LauncherPrefs(Context context) {
+        prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+    }
+
+    String mode() { return prefs.getString("mode", ""); }
+    String language() { return prefs.getString("language", "en"); }
+    void setLanguage(String value) { prefs.edit().putString("language", value).apply(); }
+    void setMode(String mode) { prefs.edit().putString("mode", mode).apply(); }
+    boolean isDark() { return prefs.getBoolean("dark", true); }
+    void setDark(boolean dark) { prefs.edit().putBoolean("dark", dark).apply(); }
+    String orientation() { return prefs.getString("orientation", "vertical"); }
+    void setOrientation(String value) { prefs.edit().putString("orientation", value).apply(); }
+    String presentation() { return prefs.getString("presentation", "grid"); }
+    void setPresentation(String value) { prefs.edit().putString("presentation", value).apply(); }
+    String sorting() { return prefs.getString("sorting", "name"); }
+    void setSorting(String value) { prefs.edit().putString("sorting", value).apply(); }
+    int tileShape() { return prefs.getInt("tile_shape", 0); }
+    void setTileShape(int value) { prefs.edit().putInt("tile_shape", value).apply(); }
+    boolean isAppLocked(String packageName) { return prefs.getBoolean("locked_" + packageName, false); }
+    boolean setAppLocked(String packageName, boolean locked) {
+        if (packageName == null || packageName.trim().isEmpty()) return false;
+        return prefs.edit().putBoolean("locked_" + packageName, locked).commit();
+    }
+    boolean iconBorderEnabled() { return prefs.getBoolean("icon_border_enabled", false); }
+    void setIconBorderEnabled(boolean enabled) { prefs.edit().putBoolean("icon_border_enabled", enabled).apply(); }
+    String iconBorderColor() { return prefs.getString("icon_border_color", "#A47449"); }
+    void setIconBorderColor(String color) { prefs.edit().putString("icon_border_color", color).apply(); }
+    int iconShape() { return Math.max(0, Math.min(2, prefs.getInt("icon_shape", 0))); }
+    int iconSizeDp() { return Math.max(24, Math.min(96, prefs.getInt("icon_size_dp", 48))); }
+    boolean setIconSizeDp(int size) { return prefs.edit().putInt("icon_size_dp", Math.max(24, Math.min(96, size))).commit(); }
+    String iconBorderImageUri() { return prefs.getString("icon_border_image_uri", null); }
+    boolean setIconBorderImageUri(String uri) {
+        SharedPreferences.Editor editor = prefs.edit();
+        if (uri == null) editor.remove("icon_border_image_uri");
+        else editor.putString("icon_border_image_uri", uri);
+        return editor.commit();
+    }
+    Set<String> dockApps() { return new HashSet<>(prefs.getStringSet("dock_apps", new HashSet<>())); }
+    boolean setDockApps(Set<String> packages) {
+        if (packages == null || packages.size() > 8) return false;
+        return prefs.edit().putStringSet("dock_apps", new HashSet<>(packages)).commit();
+    }
+    void setIconShape(int shape) { prefs.edit().putInt("icon_shape", Math.max(0, Math.min(2, shape))).apply(); }
+    String customIconUri(String packageName) { return prefs.getString("custom_icon_" + packageName, null); }
+    void setCustomIconUri(String packageName, String uri) { prefs.edit().putString("custom_icon_" + packageName, uri).apply(); }
+    boolean isHidden(String packageName) { return prefs.getBoolean("hidden_" + packageName, false); }
+    void setHidden(String packageName, boolean hidden) { prefs.edit().putBoolean("hidden_" + packageName, hidden).apply(); }
+
+    String folderFor(String packageName) { return prefs.getString("folder_app_" + packageName, ""); }
+    boolean setFolderFor(String packageName, String folder) {
+        return setFolderAssignments(java.util.Collections.singletonMap(packageName, folder));
+    }
+    boolean setFolderAssignments(Map<String, String> assignments) {
+        if (assignments == null || assignments.isEmpty()) return false;
+        SharedPreferences.Editor editor = prefs.edit();
+        for (Map.Entry<String, String> item : assignments.entrySet()) {
+            String packageName = item.getKey();
+            if (packageName == null || packageName.trim().isEmpty()) return false;
+            String folder = item.getValue();
+            if (folder == null || folder.trim().isEmpty()) editor.remove("folder_app_" + packageName);
+            else {
+                String normalized = folder.trim();
+                if (normalized.length() > 32 || normalized.contains("/") || normalized.contains("\\")) return false;
+                editor.putString("folder_app_" + packageName, normalized);
+            }
+        }
+        return editor.commit();
+    }
+    boolean pruneMissingFolderPackages(Set<String> installedPackages) {
+        if (installedPackages == null) return false;
+        SharedPreferences.Editor editor = prefs.edit();
+        boolean changed = false;
+        Set<String> remainingFolders = new HashSet<>();
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            if (!entry.getKey().startsWith("folder_app_") || !(entry.getValue() instanceof String)) continue;
+            String packageName = entry.getKey().substring("folder_app_".length());
+            String folder = ((String) entry.getValue()).trim();
+            if (!installedPackages.contains(packageName) || folder.isEmpty()) {
+                editor.remove(entry.getKey());
+                changed = true;
+            } else {
+                remainingFolders.add(folder);
+            }
+        }
+        Set<String> dock = dockFolders();
+        if (dock.retainAll(remainingFolders)) changed = true;
+        if (changed) {
+            editor.putStringSet("dock_folders", dock);
+            return editor.commit();
+        }
+        return true;
+    }
+
+    Set<String> folderNames() {
+        Set<String> result = new HashSet<>();
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            if (entry.getKey().startsWith("folder_app_") && entry.getValue() instanceof String) {
+                String value = ((String) entry.getValue()).trim();
+                if (!value.isEmpty()) result.add(value);
+            }
+        }
+        return result;
+    }
+    Set<String> packagesInFolder(String folder) {
+        Set<String> result = new HashSet<>();
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            if (entry.getKey().startsWith("folder_app_") && folder.equals(entry.getValue())) {
+                result.add(entry.getKey().substring("folder_app_".length()));
+            }
+        }
+        return result;
+    }
+    boolean renameFolder(String oldName, String newName) {
+        if (oldName == null || newName == null || oldName.trim().isEmpty() || newName.trim().isEmpty()) return false;
+        String oldValue = oldName.trim();
+        String newValue = newName.trim();
+        if (newValue.length() > 32 || newValue.contains("/") || newValue.contains("\\")) return false;
+        Set<String> names = folderNames();
+        if (!names.contains(oldValue)) return false;
+        for (String name : names) {
+            if (!name.equals(oldValue) && name.equalsIgnoreCase(newValue)) return false;
+        }
+        if (oldValue.equals(newValue)) return true;
+        SharedPreferences.Editor editor = prefs.edit();
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            if (entry.getKey().startsWith("folder_app_") && oldValue.equals(entry.getValue())) {
+                editor.putString(entry.getKey(), newValue);
+            }
+        }
+        Set<String> dock = dockFolders();
+        boolean wasDocked = dock.remove(oldValue);
+        if (wasDocked) dock.add(newValue);
+        editor.putStringSet("dock_folders", dock);
+        return editor.commit();
+    }
+    boolean deleteFolder(String name) {
+        if (name == null || name.trim().isEmpty()) return false;
+        String target = name.trim();
+        SharedPreferences.Editor editor = prefs.edit();
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            if (entry.getKey().startsWith("folder_app_") && target.equals(entry.getValue())) {
+                editor.remove(entry.getKey());
+            }
+        }
+        Set<String> dock = dockFolders();
+        dock.remove(target);
+        editor.putStringSet("dock_folders", dock);
+        return editor.commit();
+    }
+    Set<String> dockFolders() { return new HashSet<>(prefs.getStringSet("dock_folders", new HashSet<>())); }
+    boolean setFolderInDock(String folder, boolean enabled) {
+        if (folder == null || folder.trim().isEmpty()) return false;
+        String normalized = folder.trim();
+        if (enabled && !folderNames().contains(normalized)) return false;
+        Set<String> values = dockFolders();
+        if (enabled) values.add(normalized); else values.remove(normalized);
+        return prefs.edit().putStringSet("dock_folders", values).commit();
+    }
+    String wallpaperUri() { return prefs.getString("wallpaper_uri", null); }
+    int wallpaperSolidColor() { return prefs.getInt("wallpaper_solid_color", 0); }
+    void setWallpaperSolidColor(int color) { prefs.edit().putInt("wallpaper_solid_color", color).apply(); }
+    void setWallpaperUri(String value) {
+        if (value == null) prefs.edit().remove("wallpaper_uri").apply();
+        else prefs.edit().putString("wallpaper_uri", value).apply();
+    }
+    int wallpaperDimOpacity() { return prefs.getInt("wallpaper_dim_opacity", 0); }
+    void setWallpaperDimOpacity(int value) { prefs.edit().putInt("wallpaper_dim_opacity", Math.max(0, Math.min(100, value))).apply(); }
+}
