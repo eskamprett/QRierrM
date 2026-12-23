@@ -1537,8 +1537,9 @@ public class MainActivity extends Activity {
             Collections.sort(members, Comparator.comparing(a -> appLabel(a).toLowerCase(Locale.ROOT)));
             for (int i = 0; i < Math.min(4, members.size()); i++) {
                 int cellSize = dp(26);
-                int left = (i % 2) * dp(29) + dp(5);
-                int top = (i / 2) * dp(29) + dp(5);
+                boolean stackStyle = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false);
+                int left = stackStyle ? dp(10 + i * 4) : (i % 2) * dp(29) + dp(5);
+                int top = stackStyle ? dp(9 + i * 3) : (i / 2) * dp(29) + dp(5);
                 if (i == 3 && members.size() > 4) {
                     TextView more = label("…", 20, true, ACCENT);
                     more.setGravity(Gravity.CENTER);
@@ -2336,12 +2337,15 @@ public class MainActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         bar.setPadding(0, dp(8), 0, 0);
-        TextView menu = label("⚙  Settings", 14, true, Color.WHITE);
+        TextView menu = label("⚙", 22, true, ACCENT);
         menu.setGravity(Gravity.CENTER);
-        menu.setPadding(dp(20), dp(10), dp(20), dp(10));
-        menu.setBackground(round(ACCENT, 22));
+        menu.setPadding(dp(10), dp(6), dp(10), dp(6));
+        GradientDrawable menuBg = round(prefs.isDark() ? Color.rgb(39,35,31) : Color.WHITE, 18);
+        menuBg.setStroke(dp(1), ACCENT);
+        menu.setBackground(menuBg);
+        menu.setContentDescription(isIndonesian() ? "Pengaturan" : "Settings");
         menu.setOnClickListener(v -> showSettings());
-        bar.addView(menu, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
+        bar.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(44)));
         root.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
@@ -2930,6 +2934,87 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void startSettingsExport() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, "QRierrM-settings.json");
+        startActivityForResult(intent, EXPORT_SETTINGS_REQUEST);
+    }
+
+    private void startSettingsImport() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        startActivityForResult(intent, IMPORT_SETTINGS_REQUEST);
+    }
+
+    private JSONObject settingsSnapshot() throws org.json.JSONException {
+        JSONObject rootObject = new JSONObject();
+        for (String name : new String[]{"qrierr_launcher", "qrierr_workspace", "qrierr_widgets"}) {
+            JSONObject values = new JSONObject();
+            for (Map.Entry<String, ?> entry : getSharedPreferences(name, MODE_PRIVATE).getAll().entrySet()) {
+                Object value = entry.getValue();
+                if (value instanceof java.util.Set) {
+                    JSONArray array = new JSONArray();
+                    for (Object item : (java.util.Set<?>) value) array.put(String.valueOf(item));
+                    values.put(entry.getKey(), array);
+                } else values.put(entry.getKey(), value);
+            }
+            rootObject.put(name, values);
+        }
+        rootObject.put("format", "qrierrm-settings");
+        rootObject.put("version", 1);
+        return rootObject;
+    }
+
+    private void writeSettingsBackup(android.net.Uri uri) throws Exception {
+        byte[] data = settingsSnapshot().toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.io.OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
+            if (output == null) throw new java.io.IOException("Cannot open settings destination.");
+            output.write(data);
+            output.flush();
+        }
+    }
+
+    private void readSettingsBackup(android.net.Uri uri) throws Exception {
+        StringBuilder json = new StringBuilder();
+        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new java.io.IOException("Cannot open settings backup.");
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                if (json.length() + count > 2 * 1024 * 1024) throw new java.io.IOException("Settings backup is too large.");
+                json.append(new String(buffer, 0, count, java.nio.charset.StandardCharsets.UTF_8));
+            }
+        }
+        JSONObject document = new JSONObject(json.toString());
+        if (!"qrierrm-settings".equals(document.optString("format")) || document.optInt("version") != 1)
+            throw new java.io.IOException("Unsupported QRierrM settings backup.");
+        for (String name : new String[]{"qrierr_launcher", "qrierr_workspace", "qrierr_widgets"}) {
+            JSONObject values = document.optJSONObject(name);
+            if (values == null) continue;
+            android.content.SharedPreferences.Editor editor = getSharedPreferences(name, MODE_PRIVATE).edit().clear();
+            java.util.Iterator<String> keys = values.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                Object value = values.get(key);
+                if (value instanceof JSONArray) {
+                    java.util.Set<String> set = new java.util.HashSet<>();
+                    JSONArray array = (JSONArray) value;
+                    for (int i = 0; i < array.length(); i++) set.add(array.getString(i));
+                    editor.putStringSet(key, set);
+                } else if (value instanceof Boolean) editor.putBoolean(key, (Boolean) value);
+                else if (value instanceof Integer) editor.putInt(key, (Integer) value);
+                else if (value instanceof Long) editor.putLong(key, (Long) value);
+                else if (value instanceof Number) editor.putFloat(key, ((Number) value).floatValue());
+                else if (value instanceof String) editor.putString(key, (String) value);
+                else if (value == JSONObject.NULL) editor.remove(key);
+            }
+            if (!editor.commit()) throw new java.io.IOException("Could not restore " + name + ".");
+        }
+    }
+
     private void showSettings() {
         boolean dark = prefs.isDark();
         int page = dark ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
@@ -2993,8 +3078,20 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "▤", isIndonesian() ? "Manajer aplikasi" : "App manager", "", surface, ink, muted, () -> showAppManager());
         addSettingsRow(content, "●", isIndonesian() ? "Kunci aplikasi" : "App lock", "", surface, ink, muted, () -> setOrChangePin());
         addSettingsRow(content, "Ⅱ", "Freezer", "", surface, ink, muted, () -> showFreezerLimits());
+        addSettingsSection(content, isIndonesian() ? "TAMPILAN GROUP" : "GROUP APPEARANCE", surface, ink, muted);
+        boolean stackGroups = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false);
+        addSettingsRow(content, "▣", isIndonesian() ? "Gaya ikon group" : "Group icon style",
+            stackGroups ? "Stack" : "Grid", surface, ink, muted, () -> {
+                getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit().putBoolean("group_stack_style", !stackGroups).apply();
+                render(); showSettings();
+            });
         addSettingsSection(content, isIndonesian() ? "TENTANG" : "ABOUT", surface, ink, muted);
-        addSettingsRow(content, "ⓘ", isIndonesian() ? "Tentang QRierrM" : "About QRierrM", "Version 1.0.0", surface, ink, muted, () -> new AlertDialog.Builder(this).setMessage("QRierrM · Lightweight Android Launcher").setPositiveButton("OK", null).show());
+        addSettingsRow(content, "⇧", isIndonesian() ? "Ekspor pengaturan" : "Export settings", "", surface, ink, muted, () -> startSettingsExport());
+        addSettingsRow(content, "⇩", isIndonesian() ? "Impor pengaturan" : "Import settings", "", surface, ink, muted, () -> startSettingsImport());
+        TextView credits = label("©2026 Quirrie Rierr & EsKamprett / eSKa", 11, false, muted);
+        credits.setGravity(Gravity.CENTER);
+        credits.setPadding(0, dp(16), 0, dp(8));
+        content.addView(credits);
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
