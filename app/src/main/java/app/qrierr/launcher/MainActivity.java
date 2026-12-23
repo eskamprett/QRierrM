@@ -984,23 +984,35 @@ public class MainActivity extends Activity {
         if (folder == null || folder.trim().isEmpty() || packageNames == null || packageNames.length == 0) return false;
         java.util.Set<String> pinned = homePackages();
         java.util.List<String> order = orderedHomePackages();
+        java.util.Map<String, String> previousFolders = new java.util.HashMap<>();
+        java.util.Map<String, String> newFolders = new java.util.HashMap<>();
         for (String packageName : packageNames) {
             if (packageName == null || findApp(packageName) == null) {
                 showMessage("That application is no longer available.");
                 return false;
             }
+            if (newFolders.containsKey(packageName)) continue;
+            previousFolders.put(packageName, prefs.folderFor(packageName));
+            newFolders.put(packageName, folder.trim());
             pinned.remove(packageName);
             order.remove(packageName);
+        }
+        if (!prefs.setFolderAssignments(newFolders)) {
+            showMessage("Could not save folder membership. The workspace was not changed.");
+            return false;
         }
         boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
             .putStringSet("home_apps", pinned)
             .putString("home_app_order", android.text.TextUtils.join("\n", order))
             .commit();
         if (!saved) {
-            showMessage("Could not update the workspace. No folder assignment was changed.");
+            if (!prefs.setFolderAssignments(previousFolders)) {
+                showMessage("Workspace update failed. Folder recovery also failed; review folder assignments.");
+            } else {
+                showMessage("Could not update the workspace. Previous folder assignments were restored.");
+            }
             return false;
         }
-        for (String packageName : packageNames) prefs.setFolderFor(packageName, folder);
         return true;
     }
 
