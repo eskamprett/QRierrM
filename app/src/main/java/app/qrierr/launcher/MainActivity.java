@@ -284,7 +284,7 @@ public class MainActivity extends Activity {
             super.onDraw(canvas);
             float w=getWidth(), h=getHeight();
             int panel=dark?Color.rgb(27,25,23):Color.rgb(244,240,235);
-            int accent=Color.rgb(164,116,73);
+            int accent=ACCENT;
             int muted=dark?Color.rgb(90,82,74):Color.rgb(210,199,186);
             box(canvas,w*.08f,h*.08f,w*.92f,h*.92f,panel,dp(12));
             if(mode==0) {
@@ -2522,7 +2522,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < marks.length; i++) {
             TextView mini = label(marks[i], 11, true, Color.WHITE);
             mini.setGravity(Gravity.CENTER);
-            mini.setBackground(round(new int[]{0xFFA47449,0xFF7D6958,0xFF9A846E,0xFF66564A}[i], 5));
+            mini.setBackground(round(new int[]{ACCENT,0xFF7D6958,0xFF9A846E,0xFF66564A}[i], 5));
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(27), dp(27));
             if (stack) {
                 lp.leftMargin = dp(8 + i * 7);
@@ -4448,7 +4448,12 @@ public class MainActivity extends Activity {
                         .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).show();
                 } else requestDefaultLauncher();
             });
-        addSettingsRow(content, "◐", isIndonesian() ? "Tema" : "Appearance", prefs.isDark() ? (isIndonesian() ? "Gelap" : "Dark") : (isIndonesian() ? "Terang" : "Light"), surface, ink, muted, () -> { prefs.setDark(!prefs.isDark()); showSettings(); });
+        addSettingsSwitchRow(content, "◐", isIndonesian() ? "Tema gelap" : "Dark appearance",
+            prefs.isDark(), surface, ink, muted, enabled -> {
+                prefs.setDark(enabled);
+                render();
+                showSettings();
+            });
         addSettingsRow(content, "▧", "Wallpaper", "", surface, ink, muted, () -> showWallpaperSettings());
         addSettingsSection(content, isIndonesian() ? "UKURAN & GAYA IKON" : "ICON SIZE & STYLE", surface, ink, muted);
         LinearLayout iconPreview = new LinearLayout(this);
