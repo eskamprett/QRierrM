@@ -2593,7 +2593,7 @@ public class MainActivity extends Activity {
                 android.graphics.BitmapFactory.decodeStream(input, null, bounds);
             }
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
-            int sample = Math.max(1, (int)Math.ceil(Math.max(bounds.outWidth, bounds.outHeight) / 4096.0));
+            int sample = Math.max(1, (int)Math.ceil(Math.max(bounds.outWidth, bounds.outHeight) / 2048.0));
             android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
             options.inSampleSize = sample;
             try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(saved))) {
