@@ -4566,6 +4566,7 @@ public class MainActivity extends Activity {
     }
 
     private void showSettings() {
+        try { ACCENT = Color.parseColor(prefs.iconBorderColor()); } catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
         if (prefs.isSettingsLockEnabled() && !settingsAuthenticated) {
             requestDeviceCredential(4118, isIndonesian() ? "Buka Pengaturan QRierrM" : "Unlock QRierrM Settings");
             return;
@@ -4666,12 +4667,11 @@ public class MainActivity extends Activity {
         content.addView(iconSizeControl);
         addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape",
             new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted,
-            () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); render(); showSettings(); });
+            () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); showSettings(); });
         addSettingsSection(content, isIndonesian() ? "WARNA AKSEN GLOBAL" : "GLOBAL ACCENT COLOR", surface, ink, muted);
         addSettingsSwitchRow(content, "◌", isIndonesian() ? "Aktifkan border ikon" : "Enable icon border",
             prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
                 prefs.setIconBorderEnabled(enabled);
-                render();
                 showSettings();
             });
         addSettingsRow(content, "✎", isIndonesian() ? "Warna aksen global" : "Global accent color",
@@ -4684,7 +4684,6 @@ public class MainActivity extends Activity {
                 prefs.setIconBorderImageUri(null);
                 cachedBorderUri = null;
                 cachedBorderBitmap = null;
-                render();
                 showSettings();
             });
         addSettingsSection(content, isIndonesian() ? "APLIKASI & KEAMANAN" : "APPS & SECURITY", surface, ink, muted);
@@ -5023,7 +5022,6 @@ public class MainActivity extends Activity {
                 prefs.setIconBorderColor(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & selected));
                 prefs.setIconBorderEnabled(true);
                 dialog.dismiss();
-                render();
                 showSettings();
             } catch (IllegalArgumentException e) {
                 showMessage(isIndonesian() ? "Gunakan warna HEX yang valid, misalnya #A47449." :
