@@ -67,7 +67,7 @@ public class ThemeArchiveTest {
         }
     }
 
-    @Test public void importRejectsOversizedArchiveBeforeExtraction() throws Exception {
+    @Test public void importRejectsMalformedArchiveWithoutLeavingDestination() throws Exception {
         File archive = temporary.newFile("oversized.theme");
         try (FileOutputStream out = new FileOutputStream(archive)) {
             out.write(new byte[1]);
