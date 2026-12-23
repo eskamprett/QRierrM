@@ -4574,6 +4574,10 @@ public class MainActivity extends Activity {
         settingsSubpage = "";
         boolean dark = prefs.isDark();
         int page = dark ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        getWindow().setStatusBarColor(page);
+        getWindow().setNavigationBarColor(page);
+        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 :
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         int surface = dark ? Color.rgb(39,35,31) : Color.WHITE;
         int ink = dark ? Color.WHITE : Color.rgb(38,33,29);
         int muted = dark ? Color.rgb(184,174,164) : Color.rgb(117,108,99);
@@ -4627,7 +4631,6 @@ public class MainActivity extends Activity {
         addSettingsSwitchRow(content, "◐", isIndonesian() ? "Tema gelap" : "Dark appearance",
             prefs.isDark(), surface, ink, muted, enabled -> {
                 prefs.setDark(enabled);
-                render();
                 showSettings();
             });
         addSettingsRow(content, "▧", "Wallpaper", "", surface, ink, muted, () -> showWallpaperSettings());
