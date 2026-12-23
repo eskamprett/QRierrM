@@ -4588,7 +4588,6 @@ public class MainActivity extends Activity {
                 nameParams.leftMargin = dp(8);
                 nameParams.rightMargin = dp(4);
                 row.addView(name, nameParams);
-                addManagerAction(row, "🗑", isIndonesian() ? "Uninstall" : "Uninstall", () -> requestUninstall(app), ink);
                 addManagerAction(row, "❄", isIndonesian() ? "Bekukan" : "Freeze", () -> openFreezeControls(app), ink);
                 addManagerAction(row, "ⓘ", isIndonesian() ? "Info aplikasi" : "App info", () -> openAppInfo(app), ink);
                 addManagerAction(row, prefs.isHidden(packageName) ? "◉" : "◎",
@@ -4597,6 +4596,7 @@ public class MainActivity extends Activity {
                 addManagerAction(row, prefs.isAppLocked(packageName) ? "🔓" : "🔒",
                     prefs.isAppLocked(packageName) ? (isIndonesian() ? "Buka kunci" : "Unlock") : (isIndonesian() ? "Kunci" : "Lock"),
                     () -> toggleAppLock(app), ink);
+                addManagerAction(row, "🗑", isIndonesian() ? "Uninstall" : "Uninstall", () -> requestUninstall(app), ink);
                 return row;
             }
         };
