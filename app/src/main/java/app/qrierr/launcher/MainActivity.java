@@ -279,6 +279,25 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode == EXPORT_THEME_REQUEST) return;
+        if (requestCode == PICK_BORDER_IMAGE_REQUEST) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                android.net.Uri uri = data.getData();
+                try {
+                    int flags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
+                    if (flags == 0) throw new SecurityException("No read permission.");
+                    getContentResolver().takePersistableUriPermission(uri, flags);
+                    try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                        android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeStream(input);
+                        if (bitmap == null || bitmap.getWidth() > 2048 || bitmap.getHeight() > 2048)
+                            throw new java.io.IOException("Invalid PNG border image.");
+                    }
+                    if (!prefs.setIconBorderImageUri(uri.toString())) throw new java.io.IOException("Could not save border.");
+                    render();
+                    showIconSettings();
+                } catch (Exception e) { showMessage("Could not import PNG border: " + e.getMessage()); }
+            }
+            return;
+        }
         if (requestCode == PICK_WALLPAPER_REQUEST) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 android.net.Uri uri = data.getData();
@@ -399,13 +418,6 @@ public class MainActivity extends Activity {
         applyWallpaper();
 
         boolean simpleMode = LauncherPrefs.SIMPLE.equals(prefs.mode());
-        if (!simpleMode) {
-            TextView title = label("QRierrM", 27, true, foreground);
-            root.addView(title);
-            TextView subtitle = label(modeName() + "  ·  " + (isIndonesian() ? "Tekan lama ikon untuk opsi" : "Long press an icon for options"), 12, false, ACCENT);
-            subtitle.setPadding(0, dp(4), 0, dp(12));
-            root.addView(subtitle);
-        }
         root.setOnLongClickListener(v -> { showActions(); return true; });
         loadApps();
         // Complete/Extended search belongs to the app drawer, not the home workspace.
@@ -639,9 +651,6 @@ public class MainActivity extends Activity {
                 }
                 page.addView(row, new LinearLayout.LayoutParams(-1, -2));
             }
-            TextView pageLabel = label((pageIndex + 1) + " / " + pageCount, 10, false, ACCENT);
-            pageLabel.setGravity(Gravity.CENTER);
-            page.addView(pageLabel);
             pages.addView(page, new LinearLayout.LayoutParams(pageWidth, -1));
         }
         pager.addView(pages);
@@ -658,16 +667,11 @@ public class MainActivity extends Activity {
     }
 
     private void renderFull(int textColor, int pageColor) {
-        if (LauncherPrefs.EXTENDED.equals(prefs.mode())) {
-            TextView hint = label("Extended workspace · custom visuals", 13, false, ACCENT);
-            root.addView(hint);
-        }
-        TextView workspaceTitle = label("Home workspace", 16, true, textColor);
-        workspaceTitle.setPadding(0, dp(12), 0, dp(6));
-        root.addView(workspaceTitle);
-        TextView addWidget = label("+ Add Android widget", 13, true, ACCENT);
-        addWidget.setGravity(Gravity.CENTER);
-        addWidget.setPadding(dp(10), dp(10), dp(10), dp(10));
+        ImageView addWidget = new ImageView(this);
+        addWidget.setImageResource(android.R.drawable.ic_input_add);
+        addWidget.setColorFilter(ACCENT);
+        addWidget.setPadding(dp(12), dp(8), dp(12), dp(8));
+        addWidget.setContentDescription("Add widget");
         addWidget.setBackground(round(pageColor == Color.rgb(247,244,240) ? Color.rgb(235,229,221) : Color.rgb(42,38,34), 12));
         addWidget.setOnClickListener(v -> pickAndroidWidget());
         root.addView(addWidget, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -687,10 +691,9 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams gestureParams = new LinearLayout.LayoutParams(-1, 0, 1f);
         gestureParams.topMargin = dp(8);
         root.addView(workspaceGestureArea, gestureParams);
-        TextView drawerHandle = label(isIndonesian() ? "⌃  Geser ke atas untuk membuka aplikasi" : "⌃  Swipe up to open apps", 13, true, ACCENT);
+        TextView drawerHandle = label("⌃", 22, true, ACCENT);
         drawerHandle.setGravity(Gravity.CENTER);
-        drawerHandle.setBackground(round(pageColor == Color.rgb(247,244,240) ? Color.rgb(235,229,221) : Color.rgb(42,38,34), 16));
-        FrameLayout.LayoutParams handleParams = new FrameLayout.LayoutParams(-1, dp(54), Gravity.BOTTOM);
+        FrameLayout.LayoutParams handleParams = new FrameLayout.LayoutParams(-1, dp(28), Gravity.BOTTOM);
         workspaceGestureArea.addView(drawerHandle, handleParams);
         renderWorkspacePages(workspaceGestureArea, textColor);
         workspaceGestureArea.setOnDragListener((view, event) -> {
@@ -1413,6 +1416,49 @@ public class MainActivity extends Activity {
         else source.startDrag(data, new View.DragShadowBuilder(source), null, 0);
     }
 
+    private void showIconSettings() {
+        showingSettings = true;
+        showingAppManager = false;
+        int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(20), dp(18), dp(12));
+        root.setBackgroundColor(page);
+        screenRoot = new FrameLayout(this);
+        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(screenRoot);
+        TextView header = label("‹      " + (isIndonesian() ? "Ikon" : "Icons"), 22, true, ink);
+        header.setPadding(0, 0, 0, dp(18));
+        header.setOnClickListener(v -> showSettings());
+        root.addView(header);
+        TextView sizeLabel = label((isIndonesian() ? "Ukuran ikon: " : "Icon size: ") + prefs.iconSizeDp() + " dp", 15, true, ink);
+        root.addView(sizeLabel);
+        SeekBar size = new SeekBar(this);
+        size.setMax(72);
+        size.setProgress(prefs.iconSizeDp() - 24);
+        size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                sizeLabel.setText((isIndonesian() ? "Ukuran ikon: " : "Icon size: ") + (value + 24) + " dp");
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {
+                prefs.setIconSizeDp(bar.getProgress() + 24);
+                render();
+                showIconSettings();
+            }
+        });
+        root.addView(size);
+        addSettingsRow(root, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape",
+            new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], page, ink, ink,
+            () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); showIconSettings(); });
+        addSettingsRow(root, "▧", isIndonesian() ? "Impor bingkai PNG" : "Import PNG border",
+            prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Tidak ada" : "None") : (isIndonesian() ? "Terpasang" : "Installed"),
+            page, ink, ink, () -> openBorderImagePicker());
+        addSettingsRow(root, "×", isIndonesian() ? "Hapus bingkai PNG" : "Remove PNG border",
+            "", page, ink, ink, () -> { prefs.setIconBorderImageUri(null); render(); showIconSettings(); });
+    }
+
     private void showWallpaperSettings() {
         String[] actions = isIndonesian()
             ? new String[]{"Pilih wallpaper dari galeri", "Atur opacity lapisan gelap", "Hapus wallpaper"}
@@ -1517,6 +1563,7 @@ public class MainActivity extends Activity {
 
     private void renderAppDock() {
         java.util.Set<String> docked = prefs.dockApps();
+        if (docked.isEmpty()) return;
         LinearLayout dock = new LinearLayout(this);
         dock.setGravity(Gravity.CENTER);
         dock.setOrientation(LinearLayout.HORIZONTAL);
@@ -2234,6 +2281,7 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "◐", isIndonesian() ? "Tema" : "Appearance", prefs.isDark() ? (isIndonesian() ? "Gelap" : "Dark") : (isIndonesian() ? "Terang" : "Light"), surface, ink, muted, () -> { prefs.setDark(!prefs.isDark()); showSettings(); });
         addSettingsRow(content, "文", isIndonesian() ? "Bahasa" : "Language", isIndonesian() ? "Bahasa Indonesia" : "English", surface, ink, muted, () -> chooseLanguageFromSettings());
         addSettingsRow(content, "▧", "Wallpaper", isIndonesian() ? "Gambar dan lapisan gelap" : "Image and dim overlay", surface, ink, muted, () -> showWallpaperSettings());
+        addSettingsRow(content, "◇", isIndonesian() ? "Ikon" : "Icons", isIndonesian() ? "Ukuran, bentuk, bingkai PNG" : "Size, shape, PNG border", surface, ink, muted, () -> showIconSettings());
         if (LauncherPrefs.EXTENDED.equals(prefs.mode())) {
             addSettingsRow(content, "✦", isIndonesian() ? "Theme Manager" : "Theme Manager",
                 isIndonesian() ? "Buat, impor, dan ekspor tema QRierrM" : "Create, import and export QRierrM themes",
