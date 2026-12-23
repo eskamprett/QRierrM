@@ -2396,8 +2396,7 @@ public class MainActivity extends Activity {
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
         TextView title = label(isIndonesian() ? "Pengaturan" : "Settings", 23, true, ink);
-        TextView subtitle = label("QRierrM  ·  " + modeName(), 12, false, ACCENT);
-        titles.addView(title); titles.addView(subtitle);
+        titles.addView(title);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, -2, 1f);
         titleLp.leftMargin = dp(8);
         header.addView(titles, titleLp);
@@ -2409,7 +2408,7 @@ public class MainActivity extends Activity {
         addSettingsSection(content, isIndonesian() ? "PERSONALISASI" : "PERSONALIZATION", surface, ink, muted);
         addSettingsRow(content, "▣", isIndonesian() ? "Mode launcher" : "Launcher mode", modeName(), surface, ink, muted, () -> showModePicker(false));
         addSettingsRow(content, "⌂", isIndonesian() ? "Launcher default" : "Default launcher",
-            isDefaultHomeLauncher() ? (isIndonesian() ? "QRierrM aktif" : "QRierrM is default") : (isIndonesian() ? "Launcher sistem lain" : "Another launcher is default"),
+            "",
             surface, ink, muted, () -> {
                 if (isDefaultHomeLauncher()) {
                     new AlertDialog.Builder(this)
@@ -2422,24 +2421,20 @@ public class MainActivity extends Activity {
             });
         addSettingsRow(content, "◐", isIndonesian() ? "Tema" : "Appearance", prefs.isDark() ? (isIndonesian() ? "Gelap" : "Dark") : (isIndonesian() ? "Terang" : "Light"), surface, ink, muted, () -> { prefs.setDark(!prefs.isDark()); showSettings(); });
         addSettingsRow(content, "文", isIndonesian() ? "Bahasa" : "Language", isIndonesian() ? "Bahasa Indonesia" : "English", surface, ink, muted, () -> chooseLanguageFromSettings());
-        addSettingsRow(content, "▧", "Wallpaper", isIndonesian() ? "Gambar dan lapisan gelap" : "Image and dim overlay", surface, ink, muted, () -> showWallpaperSettings());
-        addSettingsRow(content, "◇", isIndonesian() ? "Ikon" : "Icons", isIndonesian() ? "Ukuran dan bentuk" : "Size and shape", surface, ink, muted, () -> showIconSettings());
-        addSettingsRow(content, "▧", isIndonesian() ? "Border" : "Icon border", isIndonesian() ? "Impor PNG untuk semua ikon" : "Import one PNG for all icons", surface, ink, muted, () -> showBorderSettings());
+        addSettingsRow(content, "▧", "Wallpaper", "", surface, ink, muted, () -> showWallpaperSettings());
+        addSettingsRow(content, "◇", isIndonesian() ? "Ikon" : "Icons", "", surface, ink, muted, () -> showIconSettings());
+        addSettingsRow(content, "▧", isIndonesian() ? "Border" : "Icon border", "", surface, ink, muted, () -> showBorderSettings());
         if (LauncherPrefs.EXTENDED.equals(prefs.mode())) {
-            addSettingsRow(content, "✦", isIndonesian() ? "Theme Manager" : "Theme Manager",
-                isIndonesian() ? "Buat, impor, dan ekspor tema QRierrM" : "Create, import and export QRierrM themes",
+            addSettingsRow(content, "✦", "Theme Manager", "",
                 surface, ink, muted, () -> showThemeManager());
         }
         addSettingsSection(content, isIndonesian() ? "TAMPILAN APLIKASI" : "APP DISPLAY", surface, ink, muted);
         addSettingsRow(content, "▦", isIndonesian() ? "Tata letak" : "Layout", "grid".equals(prefs.presentation()) ? "Grid" : "List", surface, ink, muted, () -> { prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid"); showSettings(); });
         addSettingsRow(content, "↕", isIndonesian() ? "Urutan aplikasi" : "App order", "reverse".equals(prefs.sorting()) ? "Z–A" : "A–Z", surface, ink, muted, () -> { prefs.setSorting("name".equals(prefs.sorting()) ? "reverse" : "name"); showSettings(); });
-        addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape", new String[]{"Rounded","Circle","Square"}[prefs.iconShape()], surface, ink, muted, () -> { prefs.setIconShape((prefs.iconShape()+1)%3); showSettings(); });
-        addSettingsRow(content, "◌", isIndonesian() ? "Bingkai ikon" : "Icon border", prefs.iconBorderEnabled() ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"), surface, ink, muted, () -> { prefs.setIconBorderEnabled(!prefs.iconBorderEnabled()); showSettings(); });
-        addSettingsRow(content, "✎", isIndonesian() ? "Warna bingkai" : "Border color", prefs.iconBorderColor(), surface, ink, muted, () -> chooseIconBorderColorFromSettings());
-        addSettingsSection(content, isIndonesian() ? "APLIKASI & KEAMANAN" : "APPS & SECURITY", surface, ink, muted);
-        addSettingsRow(content, "▤", isIndonesian() ? "Manajer aplikasi" : "App manager", isIndonesian() ? "Kelola aplikasi terpasang" : "Manage installed apps", surface, ink, muted, () -> showAppManager());
-        addSettingsRow(content, "●", isIndonesian() ? "Kunci aplikasi" : "App lock", isIndonesian() ? "Atur PIN launcher" : "Set launcher PIN", surface, ink, muted, () -> setOrChangePin());
-        addSettingsRow(content, "Ⅱ", isIndonesian() ? "Pembatasan Freeze" : "Freeze limitations", isIndonesian() ? "Kontrol Android" : "Android system controls", surface, ink, muted, () -> showFreezerLimits());
+                addSettingsSection(content, isIndonesian() ? "APLIKASI & KEAMANAN" : "APPS & SECURITY", surface, ink, muted);
+        addSettingsRow(content, "▤", isIndonesian() ? "Manajer aplikasi" : "App manager", "", surface, ink, muted, () -> showAppManager());
+        addSettingsRow(content, "●", isIndonesian() ? "Kunci aplikasi" : "App lock", "", surface, ink, muted, () -> setOrChangePin());
+        addSettingsRow(content, "Ⅱ", "Freezer", "", surface, ink, muted, () -> showFreezerLimits());
         addSettingsSection(content, isIndonesian() ? "TENTANG" : "ABOUT", surface, ink, muted);
         addSettingsRow(content, "ⓘ", isIndonesian() ? "Tentang QRierrM" : "About QRierrM", "Version 1.0.0", surface, ink, muted, () -> new AlertDialog.Builder(this).setMessage("QRierrM · Lightweight Android Launcher").setPositiveButton("OK", null).show());
         scroll.addView(content);
