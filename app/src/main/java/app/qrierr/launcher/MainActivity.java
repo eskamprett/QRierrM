@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
     private static final String DOCUMENTS_TREE_PREFS = "qrierr_storage";
     private static final String DOCUMENTS_TREE_KEY = "documents_tree_uri";
     private File pendingThemeExport;
+    private boolean pendingSettingsBackup;
     private String pendingCustomIconPackage;
     private int foreground;
     private int background;
@@ -289,12 +290,14 @@ public class MainActivity extends Activity {
                     getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).edit().putString(DOCUMENTS_TREE_KEY, tree.toString()).apply();
                     CrashLogger.setDocumentsTreeUri(this, tree);
                     if (pendingThemeExport != null) savePendingThemeToDocuments();
+                    else if (pendingSettingsBackup) saveSettingsBackupToDocuments();
                     else showMessage(isIndonesian() ? "Folder QRierr Documents berhasil dihubungkan." : "QRierr Documents folder connected.");
                 } catch (Exception e) {
                     showMessage("Could not access selected folder: " + e.getMessage());
                 }
             } else {
                 pendingThemeExport = null;
+                pendingSettingsBackup = false;
                 showMessage(isIndonesian() ? "Pemilihan folder dibatalkan." : "Folder selection cancelled.");
             }
             return;
@@ -3172,11 +3175,51 @@ public class MainActivity extends Activity {
     }
 
     private void startSettingsExport() {
-        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("application/json");
-        intent.putExtra(Intent.EXTRA_TITLE, "QRierrM-settings.json");
-        startActivityForResult(intent, EXPORT_SETTINGS_REQUEST);
+        pendingSettingsBackup = true;
+        String savedTree = getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).getString(DOCUMENTS_TREE_KEY, null);
+        if (savedTree != null) {
+            saveSettingsBackupToDocuments();
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(intent, PICK_DOCUMENTS_ROOT_REQUEST); }
+        catch (Exception e) {
+            pendingSettingsBackup = false;
+            showMessage(isIndonesian() ? "Pemilih folder Android tidak tersedia." : "Android folder picker is unavailable.");
+        }
+    }
+
+    private void saveSettingsBackupToDocuments() {
+        try {
+            String savedTree = getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).getString(DOCUMENTS_TREE_KEY, null);
+            if (savedTree == null) throw new java.io.IOException("QRierr Documents folder has not been selected.");
+            androidx.documentfile.provider.DocumentFile rootDirectory =
+                androidx.documentfile.provider.DocumentFile.fromTreeUri(this, android.net.Uri.parse(savedTree));
+            if (rootDirectory == null || !rootDirectory.canWrite()) throw new java.io.IOException("QRierr Documents folder is not writable.");
+            androidx.documentfile.provider.DocumentFile appDirectory = ensureBackupDirectory(rootDirectory, "QRierrM");
+            androidx.documentfile.provider.DocumentFile backupDirectory = ensureBackupDirectory(appDirectory, "Setting Backups");
+            String filename = SettingsBackupNaming.fileName(java.util.Calendar.getInstance());
+            androidx.documentfile.provider.DocumentFile destination = backupDirectory.findFile(filename);
+            if (destination == null) destination = backupDirectory.createFile("application/json", filename);
+            if (destination == null || !destination.isFile()) throw new java.io.IOException("Cannot create settings backup file.");
+            writeSettingsBackup(destination.getUri());
+            pendingSettingsBackup = false;
+            showMessage((isIndonesian() ? "Backup pengaturan tersimpan: " : "Settings backup saved: ") + filename);
+        } catch (Exception e) {
+            pendingSettingsBackup = false;
+            showMessage("Could not save settings backup: " + e.getMessage());
+        }
+    }
+
+    private androidx.documentfile.provider.DocumentFile ensureBackupDirectory(
+            androidx.documentfile.provider.DocumentFile parent, String name) throws java.io.IOException {
+        androidx.documentfile.provider.DocumentFile directory = parent.findFile(name);
+        if (directory == null) directory = parent.createDirectory(name);
+        if (directory == null || !directory.isDirectory() || !directory.canWrite())
+            throw new java.io.IOException("Cannot access backup folder: " + name);
+        return directory;
     }
 
     private void startSettingsImport() {
