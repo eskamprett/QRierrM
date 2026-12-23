@@ -838,7 +838,10 @@ public class MainActivity extends Activity {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                     && event.getClipData().getItemCount() > 0) {
                 CharSequence dropped = event.getClipData().getItemAt(0).getText();
-                if (dropped != null) addPackageToHome(dropped.toString());
+                if (dropped != null) {
+                    if (event.getY() >= overlay.getHeight() - dp(116)) addToDock(dropped.toString());
+                    else addPackageToHome(dropped.toString());
+                }
                 if (screenRoot != null && drawerOverlay == overlay) {
                     screenRoot.removeView(overlay);
                     drawerOverlay = null;
@@ -858,7 +861,10 @@ public class MainActivity extends Activity {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                     && event.getClipData().getItemCount() > 0) {
                 CharSequence dropped = event.getClipData().getItemAt(0).getText();
-                if (dropped != null) addPackageToHome(dropped.toString());
+                if (dropped != null) {
+                    if (event.getY() >= drawer.getHeight() - dp(116)) addToDock(dropped.toString());
+                    else addPackageToHome(dropped.toString());
+                }
                 return true;
             }
             return true;
@@ -2518,20 +2524,43 @@ public class MainActivity extends Activity {
         showingAppManager = true;
         showingSettings = false;
         loadApps();
-        String[] names = new String[apps.size()];
-        for (int i = 0; i < apps.size(); i++) names[i] = apps.get(i).loadLabel(getPackageManager()).toString();
-        new AlertDialog.Builder(this).setTitle("App Manager")
-            .setItems(names, (d, which) -> {
-                ResolveInfo app = apps.get(which);
-                String[] actions = {"Open", "App info / storage", "Uninstall", prefs.isHidden(app.activityInfo.packageName) ? "Show in QRierrM" : "Hide from QRierrM"};
-                new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager()))
-                    .setItems(actions, (dialog, action) -> {
-                        if (action == 0) launch(app);
-                        else if (action == 1) openAppInfo(app);
-                        else if (action == 2) requestUninstall(app);
-                        else { prefs.setHidden(app.activityInfo.packageName, !prefs.isHidden(app.activityInfo.packageName)); showMessage("Launcher visibility updated."); }
-                    }).show();
-            }).setNegativeButton("Close", null).show();
+        int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(18), dp(16), dp(12));
+        root.setBackgroundColor(page);
+        screenRoot = new FrameLayout(this);
+        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(screenRoot);
+        TextView header = label("‹      " + (isIndonesian() ? "Manajer aplikasi" : "App Manager"), 22, true, ink);
+        header.setPadding(0, 0, 0, dp(12));
+        header.setOnClickListener(v -> { showingAppManager = false; render(); });
+        root.addView(header);
+        ListView list = new ListView(this);
+        list.setDivider(new ColorDrawable(Color.TRANSPARENT));
+        list.setDividerHeight(dp(4));
+        BaseAdapter managerAdapter = new BaseAdapter() {
+            public int getCount() { return apps.size(); }
+            public Object getItem(int position) { return apps.get(position); }
+            public long getItemId(int position) { return position; }
+            public View getView(int position, View recycled, ViewGroup parent) {
+                ResolveInfo app = apps.get(position);
+                LinearLayout row = new LinearLayout(MainActivity.this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(10), dp(8), dp(10), dp(8));
+                ImageView icon = appIcon(app, 40);
+                row.addView(icon);
+                TextView name = label(appLabel(app), 14, false, ink);
+                LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
+                nameParams.leftMargin = dp(12);
+                row.addView(name, nameParams);
+                row.setOnClickListener(v -> appOptions(app));
+                return row;
+            }
+        };
+        list.setAdapter(managerAdapter);
+        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
 
     private void openFreezeControls(ResolveInfo app) {
