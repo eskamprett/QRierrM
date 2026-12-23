@@ -542,10 +542,12 @@ public class MainActivity extends Activity {
         int safePage = Math.max(0, Math.min(24, page));
         int insert = Math.min(order.size(), safePage * 12);
         order.add(insert, packageName);
-        android.content.SharedPreferences prefsFile = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
-        boolean saved = prefsFile.edit().putInt("home_page_" + packageName, safePage)
+        boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            .putStringSet("home_apps", new java.util.HashSet<>(pinned))
+            .putString("home_app_order", android.text.TextUtils.join("\n", order))
+            .putInt("home_page_" + packageName, safePage)
             .putInt("home_page_count", Math.max(homePageCount(), safePage + 1)).commit();
-        if (!saved || !saveWorkspaceState(pinned, order)) {
+        if (!saved) {
             showMessage("Could not save the workspace shortcut.");
             return;
         }
@@ -605,17 +607,7 @@ public class MainActivity extends Activity {
     }
 
     private void addPackageToHome(String packageName) {
-        if (findApp(packageName) == null) return;
-        java.util.Set<String> pinned = homePackages();
-        if (pinned.add(packageName)) {
-            java.util.List<String> order = orderedHomePackages();
-            if (!order.contains(packageName)) order.add(packageName);
-            if (!saveWorkspaceState(pinned, order)) {
-                showMessage("Could not save the workspace shortcut.");
-                return;
-            }
-            render();
-        }
+        addPackageToHomeAtPage(packageName, Math.max(0, homePageCount() - 1));
     }
 
     private void removePackageFromHome(String packageName) {
@@ -689,7 +681,11 @@ public class MainActivity extends Activity {
                         if (event.getAction() == android.view.DragEvent.ACTION_DROP
                                 && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
                             CharSequence value = event.getClipData().getItemAt(0).getText();
-                            if (value != null) reorderHomePackage(value.toString(), app.activityInfo.packageName);
+                            if (value != null) {
+                                String source = value.toString();
+                                if (homePageFor(source) == targetPage) reorderHomePackage(source, app.activityInfo.packageName);
+                                else moveHomePackageToPage(source, targetPage);
+                            }
                             return true;
                         }
                         return true;
