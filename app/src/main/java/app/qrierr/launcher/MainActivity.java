@@ -4300,6 +4300,7 @@ public class MainActivity extends Activity {
         }
         showMessage((isIndonesian() ? "Kunci perangkat aktif untuk " : "Device lock enabled for ")
             + appLabel(app) + ".");
+        showAppManager();
     }
 
     private void setPinThenLock(ResolveInfo app) {
