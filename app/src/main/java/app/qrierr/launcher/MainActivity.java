@@ -88,6 +88,7 @@ public class MainActivity extends Activity {
     private boolean showingAppManager;
     private boolean showingHiddenSimpleApps;
     private long hiddenControlFirstTap;
+    private boolean pendingLockWallpaper;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -315,15 +316,25 @@ public class MainActivity extends Activity {
                 int grantedFlags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
                 try {
                     if (grantedFlags == 0) throw new SecurityException("The selected image did not grant read access.");
-                    getContentResolver().takePersistableUriPermission(uri, grantedFlags);
-                    try (java.io.InputStream probe = getContentResolver().openInputStream(uri)) {
-                        if (probe == null) throw new java.io.IOException("The selected image cannot be opened.");
+                    if (pendingLockWallpaper) {
+                        if (Build.VERSION.SDK_INT < 24) throw new UnsupportedOperationException("Lock-screen wallpaper requires Android 7.0 or newer.");
+                        android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                            if (input == null) throw new java.io.IOException("The selected image cannot be opened.");
+                            manager.setStream(input, null, true, android.app.WallpaperManager.FLAG_LOCK);
+                        }
+                        showMessage(isIndonesian() ? "Wallpaper Lock Screen diperbarui." : "Lock screen wallpaper updated.");
+                    } else {
+                        getContentResolver().takePersistableUriPermission(uri, grantedFlags);
+                        try (java.io.InputStream probe = getContentResolver().openInputStream(uri)) {
+                            if (probe == null) throw new java.io.IOException("The selected image cannot be opened.");
+                        }
+                        if (!prefs.setWallpaperUri(uri.toString())) throw new java.io.IOException("Could not save Home wallpaper.");
+                        render();
                     }
-                    prefs.setWallpaperUri(uri.toString());
-                    render();
                 } catch (Exception e) {
-                    showMessage("Could not keep access to the selected wallpaper: " + e.getMessage());
-                }
+                    showMessage("Could not apply wallpaper: " + e.getMessage());
+                } finally { pendingLockWallpaper = false; }
             }
             return;
         }
@@ -750,6 +761,10 @@ public class MainActivity extends Activity {
                 cell.setGravity(Gravity.CENTER);
                 cell.setOrientation(LinearLayout.VERTICAL);
                 cell.setPadding(dp(3), dp(6), dp(3), dp(6));
+                if (app == null) {
+                    cell.setOnClickListener(v -> showWorkspaceOptions());
+                    cell.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
+                }
                 if (app != null) {
                     ImageView shortcutIcon = appIcon(app, prefs.iconSizeDp());
                     attachAppDragGesture(shortcutIcon, app);
@@ -795,6 +810,8 @@ public class MainActivity extends Activity {
                 ((LinearLayout) page.getChildAt(page.getChildCount() - 1)).addView(cell,
                     new LinearLayout.LayoutParams(0, dp(88), 1f));
             }
+            page.setOnClickListener(v -> showWorkspaceOptions());
+            page.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
             page.setOnDragListener((target, event) -> {
                 if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                         && event.getClipData().getItemCount() > 0) {
@@ -820,6 +837,60 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams pagerParams = new FrameLayout.LayoutParams(-1, -1);
         pagerParams.bottomMargin = dp(58);
         host.addView(pager, pagerParams);
+    }
+
+    private void showWorkspaceOptions() {
+        int surface = prefs.isDark() ? Color.rgb(34, 30, 27) : Color.rgb(250, 248, 245);
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(40, 34, 29);
+        int muted = prefs.isDark() ? Color.rgb(190, 177, 164) : Color.rgb(105, 91, 78);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(16), dp(18), dp(16));
+        GradientDrawable outline = round(surface, 22);
+        outline.setStroke(dp(1), ACCENT);
+        panel.setBackground(outline);
+        TextView title = label(isIndonesian() ? "Home" : "Home", 18, true, ACCENT);
+        title.setPadding(0, 0, 0, dp(10));
+        panel.addView(title);
+        addWorkspaceAction(panel, isIndonesian() ? "Freezer" : "Freezer", ink, muted, this::showFreezerLimits);
+        addWorkspaceAction(panel, isIndonesian() ? "Tambah widget" : "Add widget", ink, muted, this::pickAndroidWidget);
+        addWorkspaceAction(panel, isIndonesian() ? "Wallpaper Home" : "Home wallpaper", ink, muted, () -> chooseWorkspaceWallpaper(false));
+        addWorkspaceAction(panel, isIndonesian() ? "Wallpaper Lock Screen" : "Lock screen wallpaper", ink, muted, () -> chooseWorkspaceWallpaper(true));
+        AlertDialog dialog = new AlertDialog.Builder(this).setView(panel).create();
+        dialog.setOnShowListener(d -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+                dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(420)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+                dialog.getWindow().setGravity(Gravity.BOTTOM);
+            }
+        });
+        dialog.show();
+    }
+
+    private void addWorkspaceAction(LinearLayout parent, String title, int ink, int muted, Runnable action) {
+        TextView item = label(title, 15, true, ink);
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setPadding(dp(14), dp(13), dp(14), dp(13));
+        GradientDrawable border = round(prefs.isDark() ? Color.rgb(43, 38, 34) : Color.WHITE, 14);
+        border.setStroke(dp(1), ACCENT);
+        item.setBackground(border);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(6);
+        parent.addView(item, lp);
+        item.setOnClickListener(v -> {
+            action.run();
+        });
+    }
+
+    private void chooseWorkspaceWallpaper(boolean lockScreen) {
+        pendingLockWallpaper = lockScreen;
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("image/*");
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
+        catch (Exception e) { pendingLockWallpaper = false; showMessage("No image picker is available."); }
     }
 
     private void renderFull(int textColor, int pageColor) {
@@ -993,6 +1064,16 @@ public class MainActivity extends Activity {
         overlay.setBackgroundColor(Color.argb(150, 0, 0, 0));
         overlay.setClickable(true);
         overlay.setOnDragListener((view, event) -> {
+            if (event.getAction() == android.view.DragEvent.ACTION_DRAG_STARTED) {
+                drawer.setVisibility(View.INVISIBLE);
+                overlay.setBackgroundColor(Color.TRANSPARENT);
+                return event.getClipDescription() != null;
+            }
+            if (event.getAction() == android.view.DragEvent.ACTION_DRAG_ENDED && !event.getResult()) {
+                drawer.setVisibility(View.VISIBLE);
+                overlay.setBackgroundColor(Color.argb(150, 0, 0, 0));
+                return true;
+            }
             if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                     && event.getClipData().getItemCount() > 0) {
                 CharSequence dropped = event.getClipData().getItemAt(0).getText();
@@ -1544,6 +1625,14 @@ public class MainActivity extends Activity {
     private boolean containsIgnoreCase(java.util.Set<String> values, String target) {
         for (String value : values) if (value.equalsIgnoreCase(target)) return true;
         return false;
+    }
+
+    private boolean startAppDrag(View source, ResolveInfo app) {
+        android.content.ClipData data = android.content.ClipData.newPlainText(
+            "qrierr-package", app.activityInfo.packageName);
+        View.DragShadowBuilder shadow = new View.DragShadowBuilder(source);
+        if (Build.VERSION.SDK_INT >= 24) return source.startDragAndDrop(data, shadow, null, 0);
+        return source.startDrag(data, shadow, null, 0);
     }
 
     private void attachAppDragGesture(View target, ResolveInfo app) {
@@ -3125,7 +3214,8 @@ public class MainActivity extends Activity {
         }
         public int getCount() { return visibleApps.size(); }
         public Object getItem(int p) { return visibleApps.get(p); }
-        public long getItemId(int p) { return p; }
+        public long getItemId(int p) { return visibleApps.get(p).activityInfo.packageName.hashCode() & 0xffffffffL; }
+        public boolean hasStableIds() { return true; }
         public View getView(int p, View convert, ViewGroup parent) {
             ResolveInfo app = visibleApps.get(p);
             LinearLayout cell;
@@ -3156,10 +3246,12 @@ public class MainActivity extends Activity {
                 cell.setTag(new AppRowHolder(icon, name));
             }
             bindAppIcon(icon, app, iconSize);
-            attachAppDragGesture(icon, app);
             name.setText(appLabel(app));
-            cell.setOnClickListener(v -> launch(app));
-            cell.setOnLongClickListener(v -> { appOptions(app); return true; });
+            cell.setOnClickListener(v -> {
+                if (LauncherPrefs.SIMPLE.equals(prefs.mode())) appOptions(app);
+                else launch(app);
+            });
+            cell.setOnLongClickListener(v -> startAppDrag(cell, app));
             cell.setOnDragListener((v, event) -> {
                 if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                         && event.getClipData().getItemCount() > 0) {
