@@ -2432,12 +2432,12 @@ public class MainActivity extends Activity {
         groupPreview.setBackground(round(prefs.isDark() ? Color.rgb(48,43,39) : Color.rgb(235,229,221), 12));
         LinearLayout.LayoutParams groupPreviewLp = new LinearLayout.LayoutParams(dp(68), dp(68));
         groupColumn.addView(groupPreview, groupPreviewLp);
-        boolean stackGroups = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
-            .getBoolean("group_stack_style", false);
+        final boolean[] stackGroupsState = { getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getBoolean("group_stack_style", false) };
         TextView groupCaption = label(isIndonesian() ? "Group" : "Group", 12, true, ink);
         groupCaption.setPadding(0, dp(5), 0, 0);
         groupColumn.addView(groupCaption);
-        populateGroupStylePreview(groupPreview, stackGroups, ink);
+        populateGroupStylePreview(groupPreview, stackGroupsState[0], ink);
         LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(0, -2, 1f);
         previewLp.rightMargin = dp(5);
         previews.addView(iconColumn, previewLp);
@@ -2478,7 +2478,7 @@ public class MainActivity extends Activity {
         groupText.setOrientation(LinearLayout.VERTICAL);
         TextView groupTitle = label(isIndonesian() ? "Gaya ikon group" : "Group icon style", 14, true, ink);
         groupText.addView(groupTitle);
-        TextView groupValue = label(stackGroups ? "Stack" : "Grid", 11, false, muted);
+        TextView groupValue = label(stackGroupsState[0] ? "Stack" : "Grid", 11, false, muted);
         groupText.addView(groupValue);
         LinearLayout.LayoutParams groupTextLp = new LinearLayout.LayoutParams(0, -2, 1f);
         groupTextLp.leftMargin = dp(10);
@@ -2488,11 +2488,11 @@ public class MainActivity extends Activity {
         groupStyleLp.bottomMargin = dp(7);
         content.addView(groupStyleRow, groupStyleLp);
         groupStyleRow.setOnClickListener(v -> {
-            stackGroups = !stackGroups;
+            stackGroupsState[0] = !stackGroupsState[0];
             getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
-                .putBoolean("group_stack_style", stackGroups).apply();
-            groupValue.setText(stackGroups ? "Stack" : "Grid");
-            populateGroupStylePreview(groupPreview, stackGroups, ink);
+                .putBoolean("group_stack_style", stackGroupsState[0]).apply();
+            groupValue.setText(stackGroupsState[0] ? "Stack" : "Grid");
+            populateGroupStylePreview(groupPreview, stackGroupsState[0], ink);
         });
         root.addView(iconScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
