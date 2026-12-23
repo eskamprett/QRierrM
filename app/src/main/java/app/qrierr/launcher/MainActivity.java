@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
     private final List<ResolveInfo> visibleApps = new ArrayList<>();
     private final java.util.Map<String, String> appLabelCache = new java.util.HashMap<>();
     private final java.util.Map<String, Drawable.ConstantState> appIconCache = new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.Set<String> pendingAppIconLoads = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final java.util.Set<String> pendingAppIconLoads = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
     private final java.util.concurrent.ExecutorService iconExecutor = java.util.concurrent.Executors.newFixedThreadPool(2, runnable -> {
         Thread thread = new Thread(runnable, "QRierrM-AppIcons");
         thread.setPriority(Thread.NORM_PRIORITY - 1);
