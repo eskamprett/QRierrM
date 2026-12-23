@@ -108,6 +108,9 @@ public class MainActivity extends Activity {
     private int gearTapCount;
     private Runnable gearTapAction;
     private String pendingUninstallPackage;
+    private String pendingLaunchPackage;
+    private String pendingUnlockPackage;
+    private boolean settingsAuthenticated;
     private int settingsScrollY;
     private FrameLayout workspaceGestureArea;
 
@@ -145,6 +148,7 @@ public class MainActivity extends Activity {
             settingsSubpage = "";
             showingSettings = false;
             showingAppManager = false;
+            settingsAuthenticated = false;
             render();
             return;
         }
@@ -298,6 +302,8 @@ public class MainActivity extends Activity {
         if (requestCode == 4114) {
             if (resultCode == RESULT_OK) {
                 boolean credentialsCleared = appLock.clearCredentials();
+                prefs.setSettingsLockEnabled(false);
+                settingsAuthenticated = false;
                 boolean flagsCleared = prefs.clearAllAppLocks();
                 if (credentialsCleared && flagsCleared) {
                     showMessage(isIndonesian() ? "Kunci aplikasi dinonaktifkan melalui verifikasi Android." :
@@ -314,6 +320,42 @@ public class MainActivity extends Activity {
             if (resultCode == RESULT_OK && packageName != null) launchSystemUninstall(packageName);
             else showMessage(isIndonesian() ? "Penghapusan dibatalkan atau verifikasi gagal." :
                 "Uninstall cancelled or device verification failed.");
+            return;
+        }
+        if (requestCode == 4116) {
+            String packageName = pendingLaunchPackage;
+            pendingLaunchPackage = null;
+            ResolveInfo target = packageName == null ? null : findApp(packageName);
+            if (resultCode == RESULT_OK && target != null) launchUnlocked(target);
+            else if (resultCode != RESULT_OK) showMessage(isIndonesian()
+                ? "Verifikasi perangkat dibatalkan." : "Device verification was cancelled.");
+            return;
+        }
+        if (requestCode == 4117) {
+            String packageName = pendingUnlockPackage;
+            pendingUnlockPackage = null;
+            if (resultCode == RESULT_OK && packageName != null && prefs.setAppLocked(packageName, false)) {
+                showMessage(isIndonesian() ? "Kunci aplikasi dinonaktifkan." : "App Lock disabled.");
+                showAppManager();
+            } else if (resultCode != RESULT_OK) showMessage(isIndonesian()
+                ? "Verifikasi perangkat dibatalkan." : "Device verification was cancelled.");
+            return;
+        }
+        if (requestCode == 4118) {
+            if (resultCode == RESULT_OK) {
+                settingsAuthenticated = true;
+                showSettings();
+            } else showMessage(isIndonesian()
+                ? "Verifikasi diperlukan untuk membuka Pengaturan." : "Verification is required to open Settings.");
+            return;
+        }
+        if (requestCode == 4119) {
+            if (resultCode == RESULT_OK) {
+                prefs.setSettingsLockEnabled(false);
+                settingsAuthenticated = true;
+                showSettings();
+            } else showMessage(isIndonesian()
+                ? "Kunci Pengaturan tetap aktif." : "Settings lock remains enabled.");
             return;
         }
         if (requestCode == PICK_DOCUMENTS_ROOT_REQUEST) {
@@ -3829,6 +3871,10 @@ public class MainActivity extends Activity {
     }
 
     private void showSettings() {
+        if (prefs.isSettingsLockEnabled() && !settingsAuthenticated) {
+            requestDeviceCredential(4118, isIndonesian() ? "Buka Pengaturan QRierrM" : "Unlock QRierrM Settings");
+            return;
+        }
         settingsSubpage = "";
         boolean dark = prefs.isDark();
         int page = dark ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
@@ -3849,7 +3895,10 @@ public class MainActivity extends Activity {
         TextView back = label("‹", 34, false, ink);
         back.setGravity(Gravity.CENTER);
         header.addView(back, new LinearLayout.LayoutParams(dp(42), dp(48)));
-        back.setOnClickListener(v -> render());
+        back.setOnClickListener(v -> {
+            settingsAuthenticated = false;
+            render();
+        });
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
         TextView title = label(isIndonesian() ? "Pengaturan" : "Settings", 23, true, ink);
@@ -3940,7 +3989,21 @@ public class MainActivity extends Activity {
             });
         addSettingsSection(content, isIndonesian() ? "APLIKASI & KEAMANAN" : "APPS & SECURITY", surface, ink, muted);
         addSettingsRow(content, "▤", isIndonesian() ? "Manajer aplikasi" : "App manager", "", surface, ink, muted, () -> showAppManager());
-        addSettingsRow(content, "●", isIndonesian() ? "Kunci aplikasi" : "App lock", "", surface, ink, muted, () -> setOrChangePin());
+        addSettingsRow(content, "●", isIndonesian() ? "PIN QRierrM" : "QRierrM PIN", "", surface, ink, muted, () -> setOrChangePin());
+        addSettingsRow(content, "🔐", isIndonesian() ? "Kunci menu Pengaturan" : "Lock Settings menu",
+            prefs.isSettingsLockEnabled() ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"),
+            surface, ink, muted, () -> {
+                if (prefs.isSettingsLockEnabled()) {
+                    requestDeviceCredential(4119, isIndonesian()
+                        ? "Verifikasi untuk menonaktifkan kunci Settings" : "Verify to disable Settings lock");
+                } else if (hasSecureDeviceCredential()) {
+                    prefs.setSettingsLockEnabled(true);
+                    settingsAuthenticated = true;
+                    showSettings();
+                } else showMessage(isIndonesian()
+                    ? "Atur PIN, pola, atau sandi layar kunci Android terlebih dahulu."
+                    : "Set a device PIN, pattern or password in Android Settings first.");
+            });
         addSettingsRow(content, "Ⅱ", "Freezer", "", surface, ink, muted, () -> showFreezerLimits());
         addSettingsSection(content, isIndonesian() ? "TAMPILAN GROUP" : "GROUP APPEARANCE", surface, ink, muted);
         LinearLayout groupPreview = new LinearLayout(this);
@@ -4194,7 +4257,9 @@ public class MainActivity extends Activity {
     private void launch(ResolveInfo app) {
         String packageName = app.activityInfo.packageName;
         if (prefs.isAppLocked(packageName)) {
-            promptUnlock(app);
+            pendingLaunchPackage = packageName;
+            requestDeviceCredential(4116, isIndonesian()
+                ? "Buka " + appLabel(app) : "Unlock " + appLabel(app));
             return;
         }
         launchUnlocked(app);
@@ -4216,30 +4281,25 @@ public class MainActivity extends Activity {
     private void toggleAppLock(ResolveInfo app) {
         String packageName = app.activityInfo.packageName;
         if (prefs.isAppLocked(packageName)) {
-            showPinEntry("Enter PIN to unlock this app", pin -> {
-                boolean valid = appLock.verify(pin);
-                java.util.Arrays.fill(pin, (char) 0);
-                if (!valid) { showMessage("Incorrect PIN."); return; }
-                if (!prefs.setAppLocked(packageName, false)) {
-                    showMessage("Could not save the App Lock change.");
-                    return;
-                }
-                showMessage("App Lock disabled for " + app.loadLabel(getPackageManager()) + ".");
-            });
+            pendingUnlockPackage = packageName;
+            requestDeviceCredential(4117, isIndonesian()
+                ? "Verifikasi untuk membuka kunci " + appLabel(app)
+                : "Verify to disable lock for " + appLabel(app));
             return;
         }
-        if (!appLock.hasPin()) {
-            new AlertDialog.Builder(this).setTitle("Create App Lock PIN")
-                .setMessage("Buat PIN terlebih dahulu. App Lock hanya melindungi peluncuran melalui QRierrM.")
-                .setPositiveButton("Set PIN", (d, w) -> setPinThenLock(app))
-                .setNegativeButton("Cancel", null).show();
-        } else {
-            if (!prefs.setAppLocked(packageName, true)) {
-                showMessage("Could not enable App Lock for this application.");
-                return;
-            }
-            appOptions(app);
+        if (!hasSecureDeviceCredential()) {
+            showMessage(isIndonesian()
+                ? "Atur PIN, pola, atau sandi layar kunci Android sebelum mengunci aplikasi."
+                : "Set a device PIN, pattern or password before enabling App Lock.");
+            return;
         }
+        if (!prefs.setAppLocked(packageName, true)) {
+            showMessage(isIndonesian() ? "Tidak dapat mengaktifkan kunci aplikasi." :
+                "Could not enable App Lock for this application.");
+            return;
+        }
+        showMessage((isIndonesian() ? "Kunci perangkat aktif untuk " : "Device lock enabled for ")
+            + appLabel(app) + ".");
     }
 
     private void setPinThenLock(ResolveInfo app) {
@@ -4475,6 +4535,11 @@ public class MainActivity extends Activity {
         catch (Exception e) { showMessage(isIndonesian()
             ? "Android tidak dapat membuka layar penghapusan aplikasi."
             : "Android could not open the system uninstall screen."); }
+    }
+
+    private boolean hasSecureDeviceCredential() {
+        android.app.KeyguardManager keyguard = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        return keyguard != null && keyguard.isKeyguardSecure();
     }
 
     private void requestDeviceCredential(int requestCode, String title) {

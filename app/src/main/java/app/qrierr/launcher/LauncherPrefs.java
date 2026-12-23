@@ -32,6 +32,10 @@ final class LauncherPrefs {
     int tileShape() { return prefs.getInt("tile_shape", 0); }
     void setTileShape(int value) { prefs.edit().putInt("tile_shape", value).apply(); }
     boolean isAppLocked(String packageName) { return prefs.getBoolean("locked_" + packageName, false); }
+    boolean isSettingsLockEnabled() { return prefs.getBoolean("settings_lock_enabled", false); }
+    boolean setSettingsLockEnabled(boolean enabled) {
+        return prefs.edit().putBoolean("settings_lock_enabled", enabled).commit();
+    }
     boolean clearAllAppLocks() {
         SharedPreferences.Editor editor = prefs.edit();
         for (String key : prefs.getAll().keySet()) if (key.startsWith("locked_")) editor.remove(key);
