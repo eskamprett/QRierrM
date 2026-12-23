@@ -5511,7 +5511,7 @@ public class MainActivity extends Activity {
                     pendingAppIconLoads.remove(packageName);
                 }
                 gestureHandler.post(() -> {
-                    if (!isFinishing() && packageName.equals(target.getTag()) && target.getParent() != null) {
+                    if (!isFinishing() && packageName.equals(target.getTag())) {
                         configureAppIcon(target, app, sizeDp);
                     }
                 });
