@@ -11,6 +11,8 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import org.json.JSONObject;
 import org.junit.Rule;
@@ -81,4 +83,46 @@ public class ThemeArchiveTest {
             assertFalse(destination.exists());
         }
     }
+
+    @Test public void importRejectsTraversalAndCleansStagingDirectory() throws Exception {
+        File archive = new File(temporary.getRoot(), "traversal.theme");
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(archive))) {
+            zip.putNextEntry(new ZipEntry("manifest.json"));
+            zip.write(new JSONObject().put("format", "qrierrm-theme").put("version", 1)
+                    .put("name", "Bad").put("settings", new JSONObject())
+                    .put("iconMappings", new JSONObject()).put("assets", new org.json.JSONArray())
+                    .toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("../escape.png"));
+            zip.write(new byte[]{1, 2, 3});
+            zip.closeEntry();
+        }
+        File destination = new File(temporary.getRoot(), "Traversal");
+        File staging = new File(temporary.getRoot(), "Traversal.importing");
+        try {
+            ThemeArchive.importTheme(archive, destination);
+            fail("Expected traversal entry to be rejected.");
+        } catch (IOException expected) {
+            assertFalse(destination.exists());
+            assertFalse(staging.exists());
+            assertFalse(new File(temporary.getRoot().getParentFile(), "escape.png").exists());
+        }
+    }
+
+    @Test public void exportPreservesExistingArchiveWhenRecoveryBackupExists() throws Exception {
+        File output = new File(temporary.getRoot(), "Existing" + ThemeArchive.EXTENSION);
+        File backup = new File(temporary.getRoot(), output.getName() + ".previous");
+        try (FileOutputStream out = new FileOutputStream(output)) { out.write("original".getBytes()); }
+        try (FileOutputStream out = new FileOutputStream(backup)) { out.write("recovery".getBytes()); }
+        try {
+            ThemeArchive.exportTheme(output, "Replacement", new JSONObject(), new JSONObject(),
+                    Collections.emptyMap());
+            fail("Expected stale recovery backup to block export.");
+        } catch (IOException expected) {
+            assertEquals("original", new String(java.nio.file.Files.readAllBytes(output.toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8));
+            assertTrue(backup.isFile());
+        }
+    }
+
 }
