@@ -54,20 +54,22 @@ final class AppLock {
         try {
             String saltText = store.getString("pin_salt", null);
             String hashText = store.getString("pin_hash", null);
-            if (saltText == null || hashText == null) return false;
-            byte[] expected = Base64.decode(hashText, Base64.NO_WRAP);
-            byte[] salt = Base64.decode(saltText, Base64.NO_WRAP);
-            byte[] actual = null;
-            try {
-                if (salt.length != 16 || expected.length != KEY_BITS / 8) return false;
-                actual = derive(pin, salt);
-                int diff = 0;
-                for (int i = 0; i < expected.length; i++) diff |= expected[i] ^ actual[i];
-                valid = diff == 0;
-            } finally {
-                java.util.Arrays.fill(expected, (byte) 0);
-                java.util.Arrays.fill(salt, (byte) 0);
-                if (actual != null) java.util.Arrays.fill(actual, (byte) 0);
+            if (saltText != null && hashText != null) {
+                byte[] expected = Base64.decode(hashText, Base64.NO_WRAP);
+                byte[] salt = Base64.decode(saltText, Base64.NO_WRAP);
+                byte[] actual = null;
+                try {
+                    if (salt.length == 16 && expected.length == KEY_BITS / 8) {
+                        actual = derive(pin, salt);
+                        int diff = 0;
+                        for (int i = 0; i < expected.length; i++) diff |= expected[i] ^ actual[i];
+                        valid = diff == 0;
+                    }
+                } finally {
+                    java.util.Arrays.fill(expected, (byte) 0);
+                    java.util.Arrays.fill(salt, (byte) 0);
+                    if (actual != null) java.util.Arrays.fill(actual, (byte) 0);
+                }
             }
         } catch (Exception ignored) {
             valid = false;
