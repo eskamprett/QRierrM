@@ -2403,13 +2403,14 @@ public class MainActivity extends Activity {
         }
     }
 
+    private interface ColorChangeListener { void onColorChanged(int color); }
+
     private final class ColorWheelView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float hue = 32f;
         private float saturation = 0.32f;
         private float centerX, centerY, radius;
         private int color = Color.HSVToColor(new float[]{hue, saturation, 0.9f});
-        interface ColorChangeListener { void onColorChanged(int color); }
         private ColorChangeListener listener;
 
         ColorWheelView(android.content.Context context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
