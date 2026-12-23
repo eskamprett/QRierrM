@@ -640,7 +640,7 @@ public class MainActivity extends Activity {
         LinearLayout pages = new LinearLayout(this);
         pages.setOrientation(LinearLayout.HORIZONTAL);
         int pageWidth = getResources().getDisplayMetrics().widthPixels - dp(36);
-        // Keep the three-page starter layout, then grow pages as shortcuts are added.
+        // Start with one empty workspace page and grow it as apps are dropped.
         int pageCount = homePageCount();
         for (ResolveInfo app : pinned) pageCount = Math.max(pageCount, homePageFor(app.activityInfo.packageName) + 1);
         for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
@@ -1458,9 +1458,12 @@ public class MainActivity extends Activity {
                 long held = event.getEventTime() - downTime[0];
                 dragging[0] = false;
                 if (!wasDragging && event.getAction() == android.view.MotionEvent.ACTION_UP) {
-                    View parent = (View) view.getParent();
-                    if (held >= android.view.ViewConfiguration.getLongPressTimeout()) parent.performLongClick();
-                    else launch(app);
+                    if (held >= android.view.ViewConfiguration.getLongPressTimeout()) {
+                        if (!view.performLongClick()) {
+                            View parent = (View) view.getParent();
+                            parent.performLongClick();
+                        }
+                    } else launch(app);
                 }
                 return true;
             }
