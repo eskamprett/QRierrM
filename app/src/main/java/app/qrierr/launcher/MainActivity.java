@@ -1022,15 +1022,17 @@ public class MainActivity extends Activity {
                                 return;
                             }
                         }
-                        boolean wasDocked = prefs.dockFolders().contains(folder);
-                        for (String pkg : prefs.packagesInFolder(folder)) prefs.setFolderFor(pkg, next);
-                        prefs.setFolderInDock(folder, false);
-                        if (wasDocked) prefs.setFolderInDock(next, true);
+                        if (!prefs.renameFolder(folder, next)) {
+                            showMessage("Could not save the folder rename. Existing folder data was preserved.");
+                            return;
+                        }
                         render();
                     }).setNegativeButton("Cancel", null).show();
             } else {
-                for (String pkg : prefs.packagesInFolder(folder)) prefs.setFolderFor(pkg, "");
-                prefs.setFolderInDock(folder, false);
+                if (!prefs.deleteFolder(folder)) {
+                    showMessage("Could not delete the folder. Existing folder data was preserved.");
+                    return;
+                }
                 render();
             }
         }).show();
