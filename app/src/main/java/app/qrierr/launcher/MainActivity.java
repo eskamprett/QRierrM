@@ -1334,7 +1334,7 @@ public class MainActivity extends Activity {
 
             for (java.util.Iterator<String> keys = mappings.keys(); keys.hasNext();) {
                 String packageName = keys.next();
-                if (!packageName.matches("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+"))
+                if (!packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
                     throw new java.io.IOException("Theme contains an invalid application package name.");
                 String relative = mappings.optString(packageName, "");
                 File source = new File(directory, relative).getCanonicalFile();
