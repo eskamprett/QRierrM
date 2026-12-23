@@ -1457,20 +1457,35 @@ public class MainActivity extends Activity {
     }
 
     private void showWallpaperSettings() {
-        String[] actions = isIndonesian()
-            ? new String[]{"Pilih wallpaper dari galeri", "Atur opacity lapisan gelap", "Hapus wallpaper"}
-            : new String[]{"Choose wallpaper from gallery", "Adjust dark overlay opacity", "Clear wallpaper"};
-        new AlertDialog.Builder(this).setTitle("Wallpaper").setItems(actions, (d, which) -> {
-            if (which == 0) {
+        showingSettings = true;
+        showingAppManager = false;
+        int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(20), dp(18), dp(12));
+        root.setBackgroundColor(page);
+        screenRoot = new FrameLayout(this);
+        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(screenRoot);
+        TextView header = label("‹      Wallpaper", 22, true, ink);
+        header.setPadding(0, 0, 0, dp(18));
+        header.setOnClickListener(v -> showSettings());
+        root.addView(header);
+        addSettingsRow(root, "▧", isIndonesian() ? "Pilih gambar" : "Choose image",
+            prefs.wallpaperUri() == null ? (isIndonesian() ? "Tidak ada" : "None") : (isIndonesian() ? "Terpasang" : "Applied"),
+            page, ink, ink, () -> {
                 Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 pick.addCategory(Intent.CATEGORY_OPENABLE);
                 pick.setType("image/*");
                 pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
                 try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
                 catch (Exception e) { showMessage("No compatible image picker is available."); }
-            } else if (which == 1) adjustWallpaperDim();
-            else { prefs.setWallpaperUri(null); prefs.setWallpaperDimOpacity(0); render(); }
-        }).show();
+            });
+        addSettingsRow(root, "◐", isIndonesian() ? "Kecerahan lapisan" : "Dim overlay",
+            prefs.wallpaperDimOpacity() + "%", page, ink, ink, () -> adjustWallpaperDim());
+        addSettingsRow(root, "×", isIndonesian() ? "Hapus wallpaper" : "Clear wallpaper", "",
+            page, ink, ink, () -> { prefs.setWallpaperUri(null); prefs.setWallpaperDimOpacity(0); render(); showWallpaperSettings(); });
     }
 
     private void adjustWallpaperDim() {
