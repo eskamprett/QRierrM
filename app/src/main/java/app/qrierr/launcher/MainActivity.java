@@ -1244,15 +1244,23 @@ public class MainActivity extends Activity {
             android.net.Uri uri = android.net.Uri.parse(saved);
             Drawable image;
             if (isSvgUri(uri)) {
-                SVG svg = SVG.getFromInputStream(getContentResolver().openInputStream(uri));
+                SVG svg;
+                try (java.io.InputStream stream = getContentResolver().openInputStream(uri)) {
+                    if (stream == null) throw new java.io.IOException("Wallpaper stream is unavailable.");
+                    svg = SVG.getFromInputStream(stream);
+                }
+                if (svg == null) throw new java.io.IOException("The selected SVG wallpaper is invalid.");
                 image = new PictureDrawable(svg.renderToPicture());
                 root.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
             } else {
                 android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
                 bounds.inJustDecodeBounds = true;
                 try (java.io.InputStream probe = getContentResolver().openInputStream(uri)) {
+                    if (probe == null) throw new java.io.IOException("Wallpaper stream is unavailable.");
                     android.graphics.BitmapFactory.decodeStream(probe, null, bounds);
                 }
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
+                    throw new java.io.IOException("The selected wallpaper is not a supported image.");
                 int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels * 2);
                 int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels * 2);
                 int sample = 1;
@@ -1261,15 +1269,21 @@ public class MainActivity extends Activity {
                 options.inSampleSize = sample;
                 android.graphics.Bitmap bitmap;
                 try (java.io.InputStream stream = getContentResolver().openInputStream(uri)) {
+                    if (stream == null) throw new java.io.IOException("Wallpaper stream is unavailable.");
                     bitmap = android.graphics.BitmapFactory.decodeStream(stream, null, options);
                 }
-                if (bitmap == null) return;
+                if (bitmap == null) throw new java.io.IOException("The selected wallpaper could not be decoded.");
                 image = new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
             }
             ColorDrawable shade = new ColorDrawable(Color.BLACK);
             shade.setAlpha(prefs.wallpaperDimOpacity() * 255 / 100);
             root.setBackground(new LayerDrawable(new Drawable[]{image, shade}));
-        } catch (Exception ignored) {}
+        } catch (Exception error) {
+            android.widget.Toast.makeText(this,
+                isIndonesian() ? "Wallpaper tidak dapat dimuat. Periksa izin akses atau file gambar." :
+                    "Wallpaper could not be loaded. Check its access permission or image file.",
+                android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     private void addBottomMenuButton() {
