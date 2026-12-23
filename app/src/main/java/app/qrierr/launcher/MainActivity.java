@@ -89,6 +89,7 @@ public class MainActivity extends Activity {
     private boolean showingHiddenSimpleApps;
     private long hiddenControlFirstTap;
     private boolean pendingLockWallpaper;
+    private AlertDialog appOptionsDialog;
     private final android.os.Handler gestureHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean wallpaperPickerForLock;
     private static final int PICK_LOCK_WALLPAPER_REQUEST = 4105;
@@ -2819,30 +2820,74 @@ public class MainActivity extends Activity {
     private boolean isIndonesian() { return "id".equals(prefs.language()); }
 
     private void appOptions(ResolveInfo app) {
-        String lockAction = prefs.isAppLocked(app.activityInfo.packageName) ? (isIndonesian() ? "Buka kunci di QRierrM" : "Unlock in QRierrM") : (isIndonesian() ? "Kunci di QRierrM" : "Lock in QRierrM");
-        String hideAction = prefs.isHidden(app.activityInfo.packageName) ? (isIndonesian() ? "Tampilkan di QRierrM" : "Show in QRierrM") : (isIndonesian() ? "Sembunyikan dari QRierrM" : "Hide from QRierrM");
+        String packageName = app.activityInfo.packageName;
         boolean fullMode = !LauncherPrefs.SIMPLE.equals(prefs.mode());
-        String[] appActions = fullMode
-            ? (isIndonesian()
-                ? new String[]{"Buka", "Tambahkan ke Home", "Tambahkan ke Dock", "Tambahkan ke Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Buka pembekuan" : "Bekukan"), lockAction, "Uninstall", "Info aplikasi"}
-                : new String[]{"Open", "Add to Home", "Add to Dock", "Add to Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Unfreeze" : "Freeze"), lockAction, "Uninstall", "App info"})
-            : (isIndonesian()
-                ? new String[]{"Buka", "Tambahkan ke Dock", "Tambahkan ke Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Buka pembekuan" : "Bekukan"), lockAction, "Uninstall", "Info aplikasi"}
-                : new String[]{"Open", "Add to Dock", "Add to Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Unfreeze" : "Freeze"), lockAction, "Uninstall", "App info"});
-        new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(appActions, (d, which) -> {
-            if (which == 0) launch(app);
-            else if (fullMode && which == 1) addPackageToHome(app.activityInfo.packageName);
-            else if (which == (fullMode ? 2 : 1)) { addToDock(app.activityInfo.packageName); render(); }
-            else if (which == (fullMode ? 3 : 2)) addToFolder(app);
-            else {
-                int action = which - (fullMode ? 2 : 1);
-                if (action == 2) { prefs.setHidden(app.activityInfo.packageName, !prefs.isHidden(app.activityInfo.packageName)); render(); }
-                else if (action == 3) openFreezeControls(app);
-                else if (action == 4) toggleAppLock(app);
-                else if (action == 5) requestUninstall(app);
-                else if (action == 6) openAppInfo(app);
+        java.util.List<String> actions = new ArrayList<>();
+        java.util.List<Runnable> handlers = new ArrayList<>();
+        actions.add(isIndonesian() ? "Buka" : "Open");
+        handlers.add(() -> launch(app));
+        if (fullMode) {
+            actions.add(isIndonesian() ? "Tambahkan ke Home" : "Add to Home");
+            handlers.add(() -> addPackageToHome(packageName));
+        }
+        actions.add(isIndonesian() ? "Tambahkan ke Dock" : "Add to Dock");
+        handlers.add(() -> addToDock(packageName));
+        actions.add(isIndonesian() ? "Jadikan Group" : "Add to Group");
+        handlers.add(() -> addToFolder(app));
+        actions.add(prefs.isHidden(packageName)
+            ? (isIndonesian() ? "Tampilkan" : "Unhide")
+            : (isIndonesian() ? "Hide" : "Hide"));
+        handlers.add(() -> { prefs.setHidden(packageName, !prefs.isHidden(packageName)); render(); });
+        actions.add(isPackageFrozen(packageName)
+            ? (isIndonesian() ? "Buka pembekuan" : "Unfreeze")
+            : (isIndonesian() ? "Freeze" : "Freeze"));
+        handlers.add(() -> openFreezeControls(app));
+        actions.add(prefs.isAppLocked(packageName)
+            ? (isIndonesian() ? "Buka kunci di QRierrM" : "Unlock in QRierrM")
+            : (isIndonesian() ? "Kunci di QRierrM" : "Lock in QRierrM"));
+        handlers.add(() -> toggleAppLock(app));
+        actions.add(isIndonesian() ? "Uninstall" : "Uninstall");
+        handlers.add(() -> requestUninstall(app));
+        actions.add(isIndonesian() ? "Info aplikasi" : "App info");
+        handlers.add(() -> openAppInfo(app));
+
+        int surface = prefs.isDark() ? Color.rgb(35,31,28) : Color.rgb(250,248,245);
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(40,34,29);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(14), dp(18), dp(14));
+        GradientDrawable panelBg = round(surface, 22);
+        panelBg.setStroke(dp(1), ACCENT);
+        panel.setBackground(panelBg);
+        TextView title = label(appLabel(app), 18, true, ACCENT);
+        title.setPadding(dp(4), dp(2), dp(4), dp(10));
+        panel.addView(title);
+        for (int i = 0; i < actions.size(); i++) {
+            final Runnable handler = handlers.get(i);
+            TextView row = label(actions.get(i), 15, true, ink);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(14), dp(11), dp(14), dp(11));
+            GradientDrawable rowBg = round(prefs.isDark() ? Color.rgb(44,39,35) : Color.WHITE, 13);
+            rowBg.setStroke(dp(1), ACCENT);
+            row.setBackground(rowBg);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(5);
+            panel.addView(row, lp);
+            row.setOnClickListener(v -> {
+                if (appOptionsDialog != null) appOptionsDialog.dismiss();
+                handler.run();
+            });
+        }
+        appOptionsDialog = new AlertDialog.Builder(this).setView(panel).create();
+        appOptionsDialog.setOnShowListener(d -> {
+            if (appOptionsDialog.getWindow() != null) {
+                appOptionsDialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+                appOptionsDialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(420)),
+                    Math.min(getResources().getDisplayMetrics().heightPixels - dp(80), dp(640)));
+                appOptionsDialog.getWindow().setGravity(Gravity.BOTTOM);
             }
-        }).show();
+        });
+        appOptionsDialog.show();
     }
 
     private void launch(ResolveInfo app) {
