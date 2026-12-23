@@ -1146,7 +1146,9 @@ public class MainActivity extends Activity {
             dockTitle.setPadding(0, dp(5), 0, dp(3));
             root.addView(dockTitle);
             LinearLayout dockRow = new LinearLayout(this);
-            for (String folder : dock) {
+            java.util.List<String> dockNames = new java.util.ArrayList<>(dock);
+            Collections.sort(dockNames, String.CASE_INSENSITIVE_ORDER);
+            for (String folder : dockNames) {
                 if (!folders.contains(folder)) continue;
                 TextView item = label("▣\n" + folder, 11, true, foreground);
                 item.setGravity(Gravity.CENTER);
@@ -1254,7 +1256,13 @@ public class MainActivity extends Activity {
             new AlertDialog.Builder(this).setTitle(selected.loadLabel(getPackageManager()))
                 .setItems(new String[]{isIndonesian() ? "Buka" : "Open", isIndonesian() ? "Keluarkan dari folder" : "Remove from folder", isIndonesian() ? "Opsi aplikasi" : "App options"}, (d, which) -> {
                     if (which == 0) launch(selected);
-                    else if (which == 1) { prefs.setFolderFor(selected.activityInfo.packageName, ""); render(); }
+                    else if (which == 1) {
+                        if (!prefs.setFolderFor(selected.activityInfo.packageName, "")) {
+                            showMessage("Could not remove the app from its folder.");
+                            return;
+                        }
+                        render();
+                    }
                     else appOptions(selected);
                 }).show();
             return true;
@@ -1270,7 +1278,13 @@ public class MainActivity extends Activity {
             isIndonesian() ? "Hapus folder dan keluarkan aplikasi" : "Delete folder and move apps out"
         };
         new AlertDialog.Builder(this).setTitle(folder).setItems(actions, (d, which) -> {
-            if (which == 0) { prefs.setFolderInDock(folder, !docked); render(); }
+            if (which == 0) {
+                if (!prefs.setFolderInDock(folder, !docked)) {
+                    showMessage("Could not update Dock membership.");
+                    return;
+                }
+                render();
+            }
             else if (which == 1) {
                 EditText input = new EditText(this); input.setText(folder);
                 new AlertDialog.Builder(this).setTitle("Rename folder").setView(input)
