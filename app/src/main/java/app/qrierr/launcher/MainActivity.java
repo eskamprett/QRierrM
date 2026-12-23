@@ -3197,7 +3197,7 @@ public class MainActivity extends Activity {
         HorizontalScrollView dockScroll = new HorizontalScrollView(this);
         dockScroll.setHorizontalScrollBarEnabled(false);
         dockScroll.setFillViewport(true);
-        dockScroll.addView(dock, new HorizontalScrollView.LayoutParams(-2, -2));
+        dockScroll.addView(dock, new ViewGroup.LayoutParams(-2, -2));
         dockScroll.setOnDragListener((target, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP
                     && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
