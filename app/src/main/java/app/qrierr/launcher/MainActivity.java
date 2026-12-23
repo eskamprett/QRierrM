@@ -445,7 +445,6 @@ public class MainActivity extends Activity {
         root.setOnLongClickListener(v -> { showActions(); return true; });
         loadApps();
         // Complete/Extended search belongs to the app drawer, not the home workspace.
-        renderFolderDockRows();
         if (simpleMode) renderSimple(foreground, background);
         else renderFull(foreground, background);
         renderAppDock();
@@ -1928,11 +1927,8 @@ public class MainActivity extends Activity {
             ResolveInfo app = findApp(packageName);
             if (app == null) continue;
             ImageView icon = appIcon(app, Math.min(prefs.iconSizeDp(), 56));
-            attachAppDragGesture(icon, app);
-            icon.setOnClickListener(v -> {
-                if (LauncherPrefs.SIMPLE.equals(prefs.mode())) appOptions(app);
-                else launch(app);
-            });
+            if (!LauncherPrefs.SIMPLE.equals(prefs.mode())) attachAppDragGesture(icon, app);
+            icon.setOnClickListener(v -> launch(app));
             icon.setOnLongClickListener(v -> {
                 new AlertDialog.Builder(this).setTitle(appLabel(app))
                     .setItems(new String[]{isIndonesian() ? "Hapus dari Dock" : "Remove from Dock",
@@ -1953,8 +1949,9 @@ public class MainActivity extends Activity {
             dock.addView(icon, new LinearLayout.LayoutParams(dp(Math.min(prefs.iconSizeDp(), 56)), dp(Math.min(prefs.iconSizeDp(), 56))));
         }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(6);
-        root.addView(dock, Math.max(0, root.getChildCount() - 1), params);
+        params.topMargin = dp(6);
+        params.bottomMargin = dp(2);
+        root.addView(dock, params);
     }
 
     private java.util.List<String> orderedDockApps() {
@@ -3298,11 +3295,14 @@ public class MainActivity extends Activity {
             }
             bindAppIcon(icon, app, iconSize);
             name.setText(appLabel(app));
-            cell.setOnClickListener(v -> {
-                if (LauncherPrefs.SIMPLE.equals(prefs.mode())) appOptions(app);
-                else launch(app);
+            cell.setOnClickListener(v -> launch(app));
+            cell.setOnLongClickListener(v -> {
+                if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+                    appOptions(app);
+                    return true;
+                }
+                return startAppDrag(cell, app);
             });
-            cell.setOnLongClickListener(v -> startAppDrag(cell, app));
             cell.setOnDragListener((v, event) -> {
                 if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                         && event.getClipData().getItemCount() > 0) {
