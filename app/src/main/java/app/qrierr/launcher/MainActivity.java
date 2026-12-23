@@ -537,10 +537,14 @@ public class MainActivity extends Activity {
                     cell.setOnLongClickListener(v -> {
                         new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager()))
                             .setItems(new String[]{isIndonesian() ? "Buka" : "Open",
+                                isIndonesian() ? "Pindah ke kiri/atas" : "Move earlier",
+                                isIndonesian() ? "Pindah ke kanan/bawah" : "Move later",
                                 isIndonesian() ? "Hapus dari Home" : "Remove from Home",
                                 isIndonesian() ? "Opsi aplikasi" : "App options"}, (dialog, which) -> {
                                 if (which == 0) launch(app);
-                                else if (which == 1) removePackageFromHome(app.activityInfo.packageName);
+                                else if (which == 1) moveHomePackage(app.activityInfo.packageName, -1);
+                                else if (which == 2) moveHomePackage(app.activityInfo.packageName, 1);
+                                else if (which == 3) removePackageFromHome(app.activityInfo.packageName);
                                 else appOptions(app);
                             }).show();
                         return true;
