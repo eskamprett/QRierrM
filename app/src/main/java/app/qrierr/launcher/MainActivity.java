@@ -1599,7 +1599,12 @@ public class MainActivity extends Activity {
         visibleApps.clear();
         Intent query = new Intent(Intent.ACTION_MAIN, null);
         query.addCategory(Intent.CATEGORY_LAUNCHER);
-        apps.addAll(getPackageManager().queryIntentActivities(query, 0));
+        try {
+            apps.addAll(getPackageManager().queryIntentActivities(query, 0));
+        } catch (Exception error) {
+            android.util.Log.e("QRierrM", "Could not query launchable applications.", error);
+            showMessage(isIndonesian() ? "Daftar aplikasi tidak dapat dimuat." : "Could not load the application list.");
+        }
         java.util.Set<String> installedPackages = new java.util.HashSet<>();
         for (ResolveInfo app : apps) installedPackages.add(app.activityInfo.packageName);
         if (!prefs.pruneMissingFolderPackages(installedPackages)) {
@@ -4165,6 +4170,7 @@ public class MainActivity extends Activity {
             choices.addView(card, lp);
             card.setOnClickListener(v -> {
                 prefs.setMode(simple ? LauncherPrefs.SIMPLE : LauncherPrefs.COMPLETE);
+                settingsAuthenticated = false;
                 showingSettings = false;
                 showingAppManager = false;
                 settingsSubpage = "";
@@ -4876,7 +4882,7 @@ public class MainActivity extends Activity {
                     image.setImageDrawable(drawable);
                     if (drawable instanceof AnimatedImageDrawable) ((AnimatedImageDrawable) drawable).start();
                 } else image.setImageURI(uri);
-            } catch (Exception e) { image.setImageDrawable(app.loadIcon(getPackageManager())); }
+            } catch (Exception e) { image.setImageDrawable(safeAppIcon(app)); }
         } else {
             String packageName = app.activityInfo.packageName;
             Drawable.ConstantState cached = appIconCache.get(packageName);
@@ -4968,12 +4974,25 @@ public class MainActivity extends Activity {
     }
 
     private String appLabel(ResolveInfo app) {
+        if (app == null || app.activityInfo == null) return "";
         String packageName = app.activityInfo.packageName;
         String cached = appLabelCache.get(packageName);
         if (cached != null) return cached;
-        String label = app.loadLabel(getPackageManager()).toString();
+        String label;
+        try {
+            CharSequence loaded = app.loadLabel(getPackageManager());
+            label = loaded == null ? packageName : loaded.toString();
+        } catch (Exception ignored) { label = packageName; }
         appLabelCache.put(packageName, label);
         return label;
+    }
+
+    private Drawable safeAppIcon(ResolveInfo app) {
+        try {
+            Drawable icon = app == null ? null : app.loadIcon(getPackageManager());
+            if (icon != null) return icon;
+        } catch (Exception ignored) { }
+        return getDrawable(android.R.drawable.sym_def_app_icon);
     }
 
     private void bindAppIcon(ImageView image, ResolveInfo app, int sizeDp) {
