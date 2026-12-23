@@ -288,11 +288,17 @@ public class MainActivity extends Activity {
                     int flags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
                     if (flags == 0) throw new SecurityException("No read permission.");
                     getContentResolver().takePersistableUriPermission(uri, flags);
+                    String mime = getContentResolver().getType(uri);
+                    if (mime != null && !"image/png".equalsIgnoreCase(mime))
+                        throw new java.io.IOException("Only PNG border images are supported.");
+                    android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                    bounds.inJustDecodeBounds = true;
                     try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
-                        android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeStream(input);
-                        if (bitmap == null || bitmap.getWidth() > 2048 || bitmap.getHeight() > 2048)
-                            throw new java.io.IOException("Invalid PNG border image.");
+                        android.graphics.BitmapFactory.decodeStream(input, null, bounds);
                     }
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0
+                            || bounds.outWidth > 4096 || bounds.outHeight > 4096)
+                        throw new java.io.IOException("Invalid PNG border image dimensions.");
                     if (!prefs.setIconBorderImageUri(uri.toString())) throw new java.io.IOException("Could not save border.");
                     cachedBorderUri = null; cachedBorderBitmap = null;
                     render();
@@ -2849,19 +2855,18 @@ public class MainActivity extends Activity {
         if (uri.equals(cachedBorderUri)) return cachedBorderBitmap;
         cachedBorderUri = uri;
         cachedBorderBitmap = null;
-        try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(uri))) {
-            android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeStream(input);
-            if (bitmap != null) {
-                int max = Math.max(bitmap.getWidth(), bitmap.getHeight());
-                if (max > 512) {
-                    float scale = 512f / max;
-                    android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(bitmap,
-                        Math.max(1, Math.round(bitmap.getWidth() * scale)),
-                        Math.max(1, Math.round(bitmap.getHeight() * scale)), true);
-                    if (scaled != bitmap) bitmap.recycle();
-                    bitmap = scaled;
-                }
-                cachedBorderBitmap = bitmap;
+        try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(uri))) {
+                android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth > 4096 || bounds.outHeight > 4096)
+                return null;
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inSampleSize = Math.max(1, (int) Math.ceil(Math.max(bounds.outWidth, bounds.outHeight) / 512.0));
+            try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(uri))) {
+                cachedBorderBitmap = android.graphics.BitmapFactory.decodeStream(input, null, options);
             }
         } catch (Exception ignored) { }
         return cachedBorderBitmap;
