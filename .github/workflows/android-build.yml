@@ -1,5 +1,5 @@
 name: Android build
-# Keep this workflow active for the launcher-completion branch.
+# Run launcher completion validation after the latest UI and settings changes.
 
 on:
   push:
