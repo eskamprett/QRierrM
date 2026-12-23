@@ -1678,13 +1678,20 @@ public class MainActivity extends Activity {
 
     private void renderAppDock() {
         java.util.Set<String> docked = prefs.dockApps();
-        if (docked.isEmpty()) return;
         LinearLayout dock = new LinearLayout(this);
         dock.setGravity(Gravity.CENTER);
         dock.setOrientation(LinearLayout.HORIZONTAL);
         dock.setPadding(dp(6), dp(5), dp(6), dp(5));
         dock.setBackground(round(prefs.isDark() ? Color.rgb(37,33,29) : Color.rgb(235,229,221), 20));
         java.util.List<String> names = orderedDockApps();
+        if (names.isEmpty()) {
+            ImageView add = new ImageView(this);
+            add.setImageResource(android.R.drawable.ic_input_add);
+            add.setColorFilter(ACCENT);
+            add.setPadding(dp(12), dp(12), dp(12), dp(12));
+            add.setContentDescription("Add app to Dock by dragging");
+            dock.addView(add, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        }
         for (String packageName : names) {
             ResolveInfo app = findApp(packageName);
             if (app == null) continue;
