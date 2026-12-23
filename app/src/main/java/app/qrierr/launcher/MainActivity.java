@@ -448,10 +448,6 @@ public class MainActivity extends Activity {
     private void addPackageToHome(String packageName) {
         if (findApp(packageName) == null) return;
         java.util.Set<String> pinned = homePackages();
-        if (!pinned.contains(packageName) && pinned.size() >= 36) {
-            showMessage("Home currently supports up to 36 app shortcuts across its three pages.");
-            return;
-        }
         if (pinned.add(packageName)) {
             getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit().putStringSet("home_apps", pinned).apply();
             render();
@@ -477,7 +473,9 @@ public class MainActivity extends Activity {
         LinearLayout pages = new LinearLayout(this);
         pages.setOrientation(LinearLayout.HORIZONTAL);
         int pageWidth = getResources().getDisplayMetrics().widthPixels - dp(36);
-        for (int pageIndex = 0; pageIndex < 3; pageIndex++) {
+        // Keep the three-page starter layout, then grow pages as shortcuts are added.
+        int pageCount = Math.max(3, (pinned.size() + 11) / 12);
+        for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
             LinearLayout page = new LinearLayout(this);
             page.setOrientation(LinearLayout.VERTICAL);
             page.setPadding(dp(4), dp(8), dp(4), dp(64));
@@ -513,7 +511,7 @@ public class MainActivity extends Activity {
                 }
                 page.addView(row, new LinearLayout.LayoutParams(-1, -2));
             }
-            TextView pageLabel = label((pageIndex + 1) + " / 3", 10, false, ACCENT);
+            TextView pageLabel = label((pageIndex + 1) + " / " + pageCount, 10, false, ACCENT);
             pageLabel.setGravity(Gravity.CENTER);
             page.addView(pageLabel);
             pages.addView(page, new LinearLayout.LayoutParams(pageWidth, -1));
