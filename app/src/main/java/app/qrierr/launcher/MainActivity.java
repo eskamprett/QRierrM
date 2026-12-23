@@ -2384,21 +2384,71 @@ public class MainActivity extends Activity {
         showingSettings = true;
         showingAppManager = false;
         int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int surface = prefs.isDark() ? Color.rgb(39,35,31) : Color.WHITE;
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
         int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(20), dp(18), dp(12));
+        root.setPadding(dp(18), dp(16), dp(18), dp(12));
         root.setBackgroundColor(page);
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
         TextView header = label("‹      " + (isIndonesian() ? "Ikon" : "Icons"), 22, true, ink);
-        header.setPadding(0, 0, 0, dp(18));
+        header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
         root.addView(header);
+
+        ScrollView iconScroll = new ScrollView(this);
+        iconScroll.setFillViewport(false);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(0, 0, 0, dp(12));
+        iconScroll.addView(content, new ViewGroup.LayoutParams(-1, -2));
+
+        addSettingsSection(content, isIndonesian() ? "PRATINJAU" : "PREVIEW", surface, ink, muted);
+        LinearLayout previews = new LinearLayout(this);
+        previews.setOrientation(LinearLayout.HORIZONTAL);
+        previews.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout iconColumn = new LinearLayout(this);
+        iconColumn.setOrientation(LinearLayout.VERTICAL);
+        iconColumn.setGravity(Gravity.CENTER);
+        iconColumn.setPadding(dp(8), dp(8), dp(8), dp(8));
+        iconColumn.setBackground(round(surface, 14));
+        ImageView iconPreview = new ImageView(this);
+        ResolveInfo sample = apps.isEmpty() ? null : apps.get(0);
+        if (sample != null) configureAppIcon(iconPreview, sample, Math.min(64, prefs.iconSizeDp()));
+        iconColumn.addView(iconPreview, new LinearLayout.LayoutParams(dp(68), dp(68)));
+        TextView iconCaption = label(isIndonesian() ? "Ikon" : "Icon", 12, true, ink);
+        iconCaption.setPadding(0, dp(5), 0, 0);
+        iconColumn.addView(iconCaption);
+
+        LinearLayout groupColumn = new LinearLayout(this);
+        groupColumn.setOrientation(LinearLayout.VERTICAL);
+        groupColumn.setGravity(Gravity.CENTER);
+        groupColumn.setPadding(dp(8), dp(8), dp(8), dp(8));
+        groupColumn.setBackground(round(surface, 14));
+        FrameLayout groupPreview = new FrameLayout(this);
+        groupPreview.setBackground(round(prefs.isDark() ? Color.rgb(48,43,39) : Color.rgb(235,229,221), 12));
+        LinearLayout.LayoutParams groupPreviewLp = new LinearLayout.LayoutParams(dp(68), dp(68));
+        groupColumn.addView(groupPreview, groupPreviewLp);
+        boolean stackGroups = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getBoolean("group_stack_style", false);
+        TextView groupCaption = label(isIndonesian() ? "Group" : "Group", 12, true, ink);
+        groupCaption.setPadding(0, dp(5), 0, 0);
+        groupColumn.addView(groupCaption);
+        populateGroupStylePreview(groupPreview, stackGroups, ink);
+        LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        previewLp.rightMargin = dp(5);
+        previews.addView(iconColumn, previewLp);
+        LinearLayout.LayoutParams groupLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        groupLp.leftMargin = dp(5);
+        previews.addView(groupColumn, groupLp);
+        content.addView(previews);
+
+        addSettingsSection(content, isIndonesian() ? "UKURAN & GAYA IKON" : "ICON SIZE & STYLE", surface, ink, muted);
         TextView sizeLabel = label((isIndonesian() ? "Ukuran ikon: " : "Icon size: ") + prefs.iconSizeDp() + " dp", 15, true, ink);
-        root.addView(sizeLabel);
+        content.addView(sizeLabel);
         SeekBar size = new SeekBar(this);
         size.setMax(72);
         size.setProgress(prefs.iconSizeDp() - 24);
@@ -2409,22 +2459,61 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
                 prefs.setIconSizeDp(bar.getProgress() + 24);
-                render();
                 showIconSettings();
             }
         });
-        root.addView(size);
-        addSettingsRow(root, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape",
-            new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], page, ink, ink,
+        content.addView(size);
+        addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape",
+            new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted,
             () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); showIconSettings(); });
-        boolean stackGroups = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
-            .getBoolean("group_stack_style", false);
-        addSettingsRow(root, "▣", isIndonesian() ? "Gaya ikon group" : "Group icon style",
-            stackGroups ? "Stack" : "Grid", page, ink, muted, () -> {
-                getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
-                    .putBoolean("group_stack_style", !stackGroups).apply();
-                showIconSettings();
-            });
+
+        LinearLayout groupStyleRow = new LinearLayout(this);
+        groupStyleRow.setGravity(Gravity.CENTER_VERTICAL);
+        groupStyleRow.setPadding(dp(14), dp(11), dp(12), dp(11));
+        groupStyleRow.setBackground(round(surface, 15));
+        TextView groupGlyph = label("▣", 20, true, ACCENT);
+        groupGlyph.setGravity(Gravity.CENTER);
+        groupStyleRow.addView(groupGlyph, new LinearLayout.LayoutParams(dp(34), dp(40)));
+        LinearLayout groupText = new LinearLayout(this);
+        groupText.setOrientation(LinearLayout.VERTICAL);
+        TextView groupTitle = label(isIndonesian() ? "Gaya ikon group" : "Group icon style", 14, true, ink);
+        groupText.addView(groupTitle);
+        TextView groupValue = label(stackGroups ? "Stack" : "Grid", 11, false, muted);
+        groupText.addView(groupValue);
+        LinearLayout.LayoutParams groupTextLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        groupTextLp.leftMargin = dp(10);
+        groupStyleRow.addView(groupText, groupTextLp);
+        groupStyleRow.addView(label("›", 24, false, muted));
+        LinearLayout.LayoutParams groupStyleLp = new LinearLayout.LayoutParams(-1, -2);
+        groupStyleLp.bottomMargin = dp(7);
+        content.addView(groupStyleRow, groupStyleLp);
+        groupStyleRow.setOnClickListener(v -> {
+            stackGroups = !stackGroups;
+            getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                .putBoolean("group_stack_style", stackGroups).apply();
+            groupValue.setText(stackGroups ? "Stack" : "Grid");
+            populateGroupStylePreview(groupPreview, stackGroups, ink);
+        });
+        root.addView(iconScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+    }
+
+    private void populateGroupStylePreview(FrameLayout preview, boolean stack, int ink) {
+        preview.removeAllViews();
+        String[] marks = {"1", "2", "3", "4"};
+        for (int i = 0; i < marks.length; i++) {
+            TextView mini = label(marks[i], 11, true, Color.WHITE);
+            mini.setGravity(Gravity.CENTER);
+            mini.setBackground(round(new int[]{0xFFA47449,0xFF7D6958,0xFF9A846E,0xFF66564A}[i], 5));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(27), dp(27));
+            if (stack) {
+                lp.leftMargin = dp(8 + i * 7);
+                lp.topMargin = dp(8 + i * 7);
+            } else {
+                lp.leftMargin = dp(i % 2 == 0 ? 5 : 36);
+                lp.topMargin = dp(i < 2 ? 5 : 36);
+            }
+            preview.addView(mini, lp);
+        }
     }
 
     private void showBorderSettings() {
