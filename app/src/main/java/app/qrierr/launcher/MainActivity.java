@@ -124,12 +124,9 @@ public class MainActivity extends Activity {
             drawerOverlay = null;
             return;
         }
-        if (showingSettings && !settingsSubpage.isEmpty()) {
-            String page = settingsSubpage;
+        if ((showingSettings || showingAppManager) && !settingsSubpage.isEmpty()) {
             settingsSubpage = "";
-            if ("wallpaper".equals(page)) showSettings();
-            else if ("icons".equals(page) || "border".equals(page)) showSettings();
-            else showSettings();
+            showSettings();
             return;
         }
         if (showingSettings || showingAppManager) {
@@ -3280,10 +3277,18 @@ public class MainActivity extends Activity {
         TextView glyph = label(icon, 20, true, ACCENT);
         glyph.setGravity(Gravity.CENTER);
         row.addView(glyph, new LinearLayout.LayoutParams(dp(34), dp(40)));
+        LinearLayout textColumn = new LinearLayout(this);
+        textColumn.setOrientation(LinearLayout.VERTICAL);
         TextView heading = label(title, 14, true, ink);
+        textColumn.addView(heading);
+        if (summary != null && !summary.trim().isEmpty()) {
+            TextView detail = label(summary, 11, false, muted);
+            detail.setPadding(0, dp(2), 0, 0);
+            textColumn.addView(detail);
+        }
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, -2, 1f);
         textLp.leftMargin = dp(10);
-        row.addView(heading, textLp);
+        row.addView(textColumn, textLp);
         TextView arrow = label("›", 24, false, muted);
         row.addView(arrow);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -3517,6 +3522,7 @@ public class MainActivity extends Activity {
     }
 
     private void showAppManager() {
+        settingsSubpage = "appmanager";
         showingAppManager = true;
         showingSettings = false;
         loadApps();
@@ -3531,7 +3537,7 @@ public class MainActivity extends Activity {
         setContentView(screenRoot);
         TextView header = label("‹      " + (isIndonesian() ? "Manajer aplikasi" : "App Manager"), 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
-        header.setOnClickListener(v -> { showingAppManager = false; render(); });
+        header.setOnClickListener(v -> showSettings());
         root.addView(header);
         ListView list = new ListView(this);
         list.setDivider(new ColorDrawable(Color.TRANSPARENT));
