@@ -1779,6 +1779,11 @@ public class MainActivity extends Activity {
         final boolean[] dragging = {false};
         final boolean[] longPressed = {false};
         final Runnable[] pending = new Runnable[1];
+        target.setOnClickListener(v -> {
+            if (!longPressed[0] && !dragging[0]) launch(app);
+            longPressed[0] = false;
+            dragging[0] = false;
+        });
         target.setOnTouchListener((view, event) -> {
             switch (event.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
