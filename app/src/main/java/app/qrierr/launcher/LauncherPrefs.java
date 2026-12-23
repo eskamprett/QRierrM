@@ -45,8 +45,8 @@ final class LauncherPrefs {
     void setHidden(String packageName, boolean hidden) { prefs.edit().putBoolean("hidden_" + packageName, hidden).apply(); }
 
     String folderFor(String packageName) { return prefs.getString("folder_app_" + packageName, ""); }
-    void setFolderFor(String packageName, String folder) {
-        setFolderAssignments(java.util.Collections.singletonMap(packageName, folder));
+    boolean setFolderFor(String packageName, String folder) {
+        return setFolderAssignments(java.util.Collections.singletonMap(packageName, folder));
     }
     boolean setFolderAssignments(Map<String, String> assignments) {
         if (assignments == null || assignments.isEmpty()) return false;
@@ -135,10 +135,11 @@ final class LauncherPrefs {
         return editor.commit();
     }
     Set<String> dockFolders() { return new HashSet<>(prefs.getStringSet("dock_folders", new HashSet<>())); }
-    void setFolderInDock(String folder, boolean enabled) {
+    boolean setFolderInDock(String folder, boolean enabled) {
+        if (folder == null || folder.trim().isEmpty()) return false;
         Set<String> values = dockFolders();
-        if (enabled) values.add(folder); else values.remove(folder);
-        prefs.edit().putStringSet("dock_folders", values).apply();
+        if (enabled) values.add(folder.trim()); else values.remove(folder.trim());
+        return prefs.edit().putStringSet("dock_folders", values).commit();
     }
     String wallpaperUri() { return prefs.getString("wallpaper_uri", null); }
     void setWallpaperUri(String value) {
