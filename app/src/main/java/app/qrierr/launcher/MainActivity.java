@@ -1798,7 +1798,7 @@ public class MainActivity extends Activity {
         GradientDrawable marker = new GradientDrawable();
         marker.setShape(GradientDrawable.RECTANGLE);
         marker.setColor(Color.WHITE);
-        marker.setStroke(dp(2), 0xFFA47449);
+        marker.setStroke(dp(2), ACCENT);
         marker.setCornerRadius(dp(4));
         handle.setBackground(marker);
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(dp(18), dp(18), gravity);
@@ -2771,7 +2771,7 @@ public class MainActivity extends Activity {
 
     private void showSolidWallpaperPicker() {
         int[] colors = {
-            0xFF111111, 0xFF252525, 0xFF3A302A, 0xFF5A3828, 0xFFA47449, 0xFFD18A42,
+            0xFF111111, 0xFF252525, 0xFF3A302A, 0xFF5A3828, ACCENT, 0xFFD18A42,
             0xFFE4B85C, 0xFF315B3D, 0xFF27835A, 0xFF267C82, 0xFF285A86, 0xFF394A9A,
             0xFF72519A, 0xFF8C456F, 0xFFB85C67, 0xFFC23A3A, 0xFFE8E0D4, 0xFFBFC5C9
         };
@@ -2917,7 +2917,7 @@ public class MainActivity extends Activity {
         column.addView(selectedChip, new LinearLayout.LayoutParams(-1, dp(22)));
         int[] colors = {
             0xFF111111, 0xFF343434, 0xFF5A3828,
-            0xFFA47449, 0xFFD18A42, 0xFFE4B85C,
+            ACCENT, 0xFFD18A42, 0xFFE4B85C,
             0xFF315B3D, 0xFF27835A, 0xFF267C82,
             0xFF285A86, 0xFF394A9A, 0xFF72519A,
             0xFF8C456F, 0xFFC23A3A, 0xFFE8E0D4
