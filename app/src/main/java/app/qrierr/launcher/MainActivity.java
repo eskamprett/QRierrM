@@ -66,6 +66,8 @@ public class MainActivity extends Activity {
     private LinearLayout simplePanel;
     private final List<ResolveInfo> apps = new ArrayList<>();
     private final List<ResolveInfo> visibleApps = new ArrayList<>();
+    private final java.util.Map<String, String> appLabelCache = new java.util.HashMap<>();
+    private final java.util.Map<String, Drawable.ConstantState> appIconCache = new java.util.HashMap<>();
     private BaseAdapter appAdapter;
     private EditText searchField;
     private static final int PICK_CUSTOM_ICON_REQUEST = 4103;
@@ -885,6 +887,8 @@ public class MainActivity extends Activity {
     private void loadApps() {
         apps.clear();
         visibleApps.clear();
+        appLabelCache.clear();
+        appIconCache.clear();
         Intent query = new Intent(Intent.ACTION_MAIN, null);
         query.addCategory(Intent.CATEGORY_LAUNCHER);
         apps.addAll(getPackageManager().queryIntentActivities(query, 0));
@@ -2501,7 +2505,20 @@ public class MainActivity extends Activity {
                     if (drawable instanceof AnimatedImageDrawable) ((AnimatedImageDrawable) drawable).start();
                 } else image.setImageURI(uri);
             } catch (Exception e) { image.setImageDrawable(app.loadIcon(getPackageManager())); }
-        } else image.setImageDrawable(app.loadIcon(getPackageManager()));
+        } else {
+            String packageName = app.activityInfo.packageName;
+            Drawable.ConstantState cached = appIconCache.get(packageName);
+            if (cached == null) {
+                Drawable loaded = app.loadIcon(getPackageManager());
+                if (loaded != null && loaded.getConstantState() != null) {
+                    cached = loaded.getConstantState();
+                    appIconCache.put(packageName, cached);
+                }
+                image.setImageDrawable(loaded);
+            } else {
+                image.setImageDrawable(cached.newDrawable(getResources()).mutate());
+            }
+        }
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         final int shape = prefs.iconShape();
         final float radius = shape == 1 ? dp(sizeDp) / 2f : shape == 2 ? 0f : dp(sizeDp) * 0.22f;
@@ -2554,6 +2571,32 @@ public class MainActivity extends Activity {
 
     private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
+    private static final class AppRowHolder {
+        final ImageView icon;
+        final TextView name;
+        AppRowHolder(ImageView icon, TextView name) { this.icon = icon; this.name = name; }
+    }
+
+    private String appLabel(ResolveInfo app) {
+        String packageName = app.activityInfo.packageName;
+        String cached = appLabelCache.get(packageName);
+        if (cached != null) return cached;
+        String label = app.loadLabel(getPackageManager()).toString();
+        appLabelCache.put(packageName, label);
+        return label;
+    }
+
+    private void bindAppIcon(ImageView image, ResolveInfo app, int sizeDp) {
+        ImageView rendered = appIcon(app, sizeDp);
+        image.setImageDrawable(rendered.getDrawable());
+        image.setScaleType(rendered.getScaleType());
+        image.setBackground(rendered.getBackground());
+        image.setPadding(rendered.getPaddingLeft(), rendered.getPaddingTop(),
+            rendered.getPaddingRight(), rendered.getPaddingBottom());
+        image.setClipToOutline(rendered.getClipToOutline());
+        image.setOutlineProvider(rendered.getOutlineProvider());
+    }
+
     private final class AppAdapter extends BaseAdapter {
         private final boolean grid;
         private final int color;
@@ -2563,30 +2606,46 @@ public class MainActivity extends Activity {
         public long getItemId(int p) { return p; }
         public View getView(int p, View convert, ViewGroup parent) {
             ResolveInfo app = visibleApps.get(p);
-            LinearLayout cell = new LinearLayout(MainActivity.this);
-            cell.setGravity(Gravity.CENTER);
-            cell.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-            cell.setPadding(dp(8), dp(8), dp(8), dp(8));
-            ImageView icon = appIcon(app, grid ? 42 : 36);
-            attachAppDragGesture(icon, app);
-            cell.addView(icon);
-            TextView name = label(app.loadLabel(getPackageManager()).toString(), 12, false, color);
-            name.setGravity(grid ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
-            name.setMaxLines(2);
-            LinearLayout.LayoutParams nameParams = grid
-                ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (grid) nameParams.topMargin = dp(5); else nameParams.leftMargin = dp(12);
-            cell.addView(name, nameParams);
+            LinearLayout cell;
+            ImageView icon;
+            TextView name;
+            if (convert instanceof LinearLayout && convert.getTag() instanceof AppRowHolder) {
+                cell = (LinearLayout) convert;
+                AppRowHolder holder = (AppRowHolder) cell.getTag();
+                icon = holder.icon;
+                name = holder.name;
+            } else {
+                cell = new LinearLayout(MainActivity.this);
+                cell.setGravity(Gravity.CENTER);
+                cell.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+                cell.setPadding(dp(8), dp(8), dp(8), dp(8));
+                icon = new ImageView(MainActivity.this);
+                int iconSize = grid ? 42 : 36;
+                icon.setLayoutParams(new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)));
+                cell.addView(icon);
+                name = label("", 12, false, color);
+                name.setGravity(grid ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+                name.setMaxLines(2);
+                LinearLayout.LayoutParams nameParams = grid
+                    ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (grid) nameParams.topMargin = dp(5); else nameParams.leftMargin = dp(12);
+                cell.addView(name, nameParams);
+                cell.setTag(new AppRowHolder(icon, name));
+            }
+            bindAppIcon(icon, app, grid ? 42 : 36);
+            name.setText(appLabel(app));
             cell.setOnClickListener(v -> launch(app));
             cell.setOnLongClickListener(v -> { appOptions(app); return true; });
             cell.setOnDragListener((v, event) -> {
-                if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null) {
-                    String packageName = event.getClipData().getItemAt(0).getText().toString();
+                if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
+                        && event.getClipData().getItemCount() > 0) {
+                    CharSequence dropped = event.getClipData().getItemAt(0).getText();
+                    String packageName = dropped == null ? "" : dropped.toString();
                     if (!packageName.equals(app.activityInfo.packageName)) {
                         String folder = prefs.folderFor(app.activityInfo.packageName);
                         if (folder.isEmpty()) {
-                            String nameValue = uniqueFolderName(app.loadLabel(getPackageManager()).toString());
+                            String nameValue = uniqueFolderName(appLabel(app));
                             if (!assignPackagesToFolder(nameValue, packageName, app.activityInfo.packageName)) return true;
                         } else if (!assignPackagesToFolder(folder, packageName)) return true;
                         render();
