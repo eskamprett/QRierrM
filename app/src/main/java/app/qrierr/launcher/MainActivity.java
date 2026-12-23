@@ -1323,8 +1323,8 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) {
             pick = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
         } else {
-            pick = new Intent(Intent.ACTION_PICK, android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
-            pick.setType("image/*");
+            pick = new Intent(Intent.ACTION_PICK);
+            pick.setDataAndType(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*");
         }
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         return pick;
