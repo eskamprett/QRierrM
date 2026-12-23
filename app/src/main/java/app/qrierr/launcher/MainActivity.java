@@ -2713,27 +2713,23 @@ public class MainActivity extends Activity {
     }
 
     private void bindLandscapeWallpaperPreview(ImageView view) {
-        String saved = prefs.landscapeWallpaperUri();
+        final String saved = prefs.landscapeWallpaperUri();
         if (saved == null) {
+            view.setTag(null);
             view.setImageDrawable(null);
             return;
         }
-        try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(saved))) {
-            if (input == null) throw new java.io.IOException("Landscape wallpaper unavailable.");
-            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            try (java.io.InputStream probe = getContentResolver().openInputStream(android.net.Uri.parse(saved))) {
-                android.graphics.BitmapFactory.decodeStream(probe, null, bounds);
-            }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new java.io.IOException("Invalid landscape image.");
-            int sample = Math.max(1, (int)Math.ceil(Math.max(bounds.outWidth, bounds.outHeight) / 2048.0));
-            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
-            options.inSampleSize = sample;
-            view.setImageBitmap(android.graphics.BitmapFactory.decodeStream(input, null, options));
-        } catch (Exception ignored) {
-            view.setImageDrawable(null);
-            view.setBackgroundColor(prefs.isDark() ? Color.rgb(48,43,39) : Color.rgb(225,219,211));
-        }
+        view.setTag(saved);
+        view.setImageDrawable(null);
+        wallpaperExecutor.execute(() -> {
+            android.graphics.Bitmap bitmap = loadLandscapeWallpaperBitmap(saved);
+            gestureHandler.post(() -> {
+                if (!isFinishing() && saved.equals(view.getTag())) {
+                    if (bitmap != null) view.setImageBitmap(bitmap);
+                    else view.setBackgroundColor(prefs.isDark() ? Color.rgb(48,43,39) : Color.rgb(225,219,211));
+                }
+            });
+        });
     }
 
     private void requestLandscapeWallpaper(LinearLayout pages) {
@@ -2779,33 +2775,87 @@ public class MainActivity extends Activity {
     }
 
     private void bindWallpaperPreview(ImageView view, boolean lock) {
-        try {
-            if (!lock && prefs.wallpaperUri() == null) {
-                int solid = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
-                    .getInt("solid_wallpaper_color", Color.TRANSPARENT);
-                if (solid != Color.TRANSPARENT) {
-                    view.setBackgroundColor(solid);
-                    return;
-                }
-            }
-            if (!lock && prefs.wallpaperUri() != null) {
-                android.net.Uri uri = android.net.Uri.parse(prefs.wallpaperUri());
-                try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
-                    view.setImageDrawable(Drawable.createFromStream(in, null));
-                }
+        final String saved = lock ? null : prefs.wallpaperUri();
+        if (!lock && saved == null) {
+            int solid = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+                .getInt("solid_wallpaper_color", Color.TRANSPARENT);
+            if (solid != Color.TRANSPARENT) {
+                view.setImageDrawable(null);
+                view.setBackgroundColor(solid);
                 return;
             }
-            android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
-            if (lock && Build.VERSION.SDK_INT >= 24) {
-                android.os.ParcelFileDescriptor descriptor = manager.getWallpaperFile(android.app.WallpaperManager.FLAG_LOCK);
-                if (descriptor != null) {
-                    try (android.os.ParcelFileDescriptor pfd = descriptor;
-                         java.io.InputStream in = new java.io.FileInputStream(pfd.getFileDescriptor())) {
-                        view.setImageBitmap(android.graphics.BitmapFactory.decodeStream(in));
-                    }
-                } else view.setImageDrawable(manager.getDrawable());
-            } else view.setImageDrawable(manager.getDrawable());
-        } catch (Exception ignored) { view.setBackgroundColor(prefs.isDark() ? Color.rgb(48,43,39) : Color.rgb(225,219,211)); }
+        }
+        final String key = (lock ? "lock:" : "home:") + (saved == null ? "system" : saved);
+        view.setTag(key);
+        view.setImageDrawable(null);
+        view.setBackgroundColor(prefs.isDark() ? Color.rgb(48,43,39) : Color.rgb(225,219,211));
+        wallpaperExecutor.execute(() -> {
+            Drawable decoded = null;
+            try {
+                if (lock && Build.VERSION.SDK_INT >= 24) {
+                    decoded = decodeLockWallpaperPreview();
+                } else if (saved != null) {
+                    decoded = decodeWallpaperPreview(android.net.Uri.parse(saved));
+                } else {
+                    decoded = android.app.WallpaperManager.getInstance(MainActivity.this).getDrawable();
+                }
+            } catch (Exception error) {
+                android.util.Log.w("QRierrM", "Could not load wallpaper preview.", error);
+            }
+            final Drawable result = decoded;
+            gestureHandler.post(() -> {
+                if (!isFinishing() && key.equals(view.getTag()) && result != null) {
+                    view.setImageDrawable(result);
+                }
+            });
+        });
+    }
+
+    private Drawable decodeWallpaperPreview(android.net.Uri uri) throws Exception {
+        if (isSvgUri(uri)) {
+            try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) return null;
+                SVG svg = SVG.getFromInputStream(input);
+                return svg == null ? null : new PictureDrawable(svg.renderToPicture());
+            }
+        }
+        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+            if (input == null) return null;
+            android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+        int sample = 1;
+        while (bounds.outWidth / sample > 1200 || bounds.outHeight / sample > 1200) sample *= 2;
+        android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+        options.inSampleSize = sample;
+        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+            android.graphics.Bitmap bitmap = input == null ? null : android.graphics.BitmapFactory.decodeStream(input, null, options);
+            return bitmap == null ? null : new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
+        }
+    }
+
+    private Drawable decodeLockWallpaperPreview() throws Exception {
+        android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+        android.os.ParcelFileDescriptor first = manager.getWallpaperFile(android.app.WallpaperManager.FLAG_LOCK);
+        if (first == null) return manager.getDrawable();
+        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (android.os.ParcelFileDescriptor pfd = first) {
+            android.graphics.BitmapFactory.decodeFileDescriptor(pfd.getFileDescriptor(), null, bounds);
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return manager.getDrawable();
+        int sample = 1;
+        while (bounds.outWidth / sample > 1200 || bounds.outHeight / sample > 1200) sample *= 2;
+        android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+        options.inSampleSize = sample;
+        android.os.ParcelFileDescriptor second = manager.getWallpaperFile(android.app.WallpaperManager.FLAG_LOCK);
+        if (second == null) return manager.getDrawable();
+        try (android.os.ParcelFileDescriptor pfd = second) {
+            android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeFileDescriptor(pfd.getFileDescriptor(), null, options);
+            return bitmap == null ? manager.getDrawable() : new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
+        }
     }
 
     private void showSolidWallpaperPicker() {
