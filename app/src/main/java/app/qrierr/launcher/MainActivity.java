@@ -501,6 +501,22 @@ public class MainActivity extends Activity {
         }
         render();
     }
+    private void reorderHomePackage(String sourcePackage, String targetPackage) {
+        if (sourcePackage == null || targetPackage == null || sourcePackage.equals(targetPackage)) return;
+        java.util.List<String> order = orderedHomePackages();
+        int source = order.indexOf(sourcePackage);
+        int target = order.indexOf(targetPackage);
+        if (source < 0 || target < 0) return;
+        order.remove(source);
+        target = order.indexOf(targetPackage);
+        order.add(target, sourcePackage);
+        if (!saveHomePackageOrder(order)) {
+            showMessage("Could not save the new app order.");
+            return;
+        }
+        render();
+    }
+
     private boolean saveWorkspaceState(java.util.Set<String> pinned, java.util.List<String> order) {
         return getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
             .putStringSet("home_apps", new java.util.HashSet<>(pinned))
@@ -563,7 +579,9 @@ public class MainActivity extends Activity {
                     cell.setGravity(Gravity.CENTER);
                     cell.setOrientation(LinearLayout.VERTICAL);
                     cell.setPadding(dp(4), dp(8), dp(4), dp(8));
-                    cell.addView(appIcon(app, 42));
+                    ImageView shortcutIcon = appIcon(app, 42);
+                    attachAppDragGesture(shortcutIcon, app);
+                    cell.addView(shortcutIcon);
                     TextView title = label(app.loadLabel(getPackageManager()).toString(), 11, false, textColor);
                     title.setGravity(Gravity.CENTER);
                     title.setMaxLines(2);
@@ -582,6 +600,15 @@ public class MainActivity extends Activity {
                                 else if (which == 3) removePackageFromHome(app.activityInfo.packageName);
                                 else appOptions(app);
                             }).show();
+                        return true;
+                    });
+                    cell.setOnDragListener((target, event) -> {
+                        if (event.getAction() == android.view.DragEvent.ACTION_DROP
+                                && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
+                            CharSequence value = event.getClipData().getItemAt(0).getText();
+                            if (value != null) reorderHomePackage(value.toString(), app.activityInfo.packageName);
+                            return true;
+                        }
                         return true;
                     });
                     row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
