@@ -107,6 +107,7 @@ public class MainActivity extends Activity {
     private static final int IMPORT_SETTINGS_REQUEST = 4113;
     private boolean showAllFreezerApps;
     private String drawerSearchQuery = "";
+    private String simpleSearchQuery = "";
     private TextView drawerSortToggle;
     private int gearTapCount;
     private Runnable gearTapAction;
@@ -843,6 +844,32 @@ public class MainActivity extends Activity {
 
     private void renderSimple(int textColor, int pageColor) {
         simplePanel = null;
+        LinearLayout searchRow = new LinearLayout(this);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        searchRow.setPadding(dp(10), dp(2), dp(10), dp(2));
+        searchRow.setBackground(round(prefs.isDark() ? Color.rgb(42,38,34) : Color.WHITE, 14));
+        TextView searchGlyph = label("⌕", 22, true, ACCENT);
+        searchGlyph.setGravity(Gravity.CENTER);
+        searchRow.addView(searchGlyph, new LinearLayout.LayoutParams(dp(30), dp(42)));
+        EditText simpleSearch = new EditText(this);
+        simpleSearch.setSingleLine(true);
+        simpleSearch.setTextSize(14);
+        simpleSearch.setTextColor(textColor);
+        simpleSearch.setHint(isIndonesian() ? "Cari aplikasi..." : "Search apps...");
+        simpleSearch.setHintTextColor(prefs.isDark() ? Color.rgb(155,145,135) : Color.rgb(140,130,120));
+        simpleSearch.setBackgroundColor(Color.TRANSPARENT);
+        simpleSearch.setText(simpleSearchQuery);
+        simpleSearch.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        searchRow.addView(simpleSearch, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        root.addView(searchRow, new LinearLayout.LayoutParams(-1, -2));
+        simpleSearch.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            public void onTextChanged(CharSequence value, int start, int before, int count) {
+                simpleSearchQuery = value.toString();
+                filterSimpleApps();
+            }
+            public void afterTextChanged(Editable value) {}
+        });
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER_VERTICAL);
         controls.setPadding(dp(4), dp(4), dp(4), dp(8));
@@ -876,16 +903,7 @@ public class MainActivity extends Activity {
             : "Hide apps: double tap to reveal hidden apps, triple tap to hide all");
         hidden.setOnClickListener(v -> handleHiddenControlTap());
 
-        visibleApps.clear();
-        if (!temporaryHideAll) for (ResolveInfo app : apps) {
-            boolean hiddenApp = prefs.isHidden(app.activityInfo.packageName);
-            boolean inFolder = !prefs.folderFor(app.activityInfo.packageName).isEmpty();
-            if (showingHiddenSimpleApps) {
-                if (hiddenApp) visibleApps.add(app);
-                continue;
-            }
-            if (!hiddenApp && !inFolder) visibleApps.add(app);
-        }
+        filterSimpleApps();
         if ("list".equals(prefs.presentation())) {
             ListView list = new ListView(this);
             list.setDivider(new ColorDrawable(Color.TRANSPARENT));
@@ -922,6 +940,20 @@ public class MainActivity extends Activity {
             grid.setAdapter(appAdapter);
             root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
         }
+    }
+
+    private void filterSimpleApps() {
+        visibleApps.clear();
+        String needle = simpleSearchQuery == null ? "" : simpleSearchQuery.trim().toLowerCase(Locale.ROOT);
+        if (!temporaryHideAll) for (ResolveInfo app : apps) {
+            String packageName = app.activityInfo.packageName;
+            boolean hidden = prefs.isHidden(packageName);
+            boolean inFolder = !prefs.folderFor(packageName).isEmpty();
+            boolean eligible = showingHiddenSimpleApps ? hidden : (!hidden && !inFolder);
+            if (eligible && (needle.isEmpty() || appLabel(app).toLowerCase(Locale.ROOT).contains(needle)))
+                visibleApps.add(app);
+        }
+        if (appAdapter != null) appAdapter.notifyDataSetChanged();
     }
 
     private int darkAccent() { return ACCENT; }
@@ -4398,7 +4430,16 @@ public class MainActivity extends Activity {
         groupPreview.addView(groupPreviewTile);
         content.addView(groupPreview, new LinearLayout.LayoutParams(-1, dp(prefs.iconSizeDp() + 42)));
         boolean stackGroups = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false);
+        addSettingsSection(content, isIndonesian() ? "PANDUAN" : "GUIDE", surface, ink, muted);
+        addSettingsRow(content, "☷", isIndonesian() ? "Manual fitur QRierrM" : "QRierrM feature manual",
+            isIndonesian() ? "Gestur tersembunyi dan cara penggunaan" : "Hidden gestures and usage instructions",
+            surface, ink, muted, () -> showFeatureManual());
         addSettingsSection(content, isIndonesian() ? "CADANGAN PENGATURAN" : "SETTINGS BACKUP", surface, ink, muted);
+        addSettingsRow(content, "▣", isIndonesian() ? "Lokasi backup" : "Backup location",
+            getDocumentsTreeUri() == null
+                ? (isIndonesian() ? "Pilih QRierr Documents (internal/SD card)" : "Choose QRierr Documents (internal/SD card)")
+                : "QRierr Documents/QRierrM/Setting Backups",
+            surface, ink, muted, () -> requestDocumentsRoot());
         addSettingsRow(content, "⇧", isIndonesian() ? "Ekspor pengaturan" : "Export settings", "", surface, ink, muted, () -> startSettingsExport());
         addSettingsRow(content, "⇩", isIndonesian() ? "Impor pengaturan" : "Import settings", "", surface, ink, muted, () -> startSettingsImport());
         addSettingsSection(content, isIndonesian() ? "APLIKASI LAUNCHER" : "LAUNCHER APP", surface, ink, muted);
@@ -4414,6 +4455,113 @@ public class MainActivity extends Activity {
             settingsScrollY = 0;
             scroll.post(() -> scroll.scrollTo(0, restoreY));
         }
+    }
+
+    private void showFeatureManual() {
+        boolean dark = prefs.isDark();
+        int page = dark ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int surface = dark ? Color.rgb(39,35,31) : Color.WHITE;
+        int ink = dark ? Color.WHITE : Color.rgb(38,33,29);
+        int muted = dark ? Color.rgb(184,174,164) : Color.rgb(117,108,99);
+        String[] names = isIndonesian()
+            ? new String[]{"Cari aplikasi","Hide: ketuk 2x","Hide: ketuk 3x","Pemulihan kunci: gear 3x","Urutkan & tampilan","Group aplikasi","Wallpaper","Warna & border","Kunci aplikasi","Backup pengaturan","Mode Simple & Complete"}
+            : new String[]{"App search","Hide: double tap","Hide: triple tap","Lock recovery: gear 3x","Sort & view","App groups","Wallpaper","Colors & borders","App lock","Settings backup","Simple & Complete modes"};
+        String[] descriptions = isIndonesian()
+            ? new String[]{
+                "Simple Mode: ketik nama aplikasi pada kolom pencarian di bagian atas. Daftar langsung tersaring; hapus teks untuk menampilkan semuanya.",
+                "Ketuk ikon Hide dua kali dalam jeda singkat untuk menampilkan daftar aplikasi yang disembunyikan. Ketuk dua kali lagi untuk kembali.",
+                "Ketuk ikon Hide tiga kali untuk menyembunyikan semua aplikasi sementara. Ketuk tiga kali lagi untuk memulihkan tampilan; status Hide permanen tiap aplikasi tidak berubah.",
+                "Ketuk ikon roda gigi di pojok kanan bawah tiga kali dengan cepat. Verifikasi keamanan Android akan muncul. Setelah berhasil, App Lock, seluruh kunci per aplikasi, dan Settings Lock dinonaktifkan.",
+                "Gunakan tombol Sort untuk mengubah urutan aplikasi. Tombol View mengganti Grid dan List. Sortir Terakhir Dibuka dapat memakai akses Usage Stats.",
+                "Buat group/folder melalui opsi aplikasi. Seret aplikasi ke group untuk menambahkannya. Gaya ikon group dapat diubah antara Grid dan Stack di pengaturan ikon.",
+                "Pilih gambar, geser posisi ke kiri/kanan untuk menyesuaikan layar, lalu tekan Confirm. Wallpaper warna solid dapat dipilih melalui pemilih warna.",
+                "Pilih warna melalui color wheel, grid preset, warna Recent, atau masukkan HEX. Preview menunjukkan warna sebelum diterapkan. Border PNG dapat diimpor atau dilepas.",
+                "App Lock melindungi aplikasi saat dibuka melalui launcher. Settings Lock meminta kredensial keamanan perangkat ketika menu Pengaturan dibuka.",
+                "Pilih lokasi QRierr Documents pada penyimpanan internal atau kartu SD. QRierrM/Setting Backups dibuat otomatis saat ekspor. Nama file memakai tanggal ekspor.",
+                "Pilih Simple Mode untuk launcher ringkas atau Complete Mode untuk workspace. Pengaturan visual dan opsi yang sama dipakai pada kedua mode."
+            }
+            : new String[]{
+                "Simple Mode: type an app name in the search field at the top. The list filters immediately; clear the text to show all apps.",
+                "Double tap the Hide icon quickly to reveal apps marked hidden. Double tap again to return to the normal list.",
+                "Triple tap Hide to temporarily hide every app. Triple tap again to restore the list; each app's permanent hidden state remains unchanged.",
+                "Quickly triple tap the Settings gear at the bottom-right. Android device verification appears. On success, App Lock, all per-app locks, and Settings Lock are disabled.",
+                "Use Sort to change app ordering. View switches between Grid and List. Recently opened sorting can use Usage Stats access.",
+                "Create groups/folders from app options. Drag apps onto a group to add them. Change group icon style between Grid and Stack in icon settings.",
+                "Choose an image, drag it left/right to fit the screen, then press Confirm. Solid wallpaper colors are selected through the color picker.",
+                "Choose a color with the wheel, preset grid, Recent colors, or HEX input. Preview the color before applying. Import or remove a PNG border.",
+                "App Lock protects apps opened through the launcher. Settings Lock requires device credentials when opening Settings.",
+                "Choose QRierr Documents on internal storage or an SD card. QRierrM/Setting Backups is created automatically during export. The filename includes the export date.",
+                "Choose Simple Mode for a compact launcher or Complete Mode for a workspace. The shared appearance and settings options are available in both modes."
+            };
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(12), dp(16), dp(8));
+        root.setBackgroundColor(page);
+        screenRoot = new FrameLayout(this);
+        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(screenRoot);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = label("‹", 32, false, ink);
+        back.setGravity(Gravity.CENTER);
+        header.addView(back, new LinearLayout.LayoutParams(dp(42), dp(46)));
+        back.setOnClickListener(v -> showSettings());
+        TextView title = label(isIndonesian() ? "Manual fitur" : "Feature manual", 21, true, ink);
+        header.addView(title);
+        root.addView(header);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.setPadding(0, 0, dp(5), 0);
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.setPadding(dp(8), dp(10), dp(8), dp(10));
+        right.setBackground(round(surface, 12));
+        TextView detailTitle = label(names[0], 16, true, ACCENT);
+        TextView detail = label(descriptions[0], 14, false, ink);
+        detail.setGravity(Gravity.TOP | Gravity.START);
+        detail.setLineSpacing(dp(3), 1f);
+        right.addView(detailTitle);
+        detail.setPadding(0, dp(10), 0, 0);
+        right.addView(detail);
+        ScrollView leftScroll = new ScrollView(this);
+        leftScroll.setFillViewport(false);
+        leftScroll.addView(left);
+        ScrollView rightScroll = new ScrollView(this);
+        rightScroll.setFillViewport(true);
+        rightScroll.addView(right);
+        for (int i = 0; i < names.length; i++) {
+            final int index = i;
+            TextView item = label(names[i], 11, true, i == 0 ? ACCENT : muted);
+            item.setPadding(dp(7), dp(12), dp(5), dp(12));
+            item.setBackground(round(i == 0 ? (dark ? Color.rgb(57,43,32) : Color.rgb(250,241,231)) : surface, 9));
+            LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(-1, -2);
+            itemLp.bottomMargin = dp(4);
+            left.addView(item, itemLp);
+            item.setOnClickListener(v -> {
+                for (int j = 0; j < left.getChildCount(); j++) {
+                    View child = left.getChildAt(j);
+                    if (child instanceof TextView) {
+                        child.setBackground(round(j == index
+                            ? (dark ? Color.rgb(57,43,32) : Color.rgb(250,241,231)) : surface, 9));
+                        ((TextView) child).setTextColor(j == index ? ACCENT : muted);
+                    }
+                }
+                detailTitle.setText(names[index]);
+                detail.setText(descriptions[index]);
+                rightScroll.scrollTo(0, 0);
+            });
+        }
+        body.addView(leftScroll, new LinearLayout.LayoutParams(0, 0, 0.42f));
+        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, 0, 0.58f);
+        rightLp.leftMargin = dp(5);
+        body.addView(rightScroll, rightLp);
+        root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
+        TextView credits = label("©2026 Quirrie Rierr & EsKamprett / eSKa", 11, false, muted);
+        credits.setGravity(Gravity.CENTER);
+        credits.setPadding(0, dp(8), 0, dp(4));
+        root.addView(credits, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void addModeSelector(LinearLayout parent, int surface, int ink, int muted) {
