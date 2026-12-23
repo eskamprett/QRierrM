@@ -95,7 +95,10 @@ final class ThemeArchive {
             throw e;
         }
         File backup = new File(parent, output.getName() + ".previous");
-        if (backup.exists() && !backup.delete()) { temporary.delete(); throw new IOException("Cannot clear previous archive backup."); }
+        if (backup.exists()) {
+            temporary.delete();
+            throw new IOException("A previous archive backup remains. Preserve it and resolve the backup before exporting again.");
+        }
         boolean hadOutput = output.exists();
         if (hadOutput && !output.renameTo(backup)) { temporary.delete(); throw new IOException("Cannot preserve the existing theme archive."); }
         if (!temporary.renameTo(output)) {
@@ -170,7 +173,10 @@ final class ThemeArchive {
         }
         File backup = new File(destinationDirectory.getAbsoluteFile().getParentFile(),
                 destinationDirectory.getName() + ".previous");
-        deleteTree(backup);
+        if (backup.exists()) {
+            deleteTree(staging);
+            throw new IOException("A previous theme import backup remains. Preserve it and resolve the backup before importing again.");
+        }
         boolean hadDestination = destinationDirectory.exists();
         if (hadDestination && !destinationDirectory.renameTo(backup)) {
             deleteTree(staging);
