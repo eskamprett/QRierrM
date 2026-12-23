@@ -4543,14 +4543,51 @@ public class MainActivity extends Activity {
     }
 
     private void requestDeviceCredential(int requestCode, String title) {
-        android.app.KeyguardManager keyguard = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
-        if (keyguard == null || !keyguard.isKeyguardSecure()) {
+        if (!hasSecureDeviceCredential()) {
             showMessage(isIndonesian()
                 ? "Atur PIN, pola, atau sandi layar kunci Android terlebih dahulu."
                 : "Set a device PIN, pattern or password in Android Settings first.");
             return;
         }
-        Intent credential = keyguard.createConfirmDeviceCredentialIntent(title,
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                android.hardware.biometrics.BiometricPrompt prompt =
+                    new android.hardware.biometrics.BiometricPrompt.Builder(this)
+                        .setTitle(title)
+                        .setSubtitle(isIndonesian()
+                            ? "Gunakan sidik jari atau biometrik perangkat."
+                            : "Use your device fingerprint or biometric.")
+                        .setNegativeButton(isIndonesian() ? "Gunakan PIN / Pola / Sandi" : "Use PIN / Pattern / Password",
+                            command -> runOnUiThread(command),
+                            (dialog, which) -> launchDeviceCredentialFallback(requestCode, title))
+                        .build();
+                android.os.CancellationSignal cancellation = new android.os.CancellationSignal();
+                prompt.authenticate(cancellation, command -> runOnUiThread(command),
+                    new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                        @Override public void onAuthenticationSucceeded(
+                                android.hardware.biometrics.BiometricPrompt.AuthenticationResult result) {
+                            onActivityResult(requestCode, RESULT_OK, null);
+                        }
+                        @Override public void onAuthenticationError(int errorCode, CharSequence errString) {
+                            if (errorCode == 5 || errorCode == 10) {
+                                showMessage(isIndonesian() ? "Verifikasi biometrik dibatalkan." :
+                                    "Biometric verification was cancelled.");
+                            } else if (errorCode != 13) {
+                                launchDeviceCredentialFallback(requestCode, title);
+                            }
+                        }
+                    });
+                return;
+            } catch (Exception ignored) {
+                // Fall back to Android's device-credential screen on unsupported biometric hardware.
+            }
+        }
+        launchDeviceCredentialFallback(requestCode, title);
+    }
+
+    private void launchDeviceCredentialFallback(int requestCode, String title) {
+        android.app.KeyguardManager keyguard = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        Intent credential = keyguard == null ? null : keyguard.createConfirmDeviceCredentialIntent(title,
             isIndonesian() ? "Verifikasi identitas melalui keamanan perangkat." : "Verify your identity using device security.");
         if (credential == null) {
             showMessage(isIndonesian() ? "Verifikasi keamanan perangkat tidak tersedia." :
