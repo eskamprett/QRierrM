@@ -3938,13 +3938,7 @@ public class MainActivity extends Activity {
             bindAppIcon(icon, app, iconSize);
             name.setText(appLabel(app));
             cell.setOnClickListener(v -> launch(app));
-            cell.setOnLongClickListener(v -> {
-                if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
-                    appOptions(app);
-                    return true;
-                }
-                return startAppDrag(cell, app);
-            });
+            cell.setOnLongClickListener(v -> { appOptions(app); return true; });
             cell.setOnDragListener((v, event) -> {
                 if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                         && event.getClipData().getItemCount() > 0) {
