@@ -465,7 +465,7 @@ public class MainActivity extends Activity {
 
     private void saveHomePackageOrder(java.util.List<String> order) {
         getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
-            .putString("home_app_order", android.text.TextUtils.join("\\n", order)).apply();
+            .putString("home_app_order", android.text.TextUtils.join("\n", order)).apply();
     }
 
     private void moveHomePackage(String packageName, int delta) {
