@@ -702,13 +702,15 @@ public class MainActivity extends Activity {
     }
 
     private int homePageFor(String packageName) {
-        return Math.max(0, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
-            .getInt("home_page_" + packageName, 0));
+        return Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
+            getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                .getInt("home_page_" + packageName, 0)));
     }
 
     private int homePageCount() {
-        return Math.max(1, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
-            .getInt("home_page_count", 1));
+        return Math.max(1, Math.min(WorkspaceLayout.MAX_PAGES,
+            getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                .getInt("home_page_count", 1)));
     }
 
     private void addPackageToHomeAtPage(String packageName, int page) {
@@ -720,25 +722,15 @@ public class MainActivity extends Activity {
         order.remove(packageName);
 
         // A workspace page has 20 visible shortcut slots (4 columns x 5 rows).
-        // Do not silently persist a 21st app on a page where it cannot be rendered.
-        int safePage = -1;
-        for (int offset = 0; offset < 25; offset++) {
-            int candidatePage = (requestedPage + offset) % 25;
-            int occupied = 0;
-            for (String existing : pinned) {
-                if (!existing.equals(packageName) && homePageFor(existing) == candidatePage) occupied++;
-            }
-            if (occupied < 20) {
-                safePage = candidatePage;
-                break;
-            }
-        }
+        // Find a page with room rather than persisting an invisible 21st shortcut.
+        int safePage = WorkspaceLayout.findAvailablePage(
+            pinned, packageName, requestedPage, this::homePageFor);
         if (safePage < 0) {
             showMessage("All workspace pages are full. Remove a shortcut before adding another app.");
             return;
         }
 
-        int insert = Math.min(order.size(), safePage * 12);
+        int insert = WorkspaceLayout.insertionIndex(order, safePage, this::homePageFor);
         order.add(insert, packageName);
         boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
             .putStringSet("home_apps", new java.util.HashSet<>(pinned))
@@ -758,7 +750,11 @@ public class MainActivity extends Activity {
             addPackageToHomeAtPage(packageName, page);
             return;
         }
-        int safePage = Math.max(0, Math.min(24, page));
+        int safePage = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, page));
+        if (!WorkspaceLayout.hasCapacity(homePackages(), packageName, safePage, this::homePageFor)) {
+            showMessage("That workspace page is full. Move or remove a shortcut first.");
+            return;
+        }
         boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
             .putInt("home_page_" + packageName, safePage)
             .putInt("home_page_count", Math.max(homePageCount(), safePage + 1))
@@ -824,12 +820,16 @@ public class MainActivity extends Activity {
 
     private void moveHomePackageToSlot(String packageName, int page, int slot) {
         if (findApp(packageName) == null) return;
-        int safePage = Math.max(0, Math.min(24, page));
-        int safeSlot = Math.max(0, Math.min(19, slot));
+        int safePage = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, page));
+        int safeSlot = Math.max(0, Math.min(WorkspaceLayout.PAGE_CAPACITY - 1, slot));
         android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
         java.util.Set<String> pinned = homePackages();
         java.util.List<String> order = orderedHomePackages();
         boolean isNew = pinned.add(packageName);
+        if (!WorkspaceLayout.hasCapacity(pinned, packageName, safePage, this::homePageFor)) {
+            showMessage("That workspace page is full. Move or remove a shortcut first.");
+            return;
+        }
         if (isNew) order.add(packageName);
         android.content.SharedPreferences.Editor edit = store.edit()
             .putStringSet("home_apps", new java.util.HashSet<>(pinned))

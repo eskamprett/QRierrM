@@ -24,7 +24,7 @@ final class AppLock {
     boolean hasPin() { return store.contains("pin_hash") && store.contains("pin_salt"); }
 
     void setPin(char[] pin) throws Exception {
-        if (pin == null || pin.length < MIN_PIN_LENGTH || pin.length > MAX_PIN_LENGTH) {
+        if (!isNumericPin(pin) || pin.length < MIN_PIN_LENGTH || pin.length > MAX_PIN_LENGTH) {
             throw new IllegalArgumentException("PIN must contain between 4 and 64 digits.");
         }
         byte[] salt = new byte[16];
@@ -59,7 +59,7 @@ final class AppLock {
         try {
             String saltText = store.getString("pin_salt", null);
             String hashText = store.getString("pin_hash", null);
-            if (pin != null && pin.length >= MIN_PIN_LENGTH && pin.length <= MAX_PIN_LENGTH
+            if (isNumericPin(pin) && pin.length >= MIN_PIN_LENGTH && pin.length <= MAX_PIN_LENGTH
                     && saltText != null && hashText != null) {
                 byte[] expected = Base64.decode(hashText, Base64.NO_WRAP);
                 byte[] salt = Base64.decode(saltText, Base64.NO_WRAP);
@@ -97,6 +97,12 @@ final class AppLock {
         }
         editor.commit();
         return false;
+    }
+
+    private static boolean isNumericPin(char[] pin) {
+        if (pin == null || pin.length == 0) return false;
+        for (char digit : pin) if (digit < '0' || digit > '9') return false;
+        return true;
     }
 
     private byte[] derive(char[] pin, byte[] salt) throws Exception {
