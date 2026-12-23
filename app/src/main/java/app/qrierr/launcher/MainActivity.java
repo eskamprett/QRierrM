@@ -2084,6 +2084,14 @@ public class MainActivity extends Activity {
 
     private void bindWallpaperPreview(ImageView view, boolean lock) {
         try {
+            if (!lock && prefs.wallpaperUri() == null) {
+                int solid = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+                    .getInt("solid_wallpaper_color", Color.TRANSPARENT);
+                if (solid != Color.TRANSPARENT) {
+                    view.setBackgroundColor(solid);
+                    return;
+                }
+            }
             if (!lock && prefs.wallpaperUri() != null) {
                 android.net.Uri uri = android.net.Uri.parse(prefs.wallpaperUri());
                 try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
@@ -2130,6 +2138,30 @@ public class MainActivity extends Activity {
                 showWallpaperSettings();
             });
         }
+        TextView custom = wallpaperAction(isIndonesian() ? "Color wheel / HEX" : "Color wheel / HEX", foreground);
+        android.widget.GridLayout.LayoutParams customLp = new android.widget.GridLayout.LayoutParams();
+        customLp.width = dp(260);
+        customLp.height = dp(40);
+        customLp.columnSpec = android.widget.GridLayout.spec(0, 3);
+        customLp.setMargins(dp(5), dp(6), dp(5), dp(5));
+        grid.addView(custom, customLp);
+        custom.setOnClickListener(v -> {
+            EditText input = new EditText(this);
+            input.setSingleLine(true);
+            input.setHint("#D8C9B7");
+            new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Warna khusus" : "Custom color")
+                .setView(input).setPositiveButton("Apply", (d, w) -> {
+                    try {
+                        int color = Color.parseColor(input.getText().toString().trim());
+                        prefs.setWallpaperUri(null);
+                        getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                            .putInt("solid_wallpaper_color", color).apply();
+                        dialog.dismiss();
+                        render();
+                        showWallpaperSettings();
+                    } catch (IllegalArgumentException e) { showMessage("Invalid color."); }
+                }).setNegativeButton("Cancel", null).show();
+        });
         dialog.show();
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
