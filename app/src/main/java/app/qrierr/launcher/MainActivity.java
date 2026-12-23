@@ -487,7 +487,7 @@ public class MainActivity extends Activity {
                             throw new java.io.IOException(isIndonesian()
                                 ? "Pilih gambar landscape dengan lebar lebih besar dari tinggi."
                                 : "Choose a landscape image whose width is greater than its height.");
-                        getContentResolver().takePersistableUriPermission(uri, grantedFlags);
+                        uri = ensurePersistentWallpaperUri(uri, grantedFlags);
                         prefs.setLandscapeWallpaperUri(uri.toString());
                         render();
                         showWallpaperSettings();
@@ -503,6 +503,7 @@ public class MainActivity extends Activity {
                         showMessage(isIndonesian() ? "Wallpaper Lock Screen diperbarui." : "Lock screen wallpaper updated.");
                         if (wallpaperPickerFromSettings) showWallpaperSettings();
                     } else {
+                        uri = ensurePersistentWallpaperUri(uri, grantedFlags);
                         showWallpaperPositionPicker(uri);
                     }
                 } catch (Exception e) {
@@ -1353,6 +1354,36 @@ public class MainActivity extends Activity {
         item.setOnClickListener(v -> {
             action.run();
         });
+    }
+
+    private android.net.Uri ensurePersistentWallpaperUri(android.net.Uri uri, int grantedFlags) throws java.io.IOException {
+        try {
+            getContentResolver().takePersistableUriPermission(uri, grantedFlags);
+            return uri;
+        } catch (SecurityException | IllegalArgumentException ignored) {
+            // Older Gallery providers grant temporary access only; copy the image into app-private storage.
+        }
+        File directory = new File(getFilesDir(), "wallpapers");
+        if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Could not create wallpaper storage.");
+        String extension = ".img";
+        String mime = getContentResolver().getType(uri);
+        if ("image/png".equals(mime)) extension = ".png";
+        else if ("image/jpeg".equals(mime)) extension = ".jpg";
+        else if ("image/webp".equals(mime)) extension = ".webp";
+        else if ("image/svg+xml".equals(mime)) extension = ".svg";
+        File destination = new File(directory, "wallpaper-" + System.currentTimeMillis() + extension);
+        try (java.io.InputStream input = getContentResolver().openInputStream(uri);
+             java.io.OutputStream output = new java.io.FileOutputStream(destination)) {
+            if (input == null) throw new java.io.IOException("Could not read the selected wallpaper.");
+            byte[] buffer = new byte[32 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+        } catch (Exception error) {
+            destination.delete();
+            if (error instanceof java.io.IOException) throw (java.io.IOException) error;
+            throw new java.io.IOException("Could not save the selected wallpaper.", error);
+        }
+        return android.net.Uri.fromFile(destination);
     }
 
     private Intent wallpaperGalleryIntent() {
@@ -3305,7 +3336,6 @@ public class MainActivity extends Activity {
                 .setPositiveButton(isIndonesian() ? "Konfirmasi" : "Confirm", null).create();
             dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 try {
-                    getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     float offset = preview.positionOffset();
                     android.graphics.Bitmap systemImage = createPositionedSystemWallpaper(image, offset);
                     android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
