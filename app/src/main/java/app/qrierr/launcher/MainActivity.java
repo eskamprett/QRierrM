@@ -2377,8 +2377,8 @@ public class MainActivity extends Activity {
         boolean fullMode = !LauncherPrefs.SIMPLE.equals(prefs.mode());
         String[] appActions = fullMode
             ? (isIndonesian()
-                ? new String[]{"Buka", "Tambahkan ke Home", "Tambahkan ke Folder", hideAction, "Bekukan (kontrol sistem)", lockAction, "Uninstall", "Info aplikasi"}
-                : new String[]{"Open", "Add to Home", "Add to Folder", hideAction, "Freeze (system controls)", lockAction, "Uninstall", "App info"})
+                ? new String[]{"Buka", "Tambahkan ke Home", "Tambahkan ke Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Buka pembekuan" : "Bekukan"), lockAction, "Uninstall", "Info aplikasi"}
+                : new String[]{"Open", "Add to Home", "Add to Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Unfreeze" : "Freeze"), lockAction, "Uninstall", "App info"})
             : (isIndonesian()
                 ? new String[]{"Buka", "Tambahkan ke Folder", hideAction, "Bekukan (kontrol sistem)", lockAction, "Uninstall", "Info aplikasi"}
                 : new String[]{"Open", "Add to Folder", hideAction, "Freeze (system controls)", lockAction, "Uninstall", "App info"});
@@ -2563,8 +2563,42 @@ public class MainActivity extends Activity {
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
 
+    private boolean isPackageFrozen(String packageName) {
+        if (Build.VERSION.SDK_INT < 24) return false;
+        try { return getPackageManager().isPackageSuspended(packageName); }
+        catch (Exception ignored) { return false; }
+    }
+
     private void openFreezeControls(ResolveInfo app) {
-        new AlertDialog.Builder(this).setTitle("Freeze app").setMessage("Android does not allow a regular launcher to suspend another app silently. Open system app settings to use any available battery, pause, or disable controls.").setPositiveButton("Open app settings", (d, w) -> openAppInfo(app)).setNegativeButton("Cancel", null).show();
+        if (Build.VERSION.SDK_INT < 24) {
+            showMessage("App suspension requires Android 7.0 or newer.");
+            return;
+        }
+        android.app.admin.DevicePolicyManager policy =
+            (android.app.admin.DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
+        if (policy == null || !policy.isDeviceOwnerApp(getPackageName())) {
+            new AlertDialog.Builder(this).setTitle("Freezer")
+                .setMessage("Android only permits an app to suspend other packages when QRierrM is provisioned as the device owner. Ordinary device-admin activation is not sufficient. This device has not granted device-owner status, so QRierrM will not pretend the app is frozen.")
+                .setPositiveButton("App info", (d, w) -> openAppInfo(app))
+                .setNegativeButton("Cancel", null).show();
+            return;
+        }
+        boolean frozen = isPackageFrozen(app.activityInfo.packageName);
+        try {
+            String[] failed = policy.setPackagesSuspended(
+                new android.content.ComponentName(this, QRierrDeviceAdminReceiver.class),
+                new String[]{app.activityInfo.packageName}, !frozen);
+            if (failed != null && failed.length > 0) {
+                showMessage("Android refused to change this app's suspended state.");
+                return;
+            }
+            showMessage(frozen ? "App unfrozen." : "App frozen.");
+            render();
+        } catch (SecurityException e) {
+            showMessage("Android denied package suspension. QRierrM must be device owner.");
+        } catch (Exception e) {
+            showMessage("Could not change the app's frozen state.");
+        }
     }
 
     private void openAppInfo(ResolveInfo app) {
