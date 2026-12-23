@@ -1363,12 +1363,115 @@ public class MainActivity extends Activity {
                 showMessage("Could not save widget placement. The widget was not added.");
                 return;
             }
-            widgetContainer.addView(view, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+            widgetContainer.addView(createWidgetFrame(view, id), new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
         } catch (Exception error) {
             try { widgetHost.deleteAppWidgetId(id); } catch (Exception ignored) {}
             android.util.Log.e("QRierrM", "Could not add Android widget " + id, error);
             showMessage("Could not add this Android widget.");
         }
+    }
+
+    private FrameLayout createWidgetFrame(AppWidgetHostView widget, int id) {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setTag("qrierr_widget_" + id);
+        ViewGroup.LayoutParams widgetParams = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        frame.addView(widget, widgetParams);
+        frame.setBackground(round(Color.TRANSPARENT, 12));
+        addWidgetResizeHandle(frame, id, Gravity.TOP | Gravity.LEFT);
+        addWidgetResizeHandle(frame, id, Gravity.TOP | Gravity.RIGHT);
+        addWidgetResizeHandle(frame, id, Gravity.BOTTOM | Gravity.LEFT);
+        addWidgetResizeHandle(frame, id, Gravity.BOTTOM | Gravity.RIGHT);
+        int wp = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getInt("width_" + id, 75);
+        int hp = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getInt("height_" + id, 60);
+        int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
+        int width = Math.max(dp(140), Math.min(available, available * (35 + wp * 65 / 100) / 100));
+        int height = dp(100 + hp * 3);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, height);
+        params.gravity = Gravity.CENTER_HORIZONTAL;
+        params.bottomMargin = dp(8);
+        frame.setLayoutParams(params);
+        frame.setClipChildren(false);
+        frame.setClipToPadding(false);
+        frame.setOnLongClickListener(v -> {
+            new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Kelola widget" : "Manage widget")
+                .setItems(isIndonesian()
+                    ? new String[]{"Ubah ukuran", "Pindah ke atas", "Pindah ke bawah", "Hapus widget"}
+                    : new String[]{"Resize widget", "Move earlier", "Move later", "Remove widget"}, (dialog, which) -> {
+                    if (which == 0) resizeWidget(widget, id);
+                    else if (which == 1) moveWidget(id, -1);
+                    else if (which == 2) moveWidget(id, 1);
+                    else removeWidget(id);
+                }).show();
+            return true;
+        });
+        return frame;
+    }
+
+    private void addWidgetResizeHandle(FrameLayout frame, int id, int gravity) {
+        View handle = new View(this);
+        GradientDrawable marker = new GradientDrawable();
+        marker.setShape(GradientDrawable.RECTANGLE);
+        marker.setColor(Color.WHITE);
+        marker.setStroke(dp(2), 0xFFA47449);
+        marker.setCornerRadius(dp(4));
+        handle.setBackground(marker);
+        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(dp(18), dp(18), gravity);
+        hp.setMargins(dp(3), dp(3), dp(3), dp(3));
+        frame.addView(handle, hp);
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            float startX, startY;
+            int startWidth, startHeight;
+            public boolean onTouch(View v, android.view.MotionEvent event) {
+                if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                    startX = event.getRawX(); startY = event.getRawY();
+                    startWidth = frame.getWidth(); startHeight = frame.getHeight();
+                    return true;
+                }
+                if (event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+                    float dx = event.getRawX() - startX, dy = event.getRawY() - startY;
+                    boolean left = (gravity & Gravity.LEFT) == Gravity.LEFT;
+                    boolean top = (gravity & Gravity.TOP) == Gravity.TOP;
+                    int width = Math.max(dp(140), Math.min(getResources().getDisplayMetrics().widthPixels - dp(24),
+                        startWidth + (int)(left ? -dx : dx)));
+                    int height = Math.max(dp(100), Math.min(dp(900),
+                        startHeight + (int)(top ? -dy : dy)));
+                    ViewGroup.LayoutParams lp = frame.getLayoutParams();
+                    lp.width = width; lp.height = height; frame.setLayoutParams(lp);
+                    return true;
+                }
+                if (event.getAction() == android.view.MotionEvent.ACTION_UP
+                        || event.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+                    int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
+                    int wp = Math.max(0, Math.min(100, (frame.getWidth() * 100 / available - 35) * 100 / 65));
+                    int hp = Math.max(0, Math.min(100, (frame.getHeight() / dp(1) - 100) / 3));
+                    if (!getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
+                            .putInt("width_" + id, wp).putInt("height_" + id, hp).commit()) {
+                        showMessage(isIndonesian() ? "Ukuran widget gagal disimpan." : "Widget size could not be saved.");
+                    }
+                    return true;
+                }
+                return true;
+            }
+        });
+    }
+
+    private void removeWidget(int id) {
+        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        java.util.Set<String> stored = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
+        java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
+        ids.remove(String.valueOf(id));
+        java.util.List<String> order = orderedWidgetIds(ids);
+        if (!widgetPrefs.edit().putStringSet("ids", ids)
+                .putString("order", android.text.TextUtils.join("\\n", order))
+                .remove("width_" + id).remove("height_" + id).commit()) {
+            showMessage(isIndonesian() ? "Widget tetap dipertahankan karena perubahan gagal disimpan." : "Widget was kept because removal could not be saved.");
+            return;
+        }
+        try { widgetHost.deleteAppWidgetId(id); } catch (Exception error) {
+            android.util.Log.w("QRierrM", "Could not release widget ID " + id, error);
+        }
+        render();
     }
 
     private void attachWidgetActions(AppWidgetHostView view, int id) {
@@ -1525,7 +1628,7 @@ public class MainActivity extends Activity {
                 view.setAppWidget(id, info);
                 attachWidgetActions(view, id);
                 applyStoredWidgetSize(view, id);
-                widgetContainer.addView(view, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+                widgetContainer.addView(createWidgetFrame(view, id), new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
             } catch (Exception error) {
                 // Retain valid IDs when host creation fails so a later activity start can retry.
                 android.util.Log.w("QRierrM", "Unable to restore widget " + value + "; it will be retried.", error);
