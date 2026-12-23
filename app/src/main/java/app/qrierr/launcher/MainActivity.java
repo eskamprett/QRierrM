@@ -4887,7 +4887,7 @@ public class MainActivity extends Activity {
             String packageName = app.activityInfo.packageName;
             Drawable.ConstantState cached = appIconCache.get(packageName);
             if (cached == null) {
-                Drawable loaded = app.loadIcon(getPackageManager());
+                Drawable loaded = safeAppIcon(app);
                 if (loaded != null && loaded.getConstantState() != null) {
                     cached = loaded.getConstantState();
                     appIconCache.put(packageName, cached);
