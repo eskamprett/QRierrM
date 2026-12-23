@@ -2799,30 +2799,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showThemeManager() {
-        showMessage(isIndonesian() ? "Theme Manager sudah dihapus dari QRierrM." : "Theme Manager has been removed from QRierrM.");
-        return;
-        String[] actions = isIndonesian()
-            ? new String[]{"Ekspor tema saat ini", "Impor tema .qrierrm.theme", "Edit ikon aplikasi", "Tema tersimpan", "Pulihkan tema bawaan", "Pilih folder QRierr Documents"}
-            : new String[]{"Export current theme", "Import .qrierrm.theme", "Edit app icons", "Saved themes", "Reset to default theme", "Choose QRierr Documents folder"};
-        new AlertDialog.Builder(this).setTitle("Theme Manager").setItems(actions, (dialog, which) -> {
-            if (which == 0) promptThemeExportName();
-            else if (which == 2) showThemeIconEditor();
-            else if (which == 3) showSavedThemes();
-            else if (which == 4) confirmDefaultThemeReset();
-            else if (which == 5) requestDocumentsRoot();
-            else {
-                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                pick.addCategory(Intent.CATEGORY_OPENABLE);
-                pick.setType("*/*");
-                pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/octet-stream"});
-                pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                try { startActivityForResult(pick, IMPORT_THEME_REQUEST); }
-                catch (Exception e) { showMessage("No file picker is available."); }
-            }
-        }).setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).show();
-    }
-
     private void promptThemeExportName() {
         EditText input = new EditText(this);
         input.setSingleLine(true);
