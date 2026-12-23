@@ -894,7 +894,8 @@ public class MainActivity extends Activity {
                 view.requestLayout();
                 if (!widgetPrefs.edit().putInt("width_" + id, widthProgress)
                         .putInt("height_" + id, heightProgress).commit()) {
-                    showMessage("Could not save widget size. The previous size will be restored next time.");
+                    applyStoredWidgetSize(view, id);
+                    showMessage("Could not save widget size. The previous size was restored.");
                     return;
                 }
             }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
