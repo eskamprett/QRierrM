@@ -1349,7 +1349,6 @@ public class MainActivity extends Activity {
             AppWidgetHostView view = widgetHost.createView(this, id, info);
             if (view == null) throw new IllegalStateException("Widget host returned no view.");
             view.setAppWidget(id, info);
-            attachWidgetActions(view, id);
             applyStoredWidgetSize(view, id);
             java.util.Set<String> stored = getSharedPreferences("qrierr_widgets", MODE_PRIVATE)
                 .getStringSet("ids", new java.util.HashSet<>());
@@ -1430,8 +1429,8 @@ public class MainActivity extends Activity {
                 }
                 if (event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
                     float dx = event.getRawX() - startX, dy = event.getRawY() - startY;
-                    boolean left = (gravity & Gravity.LEFT) == Gravity.LEFT;
-                    boolean top = (gravity & Gravity.TOP) == Gravity.TOP;
+                    boolean left = (gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.LEFT;
+                    boolean top = (gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.TOP;
                     int width = Math.max(dp(140), Math.min(getResources().getDisplayMetrics().widthPixels - dp(24),
                         startWidth + (int)(left ? -dx : dx)));
                     int height = Math.max(dp(100), Math.min(dp(900),
@@ -1444,7 +1443,7 @@ public class MainActivity extends Activity {
                         || event.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
                     int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
                     int wp = Math.max(0, Math.min(100, (frame.getWidth() * 100 / available - 35) * 100 / 65));
-                    int hp = Math.max(0, Math.min(100, (frame.getHeight() / dp(1) - 100) / 3));
+                    int hp = Math.max(0, Math.min(100, ((int)(frame.getHeight() / getResources().getDisplayMetrics().density) - 100) / 3));
                     if (!getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
                             .putInt("width_" + id, wp).putInt("height_" + id, hp).commit()) {
                         showMessage(isIndonesian() ? "Ukuran widget gagal disimpan." : "Widget size could not be saved.");
@@ -1626,7 +1625,6 @@ public class MainActivity extends Activity {
                 AppWidgetHostView view = widgetHost.createView(this, id, info);
                 if (view == null) throw new IllegalStateException("Widget host returned no view.");
                 view.setAppWidget(id, info);
-                attachWidgetActions(view, id);
                 applyStoredWidgetSize(view, id);
                 widgetContainer.addView(createWidgetFrame(view, id), new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
             } catch (Exception error) {
