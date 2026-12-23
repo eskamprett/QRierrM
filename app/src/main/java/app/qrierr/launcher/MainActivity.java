@@ -445,11 +445,46 @@ public class MainActivity extends Activity {
             .getStringSet("home_apps", new java.util.HashSet<>()));
     }
 
+    private java.util.List<String> orderedHomePackages() {
+        java.util.Set<String> pinned = homePackages();
+        java.util.List<String> ordered = new java.util.ArrayList<>();
+        java.util.Set<String> saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            .getStringSet("home_app_order", new java.util.HashSet<>());
+        for (String packageName : saved) if (pinned.contains(packageName) && !ordered.contains(packageName)) ordered.add(packageName);
+        java.util.List<String> missing = new java.util.ArrayList<>(pinned);
+        missing.removeAll(ordered);
+        java.util.Collections.sort(missing, (a, b) -> {
+            ResolveInfo left = findApp(a), right = findApp(b);
+            String leftName = left == null ? a : left.loadLabel(getPackageManager()).toString();
+            String rightName = right == null ? b : right.loadLabel(getPackageManager()).toString();
+            return leftName.compareToIgnoreCase(rightName);
+        });
+        ordered.addAll(missing);
+        return ordered;
+    }
+
+    private void saveHomePackageOrder(java.util.List<String> order) {
+        getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            .putStringSet("home_app_order", new java.util.HashSet<>(order)).apply();
+    }
+
+    private void moveHomePackage(String packageName, int delta) {
+        java.util.List<String> order = orderedHomePackages();
+        int from = order.indexOf(packageName);
+        int to = from + delta;
+        if (from < 0 || to < 0 || to >= order.size()) return;
+        java.util.Collections.swap(order, from, to);
+        saveHomePackageOrder(order);
+        render();
+    }
     private void addPackageToHome(String packageName) {
         if (findApp(packageName) == null) return;
         java.util.Set<String> pinned = homePackages();
         if (pinned.add(packageName)) {
             getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit().putStringSet("home_apps", pinned).apply();
+            java.util.List<String> order = orderedHomePackages();
+            if (!order.contains(packageName)) order.add(packageName);
+            saveHomePackageOrder(order);
             render();
         }
     }
@@ -458,6 +493,9 @@ public class MainActivity extends Activity {
         java.util.Set<String> pinned = homePackages();
         pinned.remove(packageName);
         getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit().putStringSet("home_apps", pinned).apply();
+        java.util.List<String> order = orderedHomePackages();
+        order.remove(packageName);
+        saveHomePackageOrder(order);
         render();
     }
 
