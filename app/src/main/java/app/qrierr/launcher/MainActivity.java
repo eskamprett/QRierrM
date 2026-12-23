@@ -3221,7 +3221,8 @@ public class MainActivity extends Activity {
     }
 
     private void addToDock(String packageName) {
-        if (findApp(packageName) == null) return;
+        if (findApp(packageName) == null || prefs.isHidden(packageName)
+                || !prefs.folderFor(packageName).isEmpty()) return;
         java.util.List<String> order = orderedDockApps();
         if (order.contains(packageName)) return;
         if (order.size() >= 8) { showMessage("Dock is full."); return; }
