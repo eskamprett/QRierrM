@@ -723,6 +723,14 @@ public class MainActivity extends Activity {
         if (appAdapter != null) appAdapter.notifyDataSetChanged();
     }
 
+    private java.util.List<String> visiblePackagesInFolder(String folder) {
+        java.util.List<String> visible = new java.util.ArrayList<>();
+        for (String packageName : prefs.packagesInFolder(folder)) {
+            if (!prefs.isHidden(packageName) && findApp(packageName) != null) visible.add(packageName);
+        }
+        return visible;
+    }
+
     private View folderIconView(String folder, int sizeDp, int textColor) {
         LinearLayout tile = new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
@@ -731,7 +739,7 @@ public class MainActivity extends Activity {
         GradientDrawable box = round(prefs.isDark() ? Color.rgb(43, 38, 34) : Color.rgb(238, 232, 224), 15);
         box.setStroke(dp(1), ACCENT);
         iconBox.setBackground(box);
-        java.util.List<String> members = new java.util.ArrayList<>(prefs.packagesInFolder(folder));
+        java.util.List<String> members = visiblePackagesInFolder(folder);
         Collections.sort(members, String.CASE_INSENSITIVE_ORDER);
         boolean stackStyle = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false);
         int previewCount = stackStyle ? Math.min(3, members.size()) : Math.min(4, members.size());
@@ -784,6 +792,7 @@ public class MainActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(3), 0, dp(3));
         for (String folder : names) {
+            if (visiblePackagesInFolder(folder).isEmpty()) continue;
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(prefs.iconSizeDp() + 18), -2);
             p.rightMargin = dp(8);
             row.addView(folderIconView(folder, prefs.iconSizeDp(), textColor), p);
@@ -902,11 +911,16 @@ public class MainActivity extends Activity {
 
     private java.util.List<String> orderedHomePackages() {
         java.util.Set<String> pinned = homePackages();
+        java.util.Set<String> eligible = new java.util.HashSet<>();
+        for (String packageName : pinned) {
+            if (!prefs.isHidden(packageName) && prefs.folderFor(packageName).isEmpty() && findApp(packageName) != null)
+                eligible.add(packageName);
+        }
         java.util.List<String> ordered = new java.util.ArrayList<>();
         String saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getString("home_app_order", "");
         if (!saved.isEmpty()) for (String packageName : saved.split("\n"))
-            if (pinned.contains(packageName) && !ordered.contains(packageName)) ordered.add(packageName);
-        java.util.List<String> missing = new java.util.ArrayList<>(pinned);
+            if (eligible.contains(packageName) && !ordered.contains(packageName)) ordered.add(packageName);
+        java.util.List<String> missing = new java.util.ArrayList<>(eligible);
         missing.removeAll(ordered);
         java.util.Collections.sort(missing, (a, b) -> {
             ResolveInfo left = findApp(a), right = findApp(b);
@@ -1171,6 +1185,7 @@ public class MainActivity extends Activity {
                 LinearLayout folderRow = new LinearLayout(this);
                 folderRow.setGravity(Gravity.CENTER_VERTICAL);
                 for (String folder : new java.util.TreeSet<>(prefs.folderNames())) {
+                    if (visiblePackagesInFolder(folder).isEmpty()) continue;
                     LinearLayout.LayoutParams folderLp = new LinearLayout.LayoutParams(dp(76), dp(92));
                     folderLp.rightMargin = dp(6);
                     folderRow.addView(folderIconView(folder, 52, textColor), folderLp);
@@ -2104,9 +2119,11 @@ public class MainActivity extends Activity {
     }
 
     private void openFolder(String folder) {
-        java.util.Set<String> packages = prefs.packagesInFolder(folder);
         java.util.List<ResolveInfo> members = new ArrayList<>();
-        for (ResolveInfo app : apps) if (packages.contains(app.activityInfo.packageName)) members.add(app);
+        for (String packageName : visiblePackagesInFolder(folder)) {
+            ResolveInfo app = findApp(packageName);
+            if (app != null) members.add(app);
+        }
         Collections.sort(members, Comparator.comparing(a -> a.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT)));
         ListView list = new ListView(this);
         String[] labels = new String[members.size()];
@@ -3117,7 +3134,7 @@ public class MainActivity extends Activity {
         java.util.List<String> dockedFolders = new java.util.ArrayList<>(prefs.dockFolders());
         Collections.sort(dockedFolders, String.CASE_INSENSITIVE_ORDER);
         for (String folder : dockedFolders) {
-            if (!prefs.folderNames().contains(folder)) continue;
+            if (!prefs.folderNames().contains(folder) || visiblePackagesInFolder(folder).isEmpty()) continue;
             LinearLayout group = (LinearLayout) folderIconView(folder, groupIconSize, foreground);
             LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(dp(groupIconSize + 12), dp(groupIconSize + 20));
             groupParams.leftMargin = dp(3);
