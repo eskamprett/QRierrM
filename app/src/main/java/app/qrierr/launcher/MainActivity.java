@@ -1684,7 +1684,7 @@ public class MainActivity extends Activity {
     private void createFolderFor(ResolveInfo app) {
         EditText input = new EditText(this);
         input.setSingleLine(true);
-        input.setHint(isIndonesian() ? "Nama folder" : "Folder name");
+        input.setHint(isIndonesian() ? "Nama Group" : "Group name");
         new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Folder baru" : "New folder").setView(input)
             .setPositiveButton(isIndonesian() ? "Buat" : "Create", (d, w) -> {
                 String name = input.getText().toString().trim();
@@ -1714,7 +1714,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < members.size(); i++) labels[i] = members.get(i).loadLabel(getPackageManager()).toString();
         list.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels));
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(folder).setView(list)
-            .setNeutralButton(isIndonesian() ? "Atur folder" : "Folder options", (d, w) -> showFolderActions(folder))
+            .setNeutralButton(isIndonesian() ? "Opsi Group" : "Group options", (d, w) -> showFolderActions(folder))
             .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).create();
         list.setOnItemClickListener((parent, view, position, id) -> launch(members.get(position)));
         list.setOnItemLongClickListener((parent, view, position, id) -> {
@@ -1740,7 +1740,7 @@ public class MainActivity extends Activity {
         boolean docked = prefs.dockFolders().contains(folder);
         String[] actions = new String[]{
             docked ? (isIndonesian() ? "Hapus dari Dock" : "Remove from Dock") : (isIndonesian() ? "Tambahkan ke Dock" : "Add to Dock"),
-            isIndonesian() ? "Ganti nama folder" : "Rename folder",
+            isIndonesian() ? "Ganti nama Group" : "Rename Group",
             isIndonesian() ? "Hapus folder dan keluarkan aplikasi" : "Delete folder and move apps out"
         };
         new AlertDialog.Builder(this).setTitle(folder).setItems(actions, (d, which) -> {
@@ -3154,6 +3154,7 @@ public class MainActivity extends Activity {
     }
 
     private void showSettings() {
+        settingsSubpage = "";
         boolean dark = prefs.isDark();
         int page = dark ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
         int surface = dark ? Color.rgb(39,35,31) : Color.WHITE;
@@ -3340,7 +3341,7 @@ public class MainActivity extends Activity {
         }
         actions.add(isIndonesian() ? "Tambahkan ke Dock" : "Add to Dock");
         handlers.add(() -> addToDock(packageName));
-        actions.add(isIndonesian() ? "Jadikan Group" : "Add to Group");
+        actions.add(isIndonesian() ? "Buat Group" : "Create Group");
         handlers.add(() -> addToFolder(app));
         actions.add(prefs.isHidden(packageName)
             ? (isIndonesian() ? "Tampilkan" : "Unhide")
