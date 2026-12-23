@@ -807,6 +807,32 @@ public class MainActivity extends Activity {
         catch (Exception e) { widgetHost.deleteAppWidgetId(id); pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID; showMessage("Android widget picker is unavailable."); }
     }
 
+    private java.util.List<String> orderedWidgetIds(java.util.Set<String> ids) {
+        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        java.util.List<String> result = new java.util.ArrayList<>();
+        String saved = widgetPrefs.getString("order", "");
+        if (saved != null && !saved.isEmpty()) {
+            for (String value : saved.split("\\n")) {
+                if (ids.contains(value) && !result.contains(value)) result.add(value);
+            }
+        }
+        java.util.List<String> missing = new java.util.ArrayList<>(ids);
+        missing.removeAll(result);
+        java.util.Collections.sort(missing, (left, right) -> {
+            try { return Integer.compare(Integer.parseInt(left), Integer.parseInt(right)); }
+            catch (NumberFormatException ignored) { return left.compareTo(right); }
+        });
+        result.addAll(missing);
+        return result;
+    }
+
+    private boolean saveWidgetIds(java.util.Set<String> ids, java.util.List<String> order) {
+        return getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
+            .putStringSet("ids", new java.util.HashSet<>(ids))
+            .putString("order", android.text.TextUtils.join("\\n", order))
+            .commit();
+    }
+
     private void addWidgetView(int id) {
         try {
             AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
@@ -822,8 +848,11 @@ public class MainActivity extends Activity {
             java.util.Set<String> stored = getSharedPreferences("qrierr_widgets", MODE_PRIVATE)
                 .getStringSet("ids", new java.util.HashSet<>());
             java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
-            ids.add(String.valueOf(id));
-            if (!getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().putStringSet("ids", ids).commit()) {
+            java.util.List<String> order = orderedWidgetIds(ids);
+            String newId = String.valueOf(id);
+            ids.add(newId);
+            if (!order.contains(newId)) order.add(newId);
+            if (!saveWidgetIds(ids, order)) {
                 widgetHost.deleteAppWidgetId(id);
                 showMessage("Could not save widget placement. The widget was not added.");
                 return;
@@ -847,7 +876,10 @@ public class MainActivity extends Activity {
                         java.util.Set<String> stored = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
                         java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
                         ids.remove(String.valueOf(id));
+                        java.util.List<String> order = orderedWidgetIds(ids);
+                        order.remove(String.valueOf(id));
                         if (!widgetPrefs.edit().putStringSet("ids", ids)
+                                .putString("order", android.text.TextUtils.join("\\n", order))
                                 .remove("width_" + id).remove("height_" + id).commit()) {
                             showMessage("Could not save widget removal. The widget was kept.");
                             return;
@@ -924,9 +956,10 @@ public class MainActivity extends Activity {
         java.util.Set<String> stored = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
         java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
         java.util.Set<String> remaining = new java.util.HashSet<>(ids);
+        java.util.List<String> orderedIds = orderedWidgetIds(ids);
         android.content.SharedPreferences.Editor cleanup = widgetPrefs.edit();
         boolean changed = false;
-        for (String value : ids) {
+        for (String value : orderedIds) {
             final int id;
             try {
                 id = Integer.parseInt(value);
@@ -960,7 +993,10 @@ public class MainActivity extends Activity {
             }
         }
         if (changed) {
-            cleanup.putStringSet("ids", remaining);
+            java.util.List<String> remainingOrder = new java.util.ArrayList<>(orderedIds);
+            remainingOrder.retainAll(remaining);
+            cleanup.putStringSet("ids", remaining)
+                .putString("order", android.text.TextUtils.join("\\n", remainingOrder));
             if (!cleanup.commit()) android.util.Log.e("QRierrM", "Could not persist stale widget cleanup.");
         }
     }
