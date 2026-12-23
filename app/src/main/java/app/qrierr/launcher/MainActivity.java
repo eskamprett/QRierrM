@@ -1224,6 +1224,19 @@ public class MainActivity extends Activity {
             }).setNegativeButton("Close", null).show();
     }
 
+    private boolean isSavedThemeNameInUse(String candidate, File excludedDirectory) {
+        File rootThemes = new File(getFilesDir(), "themes");
+        File[] saved = rootThemes.listFiles();
+        if (saved == null) return false;
+        for (File item : saved) {
+            if (!item.isDirectory() || item.equals(excludedDirectory)) continue;
+            try {
+                String existing = ThemeArchive.readManifest(item).optString("name", "").trim();
+                if (existing.equalsIgnoreCase(candidate.trim())) return true;
+            } catch (Exception ignored) { }
+        }
+        return false;
+    }
     private void renameSavedTheme(File directory) {
         EditText input = new EditText(this);
         try { input.setText(ThemeArchive.readManifest(directory).optString("name", directory.getName())); }
@@ -1234,6 +1247,10 @@ public class MainActivity extends Activity {
                 String name = input.getText().toString().trim();
                 if (name.isEmpty() || name.length() > 48) {
                     showMessage("Theme name must contain 1–48 characters.");
+                    return;
+                }
+                if (isSavedThemeNameInUse(name, directory)) {
+                    showMessage("Another saved theme already uses this name.");
                     return;
                 }
                 File rootThemes = new File(getFilesDir(), "themes");
