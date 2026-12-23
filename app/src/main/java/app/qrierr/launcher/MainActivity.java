@@ -374,21 +374,7 @@ public class MainActivity extends Activity {
                         }
                         showMessage(isIndonesian() ? "Wallpaper Lock Screen diperbarui." : "Lock screen wallpaper updated.");
                     } else {
-                        getContentResolver().takePersistableUriPermission(uri, grantedFlags);
-                        try (java.io.InputStream probe = getContentResolver().openInputStream(uri)) {
-                            if (probe == null) throw new java.io.IOException("The selected image cannot be opened.");
-                        }
-                        android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
-                        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
-                            if (input == null) throw new java.io.IOException("The selected image cannot be opened.");
-                            if (Build.VERSION.SDK_INT >= 24)
-                                manager.setStream(input, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
-                            else manager.setStream(input);
-                        }
-                        prefs.setWallpaperUri(uri.toString());
-                        getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
-                            .remove("solid_wallpaper_color").apply();
-                        render();
+                        showWallpaperPositionPicker(uri);
                     }
                 } catch (Exception e) {
                     showMessage("Could not apply wallpaper: " + e.getMessage());
@@ -2461,17 +2447,21 @@ public class MainActivity extends Activity {
 
     private static final class CenterCropDrawable extends Drawable {
         private final android.graphics.Bitmap bitmap;
+        private final float horizontalOffset;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        CenterCropDrawable(android.graphics.Bitmap bitmap) { this.bitmap = bitmap; }
+        CenterCropDrawable(android.graphics.Bitmap bitmap, float horizontalOffset) {
+            this.bitmap = bitmap;
+            this.horizontalOffset = Math.max(-1f, Math.min(1f, horizontalOffset));
+        }
         @Override public void draw(Canvas canvas) {
             if (bitmap == null || bitmap.isRecycled()) return;
             android.graphics.Rect bounds = getBounds();
             if (bounds.isEmpty()) return;
-            float scale = Math.max(bounds.width() / (float) bitmap.getWidth(),
-                bounds.height() / (float) bitmap.getHeight());
+            float scale = bounds.height() / (float) bitmap.getHeight();
             float width = bitmap.getWidth() * scale;
             float height = bitmap.getHeight() * scale;
             float left = bounds.left + (bounds.width() - width) / 2f;
+            if (width > bounds.width()) left -= ((width - bounds.width()) / 2f) * horizontalOffset;
             float top = bounds.top + (bounds.height() - height) / 2f;
             canvas.drawBitmap(bitmap, null, new RectF(left, top, left + width, top + height), paint);
         }
@@ -2514,6 +2504,134 @@ public class MainActivity extends Activity {
         if (lower.endsWith(".gif")) return ".gif";
         if (lower.endsWith(".svg")) return ".svg";
         return null;
+    }
+
+    private void showWallpaperPositionPicker(android.net.Uri uri) {
+        android.graphics.Bitmap previewBitmap = null;
+        try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new java.io.IOException("Cannot open selected wallpaper.");
+                android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
+                throw new java.io.IOException("Selected wallpaper is not a supported image.");
+            int sample = 1;
+            while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2;
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inSampleSize = sample;
+            try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new java.io.IOException("Cannot open selected wallpaper.");
+                previewBitmap = android.graphics.BitmapFactory.decodeStream(input, null, options);
+            }
+            if (previewBitmap == null) throw new java.io.IOException("Could not decode selected wallpaper.");
+            final android.graphics.Bitmap image = previewBitmap;
+            float savedOffset = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getFloat("wallpaper_position_x", 0f);
+            WallpaperPositionPreview preview = new WallpaperPositionPreview(this, image, savedOffset);
+            LinearLayout panel = new LinearLayout(this);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setPadding(dp(16), dp(12), dp(16), dp(8));
+            TextView hint = label(isIndonesian()
+                ? "Geser gambar ke kiri atau kanan untuk mengatur posisi. Tinggi gambar mengikuti layar dan tidak diregangkan."
+                : "Drag left or right to position the image. The image fits the screen height without stretching.", 12, false,
+                prefs.isDark() ? Color.WHITE : Color.DKGRAY);
+            hint.setPadding(0, 0, 0, dp(10));
+            panel.addView(hint);
+            int screenHeightDp = (int) (getResources().getDisplayMetrics().heightPixels
+                / getResources().getDisplayMetrics().density);
+            int previewHeight = Math.max(220, Math.min(420, screenHeightDp / 2));
+            panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(previewHeight)));
+            AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(isIndonesian() ? "Atur posisi wallpaper" : "Position wallpaper")
+                .setView(panel)
+                .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+                .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", null).create();
+            dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                try {
+                    getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    float offset = preview.positionOffset();
+                    android.graphics.Bitmap systemImage = createPositionedSystemWallpaper(image, offset);
+                    android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                    if (Build.VERSION.SDK_INT >= 24)
+                        manager.setBitmap(systemImage, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
+                    else manager.setBitmap(systemImage);
+                    systemImage.recycle();
+                    prefs.setWallpaperUri(uri.toString());
+                    getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                        .putFloat("wallpaper_position_x", offset).remove("solid_wallpaper_color").apply();
+                    dialog.dismiss();
+                    render();
+                    showWallpaperSettings();
+                } catch (Exception e) {
+                    showMessage(isIndonesian() ? "Wallpaper gagal diterapkan." : "Could not apply wallpaper.");
+                }
+            }));
+            dialog.setOnDismissListener(d -> { if (!image.isRecycled()) image.recycle(); });
+            dialog.show();
+            if (dialog.getWindow() != null)
+                dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            previewBitmap = null;
+        } catch (Exception e) {
+            if (previewBitmap != null && !previewBitmap.isRecycled()) previewBitmap.recycle();
+            showMessage(isIndonesian() ? "Wallpaper tidak dapat dipratinjau." : "Could not preview this wallpaper.");
+        }
+    }
+
+    private android.graphics.Bitmap createPositionedSystemWallpaper(android.graphics.Bitmap source, float offset) {
+        int width = Math.max(1, getResources().getDisplayMetrics().widthPixels);
+        int height = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+        android.graphics.Bitmap output = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(output);
+        canvas.drawColor(Color.BLACK);
+        float scale = height / (float) source.getHeight();
+        float drawWidth = source.getWidth() * scale;
+        float left = (width - drawWidth) / 2f;
+        if (drawWidth > width) left -= ((drawWidth - width) / 2f) * Math.max(-1f, Math.min(1f, offset));
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        canvas.drawBitmap(source, null, new RectF(left, 0, left + drawWidth, height), paint);
+        return output;
+    }
+
+    private final class WallpaperPositionPreview extends View {
+        private final android.graphics.Bitmap bitmap;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private float offset;
+        private float downX;
+        private float downOffset;
+        WallpaperPositionPreview(android.content.Context context, android.graphics.Bitmap bitmap, float initialOffset) {
+            super(context);
+            this.bitmap = bitmap;
+            offset = Math.max(-1f, Math.min(1f, initialOffset));
+            setBackgroundColor(Color.BLACK);
+        }
+        float positionOffset() { return offset; }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (bitmap == null || bitmap.isRecycled() || getHeight() <= 0) return;
+            float scale = getHeight() / (float) bitmap.getHeight();
+            float drawWidth = bitmap.getWidth() * scale;
+            float left = (getWidth() - drawWidth) / 2f;
+            if (drawWidth > getWidth()) left -= ((drawWidth - getWidth()) / 2f) * offset;
+            canvas.drawBitmap(bitmap, null, new RectF(left, 0, left + drawWidth, getHeight()), paint);
+        }
+        @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                downX = event.getX();
+                downOffset = offset;
+                return true;
+            }
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                float scale = getHeight() / (float) Math.max(1, bitmap.getHeight());
+                float overflow = Math.max(1f, (bitmap.getWidth() * scale - getWidth()) / 2f);
+                offset = Math.max(-1f, Math.min(1f, downOffset - (event.getX() - downX) / overflow));
+                invalidate();
+                return true;
+            }
+            return event.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL;
+        }
     }
 
     private void applySolidWallpaperColor(int color) {
@@ -2603,7 +2721,9 @@ public class MainActivity extends Activity {
                     bitmap = android.graphics.BitmapFactory.decodeStream(stream, null, options);
                 }
                 if (bitmap == null) throw new java.io.IOException("The selected wallpaper could not be decoded.");
-                image = new CenterCropDrawable(bitmap);
+                float horizontalOffset = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+                    .getFloat("wallpaper_position_x", 0f);
+                image = new CenterCropDrawable(bitmap, horizontalOffset);
             }
             ColorDrawable shade = new ColorDrawable(Color.BLACK);
             shade.setAlpha(prefs.wallpaperDimOpacity() * 255 / 100);
