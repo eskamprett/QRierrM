@@ -710,9 +710,29 @@ public class MainActivity extends Activity {
         if (findApp(packageName) == null) return;
         java.util.Set<String> pinned = homePackages();
         java.util.List<String> order = orderedHomePackages();
+        int requestedPage = Math.max(0, Math.min(24, page));
         pinned.add(packageName);
         order.remove(packageName);
-        int safePage = Math.max(0, Math.min(24, page));
+
+        // A workspace page has 20 visible shortcut slots (4 columns x 5 rows).
+        // Do not silently persist a 21st app on a page where it cannot be rendered.
+        int safePage = -1;
+        for (int offset = 0; offset < 25; offset++) {
+            int candidatePage = (requestedPage + offset) % 25;
+            int occupied = 0;
+            for (String existing : pinned) {
+                if (!existing.equals(packageName) && homePageFor(existing) == candidatePage) occupied++;
+            }
+            if (occupied < 20) {
+                safePage = candidatePage;
+                break;
+            }
+        }
+        if (safePage < 0) {
+            showMessage("All workspace pages are full. Remove a shortcut before adding another app.");
+            return;
+        }
+
         int insert = Math.min(order.size(), safePage * 12);
         order.add(insert, packageName);
         boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
