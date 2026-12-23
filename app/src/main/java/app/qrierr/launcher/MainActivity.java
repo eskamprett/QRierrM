@@ -1658,19 +1658,26 @@ public class MainActivity extends Activity {
 
     private void installLauncherGesture(View target, ResolveInfo app) {
         final float[] down = new float[2];
+        final long[] downAt = new long[1];
         final boolean[] dragging = {false};
+        final boolean[] longPressed = {false};
         final Runnable[] pending = new Runnable[1];
         target.setOnTouchListener((view, event) -> {
             switch (event.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
                     down[0] = event.getRawX();
                     down[1] = event.getRawY();
+                    downAt[0] = android.os.SystemClock.uptimeMillis();
                     dragging[0] = false;
+                    longPressed[0] = false;
                     pending[0] = () -> {
-                        if (!dragging[0]) appOptions(app);
+                        if (!dragging[0]) {
+                            longPressed[0] = true;
+                            appOptions(app);
+                        }
                     };
                     gestureHandler.postDelayed(pending[0], android.view.ViewConfiguration.getLongPressTimeout());
-                    return false;
+                    return true;
                 case android.view.MotionEvent.ACTION_MOVE:
                     float dx = event.getRawX() - down[0], dy = event.getRawY() - down[1];
                     int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
@@ -1680,15 +1687,20 @@ public class MainActivity extends Activity {
                         android.content.ClipData data = android.content.ClipData.newPlainText("qrierr-package", app.activityInfo.packageName);
                         if (Build.VERSION.SDK_INT >= 24) view.startDragAndDrop(data, new View.DragShadowBuilder(view), null, 0);
                         else view.startDrag(data, new View.DragShadowBuilder(view), null, 0);
-                        return true;
                     }
-                    return false;
+                    return true;
                 case android.view.MotionEvent.ACTION_UP:
+                    if (pending[0] != null) gestureHandler.removeCallbacks(pending[0]);
+                    if (!dragging[0] && !longPressed[0]
+                            && android.os.SystemClock.uptimeMillis() - downAt[0] < android.view.ViewConfiguration.getLongPressTimeout()) {
+                        view.performClick();
+                    }
+                    return true;
                 case android.view.MotionEvent.ACTION_CANCEL:
                     if (pending[0] != null) gestureHandler.removeCallbacks(pending[0]);
-                    return false;
+                    return true;
             }
-            return false;
+            return true;
         });
     }
 
