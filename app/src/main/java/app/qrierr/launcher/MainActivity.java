@@ -4712,9 +4712,6 @@ public class MainActivity extends Activity {
                 showSettings();
             });
         addSettingsRow(content, "Ⅱ", "Freezer", "", surface, ink, muted, () -> showFreezerLimits());
-        addSettingsSection(content, isIndonesian() ? "TAMPILAN GROUP" : "GROUP APPEARANCE", surface, ink, muted);
-        // Group icon preview removed from Settings as requested.
-        boolean stackGroups = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false);
         addSettingsSection(content, isIndonesian() ? "PANDUAN" : "GUIDE", surface, ink, muted);
         addSettingsRow(content, "☷", isIndonesian() ? "Manual fitur QRierrM" : "QRierrM feature manual",
             isIndonesian() ? "Gestur tersembunyi dan cara penggunaan" : "Hidden gestures and usage instructions",
