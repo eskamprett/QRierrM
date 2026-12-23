@@ -3281,8 +3281,13 @@ public class MainActivity extends Activity {
     private void startSettingsImport() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("application/json");
-        startActivityForResult(intent, IMPORT_SETTINGS_REQUEST);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "application/octet-stream"});
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(intent, IMPORT_SETTINGS_REQUEST); }
+        catch (Exception e) {
+            showMessage(isIndonesian() ? "Pemilih file backup tidak tersedia." : "Settings backup picker is unavailable.");
+        }
     }
 
     private JSONObject settingsSnapshot() throws org.json.JSONException {
@@ -3320,16 +3325,43 @@ public class MainActivity extends Activity {
             byte[] buffer = new byte[8192];
             int count;
             while ((count = input.read(buffer)) != -1) {
-                if (json.length() + count > 2 * 1024 * 1024) throw new java.io.IOException("Settings backup is too large.");
+                if (json.length() + count > 2 * 1024 * 1024)
+                    throw new java.io.IOException("Settings backup is too large.");
                 json.append(new String(buffer, 0, count, java.nio.charset.StandardCharsets.UTF_8));
             }
         }
         JSONObject document = new JSONObject(json.toString());
         if (!"qrierrm-settings".equals(document.optString("format")) || document.optInt("version") != 1)
             throw new java.io.IOException("Unsupported QRierrM settings backup.");
-        for (String name : new String[]{"qrierr_launcher", "qrierr_workspace", "qrierr_widgets"}) {
+        String[] names = {"qrierr_launcher", "qrierr_workspace", "qrierr_widgets"};
+        java.util.Map<String, JSONObject> validated = new java.util.LinkedHashMap<>();
+        for (String name : names) {
             JSONObject values = document.optJSONObject(name);
-            if (values == null) continue;
+            if (values == null) throw new java.io.IOException("Backup is missing " + name + ".");
+            java.util.Iterator<String> keys = values.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                if (key == null || key.trim().isEmpty() || key.length() > 180)
+                    throw new java.io.IOException("Backup contains an invalid setting key.");
+                Object value = values.get(key);
+                if (value instanceof JSONArray) {
+                    JSONArray array = (JSONArray) value;
+                    if (array.length() > 10000) throw new java.io.IOException("Backup list is too large.");
+                    for (int i = 0; i < array.length(); i++)
+                        if (!(array.get(i) instanceof String)) throw new java.io.IOException("Backup list contains a non-text value.");
+                } else if (!(value instanceof Boolean || value instanceof Integer || value instanceof Long
+                        || value instanceof Number || value instanceof String || value == JSONObject.NULL)) {
+                    throw new java.io.IOException("Backup contains an unsupported value type.");
+                }
+                if (value instanceof Number && !Double.isFinite(((Number) value).doubleValue()))
+                    throw new java.io.IOException("Backup contains a non-finite number.");
+                if (value instanceof String && ((String) value).length() > 65536)
+                    throw new java.io.IOException("Backup contains an oversized text value.");
+            }
+            validated.put(name, values);
+        }
+        for (String name : names) {
+            JSONObject values = validated.get(name);
             android.content.SharedPreferences.Editor editor = getSharedPreferences(name, MODE_PRIVATE).edit().clear();
             java.util.Iterator<String> keys = values.keys();
             while (keys.hasNext()) {
@@ -3385,8 +3417,10 @@ public class MainActivity extends Activity {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(0, dp(14), 0, dp(12));
+        addSettingsRow(content, "文", isIndonesian() ? "Bahasa" : "Language",
+            isIndonesian() ? "Bahasa Indonesia" : "English", surface, ink, muted, () -> chooseLanguageFromSettings());
         addSettingsSection(content, isIndonesian() ? "PERSONALISASI" : "PERSONALIZATION", surface, ink, muted);
-        addSettingsRow(content, "▣", isIndonesian() ? "Mode launcher" : "Launcher mode", modeName(), surface, ink, muted, () -> showModePicker(false));
+        addModeSelector(content, surface, ink, muted);
         addSettingsRow(content, "⌂", isIndonesian() ? "Launcher default" : "Default launcher",
             "",
             surface, ink, muted, () -> {
@@ -3400,7 +3434,6 @@ public class MainActivity extends Activity {
                 } else requestDefaultLauncher();
             });
         addSettingsRow(content, "◐", isIndonesian() ? "Tema" : "Appearance", prefs.isDark() ? (isIndonesian() ? "Gelap" : "Dark") : (isIndonesian() ? "Terang" : "Light"), surface, ink, muted, () -> { prefs.setDark(!prefs.isDark()); showSettings(); });
-        addSettingsRow(content, "文", isIndonesian() ? "Bahasa" : "Language", isIndonesian() ? "Bahasa Indonesia" : "English", surface, ink, muted, () -> chooseLanguageFromSettings());
         addSettingsRow(content, "▧", "Wallpaper", "", surface, ink, muted, () -> showWallpaperSettings());
         addSettingsSection(content, isIndonesian() ? "UKURAN & GAYA IKON" : "ICON SIZE & STYLE", surface, ink, muted);
         LinearLayout iconPreview = new LinearLayout(this);
@@ -3440,10 +3473,7 @@ public class MainActivity extends Activity {
             new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted,
             () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); render(); showSettings(); });
         addSettingsRow(content, "▧", isIndonesian() ? "Border ikon PNG" : "PNG icon border", "", surface, ink, muted, () -> showBorderSettings());
-        addSettingsSection(content, isIndonesian() ? "TAMPILAN APLIKASI" : "APP DISPLAY", surface, ink, muted);
-        addSettingsRow(content, "▦", isIndonesian() ? "Tata letak" : "Layout", "grid".equals(prefs.presentation()) ? "Grid" : "List", surface, ink, muted, () -> { prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid"); showSettings(); });
-        addSettingsRow(content, "↕", isIndonesian() ? "Urutan aplikasi" : "App order", prefs.sorting(), surface, ink, muted, () -> showSortDialog());
-                addSettingsSection(content, isIndonesian() ? "APLIKASI & KEAMANAN" : "APPS & SECURITY", surface, ink, muted);
+        addSettingsSection(content, isIndonesian() ? "APLIKASI & KEAMANAN" : "APPS & SECURITY", surface, ink, muted);
         addSettingsRow(content, "▤", isIndonesian() ? "Manajer aplikasi" : "App manager", "", surface, ink, muted, () -> showAppManager());
         addSettingsRow(content, "●", isIndonesian() ? "Kunci aplikasi" : "App lock", "", surface, ink, muted, () -> setOrChangePin());
         addSettingsRow(content, "Ⅱ", "Freezer", "", surface, ink, muted, () -> showFreezerLimits());
@@ -3457,12 +3487,53 @@ public class MainActivity extends Activity {
         addSettingsSection(content, isIndonesian() ? "CADANGAN PENGATURAN" : "SETTINGS BACKUP", surface, ink, muted);
         addSettingsRow(content, "⇧", isIndonesian() ? "Ekspor pengaturan" : "Export settings", "", surface, ink, muted, () -> startSettingsExport());
         addSettingsRow(content, "⇩", isIndonesian() ? "Impor pengaturan" : "Import settings", "", surface, ink, muted, () -> startSettingsImport());
+        addSettingsSection(content, isIndonesian() ? "APLIKASI LAUNCHER" : "LAUNCHER APP", surface, ink, muted);
+        addSettingsRow(content, "▣", isIndonesian() ? "Uninstall QRierrM" : "Uninstall QRierrM", "", surface, ink, muted, () -> requestLauncherUninstall());
         TextView credits = label("©2026 Quirrie Rierr & EsKamprett / eSKa", 11, false, muted);
         credits.setGravity(Gravity.CENTER);
         credits.setPadding(0, dp(16), 0, dp(8));
         content.addView(credits);
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+    }
+
+    private void addModeSelector(LinearLayout parent, int surface, int ink, int muted) {
+        LinearLayout choices = new LinearLayout(this);
+        choices.setOrientation(LinearLayout.HORIZONTAL);
+        choices.setPadding(0, dp(2), 0, dp(4));
+        for (int i = 0; i < 2; i++) {
+            final boolean simple = i == 0;
+            boolean selected = simple == LauncherPrefs.SIMPLE.equals(prefs.mode());
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER);
+            card.setPadding(dp(8), dp(8), dp(8), dp(8));
+            GradientDrawable cardBackground = round(selected
+                ? (prefs.isDark() ? Color.rgb(57, 43, 32) : Color.rgb(250, 241, 231)) : surface, 14);
+            cardBackground.setStroke(dp(selected ? 2 : 1), selected ? ACCENT : muted);
+            card.setBackground(cardBackground);
+            card.addView(new ModePreview(this, simple ? 0 : 1, prefs.isDark()),
+                new LinearLayout.LayoutParams(-1, dp(82)));
+            TextView title = label(simple ? "Simple Mode" : "Complete Mode", 13, true, ink);
+            title.setGravity(Gravity.CENTER);
+            title.setPadding(0, dp(6), 0, 0);
+            card.addView(title);
+            TextView state = label(selected ? (isIndonesian() ? "Aktif" : "Active")
+                : (isIndonesian() ? "Pilih mode" : "Select mode"), 10, false, selected ? ACCENT : muted);
+            state.setGravity(Gravity.CENTER);
+            card.addView(state);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (!simple) lp.leftMargin = dp(8);
+            choices.addView(card, lp);
+            card.setOnClickListener(v -> {
+                prefs.setMode(simple ? LauncherPrefs.SIMPLE : LauncherPrefs.COMPLETE);
+                showingSettings = false;
+                showingAppManager = false;
+                settingsSubpage = "";
+                render();
+            });
+        }
+        parent.addView(choices, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void addSettingsSection(LinearLayout parent, String heading, int surface, int ink, int muted) {
@@ -3844,6 +3915,22 @@ public class MainActivity extends Activity {
         intent.setData(android.net.Uri.parse("package:" + app.activityInfo.packageName));
         try { startActivity(intent); }
         catch (Exception e) { showMessage("Android could not open App Info for this application."); }
+    }
+
+    private void requestLauncherUninstall() {
+        new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Uninstall QRierrM?" : "Uninstall QRierrM?")
+            .setMessage(isIndonesian()
+                ? "Android akan membuka konfirmasi sistem. Launcher akan dihapus hanya setelah kamu menyetujui dialog Android."
+                : "Android will open its system confirmation. The launcher is removed only after you approve the Android dialog.")
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Lanjutkan" : "Continue", (d, w) -> {
+                Intent intent = new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + getPackageName()));
+                try { startActivity(intent); }
+                catch (Exception e) { showMessage(isIndonesian()
+                    ? "Android tidak dapat membuka layar uninstall QRierrM."
+                    : "Android could not open the QRierrM uninstall screen."); }
+            }).show();
     }
 
     private void requestUninstall(ResolveInfo app) {
