@@ -89,6 +89,10 @@ public class MainActivity extends Activity {
     private boolean showingHiddenSimpleApps;
     private long hiddenControlFirstTap;
     private boolean pendingLockWallpaper;
+    private final android.os.Handler gestureHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean wallpaperPickerForLock;
+    private static final int PICK_LOCK_WALLPAPER_REQUEST = 4105;
+    private static final int PICK_HOME_WALLPAPER_REQUEST = 4106;
     private boolean showAllFreezerApps;
     private FrameLayout workspaceGestureArea;
 
@@ -482,9 +486,9 @@ public class MainActivity extends Activity {
         change.setGravity(Gravity.CENTER);
         change.setPadding(dp(12), dp(9), dp(12), dp(9));
         change.setBackground(round(prefs.isDark() ? Color.rgb(42,38,34) : Color.WHITE, 18));
-        TextView hidden = label(isIndonesian() ? "◉  Tersembunyi" : "◉  Hidden", 13, true, textColor);
+        TextView hidden = label("◉", 19, true, ACCENT);
         hidden.setGravity(Gravity.CENTER);
-        hidden.setPadding(dp(12), dp(9), dp(12), dp(9));
+        hidden.setPadding(dp(14), dp(8), dp(14), dp(8));
         hidden.setBackground(round(prefs.isDark() ? Color.rgb(42,38,34) : Color.WHITE, 18));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.leftMargin = dp(6);
@@ -504,6 +508,7 @@ public class MainActivity extends Activity {
             prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
             render();
         });
+        hidden.setContentDescription(isIndonesian() ? "Tersembunyi (ketuk dua kali)" : "Hidden (double tap)");
         hidden.setOnClickListener(v -> {
             long now = android.os.SystemClock.uptimeMillis();
             if (now - hiddenControlFirstTap <= 450) {
@@ -536,20 +541,21 @@ public class MainActivity extends Activity {
                 (getResources().getDisplayMetrics().widthPixels - dp(36)) / density);
             int availableHeightDp = Math.max(96,
                 (getResources().getDisplayMetrics().heightPixels - dp(260)) / density);
-            int columns = Math.max(2, Math.min(10, availableWidthDp / (prefs.iconSizeDp() + 22)));
-            int maxRows = Math.max(1, availableHeightDp / 42);
-            int neededColumns = (visibleApps.size() + maxRows - 1) / maxRows;
-            columns = Math.max(columns, Math.min(10, neededColumns));
+            int targetRows = Math.max(1, Math.min(6, availableHeightDp / 58));
+            int columns = Math.max(1, (visibleApps.size() + targetRows - 1) / targetRows);
+            int minCellWidth = Math.max(34, availableWidthDp / Math.max(1, columns));
             int rows = Math.max(1, (visibleApps.size() + columns - 1) / columns);
-            int cellHeightDp = Math.max(32, availableHeightDp / rows);
-            int fittedIconDp = Math.max(16, Math.min(prefs.iconSizeDp(), cellHeightDp - 24));
+            int cellHeightDp = Math.max(44, Math.min(availableHeightDp / rows, availableHeightDp / targetRows));
+            int fittedIconDp = Math.max(16, Math.min(prefs.iconSizeDp(), Math.min(cellHeightDp - 25, minCellWidth - 8)));
             GridView grid = new GridView(this);
             grid.setNumColumns(columns);
-            grid.setVerticalSpacing(dp(2));
-            grid.setHorizontalSpacing(dp(2));
+            grid.setVerticalSpacing(0);
+            grid.setHorizontalSpacing(0);
             grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
             grid.setSelector(android.R.color.transparent);
             grid.setVerticalScrollBarEnabled(false);
+            grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            grid.setEnabled(true);
             appAdapter = new AppAdapter(true, textColor, fittedIconDp, cellHeightDp);
             grid.setAdapter(appAdapter);
             root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -1648,6 +1654,42 @@ public class MainActivity extends Activity {
     private boolean containsIgnoreCase(java.util.Set<String> values, String target) {
         for (String value : values) if (value.equalsIgnoreCase(target)) return true;
         return false;
+    }
+
+    private void installLauncherGesture(View target, ResolveInfo app) {
+        final float[] down = new float[2];
+        final boolean[] dragging = {false};
+        final Runnable[] pending = new Runnable[1];
+        target.setOnTouchListener((view, event) -> {
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    down[0] = event.getRawX();
+                    down[1] = event.getRawY();
+                    dragging[0] = false;
+                    pending[0] = () -> {
+                        if (!dragging[0]) appOptions(app);
+                    };
+                    gestureHandler.postDelayed(pending[0], android.view.ViewConfiguration.getLongPressTimeout());
+                    return false;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    float dx = event.getRawX() - down[0], dy = event.getRawY() - down[1];
+                    int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+                    if (!dragging[0] && Math.hypot(dx, dy) > slop) {
+                        dragging[0] = true;
+                        if (pending[0] != null) gestureHandler.removeCallbacks(pending[0]);
+                        android.content.ClipData data = android.content.ClipData.newPlainText("qrierr-package", app.activityInfo.packageName);
+                        if (Build.VERSION.SDK_INT >= 24) view.startDragAndDrop(data, new View.DragShadowBuilder(view), null, 0);
+                        else view.startDrag(data, new View.DragShadowBuilder(view), null, 0);
+                        return true;
+                    }
+                    return false;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    if (pending[0] != null) gestureHandler.removeCallbacks(pending[0]);
+                    return false;
+            }
+            return false;
+        });
     }
 
     private boolean startAppDrag(View source, ResolveInfo app) {
@@ -3293,6 +3335,10 @@ public class MainActivity extends Activity {
                 cell.addView(name, nameParams);
                 cell.setTag(new AppRowHolder(icon, name));
             }
+            cell.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            cell.setGravity(grid ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+            if (grid && cellHeight > 0) cell.setLayoutParams(new GridView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(cellHeight)));
             bindAppIcon(icon, app, iconSize);
             name.setText(appLabel(app));
             cell.setOnClickListener(v -> launch(app));
