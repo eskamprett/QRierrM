@@ -2420,6 +2420,7 @@ public class MainActivity extends Activity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(0, 0, 0, dp(12));
         iconScroll.addView(content, new ViewGroup.LayoutParams(-1, -2));
+        final boolean[] stackGroupsState = { getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false) };
 
         addSettingsSection(content, isIndonesian() ? "PRATINJAU" : "PREVIEW", surface, ink, muted);
         LinearLayout previews = new LinearLayout(this);
@@ -2437,6 +2438,8 @@ public class MainActivity extends Activity {
         TextView iconCaption = label(isIndonesian() ? "Ikon" : "Icon", 12, true, ink);
         iconCaption.setPadding(0, dp(5), 0, 0);
         iconColumn.addView(iconCaption);
+        previews.addView(iconColumn, new LinearLayout.LayoutParams(0, -2, 1f));
+        content.addView(previews);
 
         addSettingsSection(content, isIndonesian() ? "UKURAN & GAYA IKON" : "ICON SIZE & STYLE", surface, ink, muted);
         TextView sizeLabel = label((isIndonesian() ? "Ukuran ikon: " : "Icon size: ") + prefs.iconSizeDp() + " dp", 15, true, ink);
@@ -2484,7 +2487,6 @@ public class MainActivity extends Activity {
             getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
                 .putBoolean("group_stack_style", stackGroupsState[0]).apply();
             groupValue.setText(stackGroupsState[0] ? "Stack" : "Grid");
-            populateGroupStylePreview(groupPreview, stackGroupsState[0], ink);
         });
         root.addView(iconScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
