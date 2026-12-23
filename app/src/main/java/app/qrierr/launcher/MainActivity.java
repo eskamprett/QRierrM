@@ -1794,30 +1794,26 @@ public class MainActivity extends Activity {
                         }
                     };
                     gestureHandler.postDelayed(pending[0], android.view.ViewConfiguration.getLongPressTimeout());
-                    return true;
+                    return false;
                 case android.view.MotionEvent.ACTION_MOVE:
                     float dx = event.getRawX() - down[0], dy = event.getRawY() - down[1];
                     int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
-                    if (!dragging[0] && Math.hypot(dx, dy) > slop) {
+                    long held = android.os.SystemClock.uptimeMillis() - downAt[0];
+                    if (!dragging[0] && held >= 300 && Math.hypot(dx, dy) > slop) {
                         dragging[0] = true;
                         if (pending[0] != null) gestureHandler.removeCallbacks(pending[0]);
                         android.content.ClipData data = android.content.ClipData.newPlainText("qrierr-package", app.activityInfo.packageName);
                         if (Build.VERSION.SDK_INT >= 24) view.startDragAndDrop(data, new View.DragShadowBuilder(view), null, 0);
                         else view.startDrag(data, new View.DragShadowBuilder(view), null, 0);
+                        return true;
                     }
-                    return true;
+                    return false;
                 case android.view.MotionEvent.ACTION_UP:
-                    if (pending[0] != null) gestureHandler.removeCallbacks(pending[0]);
-                    if (!dragging[0] && !longPressed[0]
-                            && android.os.SystemClock.uptimeMillis() - downAt[0] < android.view.ViewConfiguration.getLongPressTimeout()) {
-                        view.performClick();
-                    }
-                    return true;
                 case android.view.MotionEvent.ACTION_CANCEL:
                     if (pending[0] != null) gestureHandler.removeCallbacks(pending[0]);
-                    return true;
+                    return false;
             }
-            return true;
+            return false;
         });
     }
 
@@ -2031,6 +2027,7 @@ public class MainActivity extends Activity {
         clear.setOnClickListener(v -> {
             prefs.setWallpaperUri(null);
             prefs.setWallpaperDimOpacity(0);
+            getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit().remove("solid_wallpaper_color").apply();
             applyWallpaper();
             showWallpaperSettings();
         });
