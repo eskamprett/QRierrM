@@ -1,5 +1,5 @@
 name: Android build
-# Validate latest launcher interactions, group icons, and settings backup flow.
+# Run final Android validation after the latest interaction and theme changes.
 
 on:
   push:
