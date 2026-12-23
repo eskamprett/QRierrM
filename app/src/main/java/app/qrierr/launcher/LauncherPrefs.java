@@ -60,6 +60,31 @@ final class LauncherPrefs {
         }
         return editor.commit();
     }
+    boolean pruneMissingFolderPackages(Set<String> installedPackages) {
+        if (installedPackages == null) return false;
+        SharedPreferences.Editor editor = prefs.edit();
+        boolean changed = false;
+        Set<String> remainingFolders = new HashSet<>();
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            if (!entry.getKey().startsWith("folder_app_") || !(entry.getValue() instanceof String)) continue;
+            String packageName = entry.getKey().substring("folder_app_".length());
+            String folder = ((String) entry.getValue()).trim();
+            if (!installedPackages.contains(packageName) || folder.isEmpty()) {
+                editor.remove(entry.getKey());
+                changed = true;
+            } else {
+                remainingFolders.add(folder);
+            }
+        }
+        Set<String> dock = dockFolders();
+        if (dock.retainAll(remainingFolders)) changed = true;
+        if (changed) {
+            editor.putStringSet("dock_folders", dock);
+            return editor.commit();
+        }
+        return true;
+    }
+
     Set<String> folderNames() {
         Set<String> result = new HashSet<>();
         for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
