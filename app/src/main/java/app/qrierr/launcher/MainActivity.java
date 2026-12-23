@@ -86,6 +86,8 @@ public class MainActivity extends Activity {
     private String cachedBorderUri;
     private boolean showingSettings;
     private boolean showingAppManager;
+    private boolean showingHiddenSimpleApps;
+    private long hiddenControlFirstTap;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -459,20 +461,26 @@ public class MainActivity extends Activity {
         simplePanel = null;
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER_VERTICAL);
-        controls.setPadding(dp(4), dp(4), dp(4), dp(10));
+        controls.setPadding(dp(4), dp(4), dp(4), dp(8));
         TextView sort = label(isIndonesian() ? "⇅  Urutkan" : "⇅  Sort", 13, true, textColor);
         sort.setGravity(Gravity.CENTER);
-        sort.setPadding(dp(14), dp(9), dp(14), dp(9));
+        sort.setPadding(dp(12), dp(9), dp(12), dp(9));
         sort.setBackground(round(prefs.isDark() ? Color.rgb(42,38,34) : Color.WHITE, 18));
-        TextView change = label(isIndonesian() ? "▦  Ubah tampilan" : "▦  Change View", 13, true, textColor);
+        TextView change = label(isIndonesian() ? "▦  Tampilan" : "▦  View", 13, true, textColor);
         change.setGravity(Gravity.CENTER);
-        change.setPadding(dp(14), dp(9), dp(14), dp(9));
+        change.setPadding(dp(12), dp(9), dp(12), dp(9));
         change.setBackground(round(prefs.isDark() ? Color.rgb(42,38,34) : Color.WHITE, 18));
-        LinearLayout.LayoutParams changeLp = new LinearLayout.LayoutParams(-2, -2);
-        changeLp.leftMargin = dp(8);
+        TextView hidden = label(isIndonesian() ? "◉  Tersembunyi" : "◉  Hidden", 13, true, textColor);
+        hidden.setGravity(Gravity.CENTER);
+        hidden.setPadding(dp(12), dp(9), dp(12), dp(9));
+        hidden.setBackground(round(prefs.isDark() ? Color.rgb(42,38,34) : Color.WHITE, 18));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = dp(6);
         controls.addView(sort);
-        controls.addView(change, changeLp);
+        controls.addView(change, lp);
+        controls.addView(hidden, lp);
         root.addView(controls);
+
         sort.setOnClickListener(v -> new AlertDialog.Builder(this)
             .setTitle(isIndonesian() ? "Urutkan aplikasi" : "Sort applications")
             .setSingleChoiceItems(new String[]{"A–Z", "Z–A"}, "reverse".equals(prefs.sorting()) ? 1 : 0, (dialog, which) -> {
@@ -484,21 +492,51 @@ public class MainActivity extends Activity {
             prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
             render();
         });
+        hidden.setOnClickListener(v -> {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - hiddenControlFirstTap <= 450) {
+                hiddenControlFirstTap = 0;
+                showingHiddenSimpleApps = !showingHiddenSimpleApps;
+                render();
+            } else {
+                hiddenControlFirstTap = now;
+                android.widget.Toast.makeText(this,
+                    isIndonesian() ? "Ketuk sekali lagi untuk membuka aplikasi tersembunyi." :
+                        "Tap again to show hidden apps.", android.widget.Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        visibleApps.clear();
+        for (ResolveInfo app : apps) {
+            boolean hiddenApp = prefs.isHidden(app.activityInfo.packageName);
+            boolean inFolder = !prefs.folderFor(app.activityInfo.packageName).isEmpty();
+            if (inFolder) continue;
+            if (showingHiddenSimpleApps ? hiddenApp : !hiddenApp) visibleApps.add(app);
+        }
         if ("list".equals(prefs.presentation())) {
             ListView list = new ListView(this);
             list.setDivider(new ColorDrawable(Color.TRANSPARENT));
             list.setDividerHeight(dp(1));
-            appAdapter = new AppAdapter(false, textColor);
+            appAdapter = new AppAdapter(false, textColor, prefs.iconSizeDp());
             list.setAdapter(appAdapter);
             root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
         } else {
+            int columns = Math.max(2, Math.min(8,
+                (getResources().getDisplayMetrics().widthPixels - dp(36)) / dp(prefs.iconSizeDp() + 22)));
+            int rows = Math.max(1, (visibleApps.size() + columns - 1) / columns);
+            int availableHeight = Math.max(dp(96),
+                getResources().getDisplayMetrics().heightPixels - dp(250));
+            int fittedIcon = Math.max(dp(24),
+                Math.min(dp(prefs.iconSizeDp()), availableHeight / rows - dp(30)));
+            int fittedIconDp = Math.max(24, fittedIcon / Math.max(1, (int)getResources().getDisplayMetrics().density));
             GridView grid = new GridView(this);
-            grid.setNumColumns(Math.max(2, Math.min(5, getResources().getDisplayMetrics().widthPixels / dp(prefs.iconSizeDp() + 28))));
-            grid.setVerticalSpacing(dp(12));
-            grid.setHorizontalSpacing(dp(4));
+            grid.setNumColumns(columns);
+            grid.setVerticalSpacing(dp(2));
+            grid.setHorizontalSpacing(dp(2));
             grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
             grid.setSelector(android.R.color.transparent);
-            appAdapter = new AppAdapter(true, textColor);
+            grid.setVerticalScrollBarEnabled(false);
+            appAdapter = new AppAdapter(true, textColor, fittedIconDp);
             grid.setAdapter(appAdapter);
             root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
         }
@@ -718,7 +756,10 @@ public class MainActivity extends Activity {
                     title.setGravity(Gravity.CENTER);
                     title.setMaxLines(2);
                     cell.addView(title, new LinearLayout.LayoutParams(-1, -2));
-                    cell.setOnClickListener(v -> launch(app));
+                    cell.setOnClickListener(v -> {
+                if (LauncherPrefs.SIMPLE.equals(prefs.mode())) appOptions(app);
+                else launch(app);
+            });
                     cell.setOnLongClickListener(v -> {
                         new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager()))
                             .setItems(new String[]{isIndonesian() ? "Buka" : "Open",
@@ -1752,21 +1793,26 @@ public class MainActivity extends Activity {
         dock.setOrientation(LinearLayout.HORIZONTAL);
         dock.setPadding(dp(6), dp(5), dp(6), dp(5));
         dock.setBackground(round(prefs.isDark() ? Color.rgb(37,33,29) : Color.rgb(235,229,221), 20));
+        dock.setOnDragListener((target, event) -> {
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP
+                    && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
+                CharSequence value = event.getClipData().getItemAt(0).getText();
+                if (value != null) addToDock(value.toString());
+                return true;
+            }
+            return true;
+        });
         java.util.List<String> names = orderedDockApps();
-        if (names.isEmpty()) {
-            ImageView add = new ImageView(this);
-            add.setImageResource(android.R.drawable.ic_input_add);
-            add.setColorFilter(ACCENT);
-            add.setPadding(dp(12), dp(12), dp(12), dp(12));
-            add.setContentDescription("Add app to Dock by dragging");
-            dock.addView(add, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        }
+
         for (String packageName : names) {
             ResolveInfo app = findApp(packageName);
             if (app == null) continue;
             ImageView icon = appIcon(app, Math.min(prefs.iconSizeDp(), 56));
             attachAppDragGesture(icon, app);
-            icon.setOnClickListener(v -> launch(app));
+            icon.setOnClickListener(v -> {
+                if (LauncherPrefs.SIMPLE.equals(prefs.mode())) appOptions(app);
+                else launch(app);
+            });
             icon.setOnLongClickListener(v -> {
                 new AlertDialog.Builder(this).setTitle(appLabel(app))
                     .setItems(new String[]{isIndonesian() ? "Hapus dari Dock" : "Remove from Dock",
@@ -3073,7 +3119,8 @@ public class MainActivity extends Activity {
     private final class AppAdapter extends BaseAdapter {
         private final boolean grid;
         private final int color;
-        AppAdapter(boolean grid, int color) { this.grid = grid; this.color = color; }
+        private final int iconSize;
+        AppAdapter(boolean grid, int color, int iconSize) { this.grid = grid; this.color = color; this.iconSize = iconSize; }
         public int getCount() { return visibleApps.size(); }
         public Object getItem(int p) { return visibleApps.get(p); }
         public long getItemId(int p) { return p; }
@@ -3093,7 +3140,6 @@ public class MainActivity extends Activity {
                 cell.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
                 cell.setPadding(dp(8), dp(8), dp(8), dp(8));
                 icon = new ImageView(MainActivity.this);
-                int iconSize = prefs.iconSizeDp();
                 icon.setLayoutParams(new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)));
                 cell.addView(icon);
                 name = label("", 12, false, color);
@@ -3106,7 +3152,7 @@ public class MainActivity extends Activity {
                 cell.addView(name, nameParams);
                 cell.setTag(new AppRowHolder(icon, name));
             }
-            bindAppIcon(icon, app, prefs.iconSizeDp());
+            bindAppIcon(icon, app, iconSize);
             attachAppDragGesture(icon, app);
             name.setText(appLabel(app));
             cell.setOnClickListener(v -> launch(app));
