@@ -2152,27 +2152,96 @@ public class MainActivity extends Activity {
         customLp.columnSpec = android.widget.GridLayout.spec(0, 3);
         customLp.setMargins(dp(5), dp(6), dp(5), dp(5));
         grid.addView(custom, customLp);
-        custom.setOnClickListener(v -> {
-            EditText input = new EditText(this);
-            input.setSingleLine(true);
-            input.setHint("#D8C9B7");
-            new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Warna khusus" : "Custom color")
-                .setView(input).setPositiveButton("Apply", (d, w) -> {
-                    try {
-                        int color = Color.parseColor(input.getText().toString().trim());
-                        prefs.setWallpaperUri(null);
-                        getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
-                            .putInt("solid_wallpaper_color", color).apply();
-                        dialog.dismiss();
-                        render();
-                        showWallpaperSettings();
-                    } catch (IllegalArgumentException e) { showMessage("Invalid color."); }
-                }).setNegativeButton("Cancel", null).show();
-        });
+        custom.setOnClickListener(v -> showCustomWallpaperColorWheel(dialog));
         dialog.show();
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
             dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(48), dp(330)), -2);
+        }
+    }
+
+    private void showCustomWallpaperColorWheel(AlertDialog paletteDialog) {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(14), dp(18), dp(10));
+        TextView preview = label("●", 34, true, ACCENT);
+        preview.setGravity(Gravity.CENTER);
+        ColorWheelView wheel = new ColorWheelView(this);
+        wheel.setOnColorChanged(color -> preview.setTextColor(color));
+        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(44)));
+        panel.addView(wheel, new LinearLayout.LayoutParams(-1, dp(260)));
+        AlertDialog picker = new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Pilih warna" : "Color wheel")
+            .setView(panel)
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Gunakan" : "Apply", null).create();
+        picker.setOnShowListener(d -> picker.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            int color = wheel.selectedColor();
+            prefs.setWallpaperUri(null);
+            getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit().putInt("solid_wallpaper_color", color).apply();
+            picker.dismiss();
+            paletteDialog.dismiss();
+            render();
+            showWallpaperSettings();
+        }));
+        picker.show();
+        if (picker.getWindow() != null) {
+            picker.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            picker.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(40), dp(360)), -2);
+        }
+    }
+
+    private final class ColorWheelView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float hue = 32f;
+        private float saturation = 0.32f;
+        private float centerX, centerY, radius;
+        private int color = Color.HSVToColor(new float[]{hue, saturation, 0.9f});
+        private java.util.function.IntConsumer listener;
+
+        ColorWheelView(android.content.Context context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
+        void setOnColorChanged(java.util.function.IntConsumer callback) { listener = callback; }
+        int selectedColor() { return color; }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            centerX = getWidth() / 2f;
+            centerY = getHeight() / 2f;
+            radius = Math.min(centerX, centerY) - dp(12);
+            if (radius <= 0) return;
+            paint.setShader(new android.graphics.SweepGradient(centerX, centerY,
+                new int[]{Color.RED, Color.MAGENTA, Color.BLUE, Color.CYAN, Color.GREEN, Color.YELLOW, Color.RED}, null));
+            canvas.drawCircle(centerX, centerY, radius, paint);
+            paint.setShader(new android.graphics.RadialGradient(centerX, centerY, radius,
+                new int[]{Color.WHITE, Color.TRANSPARENT}, null, android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawCircle(centerX, centerY, radius, paint);
+            paint.setShader(null);
+            float angle = (float)Math.toRadians(hue);
+            float markerRadius = radius * saturation;
+            float x = centerX + (float)Math.cos(angle) * markerRadius;
+            float y = centerY + (float)Math.sin(angle) * markerRadius;
+            paint.setColor(Color.WHITE);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(3));
+            canvas.drawCircle(x, y, dp(9), paint);
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawCircle(x, y, dp(6), paint);
+        }
+
+        @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN
+                    || event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                float dx = event.getX() - centerX;
+                float dy = event.getY() - centerY;
+                hue = (float)((Math.toDegrees(Math.atan2(dy, dx)) + 360) % 360);
+                saturation = Math.max(0f, Math.min(1f, (float)Math.hypot(dx, dy) / Math.max(1f, radius)));
+                color = Color.HSVToColor(new float[]{hue, saturation, 0.9f});
+                invalidate();
+                if (listener != null) listener.accept(color);
+                return true;
+            }
+            return event.getActionMasked() == android.view.MotionEvent.ACTION_UP;
         }
     }
 
