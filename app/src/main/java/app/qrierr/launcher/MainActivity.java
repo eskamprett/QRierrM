@@ -1621,16 +1621,53 @@ public class MainActivity extends Activity {
             androidx.documentfile.provider.DocumentFile themes = appFolder.findFile("Themes");
             if (themes == null) themes = appFolder.createDirectory("Themes");
             if (themes == null) throw new java.io.IOException("Cannot create Themes folder.");
-            androidx.documentfile.provider.DocumentFile existing = themes.findFile(pendingThemeExport.getName());
-            if (existing != null && !existing.delete()) throw new java.io.IOException("Cannot replace existing theme.");
-            androidx.documentfile.provider.DocumentFile output = themes.createFile("application/zip", pendingThemeExport.getName());
-            if (output == null) throw new java.io.IOException("Cannot create theme archive.");
-            try (java.io.InputStream in = new java.io.FileInputStream(pendingThemeExport);
-                 java.io.OutputStream out = getContentResolver().openOutputStream(output.getUri(), "w")) {
-                if (out == null) throw new java.io.IOException("Cannot write theme archive.");
-                byte[] buffer = new byte[8192]; int count;
-                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
-                out.flush();
+            String archiveName = pendingThemeExport.getName();
+            String temporaryName = archiveName + ".tmp";
+            String backupName = archiveName + ".previous";
+            androidx.documentfile.provider.DocumentFile staleTemporary = themes.findFile(temporaryName);
+            if (staleTemporary != null && !staleTemporary.delete()) {
+                throw new java.io.IOException("Cannot clear an incomplete temporary theme archive.");
+            }
+            androidx.documentfile.provider.DocumentFile staleBackup = themes.findFile(backupName);
+            if (staleBackup != null && !staleBackup.delete()) {
+                throw new java.io.IOException("Cannot clear the previous theme archive backup.");
+            }
+            androidx.documentfile.provider.DocumentFile temporary = themes.createFile("application/octet-stream", temporaryName);
+            if (temporary == null) throw new java.io.IOException("Cannot create temporary theme archive.");
+            boolean promoted = false;
+            androidx.documentfile.provider.DocumentFile existing = themes.findFile(archiveName);
+            if (existing != null && existing.isDirectory()) {
+                temporary.delete();
+                throw new java.io.IOException("An incompatible folder already uses the theme archive name.");
+            }
+            try {
+                try (java.io.InputStream in = new java.io.FileInputStream(pendingThemeExport);
+                     java.io.OutputStream out = getContentResolver().openOutputStream(temporary.getUri(), "w")) {
+                    if (out == null) throw new java.io.IOException("Cannot write temporary theme archive.");
+                    byte[] buffer = new byte[8192]; int count;
+                    while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                    out.flush();
+                }
+                if (existing != null && !existing.renameTo(backupName)) {
+                    throw new java.io.IOException("Cannot preserve the existing theme archive.");
+                }
+                if (!temporary.renameTo(archiveName)) {
+                    if (existing != null) {
+                        androidx.documentfile.provider.DocumentFile backup = themes.findFile(backupName);
+                        if (backup == null || !backup.renameTo(archiveName)) {
+                            throw new java.io.IOException("Theme export failed and the previous archive could not be restored.");
+                        }
+                    }
+                    throw new java.io.IOException("Cannot finalize the new theme archive.");
+                }
+                promoted = true;
+                androidx.documentfile.provider.DocumentFile backup = themes.findFile(backupName);
+                if (backup != null) backup.delete();
+            } finally {
+                if (!promoted) {
+                    androidx.documentfile.provider.DocumentFile leftover = themes.findFile(temporaryName);
+                    if (leftover != null) leftover.delete();
+                }
             }
             pendingThemeExport.delete();
             pendingThemeExport = null;
