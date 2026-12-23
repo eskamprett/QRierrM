@@ -1,4 +1,5 @@
 name: Android build
+# Keep this workflow active for the launcher-completion branch.
 
 on:
   push:
