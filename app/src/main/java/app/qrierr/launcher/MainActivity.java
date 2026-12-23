@@ -493,25 +493,36 @@ public class MainActivity extends Activity {
         saveHomePackageOrder(order);
         render();
     }
+    private boolean saveWorkspaceState(java.util.Set<String> pinned, java.util.List<String> order) {
+        return getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            .putStringSet("home_apps", new java.util.HashSet<>(pinned))
+            .putString("home_app_order", android.text.TextUtils.join("\n", order))
+            .commit();
+    }
+
     private void addPackageToHome(String packageName) {
         if (findApp(packageName) == null) return;
         java.util.Set<String> pinned = homePackages();
         if (pinned.add(packageName)) {
-            getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit().putStringSet("home_apps", pinned).apply();
             java.util.List<String> order = orderedHomePackages();
             if (!order.contains(packageName)) order.add(packageName);
-            saveHomePackageOrder(order);
+            if (!saveWorkspaceState(pinned, order)) {
+                showMessage("Could not save the workspace shortcut.");
+                return;
+            }
             render();
         }
     }
 
     private void removePackageFromHome(String packageName) {
         java.util.Set<String> pinned = homePackages();
-        pinned.remove(packageName);
-        getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit().putStringSet("home_apps", pinned).apply();
         java.util.List<String> order = orderedHomePackages();
-        order.remove(packageName);
-        saveHomePackageOrder(order);
+        boolean changed = pinned.remove(packageName) | order.remove(packageName);
+        if (!changed) return;
+        if (!saveWorkspaceState(pinned, order)) {
+            showMessage("Could not remove the workspace shortcut.");
+            return;
+        }
         render();
     }
 
