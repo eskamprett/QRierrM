@@ -742,12 +742,13 @@ public class MainActivity extends Activity {
             new AlertDialog.Builder(this)
                 .setTitle(isIndonesian() ? "Kelola widget" : "Manage widget")
                 .setItems(isIndonesian() ? new String[]{"Ubah ukuran", "Hapus widget"} : new String[]{"Resize widget", "Remove widget"}, (dialog, which) -> {
-                    if (which == 0) resizeWidget(view);
+                    if (which == 0) resizeWidget(view, id);
                     else {
                         java.util.Set<String> ids = new java.util.HashSet<>(getSharedPreferences("qrierr_widgets", MODE_PRIVATE)
                             .getStringSet("ids", new java.util.HashSet<>()));
                         ids.remove(String.valueOf(id));
-                        getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().putStringSet("ids", ids).apply();
+                        getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().putStringSet("ids", ids)
+                            .remove("width_" + id).remove("height_" + id).apply();
                         widgetHost.deleteAppWidgetId(id);
                         render();
                     }
@@ -756,14 +757,16 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void resizeWidget(AppWidgetHostView view) {
+    private void resizeWidget(AppWidgetHostView view, int id) {
+        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(8), dp(18), dp(8));
         SeekBar width = new SeekBar(this);
         SeekBar height = new SeekBar(this);
         width.setMax(100); height.setMax(100);
-        width.setProgress(75); height.setProgress(60);
+        width.setProgress(widgetPrefs.getInt("width_" + id, 75));
+        height.setProgress(widgetPrefs.getInt("height_" + id, 60));
         panel.addView(label(isIndonesian() ? "Lebar" : "Width", 13, true, foreground));
         panel.addView(width);
         panel.addView(label(isIndonesian() ? "Tinggi" : "Height", 13, true, foreground));
@@ -771,8 +774,10 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Ukuran widget" : "Widget size")
             .setView(panel)
             .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", (dialog, which) -> {
-                int minWidth = dp(120 + width.getProgress() * 2);
-                int minHeight = dp(100 + height.getProgress() * 3);
+                int widthProgress = width.getProgress();
+                int heightProgress = height.getProgress();
+                int minWidth = dp(120 + widthProgress * 2);
+                int minHeight = dp(100 + heightProgress * 3);
                 if (Build.VERSION.SDK_INT >= 16) {
                     Bundle options = new Bundle();
                     options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, minWidth);
@@ -783,7 +788,26 @@ public class MainActivity extends Activity {
                 }
                 view.setMinimumHeight(minHeight);
                 view.requestLayout();
+                widgetPrefs.edit().putInt("width_" + id, widthProgress)
+                    .putInt("height_" + id, heightProgress).apply();
             }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+    }
+
+    private void applyStoredWidgetSize(AppWidgetHostView view, int id) {
+        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        int widthProgress = Math.max(0, Math.min(100, widgetPrefs.getInt("width_" + id, 75)));
+        int heightProgress = Math.max(0, Math.min(100, widgetPrefs.getInt("height_" + id, 60)));
+        int minWidth = dp(120 + widthProgress * 2);
+        int minHeight = dp(100 + heightProgress * 3);
+        if (Build.VERSION.SDK_INT >= 16) {
+            Bundle options = new Bundle();
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, minWidth);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minWidth);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, minHeight);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minHeight);
+            view.updateAppWidgetSize(options, minWidth, minHeight, minWidth, minHeight);
+        }
+        view.setMinimumHeight(minHeight);
     }
 
     private void restoreAndroidWidgets() {
@@ -797,9 +821,18 @@ public class MainActivity extends Activity {
                     AppWidgetHostView view = widgetHost.createView(this, id, info);
                     view.setAppWidget(id, info);
                     attachWidgetActions(view, id);
-                    widgetContainer.addView(view, new FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    applyStoredWidgetSize(view, id);
+                    widgetContainer.addView(view, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+                } else {
+                    java.util.Set<String> remaining = new java.util.HashSet<>(ids);
+                    remaining.remove(value);
+                    getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
+                        .putStringSet("ids", remaining).remove("width_" + id).remove("height_" + id).apply();
+                    widgetHost.deleteAppWidgetId(id);
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception error) {
+                android.util.Log.w("QRierrM", "Unable to restore widget " + value, error);
+            }
         }
     }
 
@@ -882,7 +915,7 @@ public class MainActivity extends Activity {
             .setPositiveButton(isIndonesian() ? "Buat" : "Create", (d, w) -> {
                 String name = input.getText().toString().trim();
                 if (name.isEmpty()) { showMessage("Folder name cannot be empty."); return; }
-                if (name.length() > 32 || name.contains("/") || name.contains("\\\\")) {
+                if (name.length() > 32 || name.contains("/") || name.contains("\\")) {
                     showMessage("Folder names must be 1–32 characters and cannot contain slashes.");
                     return;
                 }
@@ -1783,7 +1816,8 @@ public class MainActivity extends Activity {
     private void openAppInfo(ResolveInfo app) {
         Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
         intent.setData(android.net.Uri.parse("package:" + app.activityInfo.packageName));
-        startActivity(intent);
+        try { startActivity(intent); }
+        catch (Exception e) { showMessage("Android could not open App Info for this application."); }
     }
 
     private void requestUninstall(ResolveInfo app) {
