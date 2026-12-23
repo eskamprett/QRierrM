@@ -93,6 +93,8 @@ public class MainActivity extends Activity {
     private boolean showingAppManager;
     private boolean showingHiddenSimpleApps;
     private long hiddenControlFirstTap;
+    private int hiddenControlTapCount;
+    private Runnable hiddenControlTapAction;
     private boolean pendingLockWallpaper;
     private AlertDialog appOptionsDialog;
     private final android.os.Handler gestureHandler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -659,16 +661,27 @@ public class MainActivity extends Activity {
             render();
         });
         hidden.setContentDescription(isIndonesian() ? "Tersembunyi (ketuk dua kali)" : "Hidden (double tap)");
+        hidden.setContentDescription(isIndonesian()
+            ? "Sembunyikan aplikasi: ketuk dua kali untuk melihat aplikasi tersembunyi, tiga kali untuk menyembunyikan semua"
+            : "Hide apps: double tap to reveal hidden apps, triple tap to hide all");
         hidden.setOnClickListener(v -> {
-            long now = android.os.SystemClock.uptimeMillis();
-            if (now - hiddenControlFirstTap <= 450) {
-                hiddenControlFirstTap = 0;
-                showingHiddenSimpleApps = !showingHiddenSimpleApps;
-                render();
-            } else {
-                hiddenControlFirstTap = now;
-
-            }
+            hiddenControlTapCount++;
+            if (hiddenControlTapAction != null) gestureHandler.removeCallbacks(hiddenControlTapAction);
+            hiddenControlTapAction = () -> {
+                int taps = hiddenControlTapCount;
+                hiddenControlTapCount = 0;
+                hiddenControlTapAction = null;
+                if (taps >= 3) {
+                    for (ResolveInfo app : apps) prefs.setHidden(app.activityInfo.packageName, true);
+                    showingHiddenSimpleApps = false;
+                    render();
+                    showMessage(isIndonesian() ? "Semua aplikasi disembunyikan." : "All applications are hidden.");
+                } else if (taps == 2) {
+                    showingHiddenSimpleApps = !showingHiddenSimpleApps;
+                    render();
+                }
+            };
+            gestureHandler.postDelayed(hiddenControlTapAction, 450);
         });
 
         visibleApps.clear();
@@ -3746,24 +3759,47 @@ public class MainActivity extends Activity {
             public long getItemId(int position) { return position; }
             public View getView(int position, View recycled, ViewGroup parent) {
                 ResolveInfo app = apps.get(position);
+                String packageName = app.activityInfo.packageName;
                 LinearLayout row = new LinearLayout(MainActivity.this);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(10), dp(8), dp(10), dp(8));
+                row.setPadding(dp(8), dp(8), dp(6), dp(8));
                 GradientDrawable rowBg = round(prefs.isDark() ? Color.rgb(35, 31, 28) : Color.WHITE, 14);
                 rowBg.setStroke(dp(1), ACCENT);
                 row.setBackground(rowBg);
-                ImageView icon = appIcon(app, 40);
+                ImageView icon = appIcon(app, 38);
                 row.addView(icon);
-                TextView name = label(appLabel(app), 14, false, ink);
+                TextView name = label(appLabel(app), 13, false, ink);
+                name.setMaxLines(2);
                 LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
-                nameParams.leftMargin = dp(12);
+                nameParams.leftMargin = dp(8);
+                nameParams.rightMargin = dp(4);
                 row.addView(name, nameParams);
-                row.setOnClickListener(v -> appOptions(app));
+                addManagerAction(row, "▤", isIndonesian() ? "Uninstall" : "Uninstall", () -> requestUninstall(app), ink);
+                addManagerAction(row, "❄", isIndonesian() ? "Bekukan" : "Freeze", () -> openFreezeControls(app), ink);
+                addManagerAction(row, "ⓘ", isIndonesian() ? "Info aplikasi" : "App info", () -> openAppInfo(app), ink);
+                addManagerAction(row, prefs.isHidden(packageName) ? "◉" : "◎",
+                    prefs.isHidden(packageName) ? (isIndonesian() ? "Tampilkan" : "Unhide") : "Hide",
+                    () -> { prefs.setHidden(packageName, !prefs.isHidden(packageName)); showAppManager(); }, ink);
+                addManagerAction(row, prefs.isAppLocked(packageName) ? "🔓" : "🔒",
+                    prefs.isAppLocked(packageName) ? (isIndonesian() ? "Buka kunci" : "Unlock") : (isIndonesian() ? "Kunci" : "Lock"),
+                    () -> toggleAppLock(app), ink);
                 return row;
             }
         };
         list.setAdapter(managerAdapter);
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+    }
+
+    private void addManagerAction(LinearLayout row, String glyph, String description, Runnable action, int ink) {
+        TextView button = label(glyph, 17, true, ACCENT);
+        button.setGravity(Gravity.CENTER);
+        button.setContentDescription(description);
+        button.setPadding(dp(5), dp(8), dp(5), dp(8));
+        button.setBackground(round(prefs.isDark() ? Color.rgb(49, 43, 38) : Color.rgb(246, 241, 235), 9));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(34), dp(38));
+        params.leftMargin = dp(3);
+        row.addView(button, params);
+        button.setOnClickListener(v -> action.run());
     }
 
     private boolean isPackageFrozen(String packageName) {
@@ -3812,12 +3848,23 @@ public class MainActivity extends Activity {
 
     private void requestUninstall(ResolveInfo app) {
         if (getPackageName().equals(app.activityInfo.packageName)) {
-            showMessage("QRierrM cannot uninstall itself from its own App Manager.");
+            showMessage(isIndonesian()
+                ? "QRierrM tidak dapat menghapus dirinya sendiri dari App Manager."
+                : "QRierrM cannot uninstall itself from its own App Manager.");
             return;
         }
-        Intent intent = new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + app.activityInfo.packageName));
-        try { startActivity(intent); }
-        catch (Exception e) { showMessage("Android did not provide an uninstall screen for this app."); }
+        new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Hapus aplikasi?" : "Uninstall application?")
+            .setMessage((isIndonesian() ? "Android akan meminta konfirmasi sistem untuk menghapus " : "Android will ask for system confirmation to uninstall ")
+                + appLabel(app) + ".")
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Lanjutkan" : "Continue", (dialog, which) -> {
+                Intent intent = new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + app.activityInfo.packageName));
+                try { startActivity(intent); }
+                catch (Exception e) { showMessage(isIndonesian()
+                    ? "Android tidak dapat membuka layar penghapusan aplikasi."
+                    : "Android could not open the system uninstall screen."); }
+            }).show();
     }
 
     private void chooseCustomIcon(ResolveInfo app) {
@@ -4139,6 +4186,9 @@ public class MainActivity extends Activity {
             if (grid && cellHeight > 0) cell.setLayoutParams(new GridView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(cellHeight)));
             bindAppIcon(icon, app, iconSize);
+            boolean hiddenPreview = LauncherPrefs.SIMPLE.equals(prefs.mode()) && showingHiddenSimpleApps;
+            icon.setAlpha(hiddenPreview ? 0.48f : 1f);
+            name.setAlpha(hiddenPreview ? 0.58f : 1f);
             name.setText(appLabel(app));
             cell.setOnClickListener(v -> launch(app));
             cell.setOnLongClickListener(v -> { appOptions(app); return true; });
