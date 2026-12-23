@@ -68,6 +68,8 @@ public class MainActivity extends Activity {
     private FrameLayout drawerOverlay;
     private LinearLayout simplePanel;
     private final List<ResolveInfo> apps = new ArrayList<>();
+    private boolean appsLoaded;
+    private String lastAppliedSorting;
     private final List<ResolveInfo> visibleApps = new ArrayList<>();
     private final java.util.Map<String, String> appLabelCache = new java.util.HashMap<>();
     private final java.util.Map<String, Drawable.ConstantState> appIconCache = new java.util.concurrent.ConcurrentHashMap<>();
@@ -107,6 +109,15 @@ public class MainActivity extends Activity {
     private boolean pendingLandscapeWallpaper;
     private boolean wallpaperPickerFromSettings;
     private AlertDialog appOptionsDialog;
+    private final android.content.BroadcastReceiver packageChangeReceiver = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context context, Intent intent) {
+            appsLoaded = false;
+            appIconCache.clear();
+            appLabelCache.clear();
+            if (hasWindowFocus() && !showingSettings && !showingAppManager) render();
+        }
+    };
+    private boolean packageReceiverRegistered;
     private final android.os.Handler gestureHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final java.util.concurrent.ExecutorService wallpaperExecutor =
         java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
@@ -146,6 +157,15 @@ public class MainActivity extends Activity {
         CrashLogger.install(this);
         prefs = new LauncherPrefs(this);
         appLock = new AppLock(this);
+        android.content.IntentFilter packageFilter = new android.content.IntentFilter();
+        packageFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
+        packageFilter.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        packageFilter.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        packageFilter.addAction(Intent.ACTION_PACKAGE_REPLACED);
+        packageFilter.addDataScheme("package");
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(packageChangeReceiver, packageFilter, android.content.Context.RECEIVER_EXPORTED);
+        else registerReceiver(packageChangeReceiver, packageFilter);
+        packageReceiverRegistered = true;
         widgetHost = new AppWidgetHost(this, WIDGET_HOST_ID);
         if (state != null) {
             pendingPickWidgetId = state.getInt("pending_widget_pick_id", AppWidgetManager.INVALID_APPWIDGET_ID);
@@ -1663,6 +1683,17 @@ public class MainActivity extends Activity {
     }
 
     private void loadApps() {
+        if (appsLoaded) {
+            if (!prefs.sorting().equals(lastAppliedSorting)) {
+                sortApps();
+                lastAppliedSorting = prefs.sorting();
+            }
+            rebuildVisibleApps();
+            appAdapter = null;
+            simplePanel = null;
+            return;
+        }
+
         apps.clear();
         visibleApps.clear();
         Intent query = new Intent(Intent.ACTION_MAIN, null);
@@ -1700,11 +1731,22 @@ public class MainActivity extends Activity {
             if (dockChanged && !saveDockApps(dockOrder)) {
                 android.util.Log.w("QRierrM", "Could not persist cleanup of stale Dock shortcuts.");
             }
+            appsLoaded = true;
         }
         sortApps();
-        for (ResolveInfo app : apps) if (!prefs.isHidden(app.activityInfo.packageName) && prefs.folderFor(app.activityInfo.packageName).isEmpty()) visibleApps.add(app);
+        lastAppliedSorting = prefs.sorting();
+        rebuildVisibleApps();
         appAdapter = null;
         simplePanel = null;
+    }
+
+    private void rebuildVisibleApps() {
+        visibleApps.clear();
+        for (ResolveInfo app : apps) {
+            if (app == null || app.activityInfo == null) continue;
+            String packageName = app.activityInfo.packageName;
+            if (!prefs.isHidden(packageName) && prefs.folderFor(packageName).isEmpty()) visibleApps.add(app);
+        }
     }
 
     private void pickAndroidWidget() {
@@ -3501,6 +3543,10 @@ public class MainActivity extends Activity {
         wallpaperExecutor.shutdownNow();
         iconExecutor.shutdownNow();
         pendingAppIconLoads.clear();
+        if (packageReceiverRegistered) {
+            try { unregisterReceiver(packageChangeReceiver); } catch (Exception ignored) {}
+            packageReceiverRegistered = false;
+        }
         super.onDestroy();
     }
 
