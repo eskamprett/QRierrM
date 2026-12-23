@@ -2482,6 +2482,11 @@ public class MainActivity extends Activity {
 
     private ImageView appIcon(ResolveInfo app, int sizeDp) {
         ImageView image = new ImageView(this);
+        configureAppIcon(image, app, sizeDp);
+        return image;
+    }
+
+    private void configureAppIcon(ImageView image, ResolveInfo app, int sizeDp) {
         String customUri = null;
         if (LauncherPrefs.EXTENDED.equals(prefs.mode())) {
             String filename = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE)
@@ -2544,7 +2549,6 @@ public class MainActivity extends Activity {
             image.setPadding(dp(3), dp(3), dp(3), dp(3));
         }
         image.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
-        return image;
     }
 
     private String modeName() {
@@ -2587,14 +2591,7 @@ public class MainActivity extends Activity {
     }
 
     private void bindAppIcon(ImageView image, ResolveInfo app, int sizeDp) {
-        ImageView rendered = appIcon(app, sizeDp);
-        image.setImageDrawable(rendered.getDrawable());
-        image.setScaleType(rendered.getScaleType());
-        image.setBackground(rendered.getBackground());
-        image.setPadding(rendered.getPaddingLeft(), rendered.getPaddingTop(),
-            rendered.getPaddingRight(), rendered.getPaddingBottom());
-        image.setClipToOutline(rendered.getClipToOutline());
-        image.setOutlineProvider(rendered.getOutlineProvider());
+        configureAppIcon(image, app, sizeDp);
     }
 
     private final class AppAdapter extends BaseAdapter {
