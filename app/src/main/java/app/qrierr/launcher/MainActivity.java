@@ -3159,6 +3159,7 @@ public class MainActivity extends Activity {
         if (names.isEmpty()) dock.setMinimumHeight(dp(56));
 
         for (String packageName : names) {
+            if (prefs.isHidden(packageName) || !prefs.folderFor(packageName).isEmpty()) continue;
             ResolveInfo app = findApp(packageName);
             if (app == null) continue;
             ImageView icon = appIcon(app, Math.min(prefs.iconSizeDp(), 56));
