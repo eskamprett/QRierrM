@@ -2438,29 +2438,6 @@ public class MainActivity extends Activity {
         iconCaption.setPadding(0, dp(5), 0, 0);
         iconColumn.addView(iconCaption);
 
-        LinearLayout groupColumn = new LinearLayout(this);
-        groupColumn.setOrientation(LinearLayout.VERTICAL);
-        groupColumn.setGravity(Gravity.CENTER);
-        groupColumn.setPadding(dp(8), dp(8), dp(8), dp(8));
-        groupColumn.setBackground(round(surface, 14));
-        FrameLayout groupPreview = new FrameLayout(this);
-        groupPreview.setBackground(round(prefs.isDark() ? Color.rgb(48,43,39) : Color.rgb(235,229,221), 12));
-        LinearLayout.LayoutParams groupPreviewLp = new LinearLayout.LayoutParams(dp(68), dp(68));
-        groupColumn.addView(groupPreview, groupPreviewLp);
-        final boolean[] stackGroupsState = { getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
-            .getBoolean("group_stack_style", false) };
-        TextView groupCaption = label(isIndonesian() ? "Group" : "Group", 12, true, ink);
-        groupCaption.setPadding(0, dp(5), 0, 0);
-        groupColumn.addView(groupCaption);
-        populateGroupStylePreview(groupPreview, stackGroupsState[0], ink);
-        LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(0, -2, 1f);
-        previewLp.rightMargin = dp(5);
-        previews.addView(iconColumn, previewLp);
-        LinearLayout.LayoutParams groupLp = new LinearLayout.LayoutParams(0, -2, 1f);
-        groupLp.leftMargin = dp(5);
-        previews.addView(groupColumn, groupLp);
-        content.addView(previews);
-
         addSettingsSection(content, isIndonesian() ? "UKURAN & GAYA IKON" : "ICON SIZE & STYLE", surface, ink, muted);
         TextView sizeLabel = label((isIndonesian() ? "Ukuran ikon: " : "Icon size: ") + prefs.iconSizeDp() + " dp", 15, true, ink);
         content.addView(sizeLabel);
@@ -4374,10 +4351,9 @@ public class MainActivity extends Activity {
             new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted,
             () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); render(); showSettings(); });
         addSettingsSection(content, isIndonesian() ? "BORDER IKON" : "ICON BORDER", surface, ink, muted);
-        addSettingsRow(content, "◌", isIndonesian() ? "Aktifkan border ikon" : "Enable icon border",
-            prefs.iconBorderEnabled() ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"),
-            surface, ink, muted, () -> {
-                prefs.setIconBorderEnabled(!prefs.iconBorderEnabled());
+        addSettingsSwitchRow(content, "◌", isIndonesian() ? "Aktifkan border ikon" : "Enable icon border",
+            prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
+                prefs.setIconBorderEnabled(enabled);
                 render();
                 showSettings();
             });
@@ -4403,19 +4379,11 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "🔐", isIndonesian() ? "Metode keamanan perangkat" : "Device security method",
             isIndonesian() ? "PIN • Sandi • Pola • Sidik jari" : "PIN • Password • Pattern • Fingerprint",
             surface, ink, muted, () -> openDeviceSecuritySettings());
-        addSettingsRow(content, "🔐", isIndonesian() ? "Kunci menu Pengaturan" : "Lock Settings menu",
-            prefs.isSettingsLockEnabled() ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"),
-            surface, ink, muted, () -> {
-                if (prefs.isSettingsLockEnabled()) {
-                    requestDeviceCredential(4119, isIndonesian()
-                        ? "Verifikasi untuk menonaktifkan kunci Settings" : "Verify to disable Settings lock");
-                } else if (hasSecureDeviceCredential()) {
-                    prefs.setSettingsLockEnabled(true);
-                    settingsAuthenticated = true;
-                    showSettings();
-                } else showMessage(isIndonesian()
-                    ? "Atur PIN, pola, atau sandi layar kunci Android terlebih dahulu."
-                    : "Set a device PIN, pattern or password in Android Settings first.");
+        addSettingsSwitchRow(content, "🔐", isIndonesian() ? "Kunci menu Pengaturan" : "Lock Settings menu",
+            prefs.isSettingsLockEnabled(), surface, ink, muted, enabled -> {
+                prefs.setSettingsLockEnabled(enabled);
+                settingsAuthenticated = false;
+                showSettings();
             });
         addSettingsRow(content, "Ⅱ", "Freezer", "", surface, ink, muted, () -> showFreezerLimits());
         addSettingsSection(content, isIndonesian() ? "TAMPILAN GROUP" : "GROUP APPEARANCE", surface, ink, muted);
@@ -4600,6 +4568,29 @@ public class MainActivity extends Activity {
         label.setLetterSpacing(0.08f);
         label.setPadding(dp(4), dp(18), dp(4), dp(8));
         parent.addView(label);
+    }
+
+    private void addSettingsSwitchRow(LinearLayout parent, String icon, String title, boolean checked,
+            int surface, int ink, int muted, java.util.function.Consumer<Boolean> onChanged) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(9), dp(12), dp(9));
+        row.setBackground(round(surface, 15));
+        TextView glyph = label(icon, 20, true, ACCENT);
+        glyph.setGravity(Gravity.CENTER);
+        row.addView(glyph, new LinearLayout.LayoutParams(dp(34), dp(40)));
+        TextView heading = label(title, 14, true, ink);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        titleLp.leftMargin = dp(10);
+        row.addView(heading, titleLp);
+        android.widget.Switch toggle = new android.widget.Switch(this);
+        toggle.setChecked(checked);
+        toggle.setOnCheckedChangeListener((button, value) -> onChanged.accept(value));
+        row.addView(toggle);
+        row.setOnClickListener(v -> toggle.setChecked(!toggle.isChecked()));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(7);
+        parent.addView(row, lp);
     }
 
     private void addSettingsRow(LinearLayout parent, String icon, String title, String summary, int surface, int ink, int muted, Runnable action) {
