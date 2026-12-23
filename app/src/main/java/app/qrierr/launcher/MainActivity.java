@@ -367,6 +367,10 @@ public class MainActivity extends Activity {
                 try {
                     if (grantedFlags == 0) throw new SecurityException("The selected image did not grant read access.");
                     if (pendingLandscapeWallpaper) {
+                        if (!isLandscapeWallpaperUri(uri))
+                            throw new java.io.IOException(isIndonesian()
+                                ? "Pilih gambar landscape dengan lebar lebih besar dari tinggi."
+                                : "Choose a landscape image whose width is greater than its height.");
                         getContentResolver().takePersistableUriPermission(uri, grantedFlags);
                         prefs.setLandscapeWallpaperUri(uri.toString());
                         render();
@@ -1112,6 +1116,16 @@ public class MainActivity extends Activity {
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
         catch (Exception e) { pendingLockWallpaper = false; showMessage("No image picker is available."); }
+    }
+
+    private boolean isLandscapeWallpaperUri(android.net.Uri uri) {
+        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+            if (input == null) return false;
+            android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+            return bounds.outWidth > bounds.outHeight && bounds.outHeight > 0;
+        } catch (Exception ignored) { return false; }
     }
 
     private void chooseLandscapeWallpaper() {
@@ -2527,7 +2541,7 @@ public class MainActivity extends Activity {
                 saturation = Math.max(0f, Math.min(1f, (float)Math.hypot(dx, dy) / Math.max(1f, radius)));
                 color = Color.HSVToColor(new float[]{hue, saturation, 0.9f});
                 invalidate();
-                if (listener != null) listener.accept(color);
+                if (listener != null) listener.onColorChanged(color);
                 return true;
             }
             return event.getActionMasked() == android.view.MotionEvent.ACTION_UP;
