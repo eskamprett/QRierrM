@@ -630,6 +630,35 @@ public class MainActivity extends Activity {
         render();
     }
 
+    private void moveHomePackageToSlot(String packageName, int page, int slot) {
+        if (findApp(packageName) == null) return;
+        int safePage = Math.max(0, Math.min(24, page));
+        int safeSlot = Math.max(0, Math.min(19, slot));
+        android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        java.util.Set<String> pinned = homePackages();
+        java.util.List<String> order = orderedHomePackages();
+        boolean isNew = pinned.add(packageName);
+        if (isNew) order.add(packageName);
+        android.content.SharedPreferences.Editor edit = store.edit()
+            .putStringSet("home_apps", new java.util.HashSet<>(pinned))
+            .putString("home_app_order", android.text.TextUtils.join("\n", order))
+            .putInt("home_page_" + packageName, safePage)
+            .putInt("home_slot_" + packageName, safeSlot)
+            .putInt("home_page_count", Math.max(homePageCount(), safePage + 1))
+            .putInt("home_current_page", safePage);
+        for (String other : pinned) {
+            if (!other.equals(packageName) && homePageFor(other) == safePage
+                    && store.getInt("home_slot_" + other, -1) == safeSlot) {
+                edit.putInt("home_slot_" + other, -1);
+            }
+        }
+        if (!edit.commit()) {
+            showMessage("Could not save the workspace position.");
+            return;
+        }
+        render();
+    }
+
     private void renderWorkspacePages(FrameLayout host, int textColor) {
         java.util.List<ResolveInfo> pinned = new ArrayList<>();
         for (String packageName : orderedHomePackages()) {
@@ -650,18 +679,38 @@ public class MainActivity extends Activity {
             LinearLayout page = new LinearLayout(this);
             page.setOrientation(LinearLayout.VERTICAL);
             page.setPadding(dp(4), dp(8), dp(4), dp(64));
+            ResolveInfo[] slotApps = new ResolveInfo[20];
             java.util.List<ResolveInfo> pageApps = new java.util.ArrayList<>();
             for (ResolveInfo candidate : pinned)
                 if (homePageFor(candidate.activityInfo.packageName) == pageIndex) pageApps.add(candidate);
-            for (int index = 0; index < pageApps.size(); index += 4) {
-                LinearLayout row = new LinearLayout(this);
-                row.setGravity(Gravity.TOP);
-                for (int j = index; j < Math.min(pageApps.size(), index + 4); j++) {
-                    ResolveInfo app = pageApps.get(j);
-                    LinearLayout cell = new LinearLayout(this);
-                    cell.setGravity(Gravity.CENTER);
-                    cell.setOrientation(LinearLayout.VERTICAL);
-                    cell.setPadding(dp(4), dp(8), dp(4), dp(8));
+            java.util.Collections.sort(pageApps, (left, right) -> {
+                int leftSlot = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                    .getInt("home_slot_" + left.activityInfo.packageName, -1);
+                int rightSlot = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                    .getInt("home_slot_" + right.activityInfo.packageName, -1);
+                if (leftSlot >= 0 && rightSlot >= 0 && leftSlot != rightSlot) return Integer.compare(leftSlot, rightSlot);
+                if (leftSlot >= 0) return -1;
+                if (rightSlot >= 0) return 1;
+                return orderedHomePackages().indexOf(left.activityInfo.packageName)
+                    - orderedHomePackages().indexOf(right.activityInfo.packageName);
+            });
+            for (int index = 0; index < pageApps.size(); index++) {
+                ResolveInfo candidate = pageApps.get(index);
+                int requestedSlot = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                    .getInt("home_slot_" + candidate.activityInfo.packageName, -1);
+                int slot = requestedSlot >= 0 && requestedSlot < 20 && slotApps[requestedSlot] == null
+                    ? requestedSlot : index;
+                while (slot < 20 && slotApps[slot] != null) slot++;
+                if (slot < 20) slotApps[slot] = candidate;
+            }
+            for (int slot = 0; slot < 20; slot++) {
+                final int targetSlot = slot;
+                ResolveInfo app = slotApps[slot];
+                LinearLayout cell = new LinearLayout(this);
+                cell.setGravity(Gravity.CENTER);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setPadding(dp(3), dp(6), dp(3), dp(6));
+                if (app != null) {
                     ImageView shortcutIcon = appIcon(app, prefs.iconSizeDp());
                     attachAppDragGesture(shortcutIcon, app);
                     cell.addView(shortcutIcon);
@@ -685,29 +734,29 @@ public class MainActivity extends Activity {
                             }).show();
                         return true;
                     });
-                    cell.setOnDragListener((target, event) -> {
-                        if (event.getAction() == android.view.DragEvent.ACTION_DROP
-                                && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
-                            CharSequence value = event.getClipData().getItemAt(0).getText();
-                            if (value != null) {
-                                String source = value.toString();
-                                if (!homePackages().contains(source)) addPackageToHomeAtPage(source, targetPage);
-                                else if (homePageFor(source) == targetPage) reorderHomePackage(source, app.activityInfo.packageName);
-                                else moveHomePackageToPage(source, targetPage);
-                            }
-                            return true;
-                        }
-                        return true;
-                    });
-                    row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
                 }
-                page.addView(row, new LinearLayout.LayoutParams(-1, -2));
+                cell.setOnDragListener((target, event) -> {
+                    if (event.getAction() == android.view.DragEvent.ACTION_DROP
+                            && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
+                        CharSequence value = event.getClipData().getItemAt(0).getText();
+                        if (value != null) moveHomePackageToSlot(value.toString(), targetPage, targetSlot);
+                        return true;
+                    }
+                    return true;
+                });
+                if (slot % 4 == 0) {
+                    LinearLayout row = new LinearLayout(this);
+                    row.setGravity(Gravity.TOP);
+                    page.addView(row, new LinearLayout.LayoutParams(-1, dp(88)));
+                }
+                ((LinearLayout) page.getChildAt(page.getChildCount() - 1)).addView(cell,
+                    new LinearLayout.LayoutParams(0, dp(88), 1f));
             }
             page.setOnDragListener((target, event) -> {
                 if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                         && event.getClipData().getItemCount() > 0) {
                     CharSequence value = event.getClipData().getItemAt(0).getText();
-                    if (value != null) moveHomePackageToPage(value.toString(), targetPage);
+                    if (value != null) moveHomePackageToSlot(value.toString(), targetPage, 19);
                     return true;
                 }
                 return true;
