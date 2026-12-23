@@ -2830,9 +2830,15 @@ public class MainActivity extends Activity {
         hex.setSingleLine(true);
         hex.setHint("#A47449");
         hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
+        LinearLayout colorRow = new LinearLayout(this);
+        colorRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView selectedChip = label(" ", 10, true, Color.WHITE);
+        selectedChip.setBackground(round(initial, 8));
+        selectedChip.setGravity(Gravity.CENTER);
         wheel.setOnColorChanged(color -> {
             preview.setTextColor(color);
             hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
+            selectedChip.setBackground(round(color, 8));
         });
         SeekBar brightness = new SeekBar(this);
         brightness.setMax(100);
@@ -2845,7 +2851,10 @@ public class MainActivity extends Activity {
             public void onStopTrackingTouch(SeekBar bar) {}
         });
         panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(64)));
-        panel.addView(wheel, new LinearLayout.LayoutParams(-1, dp(230)));
+        colorRow.addView(wheel, new LinearLayout.LayoutParams(0, dp(230), 1f));
+        colorRow.addView(buildColorPaletteColumn(wheel, preview, hex, selectedChip, initial),
+            new LinearLayout.LayoutParams(dp(116), dp(230)));
+        panel.addView(colorRow);
         panel.addView(label(isIndonesian() ? "Terang / Gelap" : "Brightness", 12, true, foreground));
         panel.addView(brightness);
         panel.addView(hex);
@@ -2856,6 +2865,7 @@ public class MainActivity extends Activity {
             .setPositiveButton(isIndonesian() ? "Gunakan" : "Apply", null).create();
         picker.setOnShowListener(d -> picker.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             int color = wheel.selectedColor();
+            rememberRecentColor(color);
             applySolidWallpaperColor(color);
             picker.dismiss();
             paletteDialog.dismiss();
@@ -2867,6 +2877,82 @@ public class MainActivity extends Activity {
             picker.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
             picker.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(40), dp(360)), -2);
         }
+    }
+
+    private LinearLayout buildColorPaletteColumn(ColorWheelView wheel, TextView preview,
+            EditText hex, TextView selectedChip, int selectedColor) {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setPadding(dp(3), 0, 0, 0);
+        TextView selected = label(isIndonesian() ? "Selected" : "Selected", 10, true, ACCENT);
+        selected.setGravity(Gravity.CENTER);
+        column.addView(selected, new LinearLayout.LayoutParams(-1, dp(18)));
+        column.addView(selectedChip, new LinearLayout.LayoutParams(-1, dp(22)));
+        int[] colors = {
+            0xFF111111, 0xFF343434, 0xFF5A3828,
+            0xFFA47449, 0xFFD18A42, 0xFFE4B85C,
+            0xFF315B3D, 0xFF27835A, 0xFF267C82,
+            0xFF285A86, 0xFF394A9A, 0xFF72519A,
+            0xFF8C456F, 0xFFC23A3A, 0xFFE8E0D4
+        };
+        android.widget.GridLayout grid = new android.widget.GridLayout(this);
+        grid.setColumnCount(3);
+        for (int color : colors) {
+            TextView swatch = label(" ", 8, true, Color.WHITE);
+            swatch.setGravity(Gravity.CENTER);
+            swatch.setBackground(round(color, 5));
+            android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
+            lp.width = dp(32);
+            lp.height = dp(25);
+            lp.setMargins(dp(1), dp(1), dp(1), dp(1));
+            grid.addView(swatch, lp);
+            swatch.setOnClickListener(v -> {
+                wheel.setColor(color);
+                preview.setTextColor(color);
+                hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
+                selectedChip.setBackground(round(color, 8));
+            });
+        }
+        column.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+        String history = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getString("recent_color_history", "");
+        if (!history.isEmpty()) {
+            TextView recentTitle = label(isIndonesian() ? "Recent" : "Recent", 10, true, ACCENT);
+            recentTitle.setGravity(Gravity.CENTER);
+            column.addView(recentTitle);
+            LinearLayout recent = new LinearLayout(this);
+            String[] entries = history.split(",");
+            for (String entry : entries) {
+                try {
+                    int color = Color.parseColor(entry);
+                    TextView swatch = label(" ", 8, true, Color.WHITE);
+                    swatch.setBackground(round(color, 5));
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(18), dp(18));
+                    lp.rightMargin = dp(2);
+                    recent.addView(swatch, lp);
+                    swatch.setOnClickListener(v -> {
+                        wheel.setColor(color);
+                        preview.setTextColor(color);
+                        hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
+                        selectedChip.setBackground(round(color, 8));
+                    });
+                } catch (IllegalArgumentException ignored) { }
+            }
+            column.addView(recent);
+        }
+        return column;
+    }
+
+    private void rememberRecentColor(int color) {
+        String value = String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color);
+        android.content.SharedPreferences store = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        String history = store.getString("recent_color_history", "");
+        java.util.LinkedHashSet<String> colors = new java.util.LinkedHashSet<>();
+        colors.add(value);
+        if (history != null && !history.isEmpty()) {
+            for (String old : history.split(",")) if (!old.equalsIgnoreCase(value) && colors.size() < 8) colors.add(old);
+        }
+        store.edit().putString("recent_color_history", android.text.TextUtils.join(",", colors)).apply();
     }
 
     private interface ColorChangeListener { void onColorChanged(int color); }
@@ -4408,7 +4494,17 @@ public class MainActivity extends Activity {
         hex.setSingleLine(true);
         hex.setHint("#A47449");
         hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
+        LinearLayout colorRow = new LinearLayout(this);
+        colorRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView selectedChip = label(" ", 10, true, Color.WHITE);
+        selectedChip.setBackground(round(initial, 8));
+        selectedChip.setGravity(Gravity.CENTER);
         wheel.setOnColorChanged(color -> {
+            preview.setTextColor(color);
+            hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
+            selectedChip.setBackground(round(color, 8));
+        });
+
             preview.setTextColor(color);
             hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
         });
@@ -4425,7 +4521,10 @@ public class MainActivity extends Activity {
             public void onStopTrackingTouch(SeekBar bar) {}
         });
         panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(64)));
-        panel.addView(wheel, new LinearLayout.LayoutParams(-1, dp(220)));
+        colorRow.addView(wheel, new LinearLayout.LayoutParams(0, dp(220), 1f));
+        colorRow.addView(buildColorPaletteColumn(wheel, preview, hex, selectedChip, initial),
+            new LinearLayout.LayoutParams(dp(116), dp(220)));
+        panel.addView(colorRow);
         panel.addView(label(isIndonesian() ? "Terang / Gelap" : "Brightness", 12, true,
             prefs.isDark() ? Color.WHITE : Color.DKGRAY));
         panel.addView(brightness);
@@ -4439,6 +4538,7 @@ public class MainActivity extends Activity {
             try {
                 String value = hex.getText().toString().trim();
                 int selected = value.isEmpty() ? wheel.selectedColor() : Color.parseColor(value);
+                rememberRecentColor(selected);
                 prefs.setIconBorderColor(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & selected));
                 prefs.setIconBorderEnabled(true);
                 dialog.dismiss();
