@@ -552,7 +552,8 @@ public class MainActivity extends Activity {
             .putStringSet("home_apps", new java.util.HashSet<>(pinned))
             .putString("home_app_order", android.text.TextUtils.join("\n", order))
             .putInt("home_page_" + packageName, safePage)
-            .putInt("home_page_count", Math.max(homePageCount(), safePage + 1)).commit();
+            .putInt("home_page_count", Math.max(homePageCount(), safePage + 1))
+            .putInt("home_current_page", safePage).commit();
         if (!saved) {
             showMessage("Could not save the workspace shortcut.");
             return;
@@ -568,7 +569,8 @@ public class MainActivity extends Activity {
         int safePage = Math.max(0, Math.min(24, page));
         boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
             .putInt("home_page_" + packageName, safePage)
-            .putInt("home_page_count", Math.max(homePageCount(), safePage + 1)).commit();
+            .putInt("home_page_count", Math.max(homePageCount(), safePage + 1))
+            .putInt("home_current_page", safePage).commit();
         if (saved) render(); else showMessage("Could not save the workspace page.");
     }
 
@@ -712,6 +714,9 @@ public class MainActivity extends Activity {
             pages.addView(page, new LinearLayout.LayoutParams(pageWidth, -1));
         }
         pager.addView(pages);
+        int currentPage = Math.max(0, Math.min(pageCount - 1,
+            getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getInt("home_current_page", 0)));
+        pager.post(() -> pager.scrollTo(currentPage * pageWidth, 0));
         final float[] swipeStart = new float[1];
         pager.setOnTouchListener((view, event) -> {
             if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) swipeStart[0] = event.getY();
