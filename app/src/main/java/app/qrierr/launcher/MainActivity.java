@@ -1456,7 +1456,7 @@ public class MainActivity extends Activity {
         LinearLayout drawer = new LinearLayout(this);
         drawer.setOrientation(LinearLayout.VERTICAL);
         drawer.setPadding(dp(16), dp(12), dp(16), dp(8));
-        drawer.setBackgroundColor(background);
+        drawer.setBackgroundColor(Color.TRANSPARENT);
         TextView heading = label(isIndonesian() ? "Aplikasi" : "Applications", 20, true, textColor);
         drawer.addView(heading);
         LinearLayout searchPanel = new LinearLayout(this);
@@ -1467,7 +1467,7 @@ public class MainActivity extends Activity {
         searchPanel.setBackground(searchOutline);
         LinearLayout searchRow = new LinearLayout(this);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView searchIcon = label("⌕", 22, true, ACCENT);
+        TextView searchIcon = label("🔍", 17, true, ACCENT);
         searchIcon.setGravity(Gravity.CENTER);
         searchRow.addView(searchIcon, new LinearLayout.LayoutParams(dp(34), dp(38)));
         EditText search = new EditText(this);
@@ -1543,7 +1543,7 @@ public class MainActivity extends Activity {
         close.setPadding(dp(8), dp(8), dp(4), dp(8));
         drawer.addView(close, 0);
         FrameLayout overlay = new FrameLayout(this);
-        overlay.setBackgroundColor(Color.argb(150, 0, 0, 0));
+        overlay.setBackgroundColor(Color.argb(82, 0, 0, 0));
         overlay.setClickable(true);
         overlay.setOnDragListener((view, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DRAG_STARTED) {
