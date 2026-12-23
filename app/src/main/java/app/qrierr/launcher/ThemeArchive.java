@@ -158,11 +158,22 @@ final class ThemeArchive {
             deleteTree(staging);
             throw e;
         }
-        deleteTree(destinationDirectory);
+        File backup = new File(destinationDirectory.getAbsoluteFile().getParentFile(),
+                destinationDirectory.getName() + ".previous");
+        deleteTree(backup);
+        boolean hadDestination = destinationDirectory.exists();
+        if (hadDestination && !destinationDirectory.renameTo(backup)) {
+            deleteTree(staging);
+            throw new IOException("Cannot preserve the existing theme before import.");
+        }
         if (!staging.renameTo(destinationDirectory)) {
+            if (hadDestination && !backup.renameTo(destinationDirectory)) {
+                throw new IOException("Import failed and the previous theme could not be restored.");
+            }
             deleteTree(staging);
             throw new IOException("Cannot finalize imported theme.");
         }
+        deleteTree(backup);
         return manifest;
     }
 
