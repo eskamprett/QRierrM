@@ -597,11 +597,15 @@ public class MainActivity extends Activity {
             ? querySystemLastUsedTimes() : java.util.Collections.emptyMap();
         Comparator<ResolveInfo> comparator = byName;
         if ("recent".equals(order)) {
-            comparator = Comparator.comparingLong((ResolveInfo app) ->
-                usage.getOrDefault(app.activityInfo.packageName, lastOpenedAt(app))).reversed().thenComparing(byName);
+            comparator = Comparator.comparingLong((ResolveInfo app) -> {
+                String packageName = app.activityInfo.packageName;
+                return usage.containsKey(packageName) ? usage.get(packageName) : lastOpenedAt(app);
+            }).reversed().thenComparing(byName);
         } else if ("least_recent".equals(order)) {
-            comparator = Comparator.comparingLong((ResolveInfo app) ->
-                usage.getOrDefault(app.activityInfo.packageName, lastOpenedAt(app))).thenComparing(byName);
+            comparator = Comparator.comparingLong((ResolveInfo app) -> {
+                String packageName = app.activityInfo.packageName;
+                return usage.containsKey(packageName) ? usage.get(packageName) : lastOpenedAt(app);
+            }).thenComparing(byName);
         } else if ("installed_newest".equals(order)) {
             comparator = Comparator.comparingLong(this::installedAt).reversed().thenComparing(byName);
         } else if ("installed_oldest".equals(order)) {
@@ -639,8 +643,8 @@ public class MainActivity extends Activity {
             if (stats != null) for (android.app.usage.UsageStats item : stats) {
                 String packageName = item.getPackageName();
                 long used = item.getLastTimeUsed();
-                if (packageName != null && used > result.getOrDefault(packageName, 0L))
-                    result.put(packageName, used);
+                long previous = packageName == null || !result.containsKey(packageName) ? 0L : result.get(packageName);
+                if (packageName != null && used > previous) result.put(packageName, used);
             }
         } catch (Exception ignored) { }
         return result;
