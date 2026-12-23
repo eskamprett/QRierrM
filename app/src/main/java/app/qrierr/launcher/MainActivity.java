@@ -780,6 +780,18 @@ public class MainActivity extends Activity {
         Intent query = new Intent(Intent.ACTION_MAIN, null);
         query.addCategory(Intent.CATEGORY_LAUNCHER);
         apps.addAll(getPackageManager().queryIntentActivities(query, 0));
+        java.util.Set<String> installedPackages = new java.util.HashSet<>();
+        for (ResolveInfo app : apps) installedPackages.add(app.activityInfo.packageName);
+        if (!prefs.pruneMissingFolderPackages(installedPackages)) {
+            android.util.Log.w("QRierrM", "Could not persist cleanup of stale folder assignments.");
+        }
+        java.util.Set<String> pinned = homePackages();
+        java.util.List<String> order = orderedHomePackages();
+        boolean workspaceChanged = pinned.retainAll(installedPackages);
+        workspaceChanged |= order.retainAll(installedPackages);
+        if (workspaceChanged && !saveWorkspaceState(pinned, order)) {
+            android.util.Log.w("QRierrM", "Could not persist cleanup of stale workspace shortcuts.");
+        }
         sortApps();
         for (ResolveInfo app : apps) if (!prefs.isHidden(app.activityInfo.packageName) && prefs.folderFor(app.activityInfo.packageName).isEmpty()) visibleApps.add(app);
         appAdapter = null;
