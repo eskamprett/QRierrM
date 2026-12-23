@@ -2108,10 +2108,13 @@ public class MainActivity extends Activity {
             }
             android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
             if (lock && Build.VERSION.SDK_INT >= 24) {
-                try (java.io.InputStream in = manager.getWallpaperFile(android.app.WallpaperManager.FLAG_LOCK)) {
-                    if (in != null) view.setImageBitmap(android.graphics.BitmapFactory.decodeStream(in));
-                    else view.setImageDrawable(manager.getDrawable());
-                }
+                android.os.ParcelFileDescriptor descriptor = manager.getWallpaperFile(android.app.WallpaperManager.FLAG_LOCK);
+                if (descriptor != null) {
+                    try (android.os.ParcelFileDescriptor pfd = descriptor;
+                         java.io.InputStream in = new java.io.FileInputStream(pfd.getFileDescriptor())) {
+                        view.setImageBitmap(android.graphics.BitmapFactory.decodeStream(in));
+                    }
+                } else view.setImageDrawable(manager.getDrawable());
             } else view.setImageDrawable(manager.getDrawable());
         } catch (Exception ignored) { view.setBackgroundColor(prefs.isDark() ? Color.rgb(48,43,39) : Color.rgb(225,219,211)); }
     }
