@@ -448,9 +448,9 @@ public class MainActivity extends Activity {
     private java.util.List<String> orderedHomePackages() {
         java.util.Set<String> pinned = homePackages();
         java.util.List<String> ordered = new java.util.ArrayList<>();
-        java.util.Set<String> saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
-            .getStringSet("home_app_order", new java.util.HashSet<>());
-        for (String packageName : saved) if (pinned.contains(packageName) && !ordered.contains(packageName)) ordered.add(packageName);
+        String saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getString("home_app_order", "");
+        if (!saved.isEmpty()) for (String packageName : saved.split("\\n"))
+            if (pinned.contains(packageName) && !ordered.contains(packageName)) ordered.add(packageName);
         java.util.List<String> missing = new java.util.ArrayList<>(pinned);
         missing.removeAll(ordered);
         java.util.Collections.sort(missing, (a, b) -> {
@@ -465,7 +465,7 @@ public class MainActivity extends Activity {
 
     private void saveHomePackageOrder(java.util.List<String> order) {
         getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
-            .putStringSet("home_app_order", new java.util.HashSet<>(order)).apply();
+            .putString("home_app_order", android.text.TextUtils.join("\\n", order)).apply();
     }
 
     private void moveHomePackage(String packageName, int delta) {
@@ -501,10 +501,10 @@ public class MainActivity extends Activity {
 
     private void renderWorkspacePages(FrameLayout host, int textColor) {
         java.util.List<ResolveInfo> pinned = new ArrayList<>();
-        java.util.Set<String> packageNames = homePackages();
-        for (ResolveInfo app : apps) if (packageNames.contains(app.activityInfo.packageName)) pinned.add(app);
-        Collections.sort(pinned, Comparator.comparing(a ->
-            a.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT)));
+        for (String packageName : orderedHomePackages()) {
+            ResolveInfo app = findApp(packageName);
+            if (app != null) pinned.add(app);
+        }
         HorizontalScrollView pager = new HorizontalScrollView(this);
         pager.setHorizontalScrollBarEnabled(false);
         pager.setFillViewport(false);
