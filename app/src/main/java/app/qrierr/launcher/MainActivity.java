@@ -109,12 +109,16 @@ public class MainActivity extends Activity {
     private boolean pendingLandscapeWallpaper;
     private boolean wallpaperPickerFromSettings;
     private AlertDialog appOptionsDialog;
+    private final Runnable refreshPackagesRunnable = () -> {
+        if (hasWindowFocus() && !showingSettings && !showingAppManager && !isFinishing()) render();
+    };
     private final android.content.BroadcastReceiver packageChangeReceiver = new android.content.BroadcastReceiver() {
         @Override public void onReceive(android.content.Context context, Intent intent) {
             appsLoaded = false;
             appIconCache.clear();
             appLabelCache.clear();
-            if (hasWindowFocus() && !showingSettings && !showingAppManager) render();
+            gestureHandler.removeCallbacks(refreshPackagesRunnable);
+            gestureHandler.postDelayed(refreshPackagesRunnable, 450);
         }
     };
     private boolean packageReceiverRegistered;
@@ -3570,6 +3574,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         wallpaperLoadGeneration++;
         if (wallpaperLoadTask != null) wallpaperLoadTask.cancel(true);
+        gestureHandler.removeCallbacks(refreshPackagesRunnable);
         wallpaperExecutor.shutdownNow();
         iconExecutor.shutdownNow();
         pendingAppIconLoads.clear();
