@@ -75,12 +75,15 @@ public class MainActivity extends Activity {
     private static final int IMPORT_THEME_REQUEST = 4105;
     private static final int EXPORT_THEME_REQUEST = 4106;
     private static final int PICK_DOCUMENTS_ROOT_REQUEST = 4107;
+    private static final int PICK_BORDER_IMAGE_REQUEST = 4108;
     private static final String DOCUMENTS_TREE_PREFS = "qrierr_storage";
     private static final String DOCUMENTS_TREE_KEY = "documents_tree_uri";
     private File pendingThemeExport;
     private String pendingCustomIconPackage;
     private int foreground;
     private int background;
+    private boolean showingSettings;
+    private boolean showingAppManager;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -94,6 +97,21 @@ public class MainActivity extends Activity {
         }
         if (prefs.mode().isEmpty()) { showModePicker(true); return; }
         render();
+    }
+
+    @Override public void onBackPressed() {
+        if (drawerOverlay != null && screenRoot != null) {
+            screenRoot.removeView(drawerOverlay);
+            drawerOverlay = null;
+            return;
+        }
+        if (showingSettings || showingAppManager) {
+            showingSettings = false;
+            showingAppManager = false;
+            render();
+            return;
+        }
+        // A launcher home surface must not finish and expose a different HOME app.
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {
@@ -362,6 +380,8 @@ public class MainActivity extends Activity {
     }
 
     private void render() {
+        showingSettings = false;
+        showingAppManager = false;
         boolean dark = prefs.isDark();
         background = dark ? Color.rgb(23,21,19) : Color.rgb(247,244,240);
         foreground = dark ? Color.WHITE : Color.rgb(35,31,27);
@@ -392,6 +412,7 @@ public class MainActivity extends Activity {
         renderFolderDockRows();
         if (simpleMode) renderSimple(foreground, background);
         else renderFull(foreground, background);
+        renderAppDock();
         addBottomMenuButton();
     }
 
@@ -566,7 +587,7 @@ public class MainActivity extends Activity {
         pages.setOrientation(LinearLayout.HORIZONTAL);
         int pageWidth = getResources().getDisplayMetrics().widthPixels - dp(36);
         // Keep the three-page starter layout, then grow pages as shortcuts are added.
-        int pageCount = Math.max(3, (pinned.size() + 11) / 12);
+        int pageCount = Math.max(1, (pinned.size() + 11) / 12);
         for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
             LinearLayout page = new LinearLayout(this);
             page.setOrientation(LinearLayout.VERTICAL);
@@ -582,10 +603,10 @@ public class MainActivity extends Activity {
                     cell.setGravity(Gravity.CENTER);
                     cell.setOrientation(LinearLayout.VERTICAL);
                     cell.setPadding(dp(4), dp(8), dp(4), dp(8));
-                    ImageView shortcutIcon = appIcon(app, 42);
+                    ImageView shortcutIcon = appIcon(app, prefs.iconSizeDp());
                     attachAppDragGesture(shortcutIcon, app);
                     cell.addView(shortcutIcon);
-                    TextView title = label(app.loadLabel(getPackageManager()).toString(), 11, false, textColor);
+                    TextView title = label(appLabel(app), 11, false, textColor);
                     title.setGravity(Gravity.CENTER);
                     title.setMaxLines(2);
                     cell.addView(title, new LinearLayout.LayoutParams(-1, -2));
@@ -1494,6 +1515,76 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void renderAppDock() {
+        java.util.Set<String> docked = prefs.dockApps();
+        LinearLayout dock = new LinearLayout(this);
+        dock.setGravity(Gravity.CENTER);
+        dock.setOrientation(LinearLayout.HORIZONTAL);
+        dock.setPadding(dp(6), dp(5), dp(6), dp(5));
+        dock.setBackground(round(prefs.isDark() ? Color.rgb(37,33,29) : Color.rgb(235,229,221), 20));
+        java.util.List<String> names = new java.util.ArrayList<>(docked);
+        java.util.Collections.sort(names);
+        for (String packageName : names) {
+            ResolveInfo app = findApp(packageName);
+            if (app == null) continue;
+            ImageView icon = appIcon(app, Math.min(prefs.iconSizeDp(), 56));
+            attachAppDragGesture(icon, app);
+            icon.setOnClickListener(v -> launch(app));
+            icon.setOnLongClickListener(v -> { appOptions(app); return true; });
+            icon.setOnDragListener((v, event) -> {
+                if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
+                        && event.getClipData().getItemCount() > 0) {
+                    CharSequence value = event.getClipData().getItemAt(0).getText();
+                    if (value != null) reorderDockApp(value.toString(), packageName);
+                    return true;
+                }
+                return true;
+            });
+            dock.addView(icon, new LinearLayout.LayoutParams(dp(Math.min(prefs.iconSizeDp(), 56)), dp(Math.min(prefs.iconSizeDp(), 56))));
+        }
+        dock.setOnDragListener((v, event) -> {
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
+                    && event.getClipData().getItemCount() > 0) {
+                CharSequence value = event.getClipData().getItemAt(0).getText();
+                if (value != null) addToDock(value.toString());
+                return true;
+            }
+            return true;
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(6);
+        root.addView(dock, Math.max(0, root.getChildCount() - 1), params);
+    }
+
+    private void addToDock(String packageName) {
+        if (findApp(packageName) == null) return;
+        java.util.Set<String> values = prefs.dockApps();
+        if (values.contains(packageName)) return;
+        if (values.size() >= 8) { showMessage("Dock is full."); return; }
+        values.add(packageName);
+        if (!prefs.setDockApps(values)) { showMessage("Could not save Dock."); return; }
+        render();
+    }
+
+    private void reorderDockApp(String source, String target) {
+        java.util.Set<String> values = prefs.dockApps();
+        if (!values.contains(source) || !values.contains(target) || source.equals(target)) return;
+        java.util.List<String> ordered = new java.util.ArrayList<>(values);
+        java.util.Collections.sort(ordered);
+        ordered.remove(source);
+        ordered.add(Math.max(0, ordered.indexOf(target)), source);
+        if (!prefs.setDockApps(new java.util.LinkedHashSet<>(ordered))) showMessage("Could not save Dock order.");
+        else render();
+    }
+
+    private void openBorderImagePicker() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.setType("image/png");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(intent, PICK_BORDER_IMAGE_REQUEST);
+    }
+
     private void addBottomMenuButton() {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
@@ -2102,7 +2193,11 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(20), dp(18), dp(12));
         root.setBackgroundColor(page);
-        setContentView(root);
+        showingSettings = true;
+        showingAppManager = false;
+        screenRoot = new FrameLayout(this);
+        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(screenRoot);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = label("‹", 34, false, ink);
@@ -2372,6 +2467,8 @@ public class MainActivity extends Activity {
     }
 
     private void showAppManager() {
+        showingAppManager = true;
+        showingSettings = false;
         loadApps();
         String[] names = new String[apps.size()];
         for (int i = 0; i < apps.size(); i++) names[i] = apps.get(i).loadLabel(getPackageManager()).toString();
@@ -2511,7 +2608,14 @@ public class MainActivity extends Activity {
                 }
             });
         }
-        if (prefs.iconBorderEnabled()) {
+        String borderUri = prefs.iconBorderImageUri();
+        if (borderUri != null && Build.VERSION.SDK_INT >= 23) {
+            try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(borderUri))) {
+                android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeStream(input);
+                if (bitmap != null) image.setForeground(new android.graphics.drawable.BitmapDrawable(getResources(), bitmap));
+            } catch (Exception ignored) { }
+        }
+        if (prefs.iconBorderEnabled() && borderUri == null) {
             GradientDrawable border = new GradientDrawable();
             border.setColor(Color.TRANSPARENT);
             if (shape == 1) border.setShape(GradientDrawable.OVAL);
@@ -2592,7 +2696,7 @@ public class MainActivity extends Activity {
                 cell.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
                 cell.setPadding(dp(8), dp(8), dp(8), dp(8));
                 icon = new ImageView(MainActivity.this);
-                int iconSize = grid ? 42 : 36;
+                int iconSize = prefs.iconSizeDp();
                 icon.setLayoutParams(new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)));
                 cell.addView(icon);
                 name = label("", 12, false, color);
@@ -2605,7 +2709,7 @@ public class MainActivity extends Activity {
                 cell.addView(name, nameParams);
                 cell.setTag(new AppRowHolder(icon, name));
             }
-            bindAppIcon(icon, app, grid ? 42 : 36);
+            bindAppIcon(icon, app, prefs.iconSizeDp());
             attachAppDragGesture(icon, app);
             name.setText(appLabel(app));
             cell.setOnClickListener(v -> launch(app));
