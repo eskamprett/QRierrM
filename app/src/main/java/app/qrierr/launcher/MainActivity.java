@@ -2868,7 +2868,7 @@ public class MainActivity extends Activity {
         try {
             android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
             if (Build.VERSION.SDK_INT >= 24)
-                manager.setBitmap(pixel, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
+                manager.setBitmap(pixel, null, true, android.app.WallpaperManager.FLAG_SYSTEM | android.app.WallpaperManager.FLAG_LOCK);
             else manager.setBitmap(pixel);
         } catch (Exception e) {
             showMessage(isIndonesian() ? "Warna solid disimpan, tetapi wallpaper sistem tidak dapat diperbarui." :
