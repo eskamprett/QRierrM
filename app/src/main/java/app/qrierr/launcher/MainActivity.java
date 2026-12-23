@@ -2824,17 +2824,18 @@ public class MainActivity extends Activity {
         boolean fullMode = !LauncherPrefs.SIMPLE.equals(prefs.mode());
         String[] appActions = fullMode
             ? (isIndonesian()
-                ? new String[]{"Buka", "Tambahkan ke Home", "Tambahkan ke Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Buka pembekuan" : "Bekukan"), lockAction, "Uninstall", "Info aplikasi"}
-                : new String[]{"Open", "Add to Home", "Add to Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Unfreeze" : "Freeze"), lockAction, "Uninstall", "App info"})
+                ? new String[]{"Buka", "Tambahkan ke Home", "Tambahkan ke Dock", "Tambahkan ke Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Buka pembekuan" : "Bekukan"), lockAction, "Uninstall", "Info aplikasi"}
+                : new String[]{"Open", "Add to Home", "Add to Dock", "Add to Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Unfreeze" : "Freeze"), lockAction, "Uninstall", "App info"})
             : (isIndonesian()
-                ? new String[]{"Buka", "Tambahkan ke Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Buka pembekuan" : "Bekukan"), lockAction, "Uninstall", "Info aplikasi"}
-                : new String[]{"Open", "Add to Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Unfreeze" : "Freeze"), lockAction, "Uninstall", "App info"});
+                ? new String[]{"Buka", "Tambahkan ke Dock", "Tambahkan ke Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Buka pembekuan" : "Bekukan"), lockAction, "Uninstall", "Info aplikasi"}
+                : new String[]{"Open", "Add to Dock", "Add to Folder", hideAction, (isPackageFrozen(app.activityInfo.packageName) ? "Unfreeze" : "Freeze"), lockAction, "Uninstall", "App info"});
         new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(appActions, (d, which) -> {
             if (which == 0) launch(app);
             else if (fullMode && which == 1) addPackageToHome(app.activityInfo.packageName);
-            else if (which == (fullMode ? 2 : 1)) addToFolder(app);
+            else if (which == (fullMode ? 2 : 1)) { addToDock(app.activityInfo.packageName); render(); }
+            else if (which == (fullMode ? 3 : 2)) addToFolder(app);
             else {
-                int action = which - (fullMode ? 1 : 0);
+                int action = which - (fullMode ? 2 : 1);
                 if (action == 2) { prefs.setHidden(app.activityInfo.packageName, !prefs.isHidden(app.activityInfo.packageName)); render(); }
                 else if (action == 3) openFreezeControls(app);
                 else if (action == 4) toggleAppLock(app);
@@ -3381,13 +3382,7 @@ public class MainActivity extends Activity {
             bindAppIcon(icon, app, iconSize);
             name.setText(appLabel(app));
             cell.setOnClickListener(v -> launch(app));
-            cell.setOnLongClickListener(v -> {
-                if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
-                    appOptions(app);
-                    return true;
-                }
-                return startAppDrag(cell, app);
-            });
+            cell.setOnLongClickListener(v -> { appOptions(app); return true; });
             cell.setOnDragListener((v, event) -> {
                 if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                         && event.getClipData().getItemCount() > 0) {
