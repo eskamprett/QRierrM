@@ -249,9 +249,18 @@ public class MainActivity extends Activity {
         if (requestCode == PICK_WALLPAPER_REQUEST) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 android.net.Uri uri = data.getData();
-                try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
-                prefs.setWallpaperUri(uri.toString());
-                render();
+                int grantedFlags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
+                try {
+                    if (grantedFlags == 0) throw new SecurityException("The selected image did not grant read access.");
+                    getContentResolver().takePersistableUriPermission(uri, grantedFlags);
+                    try (java.io.InputStream probe = getContentResolver().openInputStream(uri)) {
+                        if (probe == null) throw new java.io.IOException("The selected image cannot be opened.");
+                    }
+                    prefs.setWallpaperUri(uri.toString());
+                    render();
+                } catch (Exception e) {
+                    showMessage("Could not keep access to the selected wallpaper: " + e.getMessage());
+                }
             }
             return;
         }
