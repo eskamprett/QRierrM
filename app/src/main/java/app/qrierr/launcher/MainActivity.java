@@ -2803,10 +2803,8 @@ public class MainActivity extends Activity {
     }
 
     private void showThemeManager() {
-        if (!LauncherPrefs.EXTENDED.equals(prefs.mode())) {
-            showMessage("Theme Manager is available only in Extended Mode.");
-            return;
-        }
+        showMessage(isIndonesian() ? "Theme Manager sudah dihapus dari QRierrM." : "Theme Manager has been removed from QRierrM.");
+        return;
         String[] actions = isIndonesian()
             ? new String[]{"Ekspor tema saat ini", "Impor tema .qrierrm.theme", "Edit ikon aplikasi", "Tema tersimpan", "Pulihkan tema bawaan", "Pilih folder QRierr Documents"}
             : new String[]{"Export current theme", "Import .qrierrm.theme", "Edit app icons", "Saved themes", "Reset to default theme", "Choose QRierr Documents folder"};
