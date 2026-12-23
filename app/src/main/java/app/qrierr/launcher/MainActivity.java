@@ -89,6 +89,7 @@ public class MainActivity extends Activity {
     private boolean showingHiddenSimpleApps;
     private long hiddenControlFirstTap;
     private boolean pendingLockWallpaper;
+    private boolean showAllFreezerApps;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -2908,6 +2909,9 @@ public class MainActivity extends Activity {
                 LinearLayout row = new LinearLayout(MainActivity.this);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(10), dp(8), dp(10), dp(8));
+                GradientDrawable rowBg = round(prefs.isDark() ? Color.rgb(35, 31, 28) : Color.WHITE, 14);
+                rowBg.setStroke(dp(1), ACCENT);
+                row.setBackground(rowBg);
                 ImageView icon = appIcon(app, 40);
                 row.addView(icon);
                 TextView name = label(appLabel(app), 14, false, ink);
@@ -3021,6 +3025,16 @@ public class MainActivity extends Activity {
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> render());
         root.addView(header);
+        TextView filter = label(showAllFreezerApps
+            ? (isIndonesian() ? "Tampilkan yang dibekukan saja" : "Show frozen only")
+            : (isIndonesian() ? "Kelola semua aplikasi" : "Manage all apps"), 13, true, ACCENT);
+        filter.setGravity(Gravity.CENTER);
+        filter.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable filterBg = round(prefs.isDark() ? Color.rgb(39, 34, 30) : Color.WHITE, 14);
+        filterBg.setStroke(dp(1), ACCENT);
+        filter.setBackground(filterBg);
+        filter.setOnClickListener(v -> { showAllFreezerApps = !showAllFreezerApps; showFreezerLimits(); });
+        root.addView(filter);
         android.app.admin.DevicePolicyManager policy =
             (android.app.admin.DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
         boolean managed = policy != null && policy.isDeviceOwnerApp(getPackageName());
@@ -3031,15 +3045,24 @@ public class MainActivity extends Activity {
             notice.setPadding(0, 0, 0, dp(12));
             root.addView(notice);
         }
+        java.util.List<ResolveInfo> freezerApps = new java.util.ArrayList<>();
+        for (ResolveInfo app : apps)
+            if (!showAllFreezerApps && isPackageFrozen(app.activityInfo.packageName) || showAllFreezerApps)
+                freezerApps.add(app);
         ListView list = new ListView(this);
         list.setDivider(new ColorDrawable(Color.TRANSPARENT));
-        list.setDividerHeight(dp(4));
+        list.setDividerHeight(dp(6));
+        if (freezerApps.isEmpty()) {
+            TextView empty = label(isIndonesian() ? "Belum ada aplikasi yang dibekukan." : "No frozen applications.", 13, false, muted);
+            empty.setPadding(dp(8), dp(18), dp(8), dp(18));
+            root.addView(empty);
+        }
         BaseAdapter freezerAdapter = new BaseAdapter() {
-            public int getCount() { return apps.size(); }
-            public Object getItem(int position) { return apps.get(position); }
-            public long getItemId(int position) { return position; }
+            public int getCount() { return freezerApps.size(); }
+            public Object getItem(int position) { return freezerApps.get(position); }
+            public long getItemId(int position) { return freezerApps.get(position).activityInfo.packageName.hashCode(); }
             public View getView(int position, View recycled, ViewGroup parent) {
-                ResolveInfo app = apps.get(position);
+                ResolveInfo app = freezerApps.get(position);
                 LinearLayout row = new LinearLayout(MainActivity.this);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(10), dp(8), dp(10), dp(8));
