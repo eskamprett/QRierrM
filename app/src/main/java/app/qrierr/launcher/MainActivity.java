@@ -299,9 +299,16 @@ public class MainActivity extends Activity {
                 pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
                 return;
             }
-            int id = data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingPickWidgetId);
+            int allocatedId = pendingPickWidgetId;
+            int id = data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, allocatedId);
             pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
-            if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return;
+            if (id == AppWidgetManager.INVALID_APPWIDGET_ID) {
+                if (allocatedId != AppWidgetManager.INVALID_APPWIDGET_ID) widgetHost.deleteAppWidgetId(allocatedId);
+                return;
+            }
+            if (allocatedId != AppWidgetManager.INVALID_APPWIDGET_ID && id != allocatedId) {
+                widgetHost.deleteAppWidgetId(allocatedId);
+            }
             AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
             if (info != null && info.configure != null) {
                 configuringWidgetId = id;
@@ -766,16 +773,32 @@ public class MainActivity extends Activity {
     }
 
     private void addWidgetView(int id) {
-        AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
-        if (info == null || widgetContainer == null) { widgetHost.deleteAppWidgetId(id); return; }
-        AppWidgetHostView view = widgetHost.createView(this, id, info);
-        view.setAppWidget(id, info);
-        attachWidgetActions(view, id);
-        applyStoredWidgetSize(view, id);
-        widgetContainer.addView(view, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
-        java.util.Set<String> ids = new java.util.HashSet<>(getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getStringSet("ids", new java.util.HashSet<>()));
-        ids.add(String.valueOf(id));
-        getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().putStringSet("ids", ids).apply();
+        try {
+            AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
+            if (info == null || widgetContainer == null) {
+                widgetHost.deleteAppWidgetId(id);
+                return;
+            }
+            AppWidgetHostView view = widgetHost.createView(this, id, info);
+            if (view == null) throw new IllegalStateException("Widget host returned no view.");
+            view.setAppWidget(id, info);
+            attachWidgetActions(view, id);
+            applyStoredWidgetSize(view, id);
+            java.util.Set<String> stored = getSharedPreferences("qrierr_widgets", MODE_PRIVATE)
+                .getStringSet("ids", new java.util.HashSet<>());
+            java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
+            ids.add(String.valueOf(id));
+            if (!getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().putStringSet("ids", ids).commit()) {
+                widgetHost.deleteAppWidgetId(id);
+                showMessage("Could not save widget placement. The widget was not added.");
+                return;
+            }
+            widgetContainer.addView(view, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        } catch (Exception error) {
+            try { widgetHost.deleteAppWidgetId(id); } catch (Exception ignored) {}
+            android.util.Log.e("QRierrM", "Could not add Android widget " + id, error);
+            showMessage("Could not add this Android widget.");
+        }
     }
 
     private void attachWidgetActions(AppWidgetHostView view, int id) {
