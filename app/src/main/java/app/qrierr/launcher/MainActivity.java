@@ -449,28 +449,6 @@ public class MainActivity extends Activity {
             appAdapter = new AppAdapter(false, textColor);
             list.setAdapter(appAdapter);
             root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
-        } else if ("horizontal".equals(prefs.orientation())) {
-            HorizontalScrollView horizontal = new HorizontalScrollView(this);
-            horizontal.setHorizontalScrollBarEnabled(false);
-            LinearLayout tiles = new LinearLayout(this);
-            tiles.setGravity(Gravity.TOP);
-            for (ResolveInfo app : visibleApps) {
-                LinearLayout cell = new LinearLayout(this);
-                cell.setGravity(Gravity.CENTER);
-                cell.setOrientation(LinearLayout.VERTICAL);
-                cell.setPadding(dp(8), dp(12), dp(8), dp(8));
-                cell.addView(appIcon(app, 44));
-                TextView name = label(app.loadLabel(getPackageManager()).toString(), 11, false, textColor);
-                name.setGravity(Gravity.CENTER);
-                name.setMaxLines(2);
-                cell.addView(name, new LinearLayout.LayoutParams(-1, -2));
-                cell.setOnClickListener(v -> launch(app));
-                cell.setOnLongClickListener(v -> { appOptions(app); return true; });
-                tiles.addView(cell, new LinearLayout.LayoutParams(dp(84), -2));
-            }
-            horizontal.addView(tiles);
-            root.addView(horizontal, new LinearLayout.LayoutParams(-1, 0, 1f));
-            appAdapter = null;
         } else {
             GridView grid = new GridView(this);
             grid.setNumColumns(4);
@@ -2169,9 +2147,6 @@ public class MainActivity extends Activity {
         addSettingsSection(content, isIndonesian() ? "TAMPILAN APLIKASI" : "APP DISPLAY", surface, ink, muted);
         addSettingsRow(content, "▦", isIndonesian() ? "Tata letak" : "Layout", "grid".equals(prefs.presentation()) ? "Grid" : "List", surface, ink, muted, () -> { prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid"); showSettings(); });
         addSettingsRow(content, "↕", isIndonesian() ? "Urutan aplikasi" : "App order", "reverse".equals(prefs.sorting()) ? "Z–A" : "A–Z", surface, ink, muted, () -> { prefs.setSorting("name".equals(prefs.sorting()) ? "reverse" : "name"); showSettings(); });
-        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
-            addSettingsRow(content, "▣", isIndonesian() ? "Arah ubin Simple" : "Simple tile direction", "horizontal".equals(prefs.orientation()) ? (isIndonesian() ? "Mendatar" : "Horizontal") : (isIndonesian() ? "Vertikal" : "Vertical"), surface, ink, muted, () -> { prefs.setOrientation("vertical".equals(prefs.orientation()) ? "horizontal" : "vertical"); showSettings(); });
-        }
         addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape", new String[]{"Rounded","Circle","Square"}[prefs.iconShape()], surface, ink, muted, () -> { prefs.setIconShape((prefs.iconShape()+1)%3); showSettings(); });
         addSettingsRow(content, "◌", isIndonesian() ? "Bingkai ikon" : "Icon border", prefs.iconBorderEnabled() ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"), surface, ink, muted, () -> { prefs.setIconBorderEnabled(!prefs.iconBorderEnabled()); showSettings(); });
         addSettingsRow(content, "✎", isIndonesian() ? "Warna bingkai" : "Border color", prefs.iconBorderColor(), surface, ink, muted, () -> chooseIconBorderColorFromSettings());
