@@ -172,6 +172,8 @@ final class LauncherPrefs {
         return prefs.edit().putStringSet("dock_folders", values).commit();
     }
     String wallpaperUri() { return prefs.getString("wallpaper_uri", null); }
+    int wallpaperSolidColor() { return prefs.getInt("wallpaper_solid_color", 0); }
+    void setWallpaperSolidColor(int color) { prefs.edit().putInt("wallpaper_solid_color", color).apply(); }
     void setWallpaperUri(String value) {
         if (value == null) prefs.edit().remove("wallpaper_uri").apply();
         else prefs.edit().putString("wallpaper_uri", value).apply();
