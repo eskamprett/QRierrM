@@ -37,8 +37,8 @@ final class LauncherPrefs {
     void setIconBorderEnabled(boolean enabled) { prefs.edit().putBoolean("icon_border_enabled", enabled).apply(); }
     String iconBorderColor() { return prefs.getString("icon_border_color", "#A47449"); }
     void setIconBorderColor(String color) { prefs.edit().putString("icon_border_color", color).apply(); }
-    int iconShape() { return prefs.getInt("icon_shape", 0); }
-    void setIconShape(int shape) { prefs.edit().putInt("icon_shape", shape).apply(); }
+    int iconShape() { return Math.max(0, Math.min(2, prefs.getInt("icon_shape", 0))); }
+    void setIconShape(int shape) { prefs.edit().putInt("icon_shape", Math.max(0, Math.min(2, shape))).apply(); }
     String customIconUri(String packageName) { return prefs.getString("custom_icon_" + packageName, null); }
     void setCustomIconUri(String packageName, String uri) { prefs.edit().putString("custom_icon_" + packageName, uri).apply(); }
     boolean isHidden(String packageName) { return prefs.getBoolean("hidden_" + packageName, false); }
