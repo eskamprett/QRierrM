@@ -2489,8 +2489,14 @@ public class MainActivity extends Activity {
     }
 
     private void showSolidWallpaperPicker() {
-        int[] colors = {0xFFDED8CF,0xFFC9BFB2,0xFFB8C1B5,0xFFB7C5C8,0xFFC5B9C9,0xFFD4C1B3,0xFFAAB7A8,0xFFC5C7B4,0xFFB7B0A5,0xFFE2D8C8,0xFFB6C0CE,0xFFD8C4C4};
-        String[] names = {"Oat","Sand","Sage","Mist","Lilac","Clay","Moss","Olive","Stone","Cream","Cloud","Rose"};
+        int[] colors = {
+            0xFF111111, 0xFF252525, 0xFF3A302A, 0xFF5A3828, 0xFFA47449, 0xFFD18A42,
+            0xFFE4B85C, 0xFF315B3D, 0xFF27835A, 0xFF267C82, 0xFF285A86, 0xFF394A9A,
+            0xFF72519A, 0xFF8C456F, 0xFFB85C67, 0xFFC23A3A, 0xFFE8E0D4, 0xFFBFC5C9
+        };
+        String[] names = {"Black","Graphite","Charcoal","Espresso","QRierr Brown","Amber",
+            "Gold","Forest","Emerald","Teal","Ocean","Cobalt","Violet","Plum","Rose",
+            "Crimson","Ivory","Silver"};
         android.widget.GridLayout grid = new android.widget.GridLayout(this);
         grid.setColumnCount(3);
         grid.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -2535,12 +2541,27 @@ public class MainActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(14), dp(18), dp(10));
-        TextView preview = label("●", 34, true, ACCENT);
+        int initial = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getInt("solid_wallpaper_color", ACCENT);
+        TextView preview = label("●", 34, true, initial);
         preview.setGravity(Gravity.CENTER);
         ColorWheelView wheel = new ColorWheelView(this);
+        wheel.setColor(initial);
         wheel.setOnColorChanged(color -> preview.setTextColor(color));
+        SeekBar brightness = new SeekBar(this);
+        brightness.setMax(100);
+        float[] initialHsv = new float[3];
+        Color.colorToHSV(initial, initialHsv);
+        brightness.setProgress(Math.round(initialHsv[2] * 100));
+        brightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) { wheel.setBrightness(value / 100f); }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
         panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(44)));
-        panel.addView(wheel, new LinearLayout.LayoutParams(-1, dp(260)));
+        panel.addView(wheel, new LinearLayout.LayoutParams(-1, dp(230)));
+        panel.addView(label(isIndonesian() ? "Terang / Gelap" : "Brightness", 12, true, foreground));
+        panel.addView(brightness);
         AlertDialog picker = new AlertDialog.Builder(this)
             .setTitle(isIndonesian() ? "Pilih warna" : "Color wheel")
             .setView(panel)
