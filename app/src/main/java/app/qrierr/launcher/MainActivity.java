@@ -2610,7 +2610,7 @@ public class MainActivity extends Activity {
         lockClearLp.topMargin = dp(5);
         lockColumn.addView(clearLock, lockClearLp);
 
-        if (!LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+        {
             addSettingsSection(wallpaperContent, isIndonesian() ? "WALLPAPER LANDSCAPE (COMPLETE MODE)" : "LANDSCAPE WALLPAPER (COMPLETE MODE)", page, ink, muted);
             ImageView landscapePreview = new ImageView(this);
             landscapePreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
