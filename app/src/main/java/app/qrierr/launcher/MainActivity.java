@@ -3298,55 +3298,104 @@ public class MainActivity extends Activity {
     }
 
     private void showWallpaperPositionPicker(android.net.Uri uri) {
-        android.graphics.Bitmap previewBitmap = null;
-        try {
-            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
-                if (input == null) throw new java.io.IOException("Cannot open selected wallpaper.");
-                android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+        final AlertDialog loading = new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Memuat wallpaper..." : "Loading wallpaper...")
+            .setView(new android.widget.ProgressBar(this))
+            .setCancelable(false).create();
+        loading.show();
+        wallpaperExecutor.execute(() -> {
+            android.graphics.Bitmap previewBitmap = null;
+            Exception failure = null;
+            try {
+                android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                    if (input == null) throw new java.io.IOException("Cannot open selected wallpaper.");
+                    android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+                }
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
+                    throw new java.io.IOException("Selected wallpaper is not a supported image.");
+                int sample = 1;
+                while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2;
+                android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+                options.inSampleSize = sample;
+                try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                    if (input == null) throw new java.io.IOException("Cannot open selected wallpaper.");
+                    previewBitmap = android.graphics.BitmapFactory.decodeStream(input, null, options);
+                }
+                if (previewBitmap == null) throw new java.io.IOException("Could not decode selected wallpaper.");
+            } catch (Exception error) {
+                failure = error;
             }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
-                throw new java.io.IOException("Selected wallpaper is not a supported image.");
-            int sample = 1;
-            while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2;
-            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
-            options.inSampleSize = sample;
-            try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
-                if (input == null) throw new java.io.IOException("Cannot open selected wallpaper.");
-                previewBitmap = android.graphics.BitmapFactory.decodeStream(input, null, options);
-            }
-            if (previewBitmap == null) throw new java.io.IOException("Could not decode selected wallpaper.");
-            final android.graphics.Bitmap image = previewBitmap;
-            float savedOffset = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getFloat("wallpaper_position_x", 0f);
-            WallpaperPositionPreview preview = new WallpaperPositionPreview(this, image, savedOffset);
-            LinearLayout panel = new LinearLayout(this);
-            panel.setOrientation(LinearLayout.VERTICAL);
-            panel.setPadding(dp(16), dp(12), dp(16), dp(8));
-            TextView hint = label(isIndonesian()
-                ? "Geser gambar ke kiri atau kanan untuk mengatur posisi. Tinggi gambar mengikuti layar dan tidak diregangkan."
-                : "Drag left or right to position the image. The image fits the screen height without stretching.", 12, false,
-                prefs.isDark() ? Color.WHITE : Color.DKGRAY);
-            hint.setPadding(0, 0, 0, dp(10));
-            panel.addView(hint);
-            int screenHeightDp = (int) (getResources().getDisplayMetrics().heightPixels
-                / getResources().getDisplayMetrics().density);
-            int previewHeight = Math.max(220, Math.min(420, screenHeightDp / 2));
-            panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(previewHeight)));
-            AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(isIndonesian() ? "Atur posisi wallpaper" : "Position wallpaper")
-                .setView(panel)
-                .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
-                .setPositiveButton(isIndonesian() ? "Konfirmasi" : "Confirm", null).create();
-            dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            final android.graphics.Bitmap decoded = previewBitmap;
+            final Exception decodeFailure = failure;
+            gestureHandler.post(() -> {
+                if (loading.isShowing()) loading.dismiss();
+                if (isFinishing()) {
+                    if (decoded != null && !decoded.isRecycled()) decoded.recycle();
+                    return;
+                }
+                if (decodeFailure != null || decoded == null) {
+                    android.util.Log.w("QRierrM", "Could not prepare wallpaper position preview.", decodeFailure);
+                    showMessage(isIndonesian() ? "Wallpaper tidak dapat dipratinjau." : "Could not preview this wallpaper.");
+                    return;
+                }
+                showWallpaperPositionDialog(uri, decoded);
+            });
+        });
+    }
+
+    private void showWallpaperPositionDialog(android.net.Uri uri, android.graphics.Bitmap image) {
+        float savedOffset = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getFloat("wallpaper_position_x", 0f);
+        WallpaperPositionPreview preview = new WallpaperPositionPreview(this, image, savedOffset);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(12), dp(16), dp(8));
+        TextView hint = label(isIndonesian()
+            ? "Geser gambar ke kiri atau kanan untuk mengatur posisi. Tinggi gambar mengikuti layar dan tidak diregangkan."
+            : "Drag left or right to position the image. The image fits the screen height without stretching.", 12, false,
+            prefs.isDark() ? Color.WHITE : Color.DKGRAY);
+        hint.setPadding(0, 0, 0, dp(10));
+        panel.addView(hint);
+        int screenHeightDp = (int) (getResources().getDisplayMetrics().heightPixels
+            / getResources().getDisplayMetrics().density);
+        int previewHeight = Math.max(220, Math.min(420, screenHeightDp / 2));
+        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(previewHeight)));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Atur posisi wallpaper" : "Position wallpaper")
+            .setView(panel)
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Konfirmasi" : "Confirm", null).create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            final float offset = preview.positionOffset();
+            android.widget.Button confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            confirm.setEnabled(false);
+            confirm.setText(isIndonesian() ? "Menerapkan..." : "Applying...");
+            wallpaperExecutor.execute(() -> {
+                Exception applyFailure = null;
                 try {
-                    float offset = preview.positionOffset();
                     android.graphics.Bitmap systemImage = createPositionedSystemWallpaper(image, offset);
-                    android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
-                    if (Build.VERSION.SDK_INT >= 24)
-                        manager.setBitmap(systemImage, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
-                    else manager.setBitmap(systemImage);
-                    systemImage.recycle();
+                    try {
+                        android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                        if (Build.VERSION.SDK_INT >= 24)
+                            manager.setBitmap(systemImage, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
+                        else manager.setBitmap(systemImage);
+                    } finally {
+                        if (!systemImage.isRecycled()) systemImage.recycle();
+                    }
+                } catch (Exception error) {
+                    applyFailure = error;
+                }
+                final Exception result = applyFailure;
+                gestureHandler.post(() -> {
+                    if (isFinishing()) return;
+                    if (result != null) {
+                        confirm.setEnabled(true);
+                        confirm.setText(isIndonesian() ? "Konfirmasi" : "Confirm");
+                        showMessage(isIndonesian() ? "Wallpaper gagal diterapkan." : "Could not apply wallpaper.");
+                        android.util.Log.w("QRierrM", "Could not apply selected wallpaper.", result);
+                        return;
+                    }
                     prefs.setWallpaperUri(uri.toString());
                     getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
                         .putFloat("wallpaper_position_x", offset).remove("solid_wallpaper_color").apply();
@@ -3354,20 +3403,14 @@ public class MainActivity extends Activity {
                     render();
                     if (wallpaperPickerFromSettings) showWallpaperSettings();
                     wallpaperPickerFromSettings = false;
-                } catch (Exception e) {
-                    showMessage(isIndonesian() ? "Wallpaper gagal diterapkan." : "Could not apply wallpaper.");
-                }
-            }));
-            dialog.setOnDismissListener(d -> { if (!image.isRecycled()) image.recycle(); });
-            dialog.show();
-            if (dialog.getWindow() != null)
-                dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440)),
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            previewBitmap = null;
-        } catch (Exception e) {
-            if (previewBitmap != null && !previewBitmap.isRecycled()) previewBitmap.recycle();
-            showMessage(isIndonesian() ? "Wallpaper tidak dapat dipratinjau." : "Could not preview this wallpaper.");
-        }
+                });
+            });
+        }));
+        dialog.setOnDismissListener(d -> { if (!image.isRecycled()) image.recycle(); });
+        dialog.show();
+        if (dialog.getWindow() != null)
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440)),
+                ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
     private android.graphics.Bitmap createPositionedSystemWallpaper(android.graphics.Bitmap source, float offset) {
