@@ -981,8 +981,10 @@ public class MainActivity extends Activity {
                                 return;
                             }
                         }
+                        boolean wasDocked = prefs.dockFolders().contains(folder);
                         for (String pkg : prefs.packagesInFolder(folder)) prefs.setFolderFor(pkg, next);
                         prefs.setFolderInDock(folder, false);
+                        if (wasDocked) prefs.setFolderInDock(next, true);
                         render();
                     }).setNegativeButton("Cancel", null).show();
             } else {
