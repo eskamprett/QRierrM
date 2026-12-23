@@ -2509,26 +2509,30 @@ public class MainActivity extends Activity {
         lockClearLp.topMargin = dp(5);
         lockColumn.addView(clearLock, lockClearLp);
 
-        addSettingsSection(wallpaperContent, isIndonesian() ? "WALLPAPER LANDSCAPE (COMPLETE MODE)" : "LANDSCAPE WALLPAPER (COMPLETE MODE)", page, ink, muted);
-        ImageView landscapePreview = new ImageView(this);
-        landscapePreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        landscapePreview.setBackgroundColor(prefs.isDark() ? Color.rgb(35,31,28) : Color.WHITE);
-        bindLandscapeWallpaperPreview(landscapePreview);
-        wallpaperContent.addView(landscapePreview, new LinearLayout.LayoutParams(-1, dp(104)));
-        TextView chooseLandscape = wallpaperAction(isIndonesian() ? "Pilih wallpaper landscape" : "Choose landscape wallpaper", ink);
-        LinearLayout.LayoutParams chooseLandscapeParams = new LinearLayout.LayoutParams(-1, dp(42));
-        chooseLandscapeParams.topMargin = dp(5);
-        wallpaperContent.addView(chooseLandscape, chooseLandscapeParams);
-        chooseLandscape.setOnClickListener(v -> chooseLandscapeWallpaper());
-        TextView clearLandscape = wallpaperAction(isIndonesian() ? "Hapus wallpaper landscape" : "Clear landscape wallpaper", ink);
-        LinearLayout.LayoutParams clearLandscapeParams = new LinearLayout.LayoutParams(-1, dp(38));
-        clearLandscapeParams.topMargin = dp(5);
-        wallpaperContent.addView(clearLandscape, clearLandscapeParams);
-        clearLandscape.setOnClickListener(v -> {
-            prefs.setLandscapeWallpaperUri(null);
-            render();
-            showWallpaperSettings();
-        });
+        if (!LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+            addSettingsSection(wallpaperContent, isIndonesian() ? "WALLPAPER LANDSCAPE (COMPLETE MODE)" : "LANDSCAPE WALLPAPER (COMPLETE MODE)", page, ink, muted);
+            ImageView landscapePreview = new ImageView(this);
+            landscapePreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            landscapePreview.setBackgroundColor(prefs.isDark() ? Color.rgb(35,31,28) : Color.WHITE);
+            bindLandscapeWallpaperPreview(landscapePreview);
+            wallpaperContent.addView(landscapePreview, new LinearLayout.LayoutParams(-1, dp(104)));
+            TextView chooseLandscape = wallpaperAction(isIndonesian() ? "Pilih wallpaper landscape" : "Choose landscape wallpaper", ink);
+            LinearLayout.LayoutParams chooseLandscapeParams = new LinearLayout.LayoutParams(-1, dp(42));
+            chooseLandscapeParams.topMargin = dp(5);
+            wallpaperContent.addView(chooseLandscape, chooseLandscapeParams);
+            chooseLandscape.setOnClickListener(v -> chooseLandscapeWallpaper());
+            TextView clearLandscape = wallpaperAction(isIndonesian() ? "Hapus wallpaper landscape" : "Clear landscape wallpaper", ink);
+            LinearLayout.LayoutParams clearLandscapeParams = new LinearLayout.LayoutParams(-1, dp(38));
+            clearLandscapeParams.topMargin = dp(5);
+            wallpaperContent.addView(clearLandscape, clearLandscapeParams);
+            clearLandscape.setOnClickListener(v -> {
+                prefs.setLandscapeWallpaperUri(null);
+                render();
+                showWallpaperSettings();
+            });
+
+
+        }
 
         TextView dimLabel = label((isIndonesian() ? "Dim wallpaper: " : "Dim wallpaper: ") + prefs.wallpaperDimOpacity() + "%", 14, true, ink);
         dimLabel.setPadding(dp(4), dp(12), dp(4), 0);
