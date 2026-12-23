@@ -329,7 +329,7 @@ public class MainActivity extends Activity {
                         try (java.io.InputStream probe = getContentResolver().openInputStream(uri)) {
                             if (probe == null) throw new java.io.IOException("The selected image cannot be opened.");
                         }
-                        if (!prefs.setWallpaperUri(uri.toString())) throw new java.io.IOException("Could not save Home wallpaper.");
+                        prefs.setWallpaperUri(uri.toString());
                         render();
                     }
                 } catch (Exception e) {
