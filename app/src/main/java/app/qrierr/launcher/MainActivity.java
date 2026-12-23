@@ -5265,33 +5265,49 @@ public class MainActivity extends Activity {
         BaseAdapter managerAdapter = new BaseAdapter() {
             public int getCount() { return apps.size(); }
             public Object getItem(int position) { return apps.get(position); }
-            public long getItemId(int position) { return position; }
+            public long getItemId(int position) { return apps.get(position).activityInfo.packageName.hashCode() & 0xffffffffL; }
+            public boolean hasStableIds() { return true; }
             public View getView(int position, View recycled, ViewGroup parent) {
                 ResolveInfo app = apps.get(position);
                 String packageName = app.activityInfo.packageName;
-                LinearLayout row = new LinearLayout(MainActivity.this);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(8), dp(8), dp(6), dp(8));
-                GradientDrawable rowBg = round(prefs.isDark() ? Color.rgb(35, 31, 28) : Color.WHITE, 14);
-                rowBg.setStroke(dp(1), ACCENT);
-                row.setBackground(rowBg);
-                ImageView icon = appIcon(app, 38);
-                row.addView(icon);
-                TextView name = label(appLabel(app), 13, false, ink);
-                name.setMaxLines(2);
-                LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
-                nameParams.leftMargin = dp(8);
-                nameParams.rightMargin = dp(4);
-                row.addView(name, nameParams);
-                addManagerAction(row, "❄", isIndonesian() ? "Bekukan" : "Freeze", () -> openFreezeControls(app), ink);
-                addManagerAction(row, "ⓘ", isIndonesian() ? "Info aplikasi" : "App info", () -> openAppInfo(app), ink);
-                addManagerAction(row, prefs.isHidden(packageName) ? "◉" : "◎",
+                LinearLayout row;
+                ManagerRowHolder holder;
+                if (recycled instanceof LinearLayout && recycled.getTag() instanceof ManagerRowHolder) {
+                    row = (LinearLayout) recycled;
+                    holder = (ManagerRowHolder) row.getTag();
+                } else {
+                    row = new LinearLayout(MainActivity.this);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(dp(8), dp(8), dp(6), dp(8));
+                    GradientDrawable rowBg = round(prefs.isDark() ? Color.rgb(35, 31, 28) : Color.WHITE, 14);
+                    rowBg.setStroke(dp(1), ACCENT);
+                    row.setBackground(rowBg);
+                    ImageView icon = new ImageView(MainActivity.this);
+                    row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
+                    TextView name = label("", 13, false, ink);
+                    name.setMaxLines(2);
+                    LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
+                    nameParams.leftMargin = dp(8);
+                    nameParams.rightMargin = dp(4);
+                    row.addView(name, nameParams);
+                    TextView[] actions = new TextView[5];
+                    for (int i = 0; i < actions.length; i++) actions[i] = addManagerAction(row);
+                    holder = new ManagerRowHolder(icon, name, actions);
+                    row.setTag(holder);
+                }
+                bindAppIcon(holder.icon, app, 38);
+                holder.name.setText(appLabel(app));
+                bindManagerAction(holder.actions[0], "❄", isIndonesian() ? "Bekukan" : "Freeze",
+                    () -> openFreezeControls(app));
+                bindManagerAction(holder.actions[1], "ⓘ", isIndonesian() ? "Info aplikasi" : "App info",
+                    () -> openAppInfo(app));
+                bindManagerAction(holder.actions[2], prefs.isHidden(packageName) ? "◉" : "◎",
                     prefs.isHidden(packageName) ? (isIndonesian() ? "Tampilkan" : "Unhide") : "Hide",
-                    () -> { prefs.setHidden(packageName, !prefs.isHidden(packageName)); showAppManager(); }, ink);
-                addManagerAction(row, prefs.isAppLocked(packageName) ? "🔓" : "🔒",
+                    () -> { prefs.setHidden(packageName, !prefs.isHidden(packageName)); showAppManager(); });
+                bindManagerAction(holder.actions[3], prefs.isAppLocked(packageName) ? "🔓" : "🔒",
                     prefs.isAppLocked(packageName) ? (isIndonesian() ? "Buka kunci" : "Unlock") : (isIndonesian() ? "Kunci" : "Lock"),
-                    () -> toggleAppLock(app), ink);
-                addManagerAction(row, "🗑", isIndonesian() ? "Uninstall" : "Uninstall", () -> requestUninstall(app), ink);
+                    () -> toggleAppLock(app));
+                bindManagerAction(holder.actions[4], "🗑", "Uninstall", () -> requestUninstall(app));
                 return row;
             }
         };
@@ -5299,15 +5315,21 @@ public class MainActivity extends Activity {
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
 
-    private void addManagerAction(LinearLayout row, String glyph, String description, Runnable action, int ink) {
-        TextView button = label(glyph, 17, true, ACCENT);
+    private TextView addManagerAction(LinearLayout row) {
+        TextView button = label("", 17, true, ACCENT);
         button.setGravity(Gravity.CENTER);
-        button.setContentDescription(description);
         button.setPadding(dp(5), dp(8), dp(5), dp(8));
         button.setBackground(round(prefs.isDark() ? Color.rgb(49, 43, 38) : Color.rgb(246, 241, 235), 9));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(34), dp(38));
         params.leftMargin = dp(3);
         row.addView(button, params);
+        return button;
+    }
+
+    private void bindManagerAction(TextView button, String glyph, String description, Runnable action) {
+        button.setText(glyph);
+        button.setTextColor(ACCENT);
+        button.setContentDescription(description);
         button.setOnClickListener(v -> action.run());
     }
 
@@ -5737,6 +5759,15 @@ public class MainActivity extends Activity {
         final ImageView icon;
         final TextView name;
         AppRowHolder(ImageView icon, TextView name) { this.icon = icon; this.name = name; }
+    }
+
+    private static final class ManagerRowHolder {
+        final ImageView icon;
+        final TextView name;
+        final TextView[] actions;
+        ManagerRowHolder(ImageView icon, TextView name, TextView[] actions) {
+            this.icon = icon; this.name = name; this.actions = actions;
+        }
     }
 
     private String appLabel(ResolveInfo app) {
