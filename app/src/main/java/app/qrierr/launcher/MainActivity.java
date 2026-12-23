@@ -2567,13 +2567,27 @@ public class MainActivity extends Activity {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float hue = 32f;
         private float saturation = 0.32f;
+        private float value = 0.9f;
         private float centerX, centerY, radius;
-        private int color = Color.HSVToColor(new float[]{hue, saturation, 0.9f});
+        private int color = Color.HSVToColor(new float[]{hue, saturation, value});
         private ColorChangeListener listener;
 
         ColorWheelView(android.content.Context context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
         void setOnColorChanged(ColorChangeListener callback) { listener = callback; }
         int selectedColor() { return color; }
+        void setColor(int selected) {
+            float[] hsv = new float[3];
+            Color.colorToHSV(selected, hsv);
+            hue = hsv[0]; saturation = hsv[1]; value = hsv[2];
+            color = selected;
+            invalidate();
+        }
+        void setBrightness(float brightness) {
+            value = Math.max(0f, Math.min(1f, brightness));
+            color = Color.HSVToColor(new float[]{hue, saturation, value});
+            invalidate();
+            if (listener != null) listener.onColorChanged(color);
+        }
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
@@ -2608,7 +2622,7 @@ public class MainActivity extends Activity {
                 float dy = event.getY() - centerY;
                 hue = (float)((Math.toDegrees(Math.atan2(dy, dx)) + 360) % 360);
                 saturation = Math.max(0f, Math.min(1f, (float)Math.hypot(dx, dy) / Math.max(1f, radius)));
-                color = Color.HSVToColor(new float[]{hue, saturation, 0.9f});
+                color = Color.HSVToColor(new float[]{hue, saturation, value});
                 invalidate();
                 if (listener != null) listener.onColorChanged(color);
                 return true;
@@ -3882,7 +3896,27 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape",
             new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted,
             () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); render(); showSettings(); });
-        addSettingsRow(content, "▧", isIndonesian() ? "Border ikon PNG" : "PNG icon border", "", surface, ink, muted, () -> showBorderSettings());
+        addSettingsSection(content, isIndonesian() ? "BORDER IKON" : "ICON BORDER", surface, ink, muted);
+        addSettingsRow(content, "◌", isIndonesian() ? "Aktifkan border ikon" : "Enable icon border",
+            prefs.iconBorderEnabled() ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"),
+            surface, ink, muted, () -> {
+                prefs.setIconBorderEnabled(!prefs.iconBorderEnabled());
+                render();
+                showSettings();
+            });
+        addSettingsRow(content, "✎", isIndonesian() ? "Warna border" : "Border color",
+            prefs.iconBorderColor(), surface, ink, muted, () -> chooseIconBorderColorFromSettings());
+        addSettingsRow(content, "▧", isIndonesian() ? "Impor border PNG" : "Import PNG border",
+            prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Belum ada" : "Not set") : (isIndonesian() ? "PNG terpasang" : "PNG applied"),
+            surface, ink, muted, () -> openBorderImagePicker());
+        addSettingsRow(content, "×", isIndonesian() ? "Hapus border PNG" : "Remove PNG border", "",
+            surface, ink, muted, () -> {
+                prefs.setIconBorderImageUri(null);
+                cachedBorderUri = null;
+                cachedBorderBitmap = null;
+                render();
+                showSettings();
+            });
         addSettingsSection(content, isIndonesian() ? "APLIKASI & KEAMANAN" : "APPS & SECURITY", surface, ink, muted);
         addSettingsRow(content, "▤", isIndonesian() ? "Manajer aplikasi" : "App manager", "", surface, ink, muted, () -> showAppManager());
         addSettingsRow(content, "●", isIndonesian() ? "Kunci aplikasi" : "App lock", "", surface, ink, muted, () -> setOrChangePin());
@@ -4004,20 +4038,59 @@ public class MainActivity extends Activity {
     }
 
     private void chooseIconBorderColorFromSettings() {
-        EditText input = new EditText(this);
-        input.setSingleLine(true);
-        input.setHint("#A47449");
-        input.setText(prefs.iconBorderColor());
-        new AlertDialog.Builder(this).setTitle("Icon border color").setView(input)
-            .setPositiveButton("Apply", (d, w) -> {
-                String value = input.getText().toString().trim();
-                try {
-                    if (!value.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException();
-                    Color.parseColor(value);
-                    prefs.setIconBorderColor(value.toUpperCase(Locale.ROOT));
-                    showSettings();
-                } catch (IllegalArgumentException e) { showMessage("Enter a valid HEX color."); }
-            }).setNegativeButton("Cancel", null).show();
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(10), dp(16), dp(8));
+        TextView preview = label("●", 34, true, ACCENT);
+        preview.setGravity(Gravity.CENTER);
+        ColorWheelView wheel = new ColorWheelView(this);
+        int initial;
+        try { initial = Color.parseColor(prefs.iconBorderColor()); }
+        catch (Exception ignored) { initial = ACCENT; }
+        wheel.setColor(initial);
+        wheel.setOnColorChanged(color -> preview.setTextColor(color));
+        SeekBar brightness = new SeekBar(this);
+        brightness.setMax(100);
+        float[] hsv = new float[3];
+        Color.colorToHSV(initial, hsv);
+        brightness.setProgress(Math.round(hsv[2] * 100));
+        brightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                wheel.setBrightness(value / 100f);
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        EditText hex = new EditText(this);
+        hex.setSingleLine(true);
+        hex.setHint("#A47449");
+        hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
+        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(42)));
+        panel.addView(wheel, new LinearLayout.LayoutParams(-1, dp(220)));
+        panel.addView(label(isIndonesian() ? "Terang / Gelap" : "Brightness", 12, true,
+            prefs.isDark() ? Color.WHITE : Color.DKGRAY));
+        panel.addView(brightness);
+        panel.addView(hex);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Pilih warna border" : "Choose border color")
+            .setView(panel)
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", null).create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            try {
+                String value = hex.getText().toString().trim();
+                int selected = value.isEmpty() ? wheel.selectedColor() : Color.parseColor(value);
+                prefs.setIconBorderColor(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & selected));
+                prefs.setIconBorderEnabled(true);
+                dialog.dismiss();
+                render();
+                showSettings();
+            } catch (IllegalArgumentException e) {
+                showMessage(isIndonesian() ? "Gunakan warna HEX yang valid, misalnya #A47449." :
+                    "Enter a valid HEX color, for example #A47449.");
+            }
+        }));
+        dialog.show();
     }
 
     private void chooseLanguage() {
