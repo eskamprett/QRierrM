@@ -479,9 +479,9 @@ public class MainActivity extends Activity {
         return ordered;
     }
 
-    private void saveHomePackageOrder(java.util.List<String> order) {
-        getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
-            .putString("home_app_order", android.text.TextUtils.join("\n", order)).apply();
+    private boolean saveHomePackageOrder(java.util.List<String> order) {
+        return getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            .putString("home_app_order", android.text.TextUtils.join("\n", order)).commit();
     }
 
     private void moveHomePackage(String packageName, int delta) {
@@ -490,7 +490,10 @@ public class MainActivity extends Activity {
         int to = from + delta;
         if (from < 0 || to < 0 || to >= order.size()) return;
         java.util.Collections.swap(order, from, to);
-        saveHomePackageOrder(order);
+        if (!saveHomePackageOrder(order)) {
+            showMessage("Could not save the new app order.");
+            return;
+        }
         render();
     }
     private boolean saveWorkspaceState(java.util.Set<String> pinned, java.util.List<String> order) {
