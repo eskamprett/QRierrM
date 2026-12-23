@@ -2922,6 +2922,7 @@ public class MainActivity extends Activity {
                 }
             });
         }
+        String borderUri = prefs.iconBorderImageUri();
         android.graphics.Bitmap borderBitmap = loadBorderBitmap();
         if (borderBitmap != null && image.getDrawable() != null) {
             Drawable iconLayer = image.getDrawable();
