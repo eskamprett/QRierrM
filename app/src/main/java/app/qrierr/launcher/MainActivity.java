@@ -90,6 +90,7 @@ public class MainActivity extends Activity {
     private long hiddenControlFirstTap;
     private boolean pendingLockWallpaper;
     private boolean showAllFreezerApps;
+    private View workspaceGestureArea;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -915,7 +916,7 @@ public class MainActivity extends Activity {
 
         // Complete and Extended modes keep the home surface separate from the app drawer.
         // The drawer is opened by an upward gesture on the available workspace surface.
-        FrameLayout workspaceGestureArea = new FrameLayout(this);
+        workspaceGestureArea = new FrameLayout(this);
         LinearLayout.LayoutParams gestureParams = new LinearLayout.LayoutParams(-1, 0, 1f);
         gestureParams.topMargin = dp(8);
         root.addView(workspaceGestureArea, gestureParams);
@@ -989,12 +990,19 @@ public class MainActivity extends Activity {
         }
     }
 
-    private int homeDropSlot(float x, float y, int width, int height) {
-        int top = dp(32);
-        int bottom = Math.max(top + dp(5 * 72), height - dp(116));
-        float usableHeight = Math.max(1, bottom - top);
-        int column = Math.max(0, Math.min(3, (int)(x / Math.max(1f, width / 4f))));
-        int row = Math.max(0, Math.min(4, (int)((y - top) / (usableHeight / 5f))));
+    private int homeDropSlot(float x, float y, View overlay) {
+        int[] overlayLocation = new int[2];
+        int[] workspaceLocation = new int[2];
+        overlay.getLocationOnScreen(overlayLocation);
+        int workspaceTop = dp(32);
+        int workspaceWidth = overlay.getWidth();
+        if (workspaceGestureArea != null && workspaceGestureArea.getWidth() > 0) {
+            workspaceGestureArea.getLocationOnScreen(workspaceLocation);
+            workspaceTop = workspaceLocation[1] - overlayLocation[1] + dp(8);
+            workspaceWidth = workspaceGestureArea.getWidth();
+        }
+        int column = Math.max(0, Math.min(3, (int)(x / Math.max(1f, workspaceWidth / 4f))));
+        int row = Math.max(0, Math.min(4, (int)((y - workspaceTop) / (float)dp(88))));
         return row * 4 + column;
     }
 
@@ -1097,7 +1105,7 @@ public class MainActivity extends Activity {
                             ? Math.min(24, current + 1)
                             : event.getX() <= overlay.getWidth() * 0.18f
                                 ? Math.max(0, current - 1) : current;
-                        int slot = homeDropSlot(event.getX(), event.getY(), overlay.getWidth(), overlay.getHeight());
+                        int slot = homeDropSlot(event.getX(), event.getY(), overlay);
                         moveHomePackageToSlot(dropped.toString(), page, slot);
                     }
                 }
