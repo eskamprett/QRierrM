@@ -94,8 +94,18 @@ final class ThemeArchive {
             temporary.delete();
             throw e;
         }
-        if (output.exists() && !output.delete()) { temporary.delete(); throw new IOException("Cannot replace existing theme archive."); }
-        if (!temporary.renameTo(output)) { temporary.delete(); throw new IOException("Cannot finalize theme archive."); }
+        File backup = new File(parent, output.getName() + ".previous");
+        if (backup.exists() && !backup.delete()) { temporary.delete(); throw new IOException("Cannot clear previous archive backup."); }
+        boolean hadOutput = output.exists();
+        if (hadOutput && !output.renameTo(backup)) { temporary.delete(); throw new IOException("Cannot preserve the existing theme archive."); }
+        if (!temporary.renameTo(output)) {
+            if (hadOutput && !backup.renameTo(output)) {
+                throw new IOException("Archive export failed and the previous archive could not be restored.");
+            }
+            temporary.delete();
+            throw new IOException("Cannot finalize theme archive.");
+        }
+        if (backup.exists()) backup.delete();
     }
 
     static JSONObject importTheme(File archive, File destinationDirectory) throws IOException {
