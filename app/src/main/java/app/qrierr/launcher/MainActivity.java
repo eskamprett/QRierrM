@@ -3015,6 +3015,7 @@ public class MainActivity extends Activity {
         loadApps();
         int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(18), dp(16), dp(12));
@@ -3067,6 +3068,9 @@ public class MainActivity extends Activity {
                 LinearLayout row = new LinearLayout(MainActivity.this);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(10), dp(8), dp(10), dp(8));
+                GradientDrawable rowBg = round(prefs.isDark() ? Color.rgb(35, 31, 28) : Color.WHITE, 14);
+                rowBg.setStroke(dp(1), ACCENT);
+                row.setBackground(rowBg);
                 ImageView icon = appIcon(app, 40);
                 row.addView(icon);
                 TextView name = label(appLabel(app), 14, false, ink);
