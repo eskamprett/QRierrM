@@ -988,6 +988,15 @@ public class MainActivity extends Activity {
         }
     }
 
+    private int homeDropSlot(float x, float y, int width, int height) {
+        int top = dp(32);
+        int bottom = Math.max(top + dp(5 * 72), height - dp(116));
+        float usableHeight = Math.max(1, bottom - top);
+        int column = Math.max(0, Math.min(3, (int)(x / Math.max(1f, width / 4f))));
+        int row = Math.max(0, Math.min(4, (int)((y - top) / (usableHeight / 5f))));
+        return row * 4 + column;
+    }
+
     private void showAppDrawer(int textColor) {
         filterApps("");
         LinearLayout drawer = new LinearLayout(this);
@@ -1078,11 +1087,17 @@ public class MainActivity extends Activity {
                     && event.getClipData().getItemCount() > 0) {
                 CharSequence dropped = event.getClipData().getItemAt(0).getText();
                 if (dropped != null) {
-                    if (event.getY() >= overlay.getHeight() - dp(116)) addToDock(dropped.toString());
-                    else {
-                        int page = event.getX() >= overlay.getWidth() * 0.78f ? homePageCount()
-                            : event.getX() <= overlay.getWidth() * 0.22f ? 0 : Math.max(0, homePageCount() - 1);
-                        addPackageToHomeAtPage(dropped.toString(), page);
+                    if (event.getY() >= overlay.getHeight() - dp(116)) {
+                        addToDock(dropped.toString());
+                    } else {
+                        int current = Math.max(0, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                            .getInt("home_current_page", 0));
+                        int page = event.getX() >= overlay.getWidth() * 0.82f
+                            ? Math.min(24, current + 1)
+                            : event.getX() <= overlay.getWidth() * 0.18f
+                                ? Math.max(0, current - 1) : current;
+                        int slot = homeDropSlot(event.getX(), event.getY(), overlay.getWidth(), overlay.getHeight());
+                        moveHomePackageToSlot(dropped.toString(), page, slot);
                     }
                 }
                 if (screenRoot != null && drawerOverlay == overlay) {
