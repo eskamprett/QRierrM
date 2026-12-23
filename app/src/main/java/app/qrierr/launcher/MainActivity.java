@@ -780,6 +780,19 @@ public class MainActivity extends Activity {
         FrameLayout overlay = new FrameLayout(this);
         overlay.setBackgroundColor(Color.argb(150, 0, 0, 0));
         overlay.setClickable(true);
+        overlay.setOnDragListener((view, event) -> {
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
+                    && event.getClipData().getItemCount() > 0) {
+                CharSequence dropped = event.getClipData().getItemAt(0).getText();
+                if (dropped != null) addPackageToHome(dropped.toString());
+                if (screenRoot != null && drawerOverlay == overlay) {
+                    screenRoot.removeView(overlay);
+                    drawerOverlay = null;
+                }
+                return true;
+            }
+            return true;
+        });
         overlay.setOnClickListener(v -> {
             if (screenRoot != null && drawerOverlay == overlay) {
                 screenRoot.removeView(overlay);
