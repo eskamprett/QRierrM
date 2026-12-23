@@ -1042,7 +1042,7 @@ public class MainActivity extends Activity {
             java.util.List<String> remainingOrder = new java.util.ArrayList<>(orderedIds);
             remainingOrder.retainAll(remaining);
             cleanup.putStringSet("ids", remaining)
-                .putString("order", android.text.TextUtils.join("\\n", remainingOrder));
+                .putString("order", android.text.TextUtils.join("\n", remainingOrder));
             if (!cleanup.commit()) android.util.Log.e("QRierrM", "Could not persist stale widget cleanup.");
         }
     }
