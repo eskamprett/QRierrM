@@ -3263,6 +3263,12 @@ public class MainActivity extends Activity {
     }
 
     private void configureAppIcon(ImageView image, ResolveInfo app, int sizeDp) {
+        // Recycled GridView cells must start clean. Never wrap a previously decorated
+        // drawable with another border layer on every scroll/rebind.
+        image.setImageDrawable(null);
+        image.setBackground(null);
+        image.setPadding(0, 0, 0, 0);
+        if (Build.VERSION.SDK_INT >= 21) image.setClipToOutline(false);
         String customUri = null;
         if (LauncherPrefs.EXTENDED.equals(prefs.mode())) {
             String filename = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE)
