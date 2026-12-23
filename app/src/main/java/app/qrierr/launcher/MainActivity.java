@@ -1610,6 +1610,8 @@ public class MainActivity extends Activity {
         if (querySucceeded) {
             java.util.Set<String> installedPackages = new java.util.HashSet<>();
             for (ResolveInfo app : apps) installedPackages.add(app.activityInfo.packageName);
+            appLabelCache.keySet().retainAll(installedPackages);
+            appIconCache.keySet().retainAll(installedPackages);
             if (!prefs.pruneMissingFolderPackages(installedPackages)) {
                 android.util.Log.w("QRierrM", "Could not persist cleanup of stale folder assignments.");
             }
