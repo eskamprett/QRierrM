@@ -1554,7 +1554,14 @@ public class MainActivity extends Activity {
                 prefs.setOrientation("vertical");
                 prefs.setWallpaperUri(null);
                 prefs.setWallpaperDimOpacity(0);
-                getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit().clear().apply();
+                if (!getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit().clear().commit()) {
+                    showMessage("Could not clear active theme icon mappings.");
+                    return;
+                }
+                File iconDirectory = new File(getFilesDir(), "theme-icons");
+                if (iconDirectory.exists() && !deleteThemeFiles(iconDirectory)) {
+                    showMessage("Default appearance restored, but some unused icon files could not be removed.");
+                }
                 render();
             }).show();
     }
@@ -1806,7 +1813,20 @@ public class MainActivity extends Activity {
             .setItems(actions, (dialog, which) -> {
                 if (which == 0) chooseCustomIcon(app);
                 else {
-                    getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit().remove(packageName).apply();
+                    android.content.SharedPreferences iconPrefs = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE);
+                    if (!iconPrefs.edit().remove(packageName).commit()) {
+                        showMessage("Could not restore the original app icon.");
+                        return;
+                    }
+                    if (existing != null) {
+                        File directory = new File(getFilesDir(), "theme-icons");
+                        try {
+                            File asset = new File(directory, existing);
+                            if (asset.getCanonicalFile().getParentFile().equals(directory.getCanonicalFile())) asset.delete();
+                        } catch (Exception cleanupError) {
+                            android.util.Log.w("QRierrM", "Could not remove unused theme icon asset.", cleanupError);
+                        }
+                    }
                     render();
                 }
             }).setNegativeButton("Cancel", null).show();
