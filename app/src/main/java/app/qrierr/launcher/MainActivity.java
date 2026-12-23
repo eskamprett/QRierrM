@@ -3618,8 +3618,8 @@ public class MainActivity extends Activity {
                             }
                             if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
                                 throw new java.io.IOException("Unsupported wallpaper image.");
-                            int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels * 2);
-                            int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels * 2);
+                            int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
+                            int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
                             int sample = 1;
                             while (bounds.outWidth / sample > targetWidth || bounds.outHeight / sample > targetHeight) {
                                 if (sample >= 32) break;
