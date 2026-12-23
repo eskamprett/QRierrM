@@ -465,7 +465,7 @@ public class MainActivity extends Activity {
         java.util.Set<String> pinned = homePackages();
         java.util.List<String> ordered = new java.util.ArrayList<>();
         String saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getString("home_app_order", "");
-        if (!saved.isEmpty()) for (String packageName : saved.split("\\n"))
+        if (!saved.isEmpty()) for (String packageName : saved.split("\n"))
             if (pinned.contains(packageName) && !ordered.contains(packageName)) ordered.add(packageName);
         java.util.List<String> missing = new java.util.ArrayList<>(pinned);
         missing.removeAll(ordered);
@@ -812,7 +812,7 @@ public class MainActivity extends Activity {
         java.util.List<String> result = new java.util.ArrayList<>();
         String saved = widgetPrefs.getString("order", "");
         if (saved != null && !saved.isEmpty()) {
-            for (String value : saved.split("\\n")) {
+            for (String value : saved.split("\n")) {
                 if (ids.contains(value) && !result.contains(value)) result.add(value);
             }
         }
@@ -829,7 +829,7 @@ public class MainActivity extends Activity {
     private boolean saveWidgetIds(java.util.Set<String> ids, java.util.List<String> order) {
         return getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
             .putStringSet("ids", new java.util.HashSet<>(ids))
-            .putString("order", android.text.TextUtils.join("\\n", order))
+            .putString("order", android.text.TextUtils.join("\n", order))
             .commit();
     }
 
@@ -879,7 +879,7 @@ public class MainActivity extends Activity {
                         java.util.List<String> order = orderedWidgetIds(ids);
                         order.remove(String.valueOf(id));
                         if (!widgetPrefs.edit().putStringSet("ids", ids)
-                                .putString("order", android.text.TextUtils.join("\\n", order))
+                                .putString("order", android.text.TextUtils.join("\n", order))
                                 .remove("width_" + id).remove("height_" + id).commit()) {
                             showMessage("Could not save widget removal. The widget was kept.");
                             return;
