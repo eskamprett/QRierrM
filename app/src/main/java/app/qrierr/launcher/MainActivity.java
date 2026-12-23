@@ -2566,6 +2566,17 @@ public class MainActivity extends Activity {
             });
             dock.addView(icon, new LinearLayout.LayoutParams(dp(Math.min(prefs.iconSizeDp(), 56)), dp(Math.min(prefs.iconSizeDp(), 56))));
         }
+        int groupIconSize = Math.min(prefs.iconSizeDp(), 56);
+        java.util.List<String> dockedFolders = new java.util.ArrayList<>(prefs.dockFolders());
+        Collections.sort(dockedFolders, String.CASE_INSENSITIVE_ORDER);
+        for (String folder : dockedFolders) {
+            if (!prefs.folderNames().contains(folder)) continue;
+            LinearLayout group = (LinearLayout) folderIconView(folder, groupIconSize, foreground);
+            LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(dp(groupIconSize + 12), dp(groupIconSize + 20));
+            groupParams.leftMargin = dp(3);
+            groupParams.rightMargin = dp(3);
+            dock.addView(group, groupParams);
+        }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(6);
         params.bottomMargin = dp(2);
