@@ -969,6 +969,11 @@ public class MainActivity extends Activity {
         if (workspaceChanged && !saveWorkspaceState(pinned, order)) {
             android.util.Log.w("QRierrM", "Could not persist cleanup of stale workspace shortcuts.");
         }
+        java.util.List<String> dockOrder = orderedDockApps();
+        boolean dockChanged = dockOrder.retainAll(installedPackages);
+        if (dockChanged && !saveDockApps(dockOrder)) {
+            android.util.Log.w("QRierrM", "Could not persist cleanup of stale Dock shortcuts.");
+        }
         sortApps();
         for (ResolveInfo app : apps) if (!prefs.isHidden(app.activityInfo.packageName) && prefs.folderFor(app.activityInfo.packageName).isEmpty()) visibleApps.add(app);
         appAdapter = null;
@@ -1733,10 +1738,14 @@ public class MainActivity extends Activity {
     }
 
     private boolean saveDockApps(java.util.List<String> order) {
+        if (order == null || order.size() > 8 || new java.util.HashSet<>(order).size() != order.size()) return false;
+        java.util.Set<String> previous = prefs.dockApps();
         java.util.Set<String> values = new java.util.LinkedHashSet<>(order);
-        return getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
-            .putStringSet("dock_apps", values)
+        if (!prefs.setDockApps(values)) return false;
+        boolean savedOrder = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
             .putString("dock_app_order", android.text.TextUtils.join("\n", order)).commit();
+        if (!savedOrder) prefs.setDockApps(previous);
+        return savedOrder;
     }
 
     private void addToDock(String packageName) {
