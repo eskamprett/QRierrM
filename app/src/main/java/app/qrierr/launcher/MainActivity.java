@@ -88,6 +88,7 @@ public class MainActivity extends Activity {
     private android.graphics.Bitmap cachedBorderBitmap;
     private String cachedBorderUri;
     private boolean showingSettings;
+    private String settingsSubpage = "";
     private boolean showingAppManager;
     private boolean showingHiddenSimpleApps;
     private long hiddenControlFirstTap;
@@ -110,7 +111,10 @@ public class MainActivity extends Activity {
             pendingPickWidgetId = state.getInt("pending_widget_pick_id", AppWidgetManager.INVALID_APPWIDGET_ID);
             configuringWidgetId = state.getInt("configuring_widget_id", AppWidgetManager.INVALID_APPWIDGET_ID);
         }
-        if (prefs.mode().isEmpty()) { showModePicker(true); return; }
+        if (LauncherPrefs.EXTENDED.equals(prefs.mode())) prefs.setMode(LauncherPrefs.COMPLETE);
+        if (!LauncherPrefs.SIMPLE.equals(prefs.mode()) && !LauncherPrefs.COMPLETE.equals(prefs.mode())) {
+            showModePicker(true); return;
+        }
         render();
     }
 
@@ -120,7 +124,16 @@ public class MainActivity extends Activity {
             drawerOverlay = null;
             return;
         }
+        if (showingSettings && !settingsSubpage.isEmpty()) {
+            String page = settingsSubpage;
+            settingsSubpage = "";
+            if ("wallpaper".equals(page)) showSettings();
+            else if ("icons".equals(page) || "border".equals(page)) showSettings();
+            else showSettings();
+            return;
+        }
         if (showingSettings || showingAppManager) {
+            settingsSubpage = "";
             showingSettings = false;
             showingAppManager = false;
             render();
@@ -154,11 +167,11 @@ public class MainActivity extends Activity {
         LinearLayout choices = new LinearLayout(this);
         choices.setOrientation(LinearLayout.HORIZONTAL);
         choices.setGravity(Gravity.CENTER);
-        String[] names = new String[]{"Simple", "Complete", "Extended"};
-        String[] descriptions = isIndonesian() ? new String[]{"Ringkas", "Workspace", "Kustomisasi"} : new String[]{"Minimal", "Workspace", "Advanced"};
-        LinearLayout[] cards = new LinearLayout[3];
+        String[] names = new String[]{"Simple", "Complete"};
+        String[] descriptions = isIndonesian() ? new String[]{"Ringkas", "Workspace"} : new String[]{"Minimal", "Workspace"};
+        LinearLayout[] cards = new LinearLayout[2];
         TextView confirm = label(isIndonesian() ? "Konfirmasi pilihan" : "Confirm selection", 14, true, Color.WHITE);
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 2; i++) {
             final int selected = i;
             LinearLayout card = new LinearLayout(this);
             cards[i] = card;
@@ -206,7 +219,7 @@ public class MainActivity extends Activity {
             .create();
         confirm.setOnClickListener(v -> {
             if (pendingModeSelection < 0) return;
-            prefs.setMode(pendingModeSelection == 0 ? LauncherPrefs.SIMPLE : pendingModeSelection == 1 ? LauncherPrefs.COMPLETE : LauncherPrefs.EXTENDED);
+            prefs.setMode(pendingModeSelection == 0 ? LauncherPrefs.SIMPLE : LauncherPrefs.COMPLETE);
             modeDialog.dismiss();
             pendingModeSelection = -1;
             render();
@@ -3798,7 +3811,7 @@ public class MainActivity extends Activity {
 
     private String modeName() {
         if (LauncherPrefs.SIMPLE.equals(prefs.mode())) return "Simple Mode";
-        if (LauncherPrefs.EXTENDED.equals(prefs.mode())) return "Extended Mode";
+        
         return "Complete Mode";
     }
 
