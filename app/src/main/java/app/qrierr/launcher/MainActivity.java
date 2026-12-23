@@ -752,7 +752,9 @@ public class MainActivity extends Activity {
         workspaceGestureArea.setOnDragListener((view, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null) {
                 String packageName = event.getClipData().getItemAt(0).getText().toString();
-                addPackageToHome(packageName);
+                int page = event.getX() >= view.getWidth() * 0.78f ? homePageCount()
+                    : event.getX() <= view.getWidth() * 0.22f ? 0 : Math.max(0, homePageCount() - 1);
+                addPackageToHomeAtPage(packageName, page);
                 return true;
             }
             return true;
@@ -893,7 +895,11 @@ public class MainActivity extends Activity {
                 CharSequence dropped = event.getClipData().getItemAt(0).getText();
                 if (dropped != null) {
                     if (event.getY() >= overlay.getHeight() - dp(116)) addToDock(dropped.toString());
-                    else addPackageToHome(dropped.toString());
+                    else {
+                        int page = event.getX() >= overlay.getWidth() * 0.78f ? homePageCount()
+                            : event.getX() <= overlay.getWidth() * 0.22f ? 0 : Math.max(0, homePageCount() - 1);
+                        addPackageToHomeAtPage(dropped.toString(), page);
+                    }
                 }
                 if (screenRoot != null && drawerOverlay == overlay) {
                     screenRoot.removeView(overlay);
@@ -916,7 +922,11 @@ public class MainActivity extends Activity {
                 CharSequence dropped = event.getClipData().getItemAt(0).getText();
                 if (dropped != null) {
                     if (event.getY() >= drawer.getHeight() - dp(116)) addToDock(dropped.toString());
-                    else addPackageToHome(dropped.toString());
+                    else {
+                        int page = event.getX() >= drawer.getWidth() * 0.78f ? homePageCount()
+                            : event.getX() <= drawer.getWidth() * 0.22f ? 0 : Math.max(0, homePageCount() - 1);
+                        addPackageToHomeAtPage(dropped.toString(), page);
+                    }
                 }
                 return true;
             }
