@@ -3728,6 +3728,7 @@ public class MainActivity extends Activity {
     }
 
     private void showFreezerLimits() {
+        settingsSubpage = "freezer";
         showingSettings = false;
         showingAppManager = true;
         loadApps();
@@ -3743,7 +3744,7 @@ public class MainActivity extends Activity {
         setContentView(screenRoot);
         TextView header = label("‹      Freezer", 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
-        header.setOnClickListener(v -> render());
+        header.setOnClickListener(v -> showSettings());
         root.addView(header);
         TextView filter = label(showAllFreezerApps
             ? (isIndonesian() ? "Tampilkan yang dibekukan saja" : "Show frozen only")
