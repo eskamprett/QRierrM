@@ -105,7 +105,7 @@ public class ThemeArchiveTest {
         } catch (IOException expected) {
             assertFalse(destination.exists());
             assertFalse(staging.exists());
-            assertFalse(new File(temporary.getRoot().getParentFile(), "escape.png").exists());
+            assertFalse(new File(temporary.getRoot(), "escape.png").exists());
         }
     }
 
