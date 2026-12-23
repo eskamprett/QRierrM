@@ -68,9 +68,13 @@ final class CrashLogger {
             out.flush();
             out.getFD().sync();
         }
-        writeExternal(context, log);
-        log.delete();
-        pruneInternal(internal, 10);
+        try {
+            writeExternal(context, log);
+            log.delete();
+        } finally {
+            // Keep the internal queue bounded even when the SAF destination is unavailable.
+            pruneInternal(internal, 10);
+        }
     }
 
     private static void pruneInternal(File directory, int keep) {
