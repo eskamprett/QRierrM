@@ -2092,6 +2092,13 @@ public class MainActivity extends Activity {
                     return;
                 }
             }
+            if (!lock && prefs.wallpaperUri() == null) {
+                int solid = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getInt("solid_wallpaper_color", Color.TRANSPARENT);
+                if (solid != Color.TRANSPARENT) {
+                    view.setImageDrawable(new ColorDrawable(solid));
+                    return;
+                }
+            }
             if (!lock && prefs.wallpaperUri() != null) {
                 android.net.Uri uri = android.net.Uri.parse(prefs.wallpaperUri());
                 try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
