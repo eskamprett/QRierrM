@@ -2826,6 +2826,10 @@ public class MainActivity extends Activity {
         preview.setGravity(Gravity.CENTER);
         ColorWheelView wheel = new ColorWheelView(this);
         wheel.setColor(initial);
+        EditText hex = new EditText(this);
+        hex.setSingleLine(true);
+        hex.setHint("#A47449");
+        hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
         wheel.setOnColorChanged(color -> {
             preview.setTextColor(color);
             hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
@@ -2840,10 +2844,11 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {}
         });
-        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(44)));
+        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(64)));
         panel.addView(wheel, new LinearLayout.LayoutParams(-1, dp(230)));
         panel.addView(label(isIndonesian() ? "Terang / Gelap" : "Brightness", 12, true, foreground));
         panel.addView(brightness);
+        panel.addView(hex);
         AlertDialog picker = new AlertDialog.Builder(this)
             .setTitle(isIndonesian() ? "Pilih warna" : "Color wheel")
             .setView(panel)
@@ -4399,6 +4404,10 @@ public class MainActivity extends Activity {
         try { initial = Color.parseColor(prefs.iconBorderColor()); }
         catch (Exception ignored) { initial = ACCENT; }
         wheel.setColor(initial);
+        EditText hex = new EditText(this);
+        hex.setSingleLine(true);
+        hex.setHint("#A47449");
+        hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
         wheel.setOnColorChanged(color -> {
             preview.setTextColor(color);
             hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
@@ -4415,10 +4424,6 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {}
         });
-        EditText hex = new EditText(this);
-        hex.setSingleLine(true);
-        hex.setHint("#A47449");
-        hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
         panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(64)));
         panel.addView(wheel, new LinearLayout.LayoutParams(-1, dp(220)));
         panel.addView(label(isIndonesian() ? "Terang / Gelap" : "Brightness", 12, true,
