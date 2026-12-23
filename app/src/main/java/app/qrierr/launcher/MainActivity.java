@@ -3242,10 +3242,6 @@ public class MainActivity extends Activity {
             new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted,
             () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); render(); showSettings(); });
         addSettingsRow(content, "▧", isIndonesian() ? "Border ikon PNG" : "PNG icon border", "", surface, ink, muted, () -> showBorderSettings());
-        if (LauncherPrefs.EXTENDED.equals(prefs.mode())) {
-            addSettingsRow(content, "✦", "Theme Manager", "",
-                surface, ink, muted, () -> showThemeManager());
-        }
         addSettingsSection(content, isIndonesian() ? "TAMPILAN APLIKASI" : "APP DISPLAY", surface, ink, muted);
         addSettingsRow(content, "▦", isIndonesian() ? "Tata letak" : "Layout", "grid".equals(prefs.presentation()) ? "Grid" : "List", surface, ink, muted, () -> { prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid"); showSettings(); });
         addSettingsRow(content, "↕", isIndonesian() ? "Urutan aplikasi" : "App order", "reverse".equals(prefs.sorting()) ? "Z–A" : "A–Z", surface, ink, muted, () -> { prefs.setSorting("name".equals(prefs.sorting()) ? "reverse" : "name"); showSettings(); });
@@ -3260,7 +3256,7 @@ public class MainActivity extends Activity {
                 getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit().putBoolean("group_stack_style", !stackGroups).apply();
                 render(); showSettings();
             });
-        addSettingsSection(content, isIndonesian() ? "TENTANG" : "ABOUT", surface, ink, muted);
+        addSettingsSection(content, isIndonesian() ? "CADANGAN PENGATURAN" : "SETTINGS BACKUP", surface, ink, muted);
         addSettingsRow(content, "⇧", isIndonesian() ? "Ekspor pengaturan" : "Export settings", "", surface, ink, muted, () -> startSettingsExport());
         addSettingsRow(content, "⇩", isIndonesian() ? "Impor pengaturan" : "Import settings", "", surface, ink, muted, () -> startSettingsImport());
         TextView credits = label("©2026 Quirrie Rierr & EsKamprett / eSKa", 11, false, muted);
@@ -3779,7 +3775,7 @@ public class MainActivity extends Activity {
         image.setPadding(0, 0, 0, 0);
         if (Build.VERSION.SDK_INT >= 21) image.setClipToOutline(false);
         String customUri = null;
-        if (LauncherPrefs.EXTENDED.equals(prefs.mode())) {
+        if (LauncherPrefs.EXTENDED.equals(prefs.mode()) || LauncherPrefs.COMPLETE.equals(prefs.mode())) {
             String filename = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE)
                 .getString(app.activityInfo.packageName, null);
             if (filename != null) {
