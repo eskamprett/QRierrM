@@ -861,8 +861,7 @@ public class MainActivity extends Activity {
                     title.setMaxLines(2);
                     cell.addView(title, new LinearLayout.LayoutParams(-1, -2));
                     cell.setOnClickListener(v -> {
-                if (LauncherPrefs.SIMPLE.equals(prefs.mode())) appOptions(app);
-                else launch(app);
+                launch(app);
             });
                     cell.setOnLongClickListener(v -> {
                         new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager()))
@@ -2112,10 +2111,10 @@ public class MainActivity extends Activity {
             lp.setMargins(dp(5), dp(5), dp(5), dp(5));
             grid.addView(swatch, lp);
             swatch.setOnClickListener(v -> {
-                getWindow().getDecorView().setBackgroundColor(color);
+                prefs.setWallpaperUri(null);
                 getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit().putInt("solid_wallpaper_color", color).apply();
-                if (root != null) root.setBackgroundColor(color);
                 dialog.dismiss();
+                render();
                 showWallpaperSettings();
             });
         }
