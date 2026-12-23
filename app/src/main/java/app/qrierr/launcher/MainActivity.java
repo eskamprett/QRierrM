@@ -501,16 +501,23 @@ public class MainActivity extends Activity {
         iconBox.setBackground(box);
         java.util.List<String> members = new java.util.ArrayList<>(prefs.packagesInFolder(folder));
         Collections.sort(members, String.CASE_INSENSITIVE_ORDER);
-        for (int i = 0; i < Math.min(4, members.size()); i++) {
+        boolean stackStyle = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false);
+        int previewCount = stackStyle ? Math.min(3, members.size()) : Math.min(4, members.size());
+        for (int i = 0; i < previewCount; i++) {
             ResolveInfo member = findApp(members.get(i));
             if (member == null) continue;
             ImageView mini = appIcon(member, Math.max(14, sizeDp / 2 - 8));
             FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(sizeDp / 2 - 8), dp(sizeDp / 2 - 8));
-            p.leftMargin = dp(i % 2 == 0 ? 5 : sizeDp / 2 + 1);
-            p.topMargin = dp(i < 2 ? 5 : sizeDp / 2 + 1);
+            if (stackStyle) {
+                p.leftMargin = dp(7 + i * 5);
+                p.topMargin = dp(7 + i * 5);
+            } else {
+                p.leftMargin = dp(i % 2 == 0 ? 5 : sizeDp / 2 + 1);
+                p.topMargin = dp(i < 2 ? 5 : sizeDp / 2 + 1);
+            }
             iconBox.addView(mini, p);
         }
-        if (members.size() > 4) {
+        if (members.size() > 4 && !stackStyle) {
             TextView more = label("…", Math.max(12, sizeDp / 4), true, ACCENT);
             more.setGravity(Gravity.CENTER);
             FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(sizeDp / 2 - 8), dp(sizeDp / 2 - 8));
