@@ -23,6 +23,8 @@ final class AppLock {
 
     boolean hasPin() { return store.contains("pin_hash") && store.contains("pin_salt"); }
 
+    boolean clearCredentials() { return store.edit().clear().commit(); }
+
     void setPin(char[] pin) throws Exception {
         if (!isNumericPin(pin) || pin.length < MIN_PIN_LENGTH || pin.length > MAX_PIN_LENGTH) {
             throw new IllegalArgumentException("PIN must contain between 4 and 64 digits.");

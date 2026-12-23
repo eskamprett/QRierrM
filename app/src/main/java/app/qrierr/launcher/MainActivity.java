@@ -105,6 +105,9 @@ public class MainActivity extends Activity {
     private boolean showAllFreezerApps;
     private String drawerSearchQuery = "";
     private TextView drawerSortToggle;
+    private int gearTapCount;
+    private Runnable gearTapAction;
+    private String pendingUninstallPackage;
     private FrameLayout workspaceGestureArea;
 
     @Override public void onCreate(Bundle state) {
@@ -289,6 +292,27 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == 4110) {
             showSettings();
+            return;
+        }
+        if (requestCode == 4114) {
+            if (resultCode == RESULT_OK) {
+                boolean credentialsCleared = appLock.clearCredentials();
+                boolean flagsCleared = prefs.clearAllAppLocks();
+                if (credentialsCleared && flagsCleared) {
+                    showMessage(isIndonesian() ? "Kunci aplikasi dinonaktifkan melalui verifikasi Android." :
+                        "App Lock was disabled after Android verification.");
+                    render();
+                } else showMessage(isIndonesian() ? "Tidak dapat menghapus seluruh data kunci." :
+                    "Could not clear all App Lock data.");
+            } else showMessage(isIndonesian() ? "Verifikasi Android dibatalkan." : "Android verification was cancelled.");
+            return;
+        }
+        if (requestCode == 4115) {
+            String packageName = pendingUninstallPackage;
+            pendingUninstallPackage = null;
+            if (resultCode == RESULT_OK && packageName != null) launchSystemUninstall(packageName);
+            else showMessage(isIndonesian() ? "Penghapusan dibatalkan atau verifikasi gagal." :
+                "Uninstall cancelled or device verification failed.");
             return;
         }
         if (requestCode == PICK_DOCUMENTS_ROOT_REQUEST) {
@@ -2369,8 +2393,11 @@ public class MainActivity extends Activity {
         border.setStroke(dp(1), ACCENT);
         frame.setBackground(border);
         frame.setPadding(dp(3), dp(3), dp(3), dp(3));
-        frame.addView(preview, new FrameLayout.LayoutParams(-1, dp(150)));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(158));
+        int screenHeightDp = (int) (getResources().getDisplayMetrics().heightPixels
+            / getResources().getDisplayMetrics().density);
+        int previewHeightDp = Math.max(160, screenHeightDp / 2);
+        frame.addView(preview, new FrameLayout.LayoutParams(-1, dp(previewHeightDp)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(previewHeightDp + 8));
         lp.topMargin = dp(5);
         column.addView(frame, lp);
         return column;
@@ -3029,7 +3056,25 @@ public class MainActivity extends Activity {
         menuBg.setStroke(dp(1), ACCENT);
         menu.setBackground(menuBg);
         menu.setContentDescription(isIndonesian() ? "Pengaturan" : "Settings");
-        menu.setOnClickListener(v -> showSettings());
+        menu.setContentDescription(isIndonesian()
+            ? "Pengaturan. Ketuk tiga kali untuk pemulihan kunci melalui keamanan Android."
+            : "Settings. Triple tap for Android-verified App Lock recovery.");
+        menu.setOnClickListener(v -> {
+            gearTapCount++;
+            if (gearTapAction != null) gestureHandler.removeCallbacks(gearTapAction);
+            if (gearTapCount >= 3) {
+                gearTapCount = 0;
+                gearTapAction = null;
+                requestDeviceCredential(4114, isIndonesian() ? "Pemulihan QRierrM" : "QRierrM recovery");
+            } else {
+                gearTapAction = () -> {
+                    gearTapCount = 0;
+                    gearTapAction = null;
+                    showSettings();
+                };
+                gestureHandler.postDelayed(gearTapAction, 450);
+            }
+        });
         bar.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(44)));
         root.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
@@ -4285,15 +4330,12 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
             .setTitle(isIndonesian() ? "Uninstall QRierrM?" : "Uninstall QRierrM?")
             .setMessage(isIndonesian()
-                ? "Android akan membuka konfirmasi sistem. Launcher akan dihapus hanya setelah kamu menyetujui dialog Android."
-                : "Android will open its system confirmation. The launcher is removed only after you approve the Android dialog.")
+                ? "Verifikasi PIN, pola, atau sandi keamanan perangkat akan diminta sebelum Android membuka konfirmasi uninstall."
+                : "Your device PIN, pattern or password will be verified before Android opens the uninstall confirmation.")
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
             .setPositiveButton(isIndonesian() ? "Lanjutkan" : "Continue", (d, w) -> {
-                Intent intent = new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + getPackageName()));
-                try { startActivity(intent); }
-                catch (Exception e) { showMessage(isIndonesian()
-                    ? "Android tidak dapat membuka layar uninstall QRierrM."
-                    : "Android could not open the QRierrM uninstall screen."); }
+                pendingUninstallPackage = getPackageName();
+                requestDeviceCredential(4115, isIndonesian() ? "Verifikasi untuk uninstall QRierrM" : "Verify to uninstall QRierrM");
             }).show();
     }
 
@@ -4310,12 +4352,39 @@ public class MainActivity extends Activity {
                 + appLabel(app) + ".")
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
             .setPositiveButton(isIndonesian() ? "Lanjutkan" : "Continue", (dialog, which) -> {
-                Intent intent = new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + app.activityInfo.packageName));
-                try { startActivity(intent); }
-                catch (Exception e) { showMessage(isIndonesian()
-                    ? "Android tidak dapat membuka layar penghapusan aplikasi."
-                    : "Android could not open the system uninstall screen."); }
+                pendingUninstallPackage = app.activityInfo.packageName;
+                requestDeviceCredential(4115, isIndonesian()
+                    ? "Verifikasi untuk uninstall " + appLabel(app)
+                    : "Verify to uninstall " + appLabel(app));
             }).show();
+    }
+
+    private void launchSystemUninstall(String packageName) {
+        Intent intent = new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + packageName));
+        try { startActivity(intent); }
+        catch (Exception e) { showMessage(isIndonesian()
+            ? "Android tidak dapat membuka layar penghapusan aplikasi."
+            : "Android could not open the system uninstall screen."); }
+    }
+
+    private void requestDeviceCredential(int requestCode, String title) {
+        android.app.KeyguardManager keyguard = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        if (keyguard == null || !keyguard.isKeyguardSecure()) {
+            showMessage(isIndonesian()
+                ? "Atur PIN, pola, atau sandi layar kunci Android terlebih dahulu."
+                : "Set a device PIN, pattern or password in Android Settings first.");
+            return;
+        }
+        Intent credential = keyguard.createConfirmDeviceCredentialIntent(title,
+            isIndonesian() ? "Verifikasi identitas melalui keamanan perangkat." : "Verify your identity using device security.");
+        if (credential == null) {
+            showMessage(isIndonesian() ? "Verifikasi keamanan perangkat tidak tersedia." :
+                "Device credential verification is unavailable.");
+            return;
+        }
+        try { startActivityForResult(credential, requestCode); }
+        catch (Exception e) { showMessage(isIndonesian() ? "Tidak dapat membuka verifikasi Android." :
+            "Could not open Android device verification."); }
     }
 
     private void chooseCustomIcon(ResolveInfo app) {
