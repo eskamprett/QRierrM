@@ -843,12 +843,17 @@ public class MainActivity extends Activity {
                 .setItems(isIndonesian() ? new String[]{"Ubah ukuran", "Hapus widget"} : new String[]{"Resize widget", "Remove widget"}, (dialog, which) -> {
                     if (which == 0) resizeWidget(view, id);
                     else {
-                        java.util.Set<String> ids = new java.util.HashSet<>(getSharedPreferences("qrierr_widgets", MODE_PRIVATE)
-                            .getStringSet("ids", new java.util.HashSet<>()));
+                        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+                        java.util.Set<String> stored = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
+                        java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
                         ids.remove(String.valueOf(id));
-                        getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().putStringSet("ids", ids)
-                            .remove("width_" + id).remove("height_" + id).apply();
-                        widgetHost.deleteAppWidgetId(id);
+                        if (!widgetPrefs.edit().putStringSet("ids", ids)
+                                .remove("width_" + id).remove("height_" + id).commit()) {
+                            showMessage("Could not save widget removal. The widget was kept.");
+                            return;
+                        }
+                        try { widgetHost.deleteAppWidgetId(id); }
+                        catch (Exception error) { android.util.Log.w("QRierrM", "Could not release removed widget ID " + id, error); }
                         render();
                     }
                 }).show();
@@ -887,8 +892,11 @@ public class MainActivity extends Activity {
                 }
                 view.setMinimumHeight(minHeight);
                 view.requestLayout();
-                widgetPrefs.edit().putInt("width_" + id, widthProgress)
-                    .putInt("height_" + id, heightProgress).apply();
+                if (!widgetPrefs.edit().putInt("width_" + id, widthProgress)
+                        .putInt("height_" + id, heightProgress).commit()) {
+                    showMessage("Could not save widget size. The previous size will be restored next time.");
+                    return;
+                }
             }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
     }
 
