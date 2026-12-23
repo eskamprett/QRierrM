@@ -4813,6 +4813,18 @@ public class MainActivity extends Activity {
         }
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         final int shape = prefs.iconShape();
+        if (shape == 2 && Build.VERSION.SDK_INT >= 26
+                && image.getDrawable() instanceof android.graphics.drawable.AdaptiveIconDrawable) {
+            android.graphics.drawable.AdaptiveIconDrawable adaptive =
+                (android.graphics.drawable.AdaptiveIconDrawable) image.getDrawable();
+            Drawable iconBackground = adaptive.getBackground();
+            Drawable iconForeground = adaptive.getForeground();
+            if (iconBackground != null && iconForeground != null) {
+                image.setImageDrawable(new LayerDrawable(new Drawable[]{
+                    iconBackground.mutate(), iconForeground.mutate()
+                }));
+            }
+        }
         final float radius = shape == 1 ? dp(sizeDp) / 2f : shape == 2 ? 0f : dp(sizeDp) * 0.22f;
         if (Build.VERSION.SDK_INT >= 21) {
             image.setClipToOutline(true);
