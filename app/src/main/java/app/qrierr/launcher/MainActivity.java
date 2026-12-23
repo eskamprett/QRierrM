@@ -1641,15 +1641,21 @@ public class MainActivity extends Activity {
         dock.setOrientation(LinearLayout.HORIZONTAL);
         dock.setPadding(dp(6), dp(5), dp(6), dp(5));
         dock.setBackground(round(prefs.isDark() ? Color.rgb(37,33,29) : Color.rgb(235,229,221), 20));
-        java.util.List<String> names = new java.util.ArrayList<>(docked);
-        java.util.Collections.sort(names);
+        java.util.List<String> names = orderedDockApps();
         for (String packageName : names) {
             ResolveInfo app = findApp(packageName);
             if (app == null) continue;
             ImageView icon = appIcon(app, Math.min(prefs.iconSizeDp(), 56));
             attachAppDragGesture(icon, app);
             icon.setOnClickListener(v -> launch(app));
-            icon.setOnLongClickListener(v -> { appOptions(app); return true; });
+            icon.setOnLongClickListener(v -> {
+                new AlertDialog.Builder(this).setTitle(appLabel(app))
+                    .setItems(new String[]{isIndonesian() ? "Hapus dari Dock" : "Remove from Dock",
+                        isIndonesian() ? "Opsi aplikasi" : "App options"}, (dialog, which) -> {
+                        if (which == 0) removeFromDock(packageName); else appOptions(app);
+                    }).show();
+                return true;
+            });
             icon.setOnDragListener((v, event) -> {
                 if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                         && event.getClipData().getItemCount() > 0) {
@@ -1675,26 +1681,52 @@ public class MainActivity extends Activity {
         root.addView(dock, Math.max(0, root.getChildCount() - 1), params);
     }
 
+    private java.util.List<String> orderedDockApps() {
+        java.util.Set<String> installed = prefs.dockApps();
+        java.util.List<String> result = new java.util.ArrayList<>();
+        String saved = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getString("dock_app_order", "");
+        if (!saved.isEmpty()) for (String name : saved.split("\n"))
+            if (installed.contains(name) && !result.contains(name)) result.add(name);
+        java.util.List<String> missing = new java.util.ArrayList<>(installed);
+        missing.removeAll(result);
+        java.util.Collections.sort(missing);
+        result.addAll(missing);
+        return result;
+    }
+
+    private boolean saveDockApps(java.util.List<String> order) {
+        java.util.Set<String> values = new java.util.LinkedHashSet<>(order);
+        return getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+            .putStringSet("dock_apps", values)
+            .putString("dock_app_order", android.text.TextUtils.join("\n", order)).commit();
+    }
+
     private void addToDock(String packageName) {
         if (findApp(packageName) == null) return;
-        java.util.Set<String> values = prefs.dockApps();
-        if (values.contains(packageName)) return;
-        if (values.size() >= 8) { showMessage("Dock is full."); return; }
-        values.add(packageName);
-        if (!prefs.setDockApps(values)) { showMessage("Could not save Dock."); return; }
+        java.util.List<String> order = orderedDockApps();
+        if (order.contains(packageName)) return;
+        if (order.size() >= 8) { showMessage("Dock is full."); return; }
+        order.add(packageName);
+        if (!saveDockApps(order)) { showMessage("Could not save Dock."); return; }
+        render();
+    }
+
+    private void removeFromDock(String packageName) {
+        java.util.List<String> order = orderedDockApps();
+        if (!order.remove(packageName)) return;
+        if (!saveDockApps(order)) { showMessage("Could not save Dock."); return; }
         render();
     }
 
     private void reorderDockApp(String source, String target) {
-        java.util.Set<String> values = prefs.dockApps();
-        if (!values.contains(source) || !values.contains(target) || source.equals(target)) return;
-        java.util.List<String> ordered = new java.util.ArrayList<>(values);
-        java.util.Collections.sort(ordered);
-        ordered.remove(source);
-        ordered.add(Math.max(0, ordered.indexOf(target)), source);
-        if (!prefs.setDockApps(new java.util.LinkedHashSet<>(ordered))) showMessage("Could not save Dock order.");
+        java.util.List<String> order = orderedDockApps();
+        if (!order.contains(source) || !order.contains(target) || source.equals(target)) return;
+        order.remove(source);
+        order.add(Math.max(0, order.indexOf(target)), source);
+        if (!saveDockApps(order)) showMessage("Could not save Dock order.");
         else render();
     }
+
 
     private void openBorderImagePicker() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
