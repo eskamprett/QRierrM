@@ -971,7 +971,7 @@ public class MainActivity extends Activity {
                     .setPositiveButton("Save", (dialog, w) -> {
                         String next = input.getText().toString().trim();
                         if (next.isEmpty()) return;
-                        if (next.length() > 32 || next.contains("/") || next.contains("\\\\")) {
+                        if (next.length() > 32 || next.contains("/") || next.contains("\\")) {
                             showMessage("Folder names must be 1–32 characters and cannot contain slashes.");
                             return;
                         }
