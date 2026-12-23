@@ -86,8 +86,18 @@ public class MainActivity extends Activity {
         prefs = new LauncherPrefs(this);
         appLock = new AppLock(this);
         widgetHost = new AppWidgetHost(this, WIDGET_HOST_ID);
+        if (state != null) {
+            pendingPickWidgetId = state.getInt("pending_widget_pick_id", AppWidgetManager.INVALID_APPWIDGET_ID);
+            configuringWidgetId = state.getInt("configuring_widget_id", AppWidgetManager.INVALID_APPWIDGET_ID);
+        }
         if (prefs.mode().isEmpty()) { showModePicker(true); return; }
         render();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle outState) {
+        outState.putInt("pending_widget_pick_id", pendingPickWidgetId);
+        outState.putInt("configuring_widget_id", configuringWidgetId);
+        super.onSaveInstanceState(outState);
     }
 
     private AlertDialog modeDialog;
