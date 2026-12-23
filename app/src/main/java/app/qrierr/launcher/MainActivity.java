@@ -292,20 +292,32 @@ public class MainActivity extends Activity {
                     else throw new java.io.IOException("Only PNG, JPG, JPEG, GIF and SVG images are supported.");
                     File directory = new File(getFilesDir(), "theme-icons");
                     if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create theme icon storage.");
-                    String filename = pendingCustomIconPackage.replaceAll("[^A-Za-z0-9._-]", "_") + extension;
+                    String safePackage = pendingCustomIconPackage.replaceAll("[^A-Za-z0-9._-]", "_");
+                    String filename = safePackage + "-" + Long.toHexString(System.nanoTime()) + extension;
                     File target = new File(directory, filename);
-                    try (java.io.InputStream in = getContentResolver().openInputStream(uri);
-                         java.io.OutputStream out = new java.io.FileOutputStream(target)) {
-                        if (in == null) throw new java.io.IOException("Cannot read selected image.");
-                        byte[] buffer = new byte[8192]; int count; long total = 0;
-                        while ((count = in.read(buffer)) != -1) {
-                            total += count;
-                            if (total > 5L * 1024L * 1024L) throw new java.io.IOException("Icon image exceeds 5 MB.");
-                            out.write(buffer, 0, count);
+                    File temporary = new File(directory, filename + ".tmp");
+                    try {
+                        try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+                             java.io.OutputStream out = new java.io.FileOutputStream(temporary)) {
+                            if (in == null) throw new java.io.IOException("Cannot read selected image.");
+                            byte[] buffer = new byte[8192]; int count; long total = 0;
+                            while ((count = in.read(buffer)) != -1) {
+                                total += count;
+                                if (total > 5L * 1024L * 1024L) throw new java.io.IOException("Icon image exceeds 5 MB.");
+                                out.write(buffer, 0, count);
+                            }
                         }
+                        if (!temporary.renameTo(target)) throw new java.io.IOException("Cannot finalize the selected icon.");
+                    } finally {
+                        if (temporary.exists()) temporary.delete();
                     }
-                    getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit()
-                        .putString(pendingCustomIconPackage, filename).apply();
+                    android.content.SharedPreferences iconPrefs = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE);
+                    String previous = iconPrefs.getString(pendingCustomIconPackage, null);
+                    if (!iconPrefs.edit().putString(pendingCustomIconPackage, filename).commit()) {
+                        target.delete();
+                        throw new java.io.IOException("Could not save the icon mapping.");
+                    }
+                    if (previous != null && !previous.equals(filename)) new File(directory, previous).delete();
                     pendingCustomIconPackage = null;
                     render();
                 } catch (Exception e) {
