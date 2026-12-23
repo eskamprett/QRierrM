@@ -41,6 +41,20 @@ final class LauncherPrefs {
     String iconBorderColor() { return prefs.getString("icon_border_color", "#A47449"); }
     void setIconBorderColor(String color) { prefs.edit().putString("icon_border_color", color).apply(); }
     int iconShape() { return Math.max(0, Math.min(2, prefs.getInt("icon_shape", 0))); }
+    int iconSizeDp() { return Math.max(24, Math.min(96, prefs.getInt("icon_size_dp", 48))); }
+    boolean setIconSizeDp(int size) { return prefs.edit().putInt("icon_size_dp", Math.max(24, Math.min(96, size))).commit(); }
+    String iconBorderImageUri() { return prefs.getString("icon_border_image_uri", null); }
+    boolean setIconBorderImageUri(String uri) {
+        SharedPreferences.Editor editor = prefs.edit();
+        if (uri == null) editor.remove("icon_border_image_uri");
+        else editor.putString("icon_border_image_uri", uri);
+        return editor.commit();
+    }
+    Set<String> dockApps() { return new HashSet<>(prefs.getStringSet("dock_apps", new HashSet<>())); }
+    boolean setDockApps(Set<String> packages) {
+        if (packages == null || packages.size() > 8) return false;
+        return prefs.edit().putStringSet("dock_apps", new HashSet<>(packages)).commit();
+    }
     void setIconShape(int shape) { prefs.edit().putInt("icon_shape", Math.max(0, Math.min(2, shape))).apply(); }
     String customIconUri(String packageName) { return prefs.getString("custom_icon_" + packageName, null); }
     void setCustomIconUri(String packageName, String uri) { prefs.edit().putString("custom_icon_" + packageName, uri).apply(); }
