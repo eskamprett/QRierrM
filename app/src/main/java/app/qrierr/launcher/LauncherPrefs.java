@@ -59,7 +59,11 @@ final class LauncherPrefs {
             if (packageName == null || packageName.trim().isEmpty()) return false;
             String folder = item.getValue();
             if (folder == null || folder.trim().isEmpty()) editor.remove("folder_app_" + packageName);
-            else editor.putString("folder_app_" + packageName, folder.trim());
+            else {
+                String normalized = folder.trim();
+                if (normalized.length() > 32 || normalized.contains("/") || normalized.contains("\\\\")) return false;
+                editor.putString("folder_app_" + packageName, normalized);
+            }
         }
         return editor.commit();
     }
@@ -111,6 +115,13 @@ final class LauncherPrefs {
         if (oldName == null || newName == null || oldName.trim().isEmpty() || newName.trim().isEmpty()) return false;
         String oldValue = oldName.trim();
         String newValue = newName.trim();
+        if (newValue.length() > 32 || newValue.contains("/") || newValue.contains("\\\\")) return false;
+        Set<String> names = folderNames();
+        if (!names.contains(oldValue)) return false;
+        for (String name : names) {
+            if (!name.equals(oldValue) && name.equalsIgnoreCase(newValue)) return false;
+        }
+        if (oldValue.equals(newValue)) return true;
         SharedPreferences.Editor editor = prefs.edit();
         for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
             if (entry.getKey().startsWith("folder_app_") && oldValue.equals(entry.getValue())) {
@@ -140,8 +151,10 @@ final class LauncherPrefs {
     Set<String> dockFolders() { return new HashSet<>(prefs.getStringSet("dock_folders", new HashSet<>())); }
     boolean setFolderInDock(String folder, boolean enabled) {
         if (folder == null || folder.trim().isEmpty()) return false;
+        String normalized = folder.trim();
+        if (enabled && !folderNames().contains(normalized)) return false;
         Set<String> values = dockFolders();
-        if (enabled) values.add(folder.trim()); else values.remove(folder.trim());
+        if (enabled) values.add(normalized); else values.remove(normalized);
         return prefs.edit().putStringSet("dock_folders", values).commit();
     }
     String wallpaperUri() { return prefs.getString("wallpaper_uri", null); }
