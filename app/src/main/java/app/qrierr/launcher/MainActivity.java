@@ -500,9 +500,7 @@ public class MainActivity extends Activity {
                 render();
             } else {
                 hiddenControlFirstTap = now;
-                android.widget.Toast.makeText(this,
-                    isIndonesian() ? "Ketuk sekali lagi untuk membuka aplikasi tersembunyi." :
-                        "Tap again to show hidden apps.", android.widget.Toast.LENGTH_SHORT).show();
+
             }
         });
 
@@ -1832,15 +1830,6 @@ public class MainActivity extends Activity {
             });
             dock.addView(icon, new LinearLayout.LayoutParams(dp(Math.min(prefs.iconSizeDp(), 56)), dp(Math.min(prefs.iconSizeDp(), 56))));
         }
-        dock.setOnDragListener((v, event) -> {
-            if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
-                    && event.getClipData().getItemCount() > 0) {
-                CharSequence value = event.getClipData().getItemAt(0).getText();
-                if (value != null) addToDock(value.toString());
-                return true;
-            }
-            return true;
-        });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(6);
         root.addView(dock, Math.max(0, root.getChildCount() - 1), params);
@@ -3120,6 +3109,7 @@ public class MainActivity extends Activity {
         private final boolean grid;
         private final int color;
         private final int iconSize;
+        AppAdapter(boolean grid, int color) { this(grid, color, prefs.iconSizeDp()); }
         AppAdapter(boolean grid, int color, int iconSize) { this.grid = grid; this.color = color; this.iconSize = iconSize; }
         public int getCount() { return visibleApps.size(); }
         public Object getItem(int p) { return visibleApps.get(p); }
