@@ -118,7 +118,7 @@ final class ThemeArchive {
         if (destinationDirectory == null) throw new IOException("Destination is required.");
         File staging = new File(destinationDirectory.getAbsoluteFile().getParentFile(),
                 destinationDirectory.getName() + ".importing");
-        deleteTree(staging);
+        if (!deleteTree(staging)) throw new IOException("Cannot clear stale theme import staging data.");
         if (!staging.mkdirs() && !staging.isDirectory()) throw new IOException("Cannot create import staging directory.");
 
         JSONObject manifest = null;
@@ -189,6 +189,8 @@ final class ThemeArchive {
             deleteTree(staging);
             throw new IOException("Cannot finalize imported theme.");
         }
+        // A failed backup cleanup must never invalidate the successfully imported theme.
+        // Keep the backup for recovery; the next import will refuse to overwrite it.
         deleteTree(backup);
         return manifest;
     }
@@ -278,12 +280,15 @@ final class ThemeArchive {
         return out.toByteArray();
     }
 
-    private static void deleteTree(File file) {
-        if (file == null || !file.exists()) return;
+    private static boolean deleteTree(File file) {
+        if (file == null || !file.exists()) return true;
         if (file.isDirectory()) {
             File[] children = file.listFiles();
-            if (children != null) for (File child : children) deleteTree(child);
+            if (children == null) return false;
+            for (File child : children) {
+                if (!deleteTree(child)) return false;
+            }
         }
-        file.delete();
+        return !file.exists() || file.delete();
     }
 }
