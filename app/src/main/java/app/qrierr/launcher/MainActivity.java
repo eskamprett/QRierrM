@@ -4126,7 +4126,9 @@ public class MainActivity extends Activity {
                 : (isIndonesian() ? "Opsional — untuk sort akurat" : "Optional — for accurate recent sorting"),
             surface, ink, muted, () -> requestUsageStatsAccess());
         addSettingsRow(content, "▤", isIndonesian() ? "Manajer aplikasi" : "App manager", "", surface, ink, muted, () -> showAppManager());
-        addSettingsRow(content, "●", isIndonesian() ? "PIN QRierrM" : "QRierrM PIN", "", surface, ink, muted, () -> setOrChangePin());
+        addSettingsRow(content, "🔐", isIndonesian() ? "Metode keamanan perangkat" : "Device security method",
+            isIndonesian() ? "PIN • Sandi • Pola • Sidik jari" : "PIN • Password • Pattern • Fingerprint",
+            surface, ink, muted, () -> openDeviceSecuritySettings());
         addSettingsRow(content, "🔐", isIndonesian() ? "Kunci menu Pengaturan" : "Lock Settings menu",
             prefs.isSettingsLockEnabled() ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"),
             surface, ink, muted, () -> {
@@ -4680,6 +4682,20 @@ public class MainActivity extends Activity {
         catch (Exception e) { showMessage(isIndonesian()
             ? "Android tidak dapat membuka layar penghapusan aplikasi."
             : "Android could not open the system uninstall screen."); }
+    }
+
+    private void openDeviceSecuritySettings() {
+        new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Keamanan perangkat Android" : "Android device security")
+            .setMessage(isIndonesian()
+                ? "QRierrM menggunakan metode keamanan yang diatur di Android untuk App Lock dan kunci Settings. Pilih PIN, sandi, pola, atau biometrik di pengaturan perangkat."
+                : "QRierrM uses Android's configured security method for App Lock and Settings lock. Choose PIN, password, pattern or biometrics in device settings.")
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Buka pengaturan" : "Open settings", (d, w) -> {
+                try { startActivity(new Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)); }
+                catch (Exception e) { showMessage(isIndonesian()
+                    ? "Pengaturan keamanan Android tidak tersedia." : "Android security settings are unavailable."); }
+            }).show();
     }
 
     private boolean hasSecureDeviceCredential() {
