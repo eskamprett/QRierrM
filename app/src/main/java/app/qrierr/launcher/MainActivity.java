@@ -103,6 +103,8 @@ public class MainActivity extends Activity {
     private static final int EXPORT_SETTINGS_REQUEST = 4112;
     private static final int IMPORT_SETTINGS_REQUEST = 4113;
     private boolean showAllFreezerApps;
+    private String drawerSearchQuery = "";
+    private TextView drawerSortToggle;
     private FrameLayout workspaceGestureArea;
 
     @Override public void onCreate(Bundle state) {
@@ -538,6 +540,24 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String sortDisplayLabel() {
+        String order = prefs.sorting();
+        if (isIndonesian()) {
+            if ("reverse".equals(order)) return "Nama Z–A  ⇅";
+            if ("recent".equals(order)) return "Terakhir dibuka  ⇅";
+            if ("least_recent".equals(order)) return "Jarang dibuka  ⇅";
+            if ("installed_newest".equals(order)) return "Baru diinstal  ⇅";
+            if ("installed_oldest".equals(order)) return "Lama diinstal  ⇅";
+            return "Nama A–Z  ⇅";
+        }
+        if ("reverse".equals(order)) return "Name Z–A  ⇅";
+        if ("recent".equals(order)) return "Recently opened  ⇅";
+        if ("least_recent".equals(order)) return "Least recent  ⇅";
+        if ("installed_newest".equals(order)) return "Newest installed  ⇅";
+        if ("installed_oldest".equals(order)) return "Oldest installed  ⇅";
+        return "Name A–Z  ⇅";
+    }
+
     private void showSortDialog() {
         final String[] keys = {"name", "reverse", "recent", "least_recent", "installed_newest", "installed_oldest"};
         final String[] labels = isIndonesian()
@@ -550,7 +570,11 @@ public class MainActivity extends Activity {
                 prefs.setSorting(keys[which]);
                 sortApps();
                 dialog.dismiss();
-                render();
+                if (drawerOverlay != null) {
+                    filterApps(drawerSearchQuery);
+                    if (appAdapter != null) appAdapter.notifyDataSetChanged();
+                    if (drawerSortToggle != null) drawerSortToggle.setText(sortDisplayLabel());
+                } else render();
             }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
     }
 
@@ -1267,28 +1291,41 @@ public class MainActivity extends Activity {
         drawer.setBackgroundColor(background);
         TextView heading = label(isIndonesian() ? "Aplikasi" : "Applications", 20, true, textColor);
         drawer.addView(heading);
+        LinearLayout searchPanel = new LinearLayout(this);
+        searchPanel.setOrientation(LinearLayout.VERTICAL);
+        searchPanel.setPadding(dp(8), dp(5), dp(8), dp(5));
+        GradientDrawable searchOutline = round(prefs.isDark() ? Color.rgb(27,25,23) : Color.WHITE, 14);
+        searchOutline.setStroke(dp(1), ACCENT);
+        searchPanel.setBackground(searchOutline);
+        LinearLayout searchRow = new LinearLayout(this);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView searchIcon = label("⌕", 22, true, ACCENT);
+        searchIcon.setGravity(Gravity.CENTER);
+        searchRow.addView(searchIcon, new LinearLayout.LayoutParams(dp(34), dp(38)));
         EditText search = new EditText(this);
         search.setSingleLine(true);
         search.setTextSize(14);
         search.setTextColor(textColor);
         search.setHint(isIndonesian() ? "Cari aplikasi" : "Search applications");
-        search.setBackground(round(prefs.isDark() ? Color.rgb(42,38,34) : Color.WHITE, 14));
-        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(46));
-        searchParams.topMargin = dp(8);
-        drawer.addView(search, searchParams);
+        search.setBackgroundColor(Color.TRANSPARENT);
+        searchRow.addView(search, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        searchPanel.addView(searchRow);
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER_VERTICAL);
         TextView layoutToggle = label("list".equals(prefs.presentation()) ? "☷  List" : "▦  Grid", 12, true, textColor);
-        TextView sortToggle = label("reverse".equals(prefs.sorting()) ? "Z–A  ⇅" : "A–Z  ⇅", 12, true, textColor);
-        layoutToggle.setPadding(dp(12), dp(9), dp(12), dp(9));
-        sortToggle.setPadding(dp(12), dp(9), dp(12), dp(9));
+        TextView sortToggle = label(sortDisplayLabel(), 12, true, textColor);
+        drawerSortToggle = sortToggle;
+        layoutToggle.setPadding(dp(10), dp(7), dp(10), dp(7));
+        sortToggle.setPadding(dp(10), dp(7), dp(10), dp(7));
         controls.addView(layoutToggle);
         controls.addView(sortToggle);
-        LinearLayout.LayoutParams controlsParams = new LinearLayout.LayoutParams(-1, -2);
-        controlsParams.topMargin = dp(4);
-        drawer.addView(controls, controlsParams);
+        searchPanel.addView(controls);
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, -2);
+        searchParams.topMargin = dp(8);
+        drawer.addView(searchPanel, searchParams);
         layoutToggle.setOnClickListener(v -> {
             prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
+            layoutToggle.setText("list".equals(prefs.presentation()) ? "☷  List" : "▦  Grid");
             dialogSafeRefreshDrawer(search.getText().toString(), textColor, drawer);
         });
         sortToggle.setOnClickListener(v -> showSortDialog());
@@ -1315,9 +1352,13 @@ public class MainActivity extends Activity {
             appList = grid;
         }
         listHost.addView(appList, new FrameLayout.LayoutParams(-1, -1));
+        drawerSearchQuery = "";
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            public void onTextChanged(CharSequence s, int start, int before, int count) { filterApps(s.toString()); }
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                drawerSearchQuery = s.toString();
+                filterApps(drawerSearchQuery);
+            }
             public void afterTextChanged(Editable e) {}
         });
         // Keep the app drawer inside the launcher activity rather than presenting
