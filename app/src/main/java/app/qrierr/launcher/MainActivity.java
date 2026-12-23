@@ -900,7 +900,8 @@ public class MainActivity extends Activity {
             item.setOnLongClickListener(v -> { showFolderActions(folder); return true; });
             item.setOnDragListener((v, event) -> {
                 if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null) {
-                    prefs.setFolderFor(event.getClipData().getItemAt(0).getText().toString(), folder);
+                    String packageName = event.getClipData().getItemAt(0).getText().toString();
+                    if (!assignPackagesToFolder(folder, packageName)) return false;
                     render();
                     return true;
                 }
@@ -935,6 +936,30 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean assignPackagesToFolder(String folder, String... packageNames) {
+        if (folder == null || folder.trim().isEmpty() || packageNames == null || packageNames.length == 0) return false;
+        java.util.Set<String> pinned = homePackages();
+        java.util.List<String> order = orderedHomePackages();
+        for (String packageName : packageNames) {
+            if (packageName == null || findApp(packageName) == null) {
+                showMessage("That application is no longer available.");
+                return false;
+            }
+            pinned.remove(packageName);
+            order.remove(packageName);
+        }
+        boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            .putStringSet("home_apps", pinned)
+            .putString("home_app_order", android.text.TextUtils.join("\\n", order))
+            .commit();
+        if (!saved) {
+            showMessage("Could not update the workspace. No folder assignment was changed.");
+            return false;
+        }
+        for (String packageName : packageNames) prefs.setFolderFor(packageName, folder);
+        return true;
+    }
+
     private void addToFolder(ResolveInfo app) {
         java.util.List<String> names = new ArrayList<>(prefs.folderNames());
         Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
@@ -944,7 +969,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Tambahkan ke folder" : "Add to folder")
             .setItems(choices, (d, which) -> {
                 if (which == 0) createFolderFor(app);
-                else { prefs.setFolderFor(app.activityInfo.packageName, names.get(which - 1)); render(); }
+                else if (assignPackagesToFolder(names.get(which - 1), app.activityInfo.packageName)) render();
             }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
     }
 
@@ -966,7 +991,7 @@ public class MainActivity extends Activity {
                         return;
                     }
                 }
-                prefs.setFolderFor(app.activityInfo.packageName, name);
+                if (!assignPackagesToFolder(name, app.activityInfo.packageName)) return;
                 render();
             }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
     }
@@ -2227,9 +2252,8 @@ public class MainActivity extends Activity {
                         String folder = prefs.folderFor(app.activityInfo.packageName);
                         if (folder.isEmpty()) {
                             String nameValue = uniqueFolderName(app.loadLabel(getPackageManager()).toString());
-                            prefs.setFolderFor(packageName, nameValue);
-                            prefs.setFolderFor(app.activityInfo.packageName, nameValue);
-                        } else prefs.setFolderFor(packageName, folder);
+                            if (!assignPackagesToFolder(nameValue, packageName, app.activityInfo.packageName)) return true;
+                        } else if (!assignPackagesToFolder(folder, packageName)) return true;
                         render();
                     }
                     return true;
