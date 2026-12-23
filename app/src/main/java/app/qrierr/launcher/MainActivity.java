@@ -519,14 +519,18 @@ public class MainActivity extends Activity {
             list.setAdapter(appAdapter);
             root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
         } else {
-            int columns = Math.max(2, Math.min(8,
-                (getResources().getDisplayMetrics().widthPixels - dp(36)) / dp(prefs.iconSizeDp() + 22)));
+            int density = Math.max(1, (int)getResources().getDisplayMetrics().density);
+            int availableWidthDp = Math.max(160,
+                (getResources().getDisplayMetrics().widthPixels - dp(36)) / density);
+            int availableHeightDp = Math.max(96,
+                (getResources().getDisplayMetrics().heightPixels - dp(260)) / density);
+            int columns = Math.max(2, Math.min(10, availableWidthDp / (prefs.iconSizeDp() + 22)));
+            int maxRows = Math.max(1, availableHeightDp / 42);
+            int neededColumns = (visibleApps.size() + maxRows - 1) / maxRows;
+            columns = Math.max(columns, Math.min(10, neededColumns));
             int rows = Math.max(1, (visibleApps.size() + columns - 1) / columns);
-            int availableHeight = Math.max(dp(96),
-                getResources().getDisplayMetrics().heightPixels - dp(250));
-            int fittedIcon = Math.max(dp(24),
-                Math.min(dp(prefs.iconSizeDp()), availableHeight / rows - dp(30)));
-            int fittedIconDp = Math.max(24, fittedIcon / Math.max(1, (int)getResources().getDisplayMetrics().density));
+            int cellHeightDp = Math.max(32, availableHeightDp / rows);
+            int fittedIconDp = Math.max(16, Math.min(prefs.iconSizeDp(), cellHeightDp - 24));
             GridView grid = new GridView(this);
             grid.setNumColumns(columns);
             grid.setVerticalSpacing(dp(2));
@@ -534,7 +538,7 @@ public class MainActivity extends Activity {
             grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
             grid.setSelector(android.R.color.transparent);
             grid.setVerticalScrollBarEnabled(false);
-            appAdapter = new AppAdapter(true, textColor, fittedIconDp);
+            appAdapter = new AppAdapter(true, textColor, fittedIconDp, cellHeightDp);
             grid.setAdapter(appAdapter);
             root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
         }
@@ -1576,7 +1580,10 @@ public class MainActivity extends Activity {
                             View parent = (View) view.getParent();
                             parent.performLongClick();
                         }
-                    } else launch(app);
+                    } else {
+                        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) appOptions(app);
+                        else launch(app);
+                    }
                 }
                 return true;
             }
@@ -3109,8 +3116,12 @@ public class MainActivity extends Activity {
         private final boolean grid;
         private final int color;
         private final int iconSize;
-        AppAdapter(boolean grid, int color) { this(grid, color, prefs.iconSizeDp()); }
-        AppAdapter(boolean grid, int color, int iconSize) { this.grid = grid; this.color = color; this.iconSize = iconSize; }
+        private final int cellHeight;
+        AppAdapter(boolean grid, int color) { this(grid, color, prefs.iconSizeDp(), 0); }
+        AppAdapter(boolean grid, int color, int iconSize) { this(grid, color, iconSize, 0); }
+        AppAdapter(boolean grid, int color, int iconSize, int cellHeight) {
+            this.grid = grid; this.color = color; this.iconSize = iconSize; this.cellHeight = cellHeight;
+        }
         public int getCount() { return visibleApps.size(); }
         public Object getItem(int p) { return visibleApps.get(p); }
         public long getItemId(int p) { return p; }
@@ -3128,7 +3139,8 @@ public class MainActivity extends Activity {
                 cell = new LinearLayout(MainActivity.this);
                 cell.setGravity(Gravity.CENTER);
                 cell.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-                cell.setPadding(dp(8), dp(8), dp(8), dp(8));
+                cell.setPadding(dp(4), dp(2), dp(4), dp(2));
+                if (grid && cellHeight > 0) cell.setMinimumHeight(dp(cellHeight));
                 icon = new ImageView(MainActivity.this);
                 icon.setLayoutParams(new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)));
                 cell.addView(icon);
