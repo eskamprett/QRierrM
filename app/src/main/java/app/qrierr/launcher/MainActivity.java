@@ -53,7 +53,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class MainActivity extends Activity {
-    private static final int ACCENT = Color.rgb(164, 116, 73);
+    private static int ACCENT = Color.rgb(164, 116, 73);
     private LauncherPrefs prefs;
     private AppLock appLock;
     private static final int WIDGET_HOST_ID = 2048;
@@ -318,21 +318,7 @@ public class MainActivity extends Activity {
             showSettings();
             return;
         }
-        if (requestCode == 4114) {
-            if (resultCode == RESULT_OK) {
-                boolean credentialsCleared = appLock.clearCredentials();
-                prefs.setSettingsLockEnabled(false);
-                settingsAuthenticated = false;
-                boolean flagsCleared = prefs.clearAllAppLocks();
-                if (credentialsCleared && flagsCleared) {
-                    showMessage(isIndonesian() ? "Kunci aplikasi dinonaktifkan melalui verifikasi Android." :
-                        "App Lock was disabled after Android verification.");
-                    render();
-                } else showMessage(isIndonesian() ? "Tidak dapat menghapus seluruh data kunci." :
-                    "Could not clear all App Lock data.");
-            } else showMessage(isIndonesian() ? "Verifikasi Android dibatalkan." : "Android verification was cancelled.");
-            return;
-        }
+        if (requestCode == 4114) { return; }
         if (requestCode == 4115) {
             String packageName = pendingUninstallPackage;
             pendingUninstallPackage = null;
@@ -568,6 +554,7 @@ public class MainActivity extends Activity {
     }
 
     private void render() {
+        try { ACCENT = Color.parseColor(prefs.iconBorderColor()); } catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
         showingSettings = false;
         showingAppManager = false;
         boolean dark = prefs.isDark();
@@ -748,9 +735,7 @@ public class MainActivity extends Activity {
                     drawerSortToggle = null;
                 }
                 render();
-                showMessage(temporaryHideAll
-                    ? (isIndonesian() ? "Semua aplikasi disembunyikan sementara." : "All apps are temporarily hidden.")
-                    : (isIndonesian() ? "Semua aplikasi dipulihkan." : "All apps are restored."));
+                // Silent triple-tap toggle: no toast or dialog.
             } else if (taps == 2) {
                 showingHiddenSimpleApps = !showingHiddenSimpleApps;
                 if (drawerOverlay != null) {
@@ -1337,11 +1322,10 @@ public class MainActivity extends Activity {
         pendingLockWallpaper = lockScreen;
         pendingLandscapeWallpaper = false;
         wallpaperPickerFromSettings = showingSettings;
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
         pick.setType("image/*");
-        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivityForResult(Intent.createChooser(pick, isIndonesian() ? "Pilih wallpaper dari Galeri" : "Choose wallpaper from Gallery"), PICK_WALLPAPER_REQUEST); }
         catch (Exception e) { pendingLockWallpaper = false; showMessage("No image picker is available."); }
     }
 
@@ -1359,11 +1343,10 @@ public class MainActivity extends Activity {
         pendingLockWallpaper = false;
         pendingLandscapeWallpaper = true;
         wallpaperPickerFromSettings = true;
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
         pick.setType("image/*");
-        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivityForResult(Intent.createChooser(pick, isIndonesian() ? "Pilih wallpaper dari Galeri" : "Choose wallpaper from Gallery"), PICK_WALLPAPER_REQUEST); }
         catch (Exception e) { pendingLandscapeWallpaper = false; showMessage("No image picker is available."); }
     }
 
@@ -2643,6 +2626,7 @@ public class MainActivity extends Activity {
         lockColumn.addView(clearLock, lockClearLp);
 
         {
+            if (LauncherPrefs.COMPLETE.equals(prefs.mode())) {
             addSettingsSection(wallpaperContent, isIndonesian() ? "WALLPAPER LANDSCAPE (COMPLETE MODE)" : "LANDSCAPE WALLPAPER (COMPLETE MODE)", page, ink, muted);
             ImageView landscapePreview = new ImageView(this);
             landscapePreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -2664,7 +2648,7 @@ public class MainActivity extends Activity {
                 showWallpaperSettings();
             });
 
-
+            }
         }
 
         TextView dimLabel = label((isIndonesian() ? "Dim wallpaper: " : "Dim wallpaper: ") + prefs.wallpaperDimOpacity() + "%", 14, true, ink);
@@ -3252,6 +3236,7 @@ public class MainActivity extends Activity {
     private final class WallpaperPositionPreview extends View {
         private final android.graphics.Bitmap bitmap;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Paint screenFramePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float offset;
         private float downX;
         private float downOffset;
@@ -3260,6 +3245,10 @@ public class MainActivity extends Activity {
             this.bitmap = bitmap;
             offset = Math.max(-1f, Math.min(1f, initialOffset));
             setBackgroundColor(Color.BLACK);
+            screenFramePaint.setStyle(Paint.Style.STROKE);
+            screenFramePaint.setStrokeWidth(Math.max(2f, getResources().getDisplayMetrics().density * 2f));
+            screenFramePaint.setColor(Color.WHITE);
+            screenFramePaint.setShadowLayer(5f, 0f, 0f, Color.BLACK);
         }
         float positionOffset() { return offset; }
         @Override protected void onDraw(Canvas canvas) {
@@ -3270,6 +3259,16 @@ public class MainActivity extends Activity {
             float left = (getWidth() - drawWidth) / 2f;
             if (drawWidth > getWidth()) left -= ((drawWidth - getWidth()) / 2f) * offset;
             canvas.drawBitmap(bitmap, null, new RectF(left, 0, left + drawWidth, getHeight()), paint);
+            // The outlined viewport represents the actual device screen proportions.
+            float screenRatio = getResources().getDisplayMetrics().widthPixels /
+                (float) Math.max(1, getResources().getDisplayMetrics().heightPixels);
+            float frameW = getWidth();
+            float frameH = frameW / Math.max(0.25f, screenRatio);
+            if (frameH > getHeight()) { frameH = getHeight(); frameW = frameH * screenRatio; }
+            float frameLeft = (getWidth() - frameW) / 2f;
+            float frameTop = (getHeight() - frameH) / 2f;
+            RectF screenFrame = new RectF(frameLeft + 2f, frameTop + 2f, frameLeft + frameW - 2f, frameTop + frameH - 2f);
+            canvas.drawRoundRect(screenFrame, 5f, 5f, screenFramePaint);
         }
         @Override public boolean onTouchEvent(android.view.MotionEvent event) {
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
@@ -3538,15 +3537,19 @@ public class MainActivity extends Activity {
         menu.setBackground(menuBg);
         menu.setContentDescription(isIndonesian() ? "Pengaturan" : "Settings");
         menu.setContentDescription(isIndonesian()
-            ? "Pengaturan. Ketuk tiga kali untuk pemulihan kunci melalui keamanan Android."
-            : "Settings. Triple tap for Android-verified App Lock recovery.");
+            ? "Pengaturan. Ketuk tiga kali untuk menonaktifkan semua kunci."
+            : "Settings. Triple tap to disable all locks.");
         menu.setOnClickListener(v -> {
             gearTapCount++;
             if (gearTapAction != null) gestureHandler.removeCallbacks(gearTapAction);
             if (gearTapCount >= 3) {
                 gearTapCount = 0;
                 gearTapAction = null;
-                requestDeviceCredential(4114, isIndonesian() ? "Pemulihan QRierrM" : "QRierrM recovery");
+                appLock.clearCredentials();
+                prefs.clearAllAppLocks();
+                prefs.setSettingsLockEnabled(false);
+                settingsAuthenticated = false;
+                showSettings();
             } else {
                 gearTapAction = () -> {
                     gearTapCount = 0;
@@ -4416,19 +4419,7 @@ public class MainActivity extends Activity {
             });
         addSettingsRow(content, "Ⅱ", "Freezer", "", surface, ink, muted, () -> showFreezerLimits());
         addSettingsSection(content, isIndonesian() ? "TAMPILAN GROUP" : "GROUP APPEARANCE", surface, ink, muted);
-        LinearLayout groupPreview = new LinearLayout(this);
-        groupPreview.setGravity(Gravity.CENTER);
-        groupPreview.setPadding(dp(12), dp(8), dp(12), dp(8));
-        groupPreview.setBackground(round(surface, 15));
-        String previewGroupName = prefs.folderNames().isEmpty()
-            ? (isIndonesian() ? "Contoh Group" : "Sample Group")
-            : new java.util.TreeSet<>(prefs.folderNames()).iterator().next();
-        View groupPreviewTile = folderIconView(previewGroupName, prefs.iconSizeDp(), ink);
-        groupPreviewTile.setOnClickListener(null);
-        groupPreviewTile.setOnLongClickListener(null);
-        groupPreviewTile.setOnDragListener(null);
-        groupPreview.addView(groupPreviewTile);
-        content.addView(groupPreview, new LinearLayout.LayoutParams(-1, dp(prefs.iconSizeDp() + 42)));
+        // Group icon preview removed from Settings as requested.
         boolean stackGroups = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false);
         addSettingsSection(content, isIndonesian() ? "PANDUAN" : "GUIDE", surface, ink, muted);
         addSettingsRow(content, "☷", isIndonesian() ? "Manual fitur QRierrM" : "QRierrM feature manual",
@@ -4471,7 +4462,7 @@ public class MainActivity extends Activity {
                 "Simple Mode: ketik nama aplikasi pada kolom pencarian di bagian atas. Daftar langsung tersaring; hapus teks untuk menampilkan semuanya.",
                 "Ketuk ikon Hide dua kali dalam jeda singkat untuk menampilkan daftar aplikasi yang disembunyikan. Ketuk dua kali lagi untuk kembali.",
                 "Ketuk ikon Hide tiga kali untuk menyembunyikan semua aplikasi sementara. Ketuk tiga kali lagi untuk memulihkan tampilan; status Hide permanen tiap aplikasi tidak berubah.",
-                "Ketuk ikon roda gigi di pojok kanan bawah tiga kali dengan cepat. Verifikasi keamanan Android akan muncul. Setelah berhasil, App Lock, seluruh kunci per aplikasi, dan Settings Lock dinonaktifkan.",
+                "Ketuk ikon roda gigi di pojok kanan bawah tiga kali dengan cepat untuk langsung menonaktifkan App Lock, seluruh kunci per aplikasi, dan Settings Lock tanpa verifikasi sistem.",
                 "Gunakan tombol Sort untuk mengubah urutan aplikasi. Tombol View mengganti Grid dan List. Sortir Terakhir Dibuka dapat memakai akses Usage Stats.",
                 "Buat group/folder melalui opsi aplikasi. Seret aplikasi ke group untuk menambahkannya. Gaya ikon group dapat diubah antara Grid dan Stack di pengaturan ikon.",
                 "Pilih gambar, geser posisi ke kiri/kanan untuk menyesuaikan layar, lalu tekan Confirm. Wallpaper warna solid dapat dipilih melalui pemilih warna.",
@@ -4484,7 +4475,7 @@ public class MainActivity extends Activity {
                 "Simple Mode: type an app name in the search field at the top. The list filters immediately; clear the text to show all apps.",
                 "Double tap the Hide icon quickly to reveal apps marked hidden. Double tap again to return to the normal list.",
                 "Triple tap Hide to temporarily hide every app. Triple tap again to restore the list; each app's permanent hidden state remains unchanged.",
-                "Quickly triple tap the Settings gear at the bottom-right. Android device verification appears. On success, App Lock, all per-app locks, and Settings Lock are disabled.",
+                "Quickly triple tap the Settings gear at the bottom-right to immediately disable App Lock, all per-app locks, and Settings Lock without a system authentication prompt.",
                 "Use Sort to change app ordering. View switches between Grid and List. Recently opened sorting can use Usage Stats access.",
                 "Create groups/folders from app options. Drag apps onto a group to add them. Change group icon style between Grid and Stack in icon settings.",
                 "Choose an image, drag it left/right to fit the screen, then press Confirm. Solid wallpaper colors are selected through the color picker.",
