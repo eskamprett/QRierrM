@@ -3532,6 +3532,23 @@ public class MainActivity extends Activity {
         final int solid = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
             .getInt("solid_wallpaper_color", Color.TRANSPARENT);
 
+        if (saved == null && solid != Color.TRANSPARENT) {
+            ColorDrawable base = new ColorDrawable(solid);
+            ColorDrawable shade = new ColorDrawable(Color.BLACK);
+            shade.setAlpha(dimOpacity * 255 / 100);
+            targetRoot.setBackground(new LayerDrawable(new Drawable[]{base, shade}));
+            targetRoot.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            return;
+        }
+        if (saved == null && targetRoot.getBackground() instanceof LayerDrawable) {
+            LayerDrawable current = (LayerDrawable) targetRoot.getBackground();
+            if (current.getNumberOfLayers() > 1 && current.getDrawable(1) instanceof ColorDrawable) {
+                current.getDrawable(1).setAlpha(dimOpacity * 255 / 100);
+                targetRoot.invalidate();
+                return;
+            }
+        }
+
         if (wallpaperLoadTask != null) wallpaperLoadTask.cancel(true);
         // Keep the current surface responsive while the wallpaper is decoded off the UI thread.
         if (saved != null) targetRoot.setBackgroundColor(background);
