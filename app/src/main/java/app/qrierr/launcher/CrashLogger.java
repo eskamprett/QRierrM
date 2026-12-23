@@ -118,11 +118,18 @@ final class CrashLogger {
             while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
             out.flush();
         }
-        DocumentFile[] reports = hiddenLogs.listFiles();
-        java.util.Arrays.sort(reports, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
-        int excess = reports.length - 20;
+        DocumentFile[] listed = hiddenLogs.listFiles();
+        if (listed == null || listed.length == 0) return;
+        java.util.List<DocumentFile> reports = new java.util.ArrayList<>();
+        for (DocumentFile report : listed) {
+            if (report != null && report.isFile() && report.getName() != null
+                    && report.getName().endsWith(".log")) reports.add(report);
+        }
+        reports.sort((a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+        int excess = reports.size() - 20;
         for (int i = 0; i < excess; i++) {
-            if (!reports[i].getName().equals(source.getName())) reports[i].delete();
+            DocumentFile report = reports.get(i);
+            if (!source.getName().equals(report.getName())) report.delete();
         }
     }
 }
