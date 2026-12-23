@@ -1462,7 +1462,7 @@ public class MainActivity extends Activity {
         ids.remove(String.valueOf(id));
         java.util.List<String> order = orderedWidgetIds(ids);
         if (!widgetPrefs.edit().putStringSet("ids", ids)
-                .putString("order", android.text.TextUtils.join("\\n", order))
+                .putString("order", android.text.TextUtils.join("\n", order))
                 .remove("width_" + id).remove("height_" + id).commit()) {
             showMessage(isIndonesian() ? "Widget tetap dipertahankan karena perubahan gagal disimpan." : "Widget was kept because removal could not be saved.");
             return;
