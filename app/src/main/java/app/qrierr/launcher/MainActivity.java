@@ -520,6 +520,47 @@ public class MainActivity extends Activity {
         return ordered;
     }
 
+    private int homePageFor(String packageName) {
+        return Math.max(0, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            .getInt("home_page_" + packageName, 0));
+    }
+
+    private int homePageCount() {
+        return Math.max(1, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            .getInt("home_page_count", 1));
+    }
+
+    private void addPackageToHomeAtPage(String packageName, int page) {
+        if (findApp(packageName) == null) return;
+        java.util.Set<String> pinned = homePackages();
+        java.util.List<String> order = orderedHomePackages();
+        pinned.add(packageName);
+        order.remove(packageName);
+        int safePage = Math.max(0, Math.min(24, page));
+        int insert = Math.min(order.size(), safePage * 12);
+        order.add(insert, packageName);
+        android.content.SharedPreferences prefsFile = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        boolean saved = prefsFile.edit().putInt("home_page_" + packageName, safePage)
+            .putInt("home_page_count", Math.max(homePageCount(), safePage + 1)).commit();
+        if (!saved || !saveWorkspaceState(pinned, order)) {
+            showMessage("Could not save the workspace shortcut.");
+            return;
+        }
+        render();
+    }
+
+    private void moveHomePackageToPage(String packageName, int page) {
+        if (!homePackages().contains(packageName)) {
+            addPackageToHomeAtPage(packageName, page);
+            return;
+        }
+        int safePage = Math.max(0, Math.min(24, page));
+        boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            .putInt("home_page_" + packageName, safePage)
+            .putInt("home_page_count", Math.max(homePageCount(), safePage + 1)).commit();
+        if (saved) render(); else showMessage("Could not save the workspace page.");
+    }
+
     private boolean saveHomePackageOrder(java.util.List<String> order) {
         return getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
             .putString("home_app_order", android.text.TextUtils.join("\n", order)).commit();
@@ -599,18 +640,21 @@ public class MainActivity extends Activity {
         pages.setOrientation(LinearLayout.HORIZONTAL);
         int pageWidth = getResources().getDisplayMetrics().widthPixels - dp(36);
         // Keep the three-page starter layout, then grow pages as shortcuts are added.
-        int pageCount = Math.max(1, (pinned.size() + 11) / 12);
+        int pageCount = homePageCount();
+        for (ResolveInfo app : pinned) pageCount = Math.max(pageCount, homePageFor(app.activityInfo.packageName) + 1);
         for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
+            final int targetPage = pageIndex;
             LinearLayout page = new LinearLayout(this);
             page.setOrientation(LinearLayout.VERTICAL);
             page.setPadding(dp(4), dp(8), dp(4), dp(64));
-            int start = pageIndex * 12;
-            int end = Math.min(pinned.size(), start + 12);
-            for (int index = start; index < end; index += 4) {
+            java.util.List<ResolveInfo> pageApps = new java.util.ArrayList<>();
+            for (ResolveInfo candidate : pinned)
+                if (homePageFor(candidate.activityInfo.packageName) == pageIndex) pageApps.add(candidate);
+            for (int index = 0; index < pageApps.size(); index += 4) {
                 LinearLayout row = new LinearLayout(this);
                 row.setGravity(Gravity.TOP);
-                for (int j = index; j < Math.min(end, index + 4); j++) {
-                    ResolveInfo app = pinned.get(j);
+                for (int j = index; j < Math.min(pageApps.size(), index + 4); j++) {
+                    ResolveInfo app = pageApps.get(j);
                     LinearLayout cell = new LinearLayout(this);
                     cell.setGravity(Gravity.CENTER);
                     cell.setOrientation(LinearLayout.VERTICAL);
@@ -651,6 +695,15 @@ public class MainActivity extends Activity {
                 }
                 page.addView(row, new LinearLayout.LayoutParams(-1, -2));
             }
+            page.setOnDragListener((target, event) -> {
+                if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
+                        && event.getClipData().getItemCount() > 0) {
+                    CharSequence value = event.getClipData().getItemAt(0).getText();
+                    if (value != null) moveHomePackageToPage(value.toString(), targetPage);
+                    return true;
+                }
+                return true;
+            });
             pages.addView(page, new LinearLayout.LayoutParams(pageWidth, -1));
         }
         pager.addView(pages);
