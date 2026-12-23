@@ -30,6 +30,7 @@ import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.text.InputType;
+import android.text.InputFilter;
 import android.widget.ArrayAdapter;
 import android.widget.GridView;
 import android.widget.HorizontalScrollView;
@@ -2247,7 +2248,10 @@ public class MainActivity extends Activity {
                 boolean valid = appLock.verify(pin);
                 java.util.Arrays.fill(pin, (char) 0);
                 if (!valid) { showMessage("Incorrect PIN."); return; }
-                prefs.setAppLocked(packageName, false);
+                if (!prefs.setAppLocked(packageName, false)) {
+                    showMessage("Could not save the App Lock change.");
+                    return;
+                }
                 showMessage("App Lock disabled for " + app.loadLabel(getPackageManager()) + ".");
             });
             return;
@@ -2258,7 +2262,10 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Set PIN", (d, w) -> setPinThenLock(app))
                 .setNegativeButton("Cancel", null).show();
         } else {
-            prefs.setAppLocked(packageName, true);
+            if (!prefs.setAppLocked(packageName, true)) {
+                showMessage("Could not enable App Lock for this application.");
+                return;
+            }
             appOptions(app);
         }
     }
@@ -2272,7 +2279,10 @@ public class MainActivity extends Activity {
             }
             try {
                 appLock.setPin(pin);
-                prefs.setAppLocked(app.activityInfo.packageName, true);
+                if (!prefs.setAppLocked(app.activityInfo.packageName, true)) {
+                    showMessage("PIN was saved, but App Lock could not be enabled.");
+                    return;
+                }
                 showMessage("App Lock enabled for " + app.loadLabel(getPackageManager()) + ".");
             } catch (Exception e) {
                 showMessage("Could not save PIN securely on this device.");
@@ -2286,6 +2296,7 @@ public class MainActivity extends Activity {
         EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(64)});
         input.setHint(hint);
         new AlertDialog.Builder(this).setTitle("QRierrM App Lock").setView(input)
             .setPositiveButton("Continue", (d, w) -> callback.onPin(input.getText().toString().toCharArray()))
