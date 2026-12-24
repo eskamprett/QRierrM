@@ -35,6 +35,14 @@ public class ThemeArchiveTest {
         File archive = new File(temporary.getRoot(), "sample" + ThemeArchive.EXTENSION);
 
         ThemeArchive.exportTheme(archive, "Sample", settings, mappings, media);
+        try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(new java.io.FileInputStream(archive))) {
+            boolean foundQrrierMetadata = false;
+            java.util.zip.ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                if ("theme.qrrier".equals(entry.getName())) foundQrrierMetadata = true;
+            }
+            assertTrue("Theme metadata must use the .qrrier format", foundQrrierMetadata);
+        }
         File destination = new File(temporary.getRoot(), "Imported");
         JSONObject manifest = ThemeArchive.importTheme(archive, destination);
 
