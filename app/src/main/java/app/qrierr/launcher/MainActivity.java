@@ -2876,7 +2876,7 @@ public class MainActivity extends Activity {
                     nameParams.leftMargin = dp(9);
                     row.addView(name, nameParams);
                     LinearLayout actions = new LinearLayout(MainActivity.this);
-                    actions.setOrientation(LinearLayout.VERTICAL);
+                    actions.setOrientation(LinearLayout.HORIZONTAL);
                     TextView change = label(isIndonesian() ? "Ganti" : "Change", 11, true, Color.WHITE);
                     change.setGravity(Gravity.CENTER);
                     change.setPadding(dp(8), dp(5), dp(8), dp(5));
@@ -2884,11 +2884,12 @@ public class MainActivity extends Activity {
                     TextView clear = label(isIndonesian() ? "Hapus" : "Clear", 11, true, muted);
                     clear.setGravity(Gravity.CENTER);
                     clear.setPadding(dp(8), dp(5), dp(8), dp(5));
-                    LinearLayout.LayoutParams clearParams = new LinearLayout.LayoutParams(-1, -2);
-                    clearParams.topMargin = dp(4);
-                    actions.addView(change);
+                    LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(34), 1f);
+                    actions.addView(change, actionParams);
+                    LinearLayout.LayoutParams clearParams = new LinearLayout.LayoutParams(0, dp(34), 1f);
+                    clearParams.leftMargin = dp(5);
                     actions.addView(clear, clearParams);
-                    row.addView(actions, new LinearLayout.LayoutParams(dp(76), -2));
+                    row.addView(actions, new LinearLayout.LayoutParams(dp(128), -2));
                     holder = new Object[]{icon, name, change, clear};
                     row.setTag(holder);
                 }
@@ -4271,12 +4272,7 @@ public class MainActivity extends Activity {
             else groupParams.leftMargin = groupParams.rightMargin = dp(3);
             dock.addView(group, groupParams);
         }
-        if (dock.getChildCount() == 0) {
-            TextView empty = label("＋", 20, true, Color.WHITE);
-            empty.setGravity(Gravity.CENTER);
-            empty.setContentDescription(isIndonesian() ? "Dock kosong" : "Empty Dock");
-            dock.addView(empty, new LinearLayout.LayoutParams(dp(42), dp(42)));
-        }
+
         View scroll;
         if (vertical) {
             ScrollView scrollView = new ScrollView(this);
@@ -4291,7 +4287,11 @@ public class MainActivity extends Activity {
             scrollView.addView(dock, new FrameLayout.LayoutParams(-2, -2));
             scroll = scrollView;
         }
-        scroll.setBackground(round(Color.argb(202, 7, 7, 7), 22));
+        int dockAlpha = prefs.dockSurfaceOpacity() * 255 / 100;
+        int dockColor = prefs.dockSurfaceColor();
+        if (!prefs.isDark()) dockAlpha = Math.min(dockAlpha, 145);
+        scroll.setBackground(round(Color.argb(dockAlpha, Color.red(dockColor),
+            Color.green(dockColor), Color.blue(dockColor)), 22));
         scroll.setOnDragListener((target, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP
                     && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
@@ -4374,11 +4374,12 @@ public class MainActivity extends Activity {
 
     private void openBorderImagePicker() {
         preserveSettingsOnNextResume = showingSettings || showingAppManager;
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.setType("image/png");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(intent, PICK_BORDER_IMAGE_REQUEST);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivityForResult(Intent.createChooser(intent,
+            isIndonesian() ? "Pilih border dari Galeri" : "Choose border from Gallery"), PICK_BORDER_IMAGE_REQUEST);
     }
 
     private void addBottomMenuButton() {
@@ -4416,7 +4417,8 @@ public class MainActivity extends Activity {
             }
         });
         bar.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        root.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (homeShell != null) homeShell.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        else root.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
     private void showActions() {
@@ -6800,12 +6802,12 @@ public class MainActivity extends Activity {
     private void chooseCustomIcon(ResolveInfo app) {
         preserveSettingsOnNextResume = showingSettings || showingAppManager;
         pendingCustomIconPackage = app.activityInfo.packageName;
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.setType("image/*");
         pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/png", "image/gif", "image/jpeg", "image/svg+xml"});
-        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        try { startActivityForResult(pick, PICK_CUSTOM_ICON_REQUEST); }
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivityForResult(Intent.createChooser(pick, isIndonesian() ? "Pilih ikon dari Galeri" : "Choose icon from Gallery"), PICK_CUSTOM_ICON_REQUEST); }
         catch (Exception e) { pendingCustomIconPackage = null; showMessage("No compatible image picker is available."); }
     }
 
