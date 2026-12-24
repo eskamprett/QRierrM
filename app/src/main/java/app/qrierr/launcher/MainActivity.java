@@ -5008,7 +5008,8 @@ public class MainActivity extends Activity {
             pixel.eraseColor(color);
             try {
                 if (Build.VERSION.SDK_INT >= 24) {
-                    manager.setBitmap(pixel, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
+                    manager.setBitmap(pixel, null, true,
+                        android.app.WallpaperManager.FLAG_SYSTEM | android.app.WallpaperManager.FLAG_LOCK);
                 } else {
                     manager.setBitmap(pixel);
                 }
@@ -5035,6 +5036,8 @@ public class MainActivity extends Activity {
             .apply();
         cachedWallpaperBitmapUri = null;
         cachedWallpaperBitmap = null;
+        if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
+        if (wallpaperLockPreview != null) bindWallpaperPreview(wallpaperLockPreview, true);
     }
 
     private void clearDeviceWallpaper(boolean lock) {
@@ -7187,7 +7190,6 @@ public class MainActivity extends Activity {
     }
 
     private String dockPositionLabel(String position) {
-        if ("top".equals(position)) return isIndonesian() ? "Atas" : "Top";
         if ("left".equals(position)) return isIndonesian() ? "Kiri" : "Left";
         if ("right".equals(position)) return isIndonesian() ? "Kanan" : "Right";
         return isIndonesian() ? "Bawah" : "Bottom";
