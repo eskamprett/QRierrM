@@ -348,6 +348,7 @@ public class MainActivity extends Activity {
             if (firstRun) promptSetDefaultLauncher();
         });
         modeDialog.show();
+        animateDialogEntrance(modeDialog);
         android.view.Window window = modeDialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawable(new ColorDrawable(dark ? Color.BLACK : Color.WHITE));
@@ -2867,7 +2868,17 @@ public class MainActivity extends Activity {
         });
         dialog.show();
         dialog.setCanceledOnTouchOutside(true);
+        animateDialogEntrance(dialog);
         if (anchor != null) positionDialogNearAnchor(dialog, anchor);
+    }
+
+    private void animateDialogEntrance(AlertDialog dialog) {
+        if (dialog == null || dialog.getWindow() == null) return;
+        View decor = dialog.getWindow().getDecorView();
+        decor.setAlpha(0f);
+        decor.setScaleX(0.96f);
+        decor.setScaleY(0.96f);
+        decor.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start();
     }
 
     private void positionDialogNearAnchor(AlertDialog dialog, View anchor) {
@@ -3739,6 +3750,7 @@ public class MainActivity extends Activity {
             .create();
         dialog.setCanceledOnTouchOutside(true);
         dialog.show();
+        animateDialogEntrance(dialog);
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
             dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440)),
@@ -3998,6 +4010,8 @@ public class MainActivity extends Activity {
         grid.addView(custom, customLp);
         custom.setOnClickListener(v -> showCustomWallpaperColorWheel(dialog));
         dialog.show();
+        dialog.setCanceledOnTouchOutside(true);
+        animateDialogEntrance(dialog);
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
             dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(48), dp(330)), -2);
@@ -4063,6 +4077,8 @@ public class MainActivity extends Activity {
             showWallpaperSettings();
         }));
         picker.show();
+        picker.setCanceledOnTouchOutside(true);
+        animateDialogEntrance(picker);
         if (picker.getWindow() != null) {
             picker.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
             picker.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(40), dp(360)), -2);
