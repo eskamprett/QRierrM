@@ -3014,7 +3014,15 @@ public class MainActivity extends Activity {
             public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                 dimLabel.setText("Dim wallpaper: " + value + "%");
                 prefs.setWallpaperDimOpacity(value);
-                applyWallpaper();
+                int solid = prefs.wallpaperSolidColor();
+                if (solid != Color.TRANSPARENT) {
+                    homePreview.setImageDrawable(null);
+                    homePreview.setBackgroundColor(dimWallpaperColor(solid, value));
+                } else {
+                    if (value > 0) homePreview.setColorFilter(Color.argb(value * 255 / 100, 0, 0, 0),
+                        android.graphics.PorterDuff.Mode.SRC_ATOP);
+                    else homePreview.clearColorFilter();
+                }
             }
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {}
@@ -3144,14 +3152,19 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { return null; }
     }
 
+    private int dimWallpaperColor(int color, int opacity) {
+        float factor = 1f - Math.max(0, Math.min(100, opacity)) / 100f;
+        return Color.rgb(Math.round(Color.red(color) * factor),
+            Math.round(Color.green(color) * factor), Math.round(Color.blue(color) * factor));
+    }
+
     private void bindWallpaperPreview(ImageView view, boolean lock) {
         final String saved = lock ? null : prefs.wallpaperUri();
         if (!lock && saved == null) {
-            int solid = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
-                .getInt("solid_wallpaper_color", Color.TRANSPARENT);
+            int solid = prefs.wallpaperSolidColor();
             if (solid != Color.TRANSPARENT) {
                 view.setImageDrawable(null);
-                view.setBackgroundColor(solid);
+                view.setBackgroundColor(dimWallpaperColor(solid, prefs.wallpaperDimOpacity()));
                 return;
             }
         }
@@ -3176,6 +3189,12 @@ public class MainActivity extends Activity {
             gestureHandler.post(() -> {
                 if (!isFinishing() && key.equals(view.getTag()) && result != null) {
                     view.setImageDrawable(result);
+                    if (!lock) {
+                        int dim = prefs.wallpaperDimOpacity();
+                        if (dim > 0) view.setColorFilter(Color.argb(dim * 255 / 100, 0, 0, 0),
+                            android.graphics.PorterDuff.Mode.SRC_ATOP);
+                        else view.clearColorFilter();
+                    }
                 }
             });
         });
