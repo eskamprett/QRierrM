@@ -3945,7 +3945,7 @@ public class MainActivity extends Activity {
                     applySystemHomeWallpaper(android.net.Uri.parse(prefs.wallpaperUri()),
                         wp.getFloat("wallpaper_position_x", 0f), wp.getFloat("wallpaper_position_y", 0f));
                 } else if (prefs.wallpaperSolidColor() != Color.TRANSPARENT) {
-                    applySystemSolidWallpaper(prefs.wallpaperSolidColor());
+                    applySystemSolidWallpaper(prefs.wallpaperSolidColor(), false);
                 } else {
                     clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_SYSTEM);
                 }
@@ -5023,6 +5023,10 @@ public class MainActivity extends Activity {
     }
 
     private void applySystemSolidWallpaper(int color) {
+        applySystemSolidWallpaper(color, true);
+    }
+
+    private void applySystemSolidWallpaper(int color, boolean includeLockScreen) {
         wallpaperExecutor.execute(() -> {
             android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
             // A small uniform bitmap is scaled by WallpaperManager across the complete
@@ -5032,8 +5036,9 @@ public class MainActivity extends Activity {
             pixel.eraseColor(color);
             try {
                 if (Build.VERSION.SDK_INT >= 24) {
-                    manager.setBitmap(pixel, null, true,
-                        android.app.WallpaperManager.FLAG_SYSTEM | android.app.WallpaperManager.FLAG_LOCK);
+                    int which = android.app.WallpaperManager.FLAG_SYSTEM;
+                    if (includeLockScreen) which |= android.app.WallpaperManager.FLAG_LOCK;
+                    manager.setBitmap(pixel, null, true, which);
                 } else {
                     manager.setBitmap(pixel);
                 }
