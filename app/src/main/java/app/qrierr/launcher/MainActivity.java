@@ -553,6 +553,7 @@ public class MainActivity extends Activity {
                     if (previous != null && !previous.equals(filename)) new File(directory, previous).delete();
                     pendingCustomIconPackage = null;
                     render();
+                    showCustomIconsScreen();
                 } catch (Exception e) {
                     pendingCustomIconPackage = null;
                     showMessage("Could not save theme icon: " + e.getMessage());
@@ -2749,6 +2750,122 @@ public class MainActivity extends Activity {
         android.content.ClipData data = android.content.ClipData.newPlainText("qrierr-package", app.activityInfo.packageName);
         if (Build.VERSION.SDK_INT >= 24) source.startDragAndDrop(data, new View.DragShadowBuilder(source), null, 0);
         else source.startDrag(data, new View.DragShadowBuilder(source), null, 0);
+    }
+
+    private void clearCustomIcon(String packageName) {
+        android.content.SharedPreferences iconPrefs = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE);
+        String filename = iconPrefs.getString(packageName, null);
+        if (!iconPrefs.edit().remove(packageName).commit()) {
+            showMessage(isIndonesian() ? "Ikon kustom tidak dapat dihapus." : "Could not clear the custom icon.");
+            return;
+        }
+        if (filename != null) {
+            File directory = new File(getFilesDir(), "theme-icons");
+            try {
+                File asset = new File(directory, filename);
+                if (asset.getCanonicalFile().getParentFile().equals(directory.getCanonicalFile())) asset.delete();
+            } catch (Exception error) {
+                android.util.Log.w("QRierrM", "Could not remove unused custom icon.", error);
+            }
+        }
+        appIconCache.clear();
+        render();
+        showCustomIconsScreen();
+    }
+
+    private void showCustomIconsScreen() {
+        loadApps();
+        showingSettings = true;
+        showingAppManager = false;
+        settingsSubpage = "customicons";
+        int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int surface = prefs.isDark() ? Color.rgb(39,35,31) : Color.WHITE;
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(14), dp(16), dp(10));
+        root.setBackgroundColor(page);
+        screenRoot = new FrameLayout(this);
+        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(screenRoot);
+        TextView header = label("‹      " + (isIndonesian() ? "Ikon Kustom" : "Custom Icon"), 22, true, ink);
+        header.setPadding(0, 0, 0, dp(10));
+        header.setOnClickListener(v -> showSettings());
+        root.addView(header);
+        TextView explanation = label(isIndonesian()
+            ? "Ubah ikon setiap aplikasi secara terpisah. Ikon kustom berlaku di Simple Mode dan Complete Mode."
+            : "Replace each app icon individually. Custom icons work in Simple Mode and Complete Mode.",
+            12, false, muted);
+        explanation.setPadding(dp(4), 0, dp(4), dp(10));
+        root.addView(explanation);
+        ListView list = new ListView(this);
+        list.setDivider(new ColorDrawable(Color.TRANSPARENT));
+        list.setDividerHeight(dp(5));
+        list.setCacheColorHint(Color.TRANSPARENT);
+        list.setScrollingCacheEnabled(false);
+        list.setSmoothScrollbarEnabled(true);
+        BaseAdapter adapter = new BaseAdapter() {
+            public int getCount() { return apps.size(); }
+            public Object getItem(int position) { return apps.get(position); }
+            public long getItemId(int position) {
+                return apps.get(position).activityInfo.packageName.hashCode() & 0xffffffffL;
+            }
+            public boolean hasStableIds() { return true; }
+            public View getView(int position, View recycled, ViewGroup parent) {
+                ResolveInfo app = apps.get(position);
+                String packageName = app.activityInfo.packageName;
+                LinearLayout row;
+                Object[] holder;
+                if (recycled instanceof LinearLayout && ((LinearLayout)recycled).getTag() instanceof Object[]) {
+                    row = (LinearLayout)recycled;
+                    holder = (Object[])row.getTag();
+                } else {
+                    row = new LinearLayout(MainActivity.this);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(dp(9), dp(8), dp(8), dp(8));
+                    row.setBackground(round(surface, 13));
+                    ImageView icon = new ImageView(MainActivity.this);
+                    row.addView(icon, new LinearLayout.LayoutParams(dp(42), dp(42)));
+                    TextView name = label("", 13, true, ink);
+                    name.setMaxLines(2);
+                    LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
+                    nameParams.leftMargin = dp(9);
+                    row.addView(name, nameParams);
+                    LinearLayout actions = new LinearLayout(MainActivity.this);
+                    actions.setOrientation(LinearLayout.VERTICAL);
+                    TextView change = label(isIndonesian() ? "Ganti" : "Change", 11, true, Color.WHITE);
+                    change.setGravity(Gravity.CENTER);
+                    change.setPadding(dp(8), dp(5), dp(8), dp(5));
+                    change.setBackground(round(ACCENT, 8));
+                    TextView clear = label(isIndonesian() ? "Hapus" : "Clear", 11, true, muted);
+                    clear.setGravity(Gravity.CENTER);
+                    clear.setPadding(dp(8), dp(5), dp(8), dp(5));
+                    LinearLayout.LayoutParams clearParams = new LinearLayout.LayoutParams(-1, -2);
+                    clearParams.topMargin = dp(4);
+                    actions.addView(change);
+                    actions.addView(clear, clearParams);
+                    row.addView(actions, new LinearLayout.LayoutParams(dp(76), -2));
+                    holder = new Object[]{icon, name, change, clear};
+                    row.setTag(holder);
+                }
+                ImageView icon = (ImageView)holder[0];
+                TextView name = (TextView)holder[1];
+                TextView change = (TextView)holder[2];
+                TextView clear = (TextView)holder[3];
+                bindAppIcon(icon, app, 42);
+                name.setText(appLabel(app));
+                boolean customized = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE)
+                    .contains(packageName);
+                clear.setEnabled(customized);
+                clear.setAlpha(customized ? 1f : 0.38f);
+                change.setOnClickListener(v -> chooseCustomIcon(app));
+                clear.setOnClickListener(v -> { if (customized) clearCustomIcon(packageName); });
+                return row;
+            }
+        };
+        list.setAdapter(adapter);
+        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
 
     private void showIconSettings() {
