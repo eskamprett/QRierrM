@@ -110,6 +110,7 @@ public class MainActivity extends Activity {
     private boolean pendingLandscapeWallpaper;
     private boolean wallpaperPickerFromSettings;
     private AlertDialog appOptionsDialog;
+    private AlertDialog folderDialog;
     private final Runnable refreshPackagesRunnable = () -> {
         if (hasWindowFocus() && !showingSettings && !showingAppManager && !isFinishing()) render();
     };
@@ -1013,7 +1014,7 @@ public class MainActivity extends Activity {
                 View group = folderIconView((String)item, iconSize, textColor);
                 if (grid) group.setLayoutParams(new GridView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(cellHeight > 0 ? cellHeight : iconSize + 30)));
-                else group.setLayoutParams(new AbsListView.LayoutParams(-1, dp(Math.max(64, iconSize + 18))));
+                else group.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, dp(Math.max(64, iconSize + 18))));
                 return group;
             }
             ResolveInfo app = (ResolveInfo)item;
@@ -2435,33 +2436,88 @@ public class MainActivity extends Activity {
             ResolveInfo app = findApp(packageName);
             if (app != null) members.add(app);
         }
-        Collections.sort(members, Comparator.comparing(a -> a.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT)));
-        ListView list = new ListView(this);
-        String[] labels = new String[members.size()];
-        for (int i = 0; i < members.size(); i++) labels[i] = members.get(i).loadLabel(getPackageManager()).toString();
-        list.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels));
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(folder).setView(list)
-            .setNeutralButton(isIndonesian() ? "Opsi Group" : "Group options", (d, w) -> showFolderActions(folder))
-            .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).create();
-        list.setOnItemClickListener((parent, view, position, id) -> launch(members.get(position)));
-        list.setOnItemLongClickListener((parent, view, position, id) -> {
-            ResolveInfo selected = members.get(position);
-            new AlertDialog.Builder(this).setTitle(selected.loadLabel(getPackageManager()))
-                .setItems(new String[]{isIndonesian() ? "Buka" : "Open", isIndonesian() ? "Keluarkan dari folder" : "Remove from folder", isIndonesian() ? "Opsi aplikasi" : "App options"}, (d, which) -> {
-                    if (which == 0) launch(selected);
-                    else if (which == 1) {
-                        if (!prefs.setFolderFor(selected.activityInfo.packageName, "")) {
-                            showMessage("Could not remove the app from its folder.");
-                            return;
-                        }
-                        render();
-                    }
-                    else appOptions(selected);
-                }).show();
-            return true;
+        Collections.sort(members, Comparator.comparing(a -> appLabel(a).toLowerCase(Locale.ROOT)));
+        int count = members.size();
+        int columns = count <= 1 ? 1 : count <= 4 ? 2 : (int)Math.ceil(Math.sqrt(count));
+        int iconSize = Math.max(48, Math.min(76, prefs.iconSizeDp()));
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(14), dp(12), dp(14), dp(12));
+        content.setBackground(round(Color.argb(232, 8, 8, 8), 22));
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = label(folder, 18, true, Color.WHITE);
+        header.addView(title, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        TextView options = label("⋮", 24, true, Color.WHITE);
+        options.setGravity(Gravity.CENTER);
+        options.setContentDescription(isIndonesian() ? "Opsi Group" : "Group options");
+        header.addView(options, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        content.addView(header);
+        GridView grid = new GridView(this);
+        grid.setNumColumns(columns);
+        grid.setHorizontalSpacing(dp(8));
+        grid.setVerticalSpacing(dp(8));
+        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        grid.setSelector(android.R.color.transparent);
+        grid.setVerticalScrollBarEnabled(false);
+        grid.setAdapter(new BaseAdapter() {
+            public int getCount() { return members.size(); }
+            public Object getItem(int position) { return members.get(position); }
+            public long getItemId(int position) { return members.get(position).activityInfo.packageName.hashCode() & 0xffffffffL; }
+            public View getView(int position, View recycled, ViewGroup parent) {
+                ResolveInfo app = members.get(position);
+                LinearLayout cell;
+                ImageView icon;
+                TextView name;
+                if (recycled instanceof LinearLayout && recycled.getTag() instanceof AppRowHolder) {
+                    cell = (LinearLayout)recycled;
+                    AppRowHolder holder = (AppRowHolder)cell.getTag();
+                    icon = holder.icon;
+                    name = holder.name;
+                } else {
+                    cell = new LinearLayout(MainActivity.this);
+                    cell.setOrientation(LinearLayout.VERTICAL);
+                    cell.setGravity(Gravity.CENTER);
+                    cell.setPadding(dp(4), dp(7), dp(4), dp(7));
+                    icon = new ImageView(MainActivity.this);
+                    cell.addView(icon, new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)));
+                    name = label("", 12, false, Color.WHITE);
+                    name.setGravity(Gravity.CENTER);
+                    name.setMaxLines(2);
+                    LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(-1, -2);
+                    nameLp.topMargin = dp(5);
+                    cell.addView(name, nameLp);
+                    cell.setTag(new AppRowHolder(icon, name));
+                }
+                bindAppIcon(icon, app, iconSize);
+                name.setText(appLabel(app));
+                cell.setBackground(round(Color.argb(105, 255, 255, 255), 13));
+                cell.setOnClickListener(v -> {
+                    if (folderDialog != null) folderDialog.dismiss();
+                    launch(app);
+                });
+                cell.setOnLongClickListener(v -> { if (folderDialog != null) folderDialog.dismiss(); appOptions(app); return true; });
+                return cell;
+            }
         });
-        dialog.show();
+        content.addView(grid, new LinearLayout.LayoutParams(-1, dp(Math.max(96,
+            ((count + columns - 1) / columns) * (iconSize + 54)))));
+        folderDialog = new AlertDialog.Builder(this).setView(content).create();
+        options.setOnClickListener(v -> {
+            if (folderDialog != null) folderDialog.dismiss();
+            showFolderActions(folder);
+        });
+        folderDialog.setCanceledOnTouchOutside(true);
+        folderDialog.show();
+        if (folderDialog.getWindow() != null) {
+            folderDialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            folderDialog.getWindow().setLayout(
+                Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(380)),
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+            folderDialog.getWindow().setGravity(Gravity.CENTER);
+        }
     }
+
 
     private void showFolderActions(String folder) {
         boolean docked = prefs.dockFolders().contains(folder);
