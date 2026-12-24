@@ -4868,7 +4868,7 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
-        TextView header = label("‹      Theme Organizer", 22, true, ink);
+        TextView header = label("‹      Theme Manager", 22, true, ink);
         header.setPadding(0, 0, 0, dp(10));
         header.setOnClickListener(v -> showSettings());
         root.addView(header);
@@ -4904,10 +4904,9 @@ public class MainActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER);
         actions.setPadding(0, dp(8), 0, dp(2));
-        TextView export = label(isIndonesian() ? "Export" : "Export", 13, true, Color.WHITE);
-        TextView save = label(isIndonesian() ? "Save" : "Save", 13, true, Color.WHITE);
-        TextView importTheme = label(isIndonesian() ? "Import" : "Import", 13, true, Color.WHITE);
-        for (TextView button : new TextView[]{export, save, importTheme}) {
+        TextView save = label(isIndonesian() ? "Simpan" : "Save", 13, true, Color.WHITE);
+        TextView importTheme = label("Import", 13, true, Color.WHITE);
+        for (TextView button : new TextView[]{save, importTheme}) {
             button.setGravity(Gravity.CENTER);
             button.setBackground(round(ACCENT, 12));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1f);
@@ -4915,7 +4914,6 @@ public class MainActivity extends Activity {
             lp.rightMargin = dp(4);
             actions.addView(button, lp);
         }
-        export.setOnClickListener(v -> exportSelectedTheme());
         save.setOnClickListener(v -> promptThemeExportName());
         importTheme.setOnClickListener(v -> startThemeImportPicker());
         root.addView(actions);
@@ -5009,6 +5007,16 @@ public class MainActivity extends Activity {
         if (selected) cardBackground.setStroke(dp(2), ACCENT);
         card.setBackground(cardBackground);
         card.addView(preview, new LinearLayout.LayoutParams(-1, dp(116)));
+        if (selected) {
+            TextView inUse = label("In Use", 10, true, Color.WHITE);
+            inUse.setGravity(Gravity.CENTER);
+            inUse.setPadding(dp(8), dp(4), dp(8), dp(4));
+            inUse.setBackground(round(ACCENT, 8));
+            FrameLayout.LayoutParams inUseParams = new FrameLayout.LayoutParams(-2, -2, Gravity.LEFT | Gravity.TOP);
+            inUseParams.leftMargin = dp(5);
+            inUseParams.topMargin = dp(5);
+            preview.addView(inUse, inUseParams);
+        }
         TextView title = label(name, 12, true, ink);
         title.setGravity(Gravity.CENTER);
         title.setMaxLines(2);
@@ -5766,6 +5774,56 @@ public class MainActivity extends Activity {
         return isIndonesian() ? "Bawah" : "Bottom";
     }
 
+    private void showDockSearchAppearance() {
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(35,31,27);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(8), dp(16), dp(8));
+        int[] colors = {0xFF070707,0xFF202020,0xFF3A302A,0xFF5A3828,0xFF315B3D,0xFF285A86,0xFF394A9A,0xFF72519A,0xFFFFFFFF};
+        String[] names = {"Black","Graphite","Charcoal","Brown","Forest","Ocean","Cobalt","Violet","White"};
+        addSurfaceControls(panel, true, ink, colors, names);
+        addSurfaceControls(panel, false, ink, colors, names);
+        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Tampilan Dock & Search" : "Dock & Search Appearance")
+            .setView(panel).setPositiveButton(isIndonesian() ? "Selesai" : "Done", null).show();
+    }
+
+    private void addSurfaceControls(LinearLayout panel, boolean dock, int ink, int[] colors, String[] names) {
+        TextView title = label(dock ? "Dock" : "Search", 15, true, ink);
+        title.setPadding(0, dp(10), 0, dp(4));
+        panel.addView(title);
+        View swatch = new View(this);
+        int current = dock ? prefs.dockSurfaceColor() : prefs.searchSurfaceColor();
+        swatch.setBackground(round(current, 10));
+        panel.addView(swatch, new LinearLayout.LayoutParams(-1, dp(30)));
+        TextView colorButton = label(isIndonesian() ? "Warna" : "Color", 13, true, ACCENT);
+        panel.addView(colorButton);
+        colorButton.setOnClickListener(v -> new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Pilih warna" : "Choose color")
+            .setItems(names, (dialog, which) -> {
+                if (dock) prefs.setDockSurfaceColor(colors[which]); else prefs.setSearchSurfaceColor(colors[which]);
+                swatch.setBackground(round(colors[which], 10));
+            }).show());
+        int opacity = dock ? prefs.dockSurfaceOpacity() : prefs.searchSurfaceOpacity();
+        TextView opacityLabel = label((isIndonesian() ? "Transparansi: " : "Opacity: ") + opacity + "%", 13, false, ink);
+        panel.addView(opacityLabel);
+        SeekBar slider = new SeekBar(this);
+        tintSeekBar(slider);
+        slider.setMax(100);
+        slider.setProgress(opacity);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                opacityLabel.setText((isIndonesian() ? "Transparansi: " : "Opacity: ") + value + "%");
+                int color = dock ? prefs.dockSurfaceColor() : prefs.searchSurfaceColor();
+                swatch.setBackground(round(Color.argb(value * 255 / 100, Color.red(color),
+                    Color.green(color), Color.blue(color)), 10));
+                if (dock) prefs.setDockSurfaceOpacity(value); else prefs.setSearchSurfaceOpacity(value);
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        panel.addView(slider);
+    }
+
     private void showDockPositionPicker() {
         String[] labels = isIndonesian()
             ? new String[]{"Bawah", "Atas", "Kiri", "Kanan"}
@@ -5842,6 +5900,9 @@ public class MainActivity extends Activity {
         addModeSelector(content, surface, ink, muted);
         addSettingsRow(content, "▤", isIndonesian() ? "Posisi Dock" : "Dock Position",
             dockPositionLabel(prefs.dockPosition()), surface, ink, muted, () -> showDockPositionPicker());
+        addSettingsRow(content, "◧", isIndonesian() ? "Tampilan Dock & Search" : "Dock & Search Appearance",
+            isIndonesian() ? "Warna dan transparansi terpisah" : "Independent color and opacity",
+            surface, ink, muted, () -> showDockSearchAppearance());
         addSettingsRow(content, "⌂", isIndonesian() ? "Launcher default" : "Default Launcher",
             "",
             surface, ink, muted, () -> {
@@ -5871,10 +5932,10 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams appearanceParams = new LinearLayout.LayoutParams(-1, -2);
         appearanceParams.bottomMargin = dp(8);
         content.addView(appearanceMode, appearanceParams);
-        addSettingsRow(content, "▧", "Wallpaper", "", surface, ink, muted, () -> showWallpaperSettings());
-        addSettingsRow(content, "✦", isIndonesian() ? "Ikon Kustom" : "Custom Icon", "",
+        addSettingsRow(content, "▧", "Wallpaper Manager", "", surface, ink, muted, () -> showWallpaperSettings());
+        addSettingsRow(content, "✦", "Icon Manager", "",
             surface, ink, muted, () -> showCustomIconsScreen());
-        addSettingsRow(content, "▣", "Theme Organizer", "",
+        addSettingsRow(content, "▣", "Theme Manager", "",
             surface, ink, muted, () -> showThemeOrganizer());
         addSettingsSection(content, isIndonesian() ? "UKURAN & GAYA IKON" : "ICON SIZE & STYLE", surface, ink, muted);
         TextView iconSizeLabel = label((isIndonesian() ? "Ukuran ikon " : "Icon Size ") + prefs.iconSizeDp() + " dp", 13, true, ink);
