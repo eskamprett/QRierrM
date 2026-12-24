@@ -275,7 +275,11 @@ public class MainActivity extends Activity {
             showFreezerLimits();
             if (shizukuHelp) gestureHandler.post(this::showShizukuSetupHelp);
             if (freezePackage != null && !freezePackage.isEmpty())
-                gestureHandler.post(() -> openFreezeControls(findApp(freezePackage)));
+                gestureHandler.post(() -> {
+                    ResolveInfo target = findApp(freezePackage);
+                    if (target != null) openFreezeControls(target);
+                    else showMessage(isIndonesian() ? "Aplikasi tidak ditemukan." : "Application was not found.");
+                });
         } else if (state != null && state.getBoolean("restore_settings_after_theme_change", false)) {
             showSettings();
         }
@@ -505,7 +509,11 @@ public class MainActivity extends Activity {
             showFreezerLimits();
             if (shizukuHelp) gestureHandler.post(this::showShizukuSetupHelp);
             if (freezePackage != null && !freezePackage.isEmpty())
-                gestureHandler.post(() -> openFreezeControls(findApp(freezePackage)));
+                gestureHandler.post(() -> {
+                    ResolveInfo target = findApp(freezePackage);
+                    if (target != null) openFreezeControls(target);
+                    else showMessage(isIndonesian() ? "Aplikasi tidak ditemukan." : "Application was not found.");
+                });
             return;
         }
         if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
@@ -3861,6 +3869,11 @@ public class MainActivity extends Activity {
             wallpaperContent.addView(clearLandscape, clearLandscapeParams);
             clearLandscape.setOnClickListener(v -> {
                 prefs.setLandscapeWallpaperUri(null);
+                getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                    .remove("landscape_wallpaper_position_x")
+                    .remove("landscape_wallpaper_position_y")
+                    .apply();
+                landscapeWallpaperGeneration++;
                 cachedLandscapeWallpaperUri = null;
                 cachedLandscapeWallpaperBitmap = null;
                 showWallpaperSettings();
@@ -7854,7 +7867,25 @@ public class MainActivity extends Activity {
         });
     }
 
+    private String titleCaseMenuLabel(String value) {
+        if (value == null || value.isEmpty()) return value;
+        StringBuilder result = new StringBuilder(value.length());
+        boolean capitalize = true;
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (Character.isLetter(ch)) {
+                result.append(capitalize ? Character.toUpperCase(ch) : ch);
+                capitalize = false;
+            } else {
+                result.append(ch);
+                capitalize = Character.isWhitespace(ch) || ch == '/' || ch == '&';
+            }
+        }
+        return result.toString();
+    }
+
     private TextView addSettingsRow(LinearLayout parent, String icon, String title, String summary, int surface, int ink, int muted, Runnable action) {
+        title = titleCaseMenuLabel(title);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(14), dp(11), dp(12), dp(11));
