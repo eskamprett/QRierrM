@@ -4985,6 +4985,12 @@ public class MainActivity extends Activity {
                 android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
                 if (Build.VERSION.SDK_INT >= 24) manager.clear(which);
                 else manager.clear();
+                gestureHandler.post(() -> {
+                    if (isFinishing()) return;
+                    if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
+                    if (wallpaperLockPreview != null && which == android.app.WallpaperManager.FLAG_LOCK)
+                        bindWallpaperPreview(wallpaperLockPreview, true);
+                });
             } catch (Exception error) {
                 android.util.Log.w("QRierrM", "System wallpaper clear failed.", error);
             }
@@ -5014,13 +5020,10 @@ public class MainActivity extends Activity {
     private void applySystemSolidWallpaper(int color) {
         wallpaperExecutor.execute(() -> {
             android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
-            android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
-            int width = Math.max(metrics.widthPixels, manager.getDesiredMinimumWidth());
-            int height = Math.max(metrics.heightPixels, manager.getDesiredMinimumHeight());
-            width = Math.max(1, Math.min(2048, width));
-            height = Math.max(1, Math.min(4096, height));
+            // A small uniform bitmap is scaled by WallpaperManager across the complete
+            // system wallpaper surface without allocating a large full-screen bitmap.
             android.graphics.Bitmap pixel = android.graphics.Bitmap.createBitmap(
-                width, height, android.graphics.Bitmap.Config.ARGB_8888);
+                64, 64, android.graphics.Bitmap.Config.ARGB_8888);
             pixel.eraseColor(color);
             try {
                 if (Build.VERSION.SDK_INT >= 24) {
