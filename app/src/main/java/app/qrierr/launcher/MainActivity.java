@@ -4866,8 +4866,8 @@ public class MainActivity extends Activity {
             params.rightMargin = dp(8);
         } else {
             params = new LinearLayout.LayoutParams(-1, -2);
-            params.leftMargin = dp(2);
-            params.rightMargin = dp(2);
+            params.leftMargin = dp(18);
+            params.rightMargin = dp(18);
             params.topMargin = dp(6);
             params.bottomMargin = "bottom".equals(position) ? dp(30) : dp(2);
         }
