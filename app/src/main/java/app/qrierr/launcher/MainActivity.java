@@ -957,7 +957,7 @@ public class MainActivity extends Activity {
         title.setMaxLines(1);
         tile.addView(title, new LinearLayout.LayoutParams(dp(sizeDp + 12), -2));
         tile.setOnClickListener(v -> openFolder(folder, tile));
-        tile.setOnLongClickListener(v -> { showFolderActions(folder); return true; });
+        tile.setOnLongClickListener(v -> { showFolderActions(folder, tile); return true; });
         tile.setOnDragListener((v, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                     && event.getClipData().getItemCount() > 0) {
@@ -2739,7 +2739,9 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void addToFolder(ResolveInfo app) {
+    private void addToFolder(ResolveInfo app) { addToFolder(app, null); }
+
+    private void addToFolder(ResolveInfo app, View anchor) {
         java.util.List<String> names = new ArrayList<>(prefs.folderNames());
         Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
         String[] choices = new String[names.size() + 1];
@@ -2749,7 +2751,7 @@ public class MainActivity extends Activity {
             choices, -1, which -> {
                 if (which == 0) createFolderFor(app);
                 else if (assignPackagesToFolder(names.get(which - 1), app.activityInfo.packageName)) render();
-            });
+            }, anchor);
     }
 
     private void createFolderFor(ResolveInfo app) {
@@ -2867,7 +2869,9 @@ public class MainActivity extends Activity {
     }
 
 
-    private void showFolderActions(String folder) {
+    private void showFolderActions(String folder) { showFolderActions(folder, null); }
+
+    private void showFolderActions(String folder, View anchor) {
         boolean docked = prefs.dockFolders().contains(folder);
         String[] actions = new String[]{
             docked ? (isIndonesian() ? "Hapus dari Dock" : "Remove from Dock") : (isIndonesian() ? "Tambahkan ke Dock" : "Add to Dock"),
@@ -2911,7 +2915,7 @@ public class MainActivity extends Activity {
                 }
                 render();
             }
-        });
+        }, anchor);
     }
 
     private String uniqueFolderName(String base) {
@@ -7211,10 +7215,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void appOptions(ResolveInfo app, View anchor) {
-        appOptions(app);
-        if (anchor != null && appOptionsDialog != null) positionDialogBesideAnchor(appOptionsDialog, anchor);
-    }
+    private void appOptions(ResolveInfo app) { appOptions(app, null); }
 
     private void positionDialogBesideAnchor(AlertDialog dialog, View anchor) {
         if (dialog == null || anchor == null) return;
@@ -7241,7 +7242,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void appOptions(ResolveInfo app) {
+    private void appOptions(ResolveInfo app, View anchor) {
         String packageName = app.activityInfo.packageName;
         boolean fullMode = !LauncherPrefs.SIMPLE.equals(prefs.mode());
         java.util.List<String> actions = new ArrayList<>();
@@ -7255,7 +7256,7 @@ public class MainActivity extends Activity {
         actions.add(isIndonesian() ? "Tambahkan ke Dock" : "Add to Dock");
         handlers.add(() -> addToDock(packageName));
         actions.add(isIndonesian() ? "Tambahkan ke Group" : "Add to Group");
-        handlers.add(() -> addToFolder(app));
+        handlers.add(() -> addToFolder(app, anchor));
         actions.add(prefs.isHidden(packageName)
             ? (isIndonesian() ? "Tampilkan" : "Unhide")
             : (isIndonesian() ? "Hide" : "Hide"));
@@ -7316,6 +7317,7 @@ public class MainActivity extends Activity {
         });
         appOptionsDialog.show();
         appOptionsDialog.setCanceledOnTouchOutside(true);
+        if (anchor != null) positionDialogBesideAnchor(appOptionsDialog, anchor);
     }
 
     private void launch(ResolveInfo app) {
