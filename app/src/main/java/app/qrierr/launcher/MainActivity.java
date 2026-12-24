@@ -5624,6 +5624,9 @@ public class MainActivity extends Activity {
     }
 
     private void showFeatureManual() {
+        showingSettings = true;
+        showingAppManager = false;
+        settingsSubpage = "manual";
         boolean dark = prefs.isDark();
         int page = dark ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
         int surface = dark ? Color.rgb(39,35,31) : Color.WHITE;
@@ -5956,7 +5959,7 @@ public class MainActivity extends Activity {
         panel.addView(hex);
         bindHexToWheel(hex, wheel, preview, selectedChip);
         AlertDialog dialog = new AlertDialog.Builder(this)
-            .setTitle(isIndonesian() ? "Pilih warna aksen global" : "Choose global accent color")
+            .setTitle(isIndonesian() ? "Pilih warna aksen global" : "Choose Global Accent Color")
             .setView(panel)
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
             .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", null).create();
@@ -6455,7 +6458,7 @@ public class MainActivity extends Activity {
         input.setSingleLine(true);
         input.setHint("#A47449");
         input.setText(prefs.iconBorderColor());
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Warna aksen global (HEX)" : "Global accent color (HEX)").setView(input)
+        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Warna aksen global (HEX)" : "Global Accent Color (HEX)").setView(input)
             .setPositiveButton("Apply", (d, w) -> {
                 String value = input.getText().toString().trim();
                 try {
