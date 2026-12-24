@@ -99,6 +99,12 @@ public final class CommandTerminalActivity extends Activity {
         mode.setPadding(dp(8), dp(5), dp(8), dp(5));
         mode.setBackground(shape(PANEL, 8));
         header.addView(mode);
+        TextView commandGuide = text("☷", 21, ACCENT, true);
+        commandGuide.setGravity(Gravity.CENTER);
+        commandGuide.setContentDescription("Command list and Freeze setup");
+        commandGuide.setPadding(dp(12), dp(5), dp(4), dp(5));
+        header.addView(commandGuide, new LinearLayout.LayoutParams(dp(46), dp(44)));
+        commandGuide.setOnClickListener(v -> showCommandGuide());
         page.addView(header);
 
         pathLabel = text(workingDirectory.getAbsolutePath(), 10, MUTED, false);
@@ -111,8 +117,11 @@ public final class CommandTerminalActivity extends Activity {
         output = text("", 12, FG, false);
         output.setTypeface(Typeface.MONOSPACE);
         output.setTextIsSelectable(true);
+        output.setFocusable(true);
         output.setPadding(dp(10), dp(10), dp(10), dp(10));
         output.setBackground(shape(PANEL, 9));
+        output.setOnClickListener(v -> focusCommandInput());
+        outputScroll.setOnClickListener(v -> focusCommandInput());
         outputScroll.addView(output, new ScrollView.LayoutParams(-1, -2));
         page.addView(outputScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
@@ -156,13 +165,13 @@ public final class CommandTerminalActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         for (String key : keys) {
             Button b = button(key);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(38));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(44));
             lp.rightMargin = dp(4);
             row.addView(b, lp);
             b.setOnClickListener(v -> handleKey(key));
         }
         horizontal.addView(row);
-        page.addView(horizontal, new LinearLayout.LayoutParams(-1, dp(42)));
+        page.addView(horizontal, new LinearLayout.LayoutParams(-1, dp(48)));
     }
 
     private void handleKey(String key) {
@@ -314,18 +323,23 @@ public final class CommandTerminalActivity extends Activity {
         append("\n" + workingDirectory.getAbsolutePath() + " $ " + command + "\n");
         if ("clear".equals(command)) { output.setText(""); promptAgain(); return; }
         if ("exit".equals(command)) { finish(); return; }
-        if ("freezer".equals(command) || "freeze".equals(command)) {
+        if ("freezer".equals(command) || "freeze".equals(command)
+                || command.startsWith("freeze ") || "shizuku".equals(command)) {
             Intent openFreezer = new Intent(this, MainActivity.class);
             openFreezer.putExtra("open_freezer", true);
+            if (command.startsWith("freeze ")) openFreezer.putExtra("freeze_package", command.substring(7).trim());
+            if ("shizuku".equals(command)) openFreezer.putExtra("open_shizuku_help", true);
             openFreezer.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(openFreezer);
             finish();
             return;
         }
         if ("help".equals(command)) {
-            append("Built-ins: help, clear, pwd, cd [path], history, freezer, exit\n");
+            append("Built-ins: help, clear, pwd, cd [path], history, freezer, freeze [package], shizuku, exit\n");
+            append("freezer opens the app list; freeze [package] opens Freezer for a selected package.\n");
+            append("shizuku opens the Shizuku setup guide. Use the ☷ icon for the full command list.\n");
             append("Other commands run through /system/bin/sh with QRierrM app permissions.\n");
-            append("This is not a Linux distro: no apt/pkg, no root, and no automatic ADB privileges.\n");
+            append("This is not a Linux distro: no apt/pkg and no root. Shizuku must be installed and started separately.\n");
             promptAgain();
             return;
         }
@@ -431,14 +445,53 @@ public final class CommandTerminalActivity extends Activity {
     private Button button(String value) {
         Button button = new Button(this);
         button.setText(value);
-        button.setTextSize(11);
+        button.setTextSize(12);
         button.setAllCaps(false);
         button.setTextColor(FG);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
-        button.setPadding(dp(8), 0, dp(8), 0);
-        button.setBackground(shape(PANEL, 7));
+        button.setPadding(dp(10), 0, dp(10), 0);
+        android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_pressed}, shape(ACCENT, 8));
+        states.addState(new int[]{android.R.attr.state_focused}, shape(Color.rgb(112, 78, 49), 8));
+        states.addState(new int[]{}, shape(PANEL, 8));
+        button.setBackground(states);
         return button;
+    }
+
+    private void focusCommandInput() {
+        if (commandInput == null || closed) return;
+        commandInput.requestFocus();
+        commandInput.setSelection(commandInput.length());
+        InputMethodManager keyboard = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (keyboard != null) keyboard.showSoftInput(commandInput, InputMethodManager.SHOW_IMPLICIT);
+    }
+
+    private void showCommandGuide() {
+        String guide =
+            "BASIC COMMANDS\n"
+            + "help — show all commands\n"
+            + "pwd — current folder\n"
+            + "cd [path] — change folder\n"
+            + "ls — list files\n"
+            + "history — command history\n"
+            + "clear — clear terminal output\n"
+            + "exit — close terminal\n\n"
+            + "QRierrM COMMANDS\n"
+            + "freezer — open the app freezer\n"
+            + "freeze <package> — open the freezer for a package\n"
+            + "shizuku — show Shizuku connection and setup guide\n\n"
+            + "FREEZE SETUP\n"
+            + "1. Install and start Shizuku or Sui.\n"
+            + "2. Grant QRierrM permission in Shizuku.\n"
+            + "3. Open Freezer and select an app.\n"
+            + "4. Android may still deny suspension on some system builds.\n\n"
+            + "The native terminal runs as QRierrM's app UID. Shizuku is an optional external service; it is not bundled.";
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Command Guide")
+            .setMessage(guide)
+            .setPositiveButton("OK", null)
+            .show();
     }
 
     private TextView text(String value, int size, int color, boolean bold) {
