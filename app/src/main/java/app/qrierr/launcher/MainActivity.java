@@ -4895,6 +4895,9 @@ public class MainActivity extends Activity {
             if (simpleActionControls != null) {
                 bottomBar.addView(simpleActionControls, new LinearLayout.LayoutParams(0, -2, 1f));
             }
+            LinearLayout.LayoutParams commandParams = new LinearLayout.LayoutParams(dp(44), dp(44));
+            commandParams.rightMargin = dp(8);
+            bottomBar.addView(createCommandTerminalButton(), commandParams);
             bottomBar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(44), dp(44)));
             LinearLayout.LayoutParams bottomBarParams = new LinearLayout.LayoutParams(-1, -2);
             if (vertical) root.addView(bottomBar, bottomBarParams);
@@ -5000,11 +5003,33 @@ public class MainActivity extends Activity {
         return menu;
     }
 
+    private TextView createCommandTerminalButton() {
+        TextView command = label("🤖", 20, true, ACCENT);
+        command.setGravity(Gravity.CENTER);
+        command.setPadding(dp(8), dp(6), dp(8), dp(6));
+        int uiBg = prefs.uiBackgroundColor();
+        GradientDrawable commandBg = round(Color.argb(uiBackgroundAlpha(),
+            Color.red(uiBg), Color.green(uiBg), Color.blue(uiBg)), 18);
+        commandBg.setStroke(dp(1), ACCENT);
+        command.setBackground(commandBg);
+        command.setContentDescription(isIndonesian() ? "Command Center / Terminal" : "Command Center / Terminal");
+        command.setOnClickListener(v -> {
+            try { startActivity(new Intent(this, CommandTerminalActivity.class)); }
+            catch (Exception error) {
+                showMessage(isIndonesian() ? "Terminal tidak dapat dibuka." : "Terminal could not be opened.");
+            }
+        });
+        return command;
+    }
+
     private void addBottomMenuButton() {
         if (LauncherPrefs.SIMPLE.equals(prefs.mode())) return;
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         bar.setPadding(0, dp(8), 0, 0);
+        LinearLayout.LayoutParams commandParams = new LinearLayout.LayoutParams(dp(44), dp(44));
+        commandParams.rightMargin = dp(8);
+        bar.addView(createCommandTerminalButton(), commandParams);
         bar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(44), dp(44)));
         boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
         if (homeShell != null && !sideDock)
