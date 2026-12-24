@@ -55,6 +55,17 @@ final class LauncherPrefs {
     void setIconBorderColor(String color) { prefs.edit().putString("icon_border_color", color).apply(); }
     String uiColor() { return prefs.getString("ui_color", prefs.getString("icon_border_color", "#A47449")); }
     void setUiColor(String color) { prefs.edit().putString("ui_color", color).apply(); }
+    int uiOutlineThicknessDp() { return Math.max(1, Math.min(8, prefs.getInt("ui_outline_thickness_dp", 1))); }
+    void setUiOutlineThicknessDp(int value) {
+        prefs.edit().putInt("ui_outline_thickness_dp", Math.max(1, Math.min(8, value))).apply();
+    }
+    int uiCornerShape() { return Math.max(0, Math.min(1, prefs.getInt("ui_corner_shape", 0))); }
+    void setUiCornerShape(int value) { prefs.edit().putInt("ui_corner_shape", Math.max(0, Math.min(1, value))).apply(); }
+    String popupAnimation() { return prefs.getString("popup_animation", "zoom"); }
+    void setPopupAnimation(String value) {
+        if (!"none".equals(value) && !"fade".equals(value) && !"slide".equals(value)) value = "zoom";
+        prefs.edit().putString("popup_animation", value).apply();
+    }
     int uiBackgroundColor() { return prefs.getInt("ui_background_color", 0xFF070707); }
     void setUiBackgroundColor(int color) { prefs.edit().putInt("ui_background_color", color).apply(); }
     int uiBackgroundOpacity() { return Math.max(0, Math.min(100, prefs.getInt("ui_background_opacity", 50))); }
@@ -77,7 +88,7 @@ final class LauncherPrefs {
     void setSearchSurfaceColor(int value) { prefs.edit().putInt("search_surface_color", value).apply(); }
     int searchSurfaceOpacity() { return Math.max(0, Math.min(100, prefs.getInt("search_surface_opacity", 79))); }
     void setSearchSurfaceOpacity(int value) { prefs.edit().putInt("search_surface_opacity", Math.max(0, Math.min(100, value))).apply(); }
-    String simplePageTransition() { return prefs.getString("simple_page_transition", "slide"); }
+    String simplePageTransition() { return prefs.getString("simple_page_transition", "zoom"); }
     void setSimplePageTransition(String value) {
         if (!"fade".equals(value) && !"zoom".equals(value) && !"none".equals(value)) value = "slide";
         prefs.edit().putString("simple_page_transition", value).apply();
