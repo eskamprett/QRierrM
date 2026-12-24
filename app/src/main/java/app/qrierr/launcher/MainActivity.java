@@ -3043,19 +3043,80 @@ public class MainActivity extends Activity {
         LinearLayout previews = new LinearLayout(this);
         previews.setOrientation(LinearLayout.HORIZONTAL);
         previews.setGravity(Gravity.CENTER_VERTICAL);
+        ResolveInfo sample = apps.isEmpty() ? null : apps.get(0);
         LinearLayout iconColumn = new LinearLayout(this);
         iconColumn.setOrientation(LinearLayout.VERTICAL);
         iconColumn.setGravity(Gravity.CENTER);
-        iconColumn.setPadding(dp(8), dp(8), dp(8), dp(8));
+        iconColumn.setPadding(dp(5), dp(7), dp(5), dp(7));
         iconColumn.setBackground(round(surface, 14));
+        FrameLayout iconFrame = new FrameLayout(this);
         ImageView iconPreview = new ImageView(this);
-        ResolveInfo sample = apps.isEmpty() ? null : apps.get(0);
-        if (sample != null) configureAppIcon(iconPreview, sample, Math.min(64, prefs.iconSizeDp()));
-        iconColumn.addView(iconPreview, new LinearLayout.LayoutParams(dp(68), dp(68)));
-        TextView iconCaption = label(isIndonesian() ? "Ikon" : "Icon", 12, true, ink);
-        iconCaption.setPadding(0, dp(5), 0, 0);
+        if (sample != null) configureAppIcon(iconPreview, sample, Math.min(72, prefs.iconSizeDp()));
+        int actualIconSize = dp(Math.min(72, prefs.iconSizeDp()));
+        FrameLayout.LayoutParams iconFrameParams = new FrameLayout.LayoutParams(actualIconSize, actualIconSize, Gravity.CENTER);
+        iconFrame.addView(iconPreview, iconFrameParams);
+        iconColumn.addView(iconFrame, new LinearLayout.LayoutParams(dp(76), dp(76)));
+        TextView iconCaption = label(isIndonesian() ? "Ukuran Ikon" : "Icon Size", 11, true, ink);
+        iconCaption.setGravity(Gravity.CENTER);
         iconColumn.addView(iconCaption);
         previews.addView(iconColumn, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        LinearLayout borderColumn = new LinearLayout(this);
+        borderColumn.setOrientation(LinearLayout.VERTICAL);
+        borderColumn.setGravity(Gravity.CENTER);
+        borderColumn.setPadding(dp(5), dp(7), dp(5), dp(7));
+        borderColumn.setBackground(round(surface, 14));
+        FrameLayout borderFrame = new FrameLayout(this);
+        ImageView borderIcon = new ImageView(this);
+        if (sample != null) configureAppIcon(borderIcon, sample, Math.min(56, prefs.iconSizeDp()));
+        borderFrame.addView(borderIcon, new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER));
+        GradientDrawable borderOutline = round(Color.TRANSPARENT, 14);
+        int borderPreviewColor;
+        try { borderPreviewColor = Color.parseColor(prefs.iconBorderColor()); }
+        catch (Exception ignored) { borderPreviewColor = ACCENT; }
+        borderOutline.setStroke(dp(prefs.iconBorderEnabled() ? 3 : 1), borderPreviewColor);
+        View borderOverlay = new View(this);
+        borderOverlay.setBackground(borderOutline);
+        borderFrame.addView(borderOverlay, new FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER));
+        borderColumn.addView(borderFrame, new LinearLayout.LayoutParams(dp(76), dp(76)));
+        TextView borderCaption = label(isIndonesian() ? "Border Ikon" : "Icon Border", 11, true, ink);
+        borderCaption.setGravity(Gravity.CENTER);
+        borderColumn.addView(borderCaption);
+        LinearLayout.LayoutParams borderColumnParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        borderColumnParams.leftMargin = dp(4);
+        previews.addView(borderColumn, borderColumnParams);
+
+        LinearLayout groupColumn = new LinearLayout(this);
+        groupColumn.setOrientation(LinearLayout.VERTICAL);
+        groupColumn.setGravity(Gravity.CENTER);
+        groupColumn.setPadding(dp(5), dp(7), dp(5), dp(7));
+        groupColumn.setBackground(round(surface, 14));
+        FrameLayout groupFrame = new FrameLayout(this);
+        groupFrame.setBackground(round(prefs.isDark() ? Color.rgb(24,22,20) : Color.rgb(235,231,225), 12));
+        int previewCount = Math.min(4, apps.size());
+        for (int i = 0; i < previewCount; i++) {
+            ImageView mini = appIcon(apps.get(i), 25);
+            FrameLayout.LayoutParams miniParams;
+            if (stackGroupsState[0]) {
+                miniParams = new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER);
+                miniParams.leftMargin = dp((i % 2) * 7 - 3);
+                miniParams.topMargin = dp((i / 2) * 7 - 3);
+            } else {
+                int gravity = (i % 2 == 0 ? Gravity.LEFT : Gravity.RIGHT)
+                    | (i < 2 ? Gravity.TOP : Gravity.BOTTOM);
+                miniParams = new FrameLayout.LayoutParams(dp(27), dp(27), gravity);
+                miniParams.leftMargin = miniParams.rightMargin = dp(8);
+                miniParams.topMargin = miniParams.bottomMargin = dp(8);
+            }
+            groupFrame.addView(mini, miniParams);
+        }
+        groupColumn.addView(groupFrame, new LinearLayout.LayoutParams(dp(76), dp(76)));
+        TextView groupCaption = label(isIndonesian() ? "Group Stack" : "Group Stack", 11, true, ink);
+        groupCaption.setGravity(Gravity.CENTER);
+        groupColumn.addView(groupCaption);
+        LinearLayout.LayoutParams groupColumnParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        groupColumnParams.leftMargin = dp(4);
+        previews.addView(groupColumn, groupColumnParams);
         content.addView(previews);
 
         addSettingsSection(content, isIndonesian() ? "UKURAN & GAYA IKON" : "ICON SIZE & STYLE", surface, ink, muted);
