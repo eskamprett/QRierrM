@@ -4053,13 +4053,13 @@ public class MainActivity extends Activity {
             ScrollView scrollView = new ScrollView(this);
             scrollView.setFillViewport(true);
             scrollView.setVerticalScrollBarEnabled(false);
-            scrollView.addView(dock, new ScrollView.LayoutParams(-2, -2));
+            scrollView.addView(dock, new FrameLayout.LayoutParams(-2, -2));
             scroll = scrollView;
         } else {
             HorizontalScrollView scrollView = new HorizontalScrollView(this);
             scrollView.setHorizontalScrollBarEnabled(false);
             scrollView.setFillViewport(false);
-            scrollView.addView(dock, new HorizontalScrollView.LayoutParams(-2, -2));
+            scrollView.addView(dock, new FrameLayout.LayoutParams(-2, -2));
             scroll = scrollView;
         }
         scroll.setOnDragListener((target, event) -> {
