@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private int configuringWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private int pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private LinearLayout root;
+    private LinearLayout homeShell;
     private FrameLayout screenRoot;
     private FrameLayout drawerOverlay;
     private LinearLayout simplePanel;
@@ -153,6 +154,7 @@ public class MainActivity extends Activity {
     private String pendingUnlockPackage;
     private boolean settingsAuthenticated;
     private boolean launchedExternalApp;
+    private boolean exitSettingsOnResume;
     private int settingsScrollY;
     private FrameLayout workspaceGestureArea;
 
@@ -344,8 +346,24 @@ public class MainActivity extends Activity {
     @Override protected void onStart() { super.onStart(); try { widgetHost.startListening(); } catch (Exception ignored) {} }
     @Override protected void onStop() { try { widgetHost.stopListening(); } catch (Exception ignored) {} super.onStop(); }
 
+    @Override protected void onUserLeaveHint() {
+        if ((showingSettings || showingAppManager) && !launchedExternalApp) {
+            exitSettingsOnResume = true;
+        }
+        super.onUserLeaveHint();
+    }
+
     @Override protected void onResume() {
         super.onResume();
+        if (exitSettingsOnResume) {
+            exitSettingsOnResume = false;
+            showingSettings = false;
+            showingAppManager = false;
+            settingsSubpage = "";
+            settingsAuthenticated = false;
+            render();
+            return;
+        }
         if (launchedExternalApp) {
             launchedExternalApp = false;
             if (showingSettings || showingAppManager) {
@@ -582,12 +600,21 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(background);
         getWindow().setNavigationBarColor(background);
         getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        String dockPosition = prefs.dockPosition();
+        boolean sideDock = "left".equals(dockPosition) || "right".equals(dockPosition);
+        homeShell = new LinearLayout(this);
+        homeShell.setOrientation(sideDock ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        homeShell.setBackgroundColor(background);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(24), dp(18), dp(12));
         root.setBackgroundColor(background);
+        LinearLayout.LayoutParams mainParams = sideDock
+            ? new LinearLayout.LayoutParams(0, -1, 1f)
+            : new LinearLayout.LayoutParams(-1, 0, 1f);
+        homeShell.addView(root, mainParams);
         screenRoot = new FrameLayout(this);
-        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        screenRoot.addView(homeShell, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
         drawerOverlay = null;
         applyWallpaper();
@@ -595,7 +622,6 @@ public class MainActivity extends Activity {
         boolean simpleMode = LauncherPrefs.SIMPLE.equals(prefs.mode());
         root.setOnLongClickListener(v -> { showActions(); return true; });
         loadApps();
-        // Complete/Extended search belongs to the app drawer, not the home workspace.
         if (simpleMode) renderSimple(foreground, background);
         else renderFull(foreground, background);
         renderAppDock();
@@ -4805,6 +4831,31 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String dockPositionLabel(String position) {
+        if ("top".equals(position)) return isIndonesian() ? "Atas" : "Top";
+        if ("left".equals(position)) return isIndonesian() ? "Kiri" : "Left";
+        if ("right".equals(position)) return isIndonesian() ? "Kanan" : "Right";
+        return isIndonesian() ? "Bawah" : "Bottom";
+    }
+
+    private void showDockPositionPicker() {
+        String[] labels = isIndonesian()
+            ? new String[]{"Bawah", "Atas", "Kiri", "Kanan"}
+            : new String[]{"Bottom", "Top", "Left", "Right"};
+        String[] values = new String[]{"bottom", "top", "left", "right"};
+        new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Posisi Dock" : "Dock position")
+            .setSingleChoiceItems(labels, java.util.Arrays.asList(values).indexOf(prefs.dockPosition()),
+                (dialog, which) -> {
+                    prefs.setDockPosition(values[which]);
+                    dialog.dismiss();
+                    render();
+                    showSettings();
+                })
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .show();
+    }
+
     private void showSettings() {
         try { ACCENT = Color.parseColor(prefs.iconBorderColor()); } catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
         if (prefs.isSettingsLockEnabled() && !settingsAuthenticated) {
@@ -4856,6 +4907,8 @@ public class MainActivity extends Activity {
             isIndonesian() ? "Bahasa Indonesia" : "English", surface, ink, muted, () -> chooseLanguageFromSettings());
         addSettingsSection(content, isIndonesian() ? "PERSONALISASI" : "PERSONALIZATION", surface, ink, muted);
         addModeSelector(content, surface, ink, muted);
+        addSettingsRow(content, "▤", isIndonesian() ? "Posisi Dock" : "Dock position",
+            dockPositionLabel(prefs.dockPosition()), surface, ink, muted, () -> showDockPositionPicker());
         addSettingsRow(content, "⌂", isIndonesian() ? "Launcher default" : "Default launcher",
             "",
             surface, ink, muted, () -> {
