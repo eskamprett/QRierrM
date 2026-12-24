@@ -6004,13 +6004,11 @@ public class MainActivity extends Activity {
         String packageName = app.activityInfo.packageName;
         image.setTag(packageName);
         String customUri = null;
-        if (LauncherPrefs.EXTENDED.equals(prefs.mode()) || LauncherPrefs.COMPLETE.equals(prefs.mode())) {
-            String filename = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE)
-                .getString(app.activityInfo.packageName, null);
-            if (filename != null) {
-                File candidate = new File(new File(getFilesDir(), "theme-icons"), filename);
-                if (candidate.isFile()) customUri = android.net.Uri.fromFile(candidate).toString();
-            }
+        String filename = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE)
+            .getString(app.activityInfo.packageName, null);
+        if (filename != null) {
+            File candidate = new File(new File(getFilesDir(), "theme-icons"), filename);
+            if (candidate.isFile()) customUri = android.net.Uri.fromFile(candidate).toString();
         }
         if (customUri != null) {
             try {
