@@ -4543,6 +4543,182 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void startThemeImportPicker() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("*/*");
+        pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/octet-stream", "application/zip"});
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivityForResult(pick, IMPORT_THEME_REQUEST); }
+        catch (Exception error) { showMessage("No theme file picker is available."); }
+    }
+
+    private void resetBuiltInTheme() {
+        android.content.SharedPreferences.Editor launcher = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit();
+        launcher.putBoolean("dark", true)
+            .putInt("icon_shape", 0)
+            .putBoolean("icon_border_enabled", false)
+            .putString("icon_border_color", "#A47449")
+            .putString("presentation", "grid")
+            .putString("sorting", "name")
+            .putInt("wallpaper_dim_opacity", 0)
+            .remove("wallpaper_uri")
+            .putInt("wallpaper_solid_color", Color.TRANSPARENT)
+            .apply();
+        getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit().clear().apply();
+        File icons = new File(getFilesDir(), "theme-icons");
+        if (icons.isDirectory()) {
+            File[] files = icons.listFiles();
+            if (files != null) for (File file : files) if (file.isFile()) file.delete();
+        }
+        cachedWallpaperBitmapUri = null;
+        if (cachedWallpaperBitmap != null && !cachedWallpaperBitmap.isRecycled()) cachedWallpaperBitmap.recycle();
+        cachedWallpaperBitmap = null;
+        render();
+        showThemeOrganizer();
+    }
+
+    private void showThemeOrganizer() {
+        showingSettings = true;
+        showingAppManager = false;
+        settingsSubpage = "themes";
+        int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int surface = prefs.isDark() ? Color.rgb(39,35,31) : Color.WHITE;
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(14), dp(16), dp(10));
+        root.setBackgroundColor(page);
+        screenRoot = new FrameLayout(this);
+        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(screenRoot);
+        TextView header = label("‹      Theme Organizer", 22, true, ink);
+        header.setPadding(0, 0, 0, dp(10));
+        header.setOnClickListener(v -> showSettings());
+        root.addView(header);
+        TextView hint = label(isIndonesian()
+            ? "Pilih tema untuk menerapkannya. Tema buatan sendiri dapat dihapus dari tombol ×."
+            : "Select a theme to apply it. User-created themes can be deleted with ×.",
+            12, false, muted);
+        hint.setPadding(dp(3), 0, dp(3), dp(10));
+        root.addView(hint);
+
+        ScrollView scroll = new ScrollView(this);
+        android.widget.GridLayout grid = new android.widget.GridLayout(this);
+        grid.setColumnCount(2);
+        grid.setPadding(dp(2), dp(2), dp(2), dp(12));
+        scroll.addView(grid, new ScrollView.LayoutParams(-1, -2));
+        addThemeCard(grid, "QRierrM Default", null, true, surface, ink, muted);
+        File library = new File(getFilesDir(), "themes");
+        File[] entries = library.listFiles();
+        if (entries != null) {
+            java.util.Arrays.sort(entries, (left, right) -> left.getName().compareToIgnoreCase(right.getName()));
+            for (File entry : entries) {
+                if (!entry.isDirectory() || entry.getName().endsWith(".importing")
+                        || entry.getName().startsWith("theme-apply-")) continue;
+                try {
+                    org.json.JSONObject manifest = ThemeArchive.readManifest(entry);
+                    addThemeCard(grid, manifest.optString("name", entry.getName()), entry, false,
+                        surface, ink, muted);
+                } catch (Exception ignored) { }
+            }
+        }
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER);
+        actions.setPadding(0, dp(8), 0, dp(2));
+        TextView export = label(isIndonesian() ? "Export" : "Export", 13, true, Color.WHITE);
+        TextView save = label(isIndonesian() ? "Save" : "Save", 13, true, Color.WHITE);
+        TextView importTheme = label(isIndonesian() ? "Import" : "Import", 13, true, Color.WHITE);
+        for (TextView button : new TextView[]{export, save, importTheme}) {
+            button.setGravity(Gravity.CENTER);
+            button.setBackground(round(ACCENT, 12));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1f);
+            lp.leftMargin = dp(4);
+            lp.rightMargin = dp(4);
+            actions.addView(button, lp);
+        }
+        export.setOnClickListener(v -> promptThemeExportName());
+        save.setOnClickListener(v -> promptThemeExportName());
+        importTheme.setOnClickListener(v -> startThemeImportPicker());
+        root.addView(actions);
+    }
+
+    private void addThemeCard(android.widget.GridLayout grid, String name, File directory,
+            boolean builtIn, int surface, int ink, int muted) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(7), dp(7), dp(7), dp(8));
+        card.setBackground(round(surface, 14));
+        FrameLayout preview = new FrameLayout(this);
+        int previewColor = builtIn ? Color.rgb(30,27,25) : surface;
+        int accent = ACCENT;
+        if (!builtIn) {
+            try {
+                org.json.JSONObject settings = ThemeArchive.readManifest(directory).optJSONObject("settings");
+                if (settings != null) accent = Color.parseColor(settings.optString("iconBorderColor", "#A47449"));
+            } catch (Exception ignored) { }
+        }
+        preview.setBackground(round(previewColor, 10));
+        LinearLayout mini = new LinearLayout(this);
+        mini.setOrientation(LinearLayout.VERTICAL);
+        mini.setPadding(dp(9), dp(9), dp(9), dp(8));
+        TextView bar = label("QRierrM", 10, true, Color.WHITE);
+        bar.setBackground(round(accent, 5));
+        bar.setPadding(dp(6), dp(5), dp(6), dp(5));
+        mini.addView(bar);
+        LinearLayout miniIcons = new LinearLayout(this);
+        miniIcons.setGravity(Gravity.CENTER);
+        for (int i = 0; i < 3; i++) {
+            TextView dot = label("●", 17, true, accent);
+            dot.setGravity(Gravity.CENTER);
+            miniIcons.addView(dot, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        }
+        mini.addView(miniIcons);
+        preview.addView(mini, new FrameLayout.LayoutParams(-1, -1));
+        if (!builtIn) {
+            TextView delete = label("×", 20, true, Color.WHITE);
+            delete.setGravity(Gravity.CENTER);
+            delete.setBackground(round(Color.argb(210, 15,15,15), 18));
+            FrameLayout.LayoutParams deleteLp = new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.RIGHT | Gravity.TOP);
+            preview.addView(delete, deleteLp);
+            delete.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle(isIndonesian() ? "Hapus tema?" : "Delete theme?")
+                .setMessage(name)
+                .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+                .setPositiveButton(isIndonesian() ? "Hapus" : "Delete", (d, w) -> {
+                    if (directory != null) deleteThemeFiles(directory);
+                    showThemeOrganizer();
+                }).show());
+        }
+        card.addView(preview, new LinearLayout.LayoutParams(-1, dp(116)));
+        TextView title = label(name, 12, true, ink);
+        title.setGravity(Gravity.CENTER);
+        title.setMaxLines(2);
+        title.setPadding(dp(3), dp(7), dp(3), 0);
+        card.addView(title);
+        android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
+        lp.width = 0;
+        lp.columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f);
+        lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+        grid.addView(card, lp);
+        card.setOnClickListener(v -> {
+            try {
+                if (builtIn) resetBuiltInTheme();
+                else {
+                    applyThemeDirectory(directory);
+                    render();
+                    showThemeOrganizer();
+                    showMessage(isIndonesian() ? "Tema diterapkan: " + name : "Theme applied: " + name);
+                }
+            } catch (Exception error) {
+                showMessage("Could not apply theme: " + error.getMessage());
+            }
+        });
+    }
+
     private void showThemeIconEditor() {
         loadApps();
         String[] names = new String[apps.size()];
