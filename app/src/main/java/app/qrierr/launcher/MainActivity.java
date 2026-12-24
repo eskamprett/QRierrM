@@ -975,7 +975,7 @@ public class MainActivity extends Activity {
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
         searchRow.setPadding(dp(10), dp(2), dp(10), dp(2));
         int searchColor = prefs.uiBackgroundColor();
-        searchRow.setBackground(round(Color.argb(prefs.uiBackgroundOpacity() * 255 / 100,
+        searchRow.setBackground(round(Color.argb(uiBackgroundAlpha(),
             Color.red(searchColor), Color.green(searchColor), Color.blue(searchColor)), 14));
         TextView searchGlyph = label("⌕", 22, true, ACCENT);
         searchGlyph.setGravity(Gravity.CENTER);
@@ -1909,7 +1909,7 @@ public class MainActivity extends Activity {
         searchPanel.setOrientation(LinearLayout.VERTICAL);
         searchPanel.setPadding(dp(8), dp(5), dp(8), dp(5));
         int searchColor = prefs.uiBackgroundColor();
-        GradientDrawable searchOutline = round(Color.argb(prefs.uiBackgroundOpacity() * 255 / 100,
+        GradientDrawable searchOutline = round(Color.argb(uiBackgroundAlpha(),
             Color.red(searchColor), Color.green(searchColor), Color.blue(searchColor)), 14);
         searchOutline.setStroke(dp(1), ACCENT);
         searchPanel.setBackground(searchOutline);
@@ -2612,7 +2612,7 @@ public class MainActivity extends Activity {
 
     private void showLauncherChoicePanel(String title, String[] choices, int selected, ChoiceAction action) {
         int color = prefs.uiBackgroundColor();
-        int alpha = Math.min(245, prefs.uiBackgroundOpacity() * 255 / 100 + 35);
+        int alpha = Math.min(245, uiBackgroundAlpha() + 35);
         int surface = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
         LinearLayout panel = new LinearLayout(this);
@@ -2631,7 +2631,7 @@ public class MainActivity extends Activity {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(14), dp(11), dp(14), dp(11));
             int rowColor = selected == i ? ACCENT : Color.argb(
-                Math.min(235, prefs.uiBackgroundOpacity() * 255 / 100 + 65),
+                Math.min(235, uiBackgroundAlpha() + 65),
                 Color.red(color), Color.green(color), Color.blue(color));
             GradientDrawable rowBackground = round(rowColor, 13);
             rowBackground.setStroke(dp(1), ACCENT);
@@ -4539,9 +4539,8 @@ public class MainActivity extends Activity {
             scrollView.addView(dock, new FrameLayout.LayoutParams(-2, -2));
             scroll = scrollView;
         }
-        int dockAlpha = prefs.uiBackgroundOpacity() * 255 / 100;
+        int dockAlpha = uiBackgroundAlpha();
         int dockColor = prefs.uiBackgroundColor();
-        if (!prefs.isDark()) dockAlpha = Math.min(dockAlpha, 145);
         scroll.setBackground(round(Color.argb(dockAlpha, Color.red(dockColor),
             Color.green(dockColor), Color.blue(dockColor)), 22));
         scroll.setOnDragListener((target, event) -> {
@@ -4642,7 +4641,7 @@ public class MainActivity extends Activity {
         menu.setGravity(Gravity.CENTER);
         menu.setPadding(dp(10), dp(6), dp(10), dp(6));
         int uiBg = prefs.uiBackgroundColor();
-        GradientDrawable menuBg = round(Color.argb(prefs.uiBackgroundOpacity() * 255 / 100,
+        GradientDrawable menuBg = round(Color.argb(uiBackgroundAlpha(),
             Color.red(uiBg), Color.green(uiBg), Color.blue(uiBg)), 18);
         menuBg.setStroke(dp(1), ACCENT);
         menu.setBackground(menuBg);
@@ -6757,9 +6756,14 @@ public class MainActivity extends Activity {
 
     private interface BooleanSettingAction { void accept(boolean enabled); }
 
+    private int uiBackgroundAlpha() {
+        int alpha = prefs.uiBackgroundOpacity() * 255 / 100;
+        return prefs.isDark() ? alpha : Math.min(alpha, 145);
+    }
+
     private Drawable uiSurfaceDrawable(int radiusDp) {
         int color = prefs.uiBackgroundColor();
-        int alpha = prefs.uiBackgroundOpacity() * 255 / 100;
+        int alpha = uiBackgroundAlpha();
         return round(Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color)), radiusDp);
     }
 
@@ -7083,7 +7087,7 @@ public class MainActivity extends Activity {
         handlers.add(() -> requestUninstall(app));
 
         int dockColor = prefs.uiBackgroundColor();
-        int surface = Color.argb(Math.min(245, prefs.uiBackgroundOpacity() * 255 / 100 + 35),
+        int surface = Color.argb(Math.min(245, uiBackgroundAlpha() + 35),
             Color.red(dockColor), Color.green(dockColor), Color.blue(dockColor));
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
         LinearLayout panel = new LinearLayout(this);
