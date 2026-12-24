@@ -1160,7 +1160,15 @@ public class MainActivity extends Activity {
             }
             return false;
         });
-        root.addView(pager, new LinearLayout.LayoutParams(-1, 0, 1f));
+        FrameLayout pagerFrame = new FrameLayout(this);
+        pagerFrame.addView(pager, new FrameLayout.LayoutParams(-1, -1));
+        TextView settingsGear = createSettingsGearButton();
+        FrameLayout.LayoutParams gearParams = new FrameLayout.LayoutParams(dp(44), dp(44),
+            Gravity.RIGHT | Gravity.BOTTOM);
+        gearParams.rightMargin = dp(4);
+        gearParams.bottomMargin = dp(4);
+        pagerFrame.addView(settingsGear, gearParams);
+        root.addView(pagerFrame, new LinearLayout.LayoutParams(-1, 0, 1f));
         pager.post(() -> pager.scrollTo(simpleStartOnAppsPage ? pageWidth : 0, 0));
     }
 
@@ -4762,10 +4770,7 @@ public class MainActivity extends Activity {
             isIndonesian() ? "Pilih border dari Galeri" : "Choose border from Gallery"), PICK_BORDER_IMAGE_REQUEST);
     }
 
-    private void addBottomMenuButton() {
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        bar.setPadding(0, dp(8), 0, 0);
+    private TextView createSettingsGearButton() {
         TextView menu = label("⚙", 22, true, ACCENT);
         menu.setGravity(Gravity.CENTER);
         menu.setPadding(dp(10), dp(6), dp(10), dp(6));
@@ -4774,7 +4779,6 @@ public class MainActivity extends Activity {
             Color.red(uiBg), Color.green(uiBg), Color.blue(uiBg)), 18);
         menuBg.setStroke(dp(1), ACCENT);
         menu.setBackground(menuBg);
-        menu.setContentDescription(isIndonesian() ? "Pengaturan" : "Settings");
         menu.setContentDescription(isIndonesian()
             ? "Pengaturan. Ketuk tiga kali untuk menonaktifkan semua kunci."
             : "Settings. Triple tap to disable all locks.");
@@ -4798,7 +4802,15 @@ public class MainActivity extends Activity {
                 gestureHandler.postDelayed(gearTapAction, 450);
             }
         });
-        bar.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        return menu;
+    }
+
+    private void addBottomMenuButton() {
+        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) return;
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        bar.setPadding(0, dp(8), 0, 0);
+        bar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(44), dp(44)));
         boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
         if (homeShell != null && !sideDock)
             homeShell.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
