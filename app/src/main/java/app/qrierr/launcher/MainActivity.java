@@ -4690,8 +4690,10 @@ public class MainActivity extends Activity {
             selectedThemeBuiltIn = false;
             String storageChoice = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
                 .getString("backup_storage", "internal");
-            if ("sd".equals(storageChoice) && getDocumentsTreeUri() != null) savePendingThemeToDocuments();
-            else savePendingThemeToMediaStore();
+            if ("sd".equals(storageChoice) && Build.VERSION.SDK_INT < 29) {
+                if (getDocumentsTreeUri() != null) savePendingThemeToDocuments();
+                else requestDocumentsRootForStorage(null);
+            } else savePendingThemeToMediaStore();
         } catch (Exception e) {
             pendingThemeExport = null;
             showMessage("Could not prepare theme export: " + e.getMessage());
@@ -4783,7 +4785,16 @@ public class MainActivity extends Activity {
                         }
                     } else {
                         backupPrefs.edit().putString("backup_storage", "sd").apply();
-                        requestDocumentsRootForStorage(sd.getUuid());
+                        if (pendingSettingsBackup) {
+                            if (Build.VERSION.SDK_INT >= 29 && selectedMediaStoreVolumeName() != null)
+                                saveSettingsBackupToMediaStore();
+                            else requestDocumentsRootForStorage(sd.getUuid());
+                        } else {
+                            if (showingSettings) showSettings();
+                            showMessage(isIndonesian()
+                                ? "Lokasi backup diatur ke Kartu SD."
+                                : "Backup location set to SD Card.");
+                        }
                     }
                 })
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
@@ -4824,8 +4835,13 @@ public class MainActivity extends Activity {
             else requestDocumentsRoot();
             return;
         }
-        android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(
-            android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        String volumeName = selectedMediaStoreVolumeName();
+        if (volumeName == null) {
+            if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
+            else requestDocumentsRootForStorage(null);
+            return;
+        }
+        android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(volumeName);
         String relativePath = "QRierr Documents/QRierrM/Themes/";
         String filename = pendingThemeExport.getName();
         android.net.Uri destination = null;
@@ -5052,7 +5068,9 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= 29) saveSettingsBackupToMediaStore();
                 else if (savedTree != null) saveSettingsBackupToDocuments();
                 else requestDocumentsRootForStorage(null);
-            } else if (savedTree != null) saveSettingsBackupToDocuments();
+            } else if (Build.VERSION.SDK_INT >= 29 && selectedMediaStoreVolumeName() != null)
+                saveSettingsBackupToMediaStore();
+            else if (savedTree != null) saveSettingsBackupToDocuments();
             else showBackupStoragePicker();
             return;
         }
@@ -5061,14 +5079,35 @@ public class MainActivity extends Activity {
         else requestDocumentsRootForStorage(null);
     }
 
+    private String selectedMediaStoreVolumeName() {
+        if (Build.VERSION.SDK_INT < 29) return null;
+        String choice = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getString("backup_storage", "internal");
+        if (!"sd".equals(choice)) return android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY;
+        java.util.Set<String> available = android.provider.MediaStore.getExternalVolumeNames(this);
+        android.os.storage.StorageManager manager =
+            (android.os.storage.StorageManager)getSystemService(STORAGE_SERVICE);
+        if (manager != null) for (android.os.storage.StorageVolume volume : manager.getStorageVolumes()) {
+            if (volume != null && volume.isRemovable() && volume.getUuid() != null
+                    && android.os.Environment.MEDIA_MOUNTED.equals(volume.getState())
+                    && available.contains(volume.getUuid())) return volume.getUuid();
+        }
+        return null;
+    }
+
     private void saveSettingsBackupToMediaStore() {
         if (Build.VERSION.SDK_INT < 29) {
             if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
             else requestDocumentsRootForStorage(null);
             return;
         }
-        android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(
-            android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        String volumeName = selectedMediaStoreVolumeName();
+        if (volumeName == null) {
+            if (getDocumentsTreeUri() != null) savePendingThemeToDocuments();
+            else requestDocumentsRootForStorage(null);
+            return;
+        }
+        android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(volumeName);
         String filename = SettingsBackupNaming.fileName(java.util.Calendar.getInstance());
         String relativePath = "QRierr Documents/QRierrM/QRierr Settings/";
         android.net.Uri destination = null;
