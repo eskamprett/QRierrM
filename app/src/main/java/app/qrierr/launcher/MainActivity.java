@@ -664,6 +664,8 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(homeShell, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setAlpha(0f);
+        screenRoot.animate().alpha(1f).setDuration(160).start();
         drawerOverlay = null;
         applyWallpaper();
 
@@ -925,7 +927,9 @@ public class MainActivity extends Activity {
         LinearLayout searchRow = new LinearLayout(this);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
         searchRow.setPadding(dp(10), dp(2), dp(10), dp(2));
-        searchRow.setBackground(round(Color.argb(202, 7, 7, 7), 14));
+        int searchColor = prefs.searchSurfaceColor();
+        searchRow.setBackground(round(Color.argb(prefs.searchSurfaceOpacity() * 255 / 100,
+            Color.red(searchColor), Color.green(searchColor), Color.blue(searchColor)), 14));
         TextView searchGlyph = label("⌕", 22, true, ACCENT);
         searchGlyph.setGravity(Gravity.CENTER);
         searchRow.addView(searchGlyph, new LinearLayout.LayoutParams(dp(30), dp(42)));
@@ -1803,7 +1807,9 @@ public class MainActivity extends Activity {
         LinearLayout searchPanel = new LinearLayout(this);
         searchPanel.setOrientation(LinearLayout.VERTICAL);
         searchPanel.setPadding(dp(8), dp(5), dp(8), dp(5));
-        GradientDrawable searchOutline = round(Color.argb(202, 7, 7, 7), 14);
+        int searchColor = prefs.searchSurfaceColor();
+        GradientDrawable searchOutline = round(Color.argb(prefs.searchSurfaceOpacity() * 255 / 100,
+            Color.red(searchColor), Color.green(searchColor), Color.blue(searchColor)), 14);
         searchOutline.setStroke(dp(1), ACCENT);
         searchPanel.setBackground(searchOutline);
         LinearLayout searchRow = new LinearLayout(this);
@@ -2832,6 +2838,8 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setAlpha(0f);
+        screenRoot.animate().alpha(1f).setDuration(160).start();
         TextView header = label("‹      " + (isIndonesian() ? "Ikon Kustom" : "Custom Icon"), 22, true, ink);
         header.setPadding(0, 0, 0, dp(10));
         header.setOnClickListener(v -> showSettings());
@@ -2927,6 +2935,8 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setAlpha(0f);
+        screenRoot.animate().alpha(1f).setDuration(160).start();
         TextView header = label("‹      " + (isIndonesian() ? "Ikon" : "Icons"), 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
@@ -3042,6 +3052,8 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setAlpha(0f);
+        screenRoot.animate().alpha(1f).setDuration(160).start();
         TextView header = label("‹      " + (isIndonesian() ? "Border ikon" : "Icon border"), 22, true, ink);
         header.setPadding(0, 0, 0, dp(18));
         header.setOnClickListener(v -> showSettings());
@@ -3078,6 +3090,8 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setAlpha(0f);
+        screenRoot.animate().alpha(1f).setDuration(160).start();
         TextView header = label("‹      Wallpaper", 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
@@ -4868,6 +4882,8 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setAlpha(0f);
+        screenRoot.animate().alpha(1f).setDuration(160).start();
         TextView header = label("‹      Theme Manager", 22, true, ink);
         header.setPadding(0, 0, 0, dp(10));
         header.setOnClickListener(v -> showSettings());
@@ -5143,7 +5159,7 @@ public class MainActivity extends Activity {
         input.setHint(isIndonesian() ? "Nama tema" : "Theme name");
         new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Simpan tema" : "Save theme")
             .setView(input)
-            .setPositiveButton(isIndonesian() ? "Ekspor" : "Export", (dialog, which) -> {
+            .setPositiveButton(isIndonesian() ? "Simpan" : "Save", (dialog, which) -> {
                 String name = input.getText().toString().trim();
                 if (name.isEmpty() || name.length() > 48) {
                     showMessage("Theme name must contain 1–48 characters.");
@@ -5255,8 +5271,10 @@ public class MainActivity extends Activity {
             selectedThemeDirectory = localTheme;
             selectedThemeName = themeName;
             selectedThemeBuiltIn = false;
-            if (getDocumentsTreeUri() == null) requestDocumentsRoot();
-            else savePendingThemeToDocuments();
+            String storageChoice = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+                .getString("backup_storage", "internal");
+            if ("sd".equals(storageChoice) && getDocumentsTreeUri() != null) savePendingThemeToDocuments();
+            else savePendingThemeToMediaStore();
         } catch (Exception e) {
             pendingThemeExport = null;
             showMessage("Could not prepare theme export: " + e.getMessage());
@@ -5284,14 +5302,14 @@ public class MainActivity extends Activity {
         String storage = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
             .getString("backup_storage", "auto");
         if ("sd".equals(storage)) return isIndonesian()
-            ? "Kartu SD / QRierr Documents/QRierrM/Backup Settings"
-            : "SD Card / QRierr Documents/QRierrM/Backup Settings";
+            ? "Kartu SD / QRierr Documents/QRierrM/QRierr Settings"
+            : "SD Card / QRierr Documents/QRierrM/QRierr Settings";
         if ("auto".equals(storage) && hasRemovableBackupStorage()) return isIndonesian()
             ? "Pilih penyimpanan Internal atau Kartu SD"
             : "Choose Internal Storage or SD Card";
         return isIndonesian()
-            ? "Internal / Documents/QRierr Documents/QRierrM/Backup Settings"
-            : "Internal / Documents/QRierr Documents/QRierrM/Backup Settings";
+            ? "Internal / QRierr Documents/QRierrM/QRierr Settings"
+            : "Internal / QRierr Documents/QRierrM/QRierr Settings";
     }
 
     private void showBackupStoragePicker() {
@@ -5307,8 +5325,8 @@ public class MainActivity extends Activity {
             new AlertDialog.Builder(this)
                 .setTitle(isIndonesian() ? "Lokasi Backup" : "Backup Location")
                 .setMessage(isIndonesian()
-                    ? "Tidak ada kartu SD. Backup otomatis menggunakan penyimpanan internal pada Documents/QRierr Documents/QRierrM/Backup Settings/."
-                    : "No SD card is available. Backups automatically use internal storage at Documents/QRierr Documents/QRierrM/Backup Settings/.")
+                    ? "Tidak ada kartu SD. Backup otomatis menggunakan penyimpanan internal pada QRierr Documents/QRierrM/QRierr Settings/."
+                    : "No SD card is available. Backups automatically use internal storage at QRierr Documents/QRierrM/QRierr Settings/.")
                 .setPositiveButton(isIndonesian() ? "Ekspor Sekarang" : "Export Now",
                     (dialog, which) -> startSettingsExport())
                 .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null)
@@ -5380,6 +5398,57 @@ public class MainActivity extends Activity {
 
     private void requestDocumentsRoot() {
         requestDocumentsRootForStorage(null);
+    }
+
+    private void savePendingThemeToMediaStore() {
+        if (pendingThemeExport == null || !pendingThemeExport.isFile()) return;
+        if (Build.VERSION.SDK_INT < 29) {
+            if (getDocumentsTreeUri() != null) savePendingThemeToDocuments();
+            else requestDocumentsRoot();
+            return;
+        }
+        android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(
+            android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        String relativePath = "QRierr Documents/QRierrM/Themes/";
+        String filename = pendingThemeExport.getName();
+        android.net.Uri destination = null;
+        try {
+            String selection = android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
+                + android.provider.MediaStore.MediaColumns.RELATIVE_PATH + "=?";
+            try (android.database.Cursor cursor = getContentResolver().query(collection,
+                    new String[]{android.provider.MediaStore.MediaColumns._ID}, selection,
+                    new String[]{filename, relativePath}, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    android.net.Uri old = android.content.ContentUris.withAppendedId(collection, cursor.getLong(0));
+                    getContentResolver().delete(old, null, null);
+                }
+            }
+            android.content.ContentValues values = new android.content.ContentValues();
+            values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, filename);
+            values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream");
+            values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, relativePath);
+            values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+            destination = getContentResolver().insert(collection, values);
+            if (destination == null) throw new java.io.IOException("Cannot create theme in QRierr Documents.");
+            try (java.io.InputStream in = new java.io.FileInputStream(pendingThemeExport);
+                 java.io.OutputStream out = getContentResolver().openOutputStream(destination, "w")) {
+                if (in == null || out == null) throw new java.io.IOException("Cannot write theme archive.");
+                byte[] buffer = new byte[8192]; int count;
+                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                out.flush();
+            }
+            android.content.ContentValues publish = new android.content.ContentValues();
+            publish.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+            getContentResolver().update(destination, publish, null, null);
+            pendingThemeExport.delete();
+            pendingThemeExport = null;
+            showMessage(isIndonesian() ? "Tema tersimpan di QRierr Documents/QRierrM/Themes." :
+                "Theme saved to QRierr Documents/QRierrM/Themes.");
+            if ("themes".equals(settingsSubpage)) showThemeOrganizer();
+        } catch (Exception error) {
+            if (destination != null) try { getContentResolver().delete(destination, null, null); } catch (Exception ignored) {}
+            showMessage("Theme save failed: " + error.getMessage());
+        }
     }
 
     private void savePendingThemeToDocuments() {
@@ -5869,6 +5938,8 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setAlpha(0f);
+        screenRoot.animate().alpha(1f).setDuration(160).start();
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = label("‹", 34, false, ink);
@@ -6085,6 +6156,8 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setAlpha(0f);
+        screenRoot.animate().alpha(1f).setDuration(160).start();
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = label("‹", 32, false, ink);
@@ -6606,6 +6679,8 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setAlpha(0f);
+        screenRoot.animate().alpha(1f).setDuration(160).start();
         TextView header = label("‹      " + (isIndonesian() ? "Manajer aplikasi" : "App Manager"), 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
@@ -6904,6 +6979,8 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setAlpha(0f);
+        screenRoot.animate().alpha(1f).setDuration(160).start();
         TextView header = label("‹      Freezer", 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
