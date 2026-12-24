@@ -5858,16 +5858,15 @@ public class MainActivity extends Activity {
         String relativePath = "QRierr Documents/QRierrM/Themes/";
         String filename = pendingThemeExport.getName();
         android.net.Uri destination = null;
+        android.net.Uri previous = null;
         try {
             String selection = android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
                 + android.provider.MediaStore.MediaColumns.RELATIVE_PATH + "=?";
             try (android.database.Cursor cursor = getContentResolver().query(collection,
                     new String[]{android.provider.MediaStore.MediaColumns._ID}, selection,
                     new String[]{filename, relativePath}, null)) {
-                if (cursor != null && cursor.moveToFirst()) {
-                    android.net.Uri old = android.content.ContentUris.withAppendedId(collection, cursor.getLong(0));
-                    getContentResolver().delete(old, null, null);
-                }
+                if (cursor != null && cursor.moveToFirst())
+                    previous = android.content.ContentUris.withAppendedId(collection, cursor.getLong(0));
             }
             android.content.ContentValues values = new android.content.ContentValues();
             values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, filename);
@@ -5885,7 +5884,9 @@ public class MainActivity extends Activity {
             }
             android.content.ContentValues publish = new android.content.ContentValues();
             publish.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
-            getContentResolver().update(destination, publish, null, null);
+            if (getContentResolver().update(destination, publish, null, null) <= 0)
+                throw new java.io.IOException("The theme archive could not be published to shared storage.");
+            if (previous != null) getContentResolver().delete(previous, null, null);
             getSharedPreferences("qrierr_theme_sync", MODE_PRIVATE).edit()
                 .putBoolean("uri_" + Integer.toHexString(destination.toString().hashCode()), true).apply();
             pendingThemeExport.delete();
@@ -5894,6 +5895,7 @@ public class MainActivity extends Activity {
                 "Theme saved to QRierr Documents/QRierrM/Themes.");
             if ("themes".equals(settingsSubpage)) showThemeOrganizer();
         } catch (Exception error) {
+            android.util.Log.e("QRierrM", "Theme export failed.", error);
             if (destination != null) try { getContentResolver().delete(destination, null, null); } catch (Exception ignored) {}
             showMessage("Theme save failed: " + error.getMessage());
         }
@@ -6125,9 +6127,17 @@ public class MainActivity extends Activity {
         android.os.storage.StorageManager manager =
             (android.os.storage.StorageManager)getSystemService(STORAGE_SERVICE);
         if (manager != null) for (android.os.storage.StorageVolume volume : manager.getStorageVolumes()) {
-            if (volume != null && volume.isRemovable() && volume.getUuid() != null
-                    && android.os.Environment.MEDIA_MOUNTED.equals(volume.getState())
-                    && available.contains(volume.getUuid())) return volume.getUuid();
+            if (volume == null || !volume.isRemovable()
+                    || !android.os.Environment.MEDIA_MOUNTED.equals(volume.getState())) continue;
+            String candidate = volume.getUuid();
+            if (Build.VERSION.SDK_INT >= 30) {
+                try {
+                    String mediaStoreName = volume.getMediaStoreVolumeName();
+                    if (mediaStoreName != null) candidate = mediaStoreName;
+                } catch (Exception ignored) { }
+            }
+            if (candidate != null) for (String availableName : available)
+                if (availableName.equalsIgnoreCase(candidate)) return availableName;
         }
         return null;
     }
@@ -6155,6 +6165,7 @@ public class MainActivity extends Activity {
         String filename = SettingsBackupNaming.fileName(java.util.Calendar.getInstance());
         String relativePath = "QRierr Documents/QRierrM/Backup Settings/";
         android.net.Uri destination = null;
+        android.net.Uri previous = null;
         try {
             String selection = android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
                 + android.provider.MediaStore.MediaColumns.RELATIVE_PATH + "=?";
@@ -6163,8 +6174,7 @@ public class MainActivity extends Activity {
                     new String[]{android.provider.MediaStore.MediaColumns._ID}, selection, selectionArgs, null)) {
                 if (cursor != null && cursor.moveToFirst()) {
                     long id = cursor.getLong(0);
-                    android.net.Uri previous = android.content.ContentUris.withAppendedId(collection, id);
-                    getContentResolver().delete(previous, null, null);
+                    previous = android.content.ContentUris.withAppendedId(collection, id);
                 }
             }
             android.content.ContentValues values = new android.content.ContentValues();
@@ -6177,12 +6187,15 @@ public class MainActivity extends Activity {
             writeSettingsBackup(destination);
             android.content.ContentValues publish = new android.content.ContentValues();
             publish.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
-            getContentResolver().update(destination, publish, null, null);
+            if (getContentResolver().update(destination, publish, null, null) <= 0)
+                throw new java.io.IOException("The backup could not be published to shared storage.");
+            if (previous != null) getContentResolver().delete(previous, null, null);
             pendingSettingsBackup = false;
             showMessage((isIndonesian() ? "Backup tersimpan di penyimpanan internal: " :
                 "Backup saved to internal storage: ") + filename);
             if (showingSettings) showSettings();
         } catch (Exception error) {
+            android.util.Log.e("QRierrM", "Settings backup export failed.", error);
             if (destination != null) try { getContentResolver().delete(destination, null, null); } catch (Exception ignored) { }
             pendingSettingsBackup = false;
             showMessage("Could not save settings backup: " + error.getMessage());
