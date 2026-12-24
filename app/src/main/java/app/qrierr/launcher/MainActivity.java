@@ -3472,8 +3472,7 @@ public class MainActivity extends Activity {
         Canvas canvas = new Canvas(output);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         paint.setFilterBitmap(true);
-        canvas.drawBitmap(source, new RectF(-left, -top, sourceWidth - left, sourceHeight - top), 
-            new RectF(0, 0, sourceWidth, sourceHeight), paint);
+        canvas.drawBitmap(source, null, new RectF(-left, -top, sourceWidth - left, sourceHeight - top), paint);
         return output;
     }
 
