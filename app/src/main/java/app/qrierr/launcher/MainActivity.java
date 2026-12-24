@@ -3609,7 +3609,7 @@ public class MainActivity extends Activity {
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
                     throw new java.io.IOException("Selected wallpaper is not a supported image.");
                 int sample = 1;
-                while (bounds.outWidth / sample > 6000 || bounds.outHeight / sample > 6000) sample *= 2;
+                while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2;
                 android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
                 options.inSampleSize = sample;
                 try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
@@ -3665,43 +3665,23 @@ public class MainActivity extends Activity {
             final float offsetY = preview.positionOffsetY();
             android.widget.Button confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             confirm.setEnabled(false);
-            dialog.setCancelable(false);
             confirm.setText(isIndonesian() ? "Menerapkan..." : "Applying...");
-            wallpaperExecutor.execute(() -> {
-                Exception applyFailure = null;
-                try {
-                    android.graphics.Bitmap systemImage = createPositionedSystemWallpaper(image, offsetX, offsetY);
-                    try {
-                        android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
-                        if (Build.VERSION.SDK_INT >= 24)
-                            manager.setBitmap(systemImage, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
-                        else manager.setBitmap(systemImage);
-                    } finally {
-                        if (!systemImage.isRecycled()) systemImage.recycle();
-                    }
-                } catch (Exception error) {
-                    applyFailure = error;
-                }
-                final Exception result = applyFailure;
-                gestureHandler.post(() -> {
-                    if (isFinishing()) return;
-                    if (result != null) {
-                        confirm.setEnabled(true);
-                        dialog.setCancelable(true);
-                        confirm.setText(isIndonesian() ? "Konfirmasi" : "Confirm");
-                        showMessage(isIndonesian() ? "Wallpaper gagal diterapkan." : "Could not apply wallpaper.");
-                        android.util.Log.w("QRierrM", "Could not apply selected wallpaper.", result);
-                        return;
-                    }
-                    prefs.setWallpaperUri(uri.toString());
-                    getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
-                        .putFloat("wallpaper_position_x", offsetX).putFloat("wallpaper_position_y", offsetY).remove("solid_wallpaper_color").apply();
-                    dialog.dismiss();
-                    render();
-                    if (wallpaperPickerFromSettings) showWallpaperSettings();
-                    wallpaperPickerFromSettings = false;
-                });
-            });
+            prefs.setWallpaperSolidColor(Color.TRANSPARENT);
+            prefs.setWallpaperUri(uri.toString());
+            getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                .putFloat("wallpaper_position_x", offsetX)
+                .putFloat("wallpaper_position_y", offsetY)
+                .remove("solid_wallpaper_color")
+                .apply();
+            cachedWallpaperBitmapUri = null;
+            if (cachedWallpaperBitmap != null && !cachedWallpaperBitmap.isRecycled()) {
+                cachedWallpaperBitmap.recycle();
+                cachedWallpaperBitmap = null;
+            }
+            dialog.dismiss();
+            render();
+            if (wallpaperPickerFromSettings) showWallpaperSettings();
+            wallpaperPickerFromSettings = false;
         }));
         dialog.setOnDismissListener(d -> { if (!image.isRecycled()) image.recycle(); });
         dialog.show();
