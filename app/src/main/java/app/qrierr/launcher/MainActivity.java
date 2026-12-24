@@ -182,6 +182,10 @@ public class MainActivity extends Activity {
     private android.graphics.Bitmap cachedLandscapeWallpaperBitmap;
     private String cachedLandscapeWallpaperUri;
     private int landscapeWallpaperGeneration;
+    private android.animation.ValueAnimator simplePageTransitionAnimator;
+    private ImageView wallpaperHomePreview;
+    private ImageView wallpaperLockPreview;
+    private ImageView wallpaperLandscapePreview;
 
     private boolean wallpaperPickerForLock;
     private static final int EXPORT_SETTINGS_REQUEST = 4112;
@@ -709,7 +713,7 @@ public class MainActivity extends Activity {
         if (requestCode == IMPORT_SETTINGS_REQUEST) {
             preserveSettingsOnNextResume = false;
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                try { readSettingsBackup(data.getData()); render(); showSettings(); }
+                try { readSettingsBackup(data.getData()); showSettings(); }
                 catch (Exception e) { showMessage("Could not import settings: " + e.getMessage()); }
             }
             return;
@@ -847,7 +851,9 @@ public class MainActivity extends Activity {
             ? previousHomeBackground : new ColorDrawable(background));
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(48), dp(18), dp(48));
+        int horizontalRootInset = sideDock ? 3 : 18;
+        int bottomRootInset = 6;
+        root.setPadding(dp(horizontalRootInset), dp(48), dp(horizontalRootInset), dp(bottomRootInset));
         root.setBackgroundColor(Color.TRANSPARENT);
         LinearLayout.LayoutParams mainParams = sideDock
             ? new LinearLayout.LayoutParams(0, -1, 1f)
@@ -1149,15 +1155,67 @@ public class MainActivity extends Activity {
     }
 
     private void navigateSimplePage(HorizontalScrollView pager, int target) {
-        // A swipe between the empty Home page and the app page is a plain snap.
-        // Avoid the old zoom/fade flash on either edge of this two-page layout.
+        if (pager == null) return;
+        if (simplePageTransitionAnimator != null) {
+            simplePageTransitionAnimator.cancel();
+            simplePageTransitionAnimator = null;
+        }
         pager.animate().cancel();
-        pager.setAlpha(1f);
-        pager.setScaleX(1f);
-        pager.setScaleY(1f);
-        pager.setTranslationX(0f);
-        pager.setTranslationY(0f);
-        pager.scrollTo(target, 0);
+        int start = pager.getScrollX();
+        if (start == target) {
+            pager.scrollTo(target, 0);
+            updateLandscapeWallpaperPan(target, Math.max(1, pager.getWidth()));
+            return;
+        }
+        String transition = prefs == null ? "slide" : prefs.simplePageTransition();
+        if ("none".equals(transition)) {
+            pager.setAlpha(1f);
+            pager.setScaleX(1f);
+            pager.setScaleY(1f);
+            pager.setTranslationX(0f);
+            pager.setTranslationY(0f);
+            pager.scrollTo(target, 0);
+            updateLandscapeWallpaperPan(target, Math.max(1, pager.getWidth()));
+            return;
+        }
+        final int pageWidth = Math.max(1, pager.getWidth());
+        final float pivot = target > start ? pageWidth : 0f;
+        pager.setPivotX(pivot);
+        pager.setPivotY(pager.getHeight() / 2f);
+        android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        simplePageTransitionAnimator = animator;
+        animator.setDuration(320L);
+        animator.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        animator.addUpdateListener(value -> {
+            float fraction = (Float) value.getAnimatedValue();
+            int x = start + Math.round((target - start) * fraction);
+            pager.scrollTo(x, 0);
+            updateLandscapeWallpaperPan(x, pageWidth);
+            float pulse = (float) Math.sin(Math.PI * fraction);
+            if ("zoom".equals(transition)) {
+                float scale = 1f - 0.045f * pulse;
+                pager.setScaleX(scale);
+                pager.setScaleY(scale);
+                pager.setAlpha(1f - 0.08f * pulse);
+            } else if ("fade".equals(transition)) {
+                pager.setAlpha(1f - 0.42f * pulse);
+            } else {
+                pager.setTranslationX((target > start ? 1f : -1f) * dp(8) * pulse);
+            }
+        });
+        animator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (simplePageTransitionAnimator == animator) simplePageTransitionAnimator = null;
+                pager.scrollTo(target, 0);
+                pager.setAlpha(1f);
+                pager.setScaleX(1f);
+                pager.setScaleY(1f);
+                pager.setTranslationX(0f);
+                pager.setTranslationY(0f);
+                updateLandscapeWallpaperPan(target, pageWidth);
+            }
+        });
+        animator.start();
     }
 
     private int launcherPageWidthPx() {
@@ -1299,15 +1357,6 @@ public class MainActivity extends Activity {
         appsPage.setOrientation(LinearLayout.VERTICAL);
         appsPage.setPadding(dp(12), dp(14), dp(12), dp(8));
         GradientDrawable appPageBackground = (GradientDrawable) uiSurfaceDrawable(22);
-        float appPageRadius = dp(22);
-        String dockSide = prefs.dockPosition();
-        if ("left".equals(dockSide)) {
-            appPageBackground.setCornerRadii(new float[]{0f, 0f, appPageRadius, appPageRadius,
-                appPageRadius, appPageRadius, 0f, 0f});
-        } else if ("right".equals(dockSide)) {
-            appPageBackground.setCornerRadii(new float[]{appPageRadius, appPageRadius, 0f, 0f,
-                0f, 0f, appPageRadius, appPageRadius});
-        }
         appPageBackground.setStroke(uiOutlineStroke(), ACCENT);
         appsPage.setBackground(appPageBackground);
         LinearLayout.LayoutParams pageParams = new LinearLayout.LayoutParams(pageWidth, -1);
@@ -2018,18 +2067,10 @@ public class MainActivity extends Activity {
             Exception failure = null;
             try {
                 if (grantedFlags == 0) throw new SecurityException("The selected image did not grant read access.");
-                if (landscape) {
-                    // Any image orientation is accepted; the drawable crops/pans it across both pages.
-                    preparedUri = ensurePersistentWallpaperUri(selectedUri, grantedFlags);
-                    prefs.setLandscapeWallpaperUri(preparedUri.toString());
-                } else if (lockScreen) {
-                    if (Build.VERSION.SDK_INT < 24)
+                if (landscape || lockScreen) {
+                    if (lockScreen && Build.VERSION.SDK_INT < 24)
                         throw new UnsupportedOperationException("Lock-screen wallpaper requires Android 7.0 or newer.");
-                    try (java.io.InputStream input = getContentResolver().openInputStream(selectedUri)) {
-                        if (input == null) throw new java.io.IOException("The selected image cannot be opened.");
-                        android.app.WallpaperManager.getInstance(MainActivity.this)
-                            .setStream(input, null, true, android.app.WallpaperManager.FLAG_LOCK);
-                    }
+                    preparedUri = ensurePersistentWallpaperUri(selectedUri, grantedFlags);
                 } else {
                     preparedUri = ensurePersistentWallpaperUri(selectedUri, grantedFlags);
                 }
@@ -2047,12 +2088,11 @@ public class MainActivity extends Activity {
                     return;
                 }
                 if (landscape) {
-                    showWallpaperPositionPicker(readyUri, true);
+                    showWallpaperPositionPicker(readyUri, true, false);
                 } else if (lockScreen) {
-                    showMessage(isIndonesian() ? "Wallpaper Lock Screen diperbarui." : "Lock screen wallpaper updated.");
-                    if (fromSettings) showWallpaperSettings();
+                    showWallpaperPositionPicker(readyUri, false, true);
                 } else {
-                    showWallpaperPositionPicker(readyUri);
+                    showWallpaperPositionPicker(readyUri, false, false);
                 }
             });
         });
@@ -3810,7 +3850,7 @@ public class MainActivity extends Activity {
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(1f);
-        TextView header = label("‹      Wallpaper Manager", 22, true, ink);
+        TextView header = label(isIndonesian() ? "‹      Pengelola Wallpaper" : "‹      Wallpaper Manager", 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
         root.addView(header);
@@ -3824,8 +3864,10 @@ public class MainActivity extends Activity {
         previews.setOrientation(LinearLayout.HORIZONTAL);
         ImageView homePreview = new ImageView(this);
         homePreview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        wallpaperHomePreview = homePreview;
         ImageView lockPreview = new ImageView(this);
         lockPreview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        wallpaperLockPreview = lockPreview;
         bindWallpaperPreview(homePreview, false);
         bindWallpaperPreview(lockPreview, true);
         homePreview.setOnClickListener(v -> showWallpaperPreviewDialog(false));
@@ -3859,13 +3901,14 @@ public class MainActivity extends Activity {
 
         {
             if (LauncherPrefs.COMPLETE.equals(prefs.mode()) || LauncherPrefs.SIMPLE.equals(prefs.mode())) {
-            addSettingsSection(wallpaperContent, isIndonesian() ? "WALLPAPER LANDSCAPE" : "LANDSCAPE WALLPAPER", page, ink, muted);
+            addSettingsSection(wallpaperContent, isIndonesian() ? "WALLPAPER LANSKAP" : "LANDSCAPE WALLPAPER", page, ink, muted);
             ImageView landscapePreview = new ImageView(this);
+            wallpaperLandscapePreview = landscapePreview;
             landscapePreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
             landscapePreview.setBackgroundColor(prefs.isDark() ? Color.rgb(35,31,28) : Color.WHITE);
             bindLandscapeWallpaperPreview(landscapePreview);
             wallpaperContent.addView(landscapePreview, new LinearLayout.LayoutParams(-1, dp(104)));
-            TextView chooseLandscape = wallpaperAction(isIndonesian() ? "Pilih wallpaper landscape" : "Choose landscape wallpaper", ink);
+            TextView chooseLandscape = wallpaperAction(isIndonesian() ? "Pilih wallpaper lanskap" : "Choose landscape wallpaper", ink);
             LinearLayout.LayoutParams chooseLandscapeParams = new LinearLayout.LayoutParams(-1, dp(42));
             chooseLandscapeParams.topMargin = dp(5);
             wallpaperContent.addView(chooseLandscape, chooseLandscapeParams);
@@ -3883,7 +3926,16 @@ public class MainActivity extends Activity {
                 landscapeWallpaperGeneration++;
                 cachedLandscapeWallpaperUri = null;
                 cachedLandscapeWallpaperBitmap = null;
-                showWallpaperSettings();
+                if (wallpaperLandscapePreview != null) bindLandscapeWallpaperPreview(wallpaperLandscapePreview);
+                if (prefs.wallpaperUri() != null) {
+                    android.content.SharedPreferences wp = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+                    applySystemHomeWallpaper(android.net.Uri.parse(prefs.wallpaperUri()),
+                        wp.getFloat("wallpaper_position_x", 0f), wp.getFloat("wallpaper_position_y", 0f));
+                } else if (prefs.wallpaperSolidColor() != Color.TRANSPARENT) {
+                    applySystemSolidWallpaper(prefs.wallpaperSolidColor());
+                } else {
+                    clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_SYSTEM);
+                }
             });
 
             }
@@ -4586,10 +4638,14 @@ public class MainActivity extends Activity {
     }
 
     private void showWallpaperPositionPicker(android.net.Uri uri) {
-        showWallpaperPositionPicker(uri, false);
+        showWallpaperPositionPicker(uri, false, false);
     }
 
     private void showWallpaperPositionPicker(android.net.Uri uri, boolean landscape) {
+        showWallpaperPositionPicker(uri, landscape, false);
+    }
+
+    private void showWallpaperPositionPicker(android.net.Uri uri, boolean landscape, boolean lockScreen) {
         final AlertDialog loading = new AlertDialog.Builder(this)
             .setTitle(isIndonesian() ? "Memuat wallpaper..." : "Loading wallpaper...")
             .setView(new android.widget.ProgressBar(this))
@@ -4632,21 +4688,28 @@ public class MainActivity extends Activity {
                     showMessage(isIndonesian() ? "Wallpaper tidak dapat dipratinjau." : "Could not preview this wallpaper.");
                     return;
                 }
-                showWallpaperPositionDialog(uri, decoded, landscape);
+                showWallpaperPositionDialog(uri, decoded, landscape, lockScreen);
             });
         });
     }
 
     private void showWallpaperPositionDialog(android.net.Uri uri, android.graphics.Bitmap image) {
-        showWallpaperPositionDialog(uri, image, false);
+        showWallpaperPositionDialog(uri, image, false, false);
     }
 
     private void showWallpaperPositionDialog(android.net.Uri uri, android.graphics.Bitmap image, boolean landscape) {
+        showWallpaperPositionDialog(uri, image, landscape, false);
+    }
+
+    private void showWallpaperPositionDialog(android.net.Uri uri, android.graphics.Bitmap image,
+            boolean landscape, boolean lockScreen) {
         android.content.SharedPreferences wallpaperPrefs = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
-        float savedOffsetX = wallpaperPrefs.getFloat(landscape
-            ? "landscape_wallpaper_position_x" : "wallpaper_position_x", 0f);
-        float savedOffsetY = wallpaperPrefs.getFloat(landscape
-            ? "landscape_wallpaper_position_y" : "wallpaper_position_y", 0f);
+        String offsetXKey = landscape ? "landscape_wallpaper_position_x"
+            : lockScreen ? "lock_wallpaper_position_x" : "wallpaper_position_x";
+        String offsetYKey = landscape ? "landscape_wallpaper_position_y"
+            : lockScreen ? "lock_wallpaper_position_y" : "wallpaper_position_y";
+        float savedOffsetX = wallpaperPrefs.getFloat(offsetXKey, 0f);
+        float savedOffsetY = wallpaperPrefs.getFloat(offsetYKey, 0f);
         WallpaperPositionPreview preview = new WallpaperPositionPreview(this, image, savedOffsetX, savedOffsetY,
             landscape ? 2f : 1f);
         LinearLayout panel = new LinearLayout(this);
@@ -4685,6 +4748,15 @@ public class MainActivity extends Activity {
                     .apply();
                 cachedLandscapeWallpaperUri = null;
                 cachedLandscapeWallpaperBitmap = null;
+                // Android has one system Home wallpaper for both orientations; apply the
+                // selected landscape image there too, while QRierrM pans it across two pages.
+                applySystemHomeWallpaper(uri, offsetX, offsetY);
+            } else if (lockScreen) {
+                wallpaperPrefs.edit()
+                    .putFloat("lock_wallpaper_position_x", offsetX)
+                    .putFloat("lock_wallpaper_position_y", offsetY)
+                    .apply();
+                applySystemLockWallpaper(uri, offsetX, offsetY);
             } else {
                 prefs.setWallpaperSolidColor(Color.TRANSPARENT);
                 prefs.setWallpaperUri(uri.toString());
@@ -4869,6 +4941,40 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void applySystemLockWallpaper(android.net.Uri uri, float offsetX, float offsetY) {
+        if (uri == null || Build.VERSION.SDK_INT < 24) return;
+        wallpaperExecutor.execute(() -> {
+            android.graphics.Bitmap bitmap = null;
+            try {
+                int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
+                int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+                bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY);
+                if (bitmap == null) throw new java.io.IOException("Positioned lock wallpaper could not be decoded.");
+                android.app.WallpaperManager.getInstance(this).setBitmap(
+                    bitmap, null, true, android.app.WallpaperManager.FLAG_LOCK);
+            } catch (Exception error) {
+                android.util.Log.e("QRierrM", "Positioned system Lock Screen wallpaper could not be updated.", error);
+                gestureHandler.post(() -> showMessage(isIndonesian()
+                    ? "Wallpaper tersimpan, tetapi wallpaper Lock Screen sistem gagal diperbarui."
+                    : "Wallpaper was saved, but the system Lock Screen wallpaper could not be updated."));
+            } finally {
+                if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+            }
+        });
+    }
+
+    private void clearSystemWallpaperSilently(int which) {
+        wallpaperExecutor.execute(() -> {
+            try {
+                android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                if (Build.VERSION.SDK_INT >= 24) manager.clear(which);
+                else manager.clear();
+            } catch (Exception error) {
+                android.util.Log.w("QRierrM", "System wallpaper clear failed.", error);
+            }
+        });
+    }
+
     private void applySystemHomeWallpaper(android.net.Uri uri) {
         if (uri == null) return;
         wallpaperExecutor.execute(() -> {
@@ -4891,10 +4997,16 @@ public class MainActivity extends Activity {
 
     private void applySystemSolidWallpaper(int color) {
         wallpaperExecutor.execute(() -> {
-            android.graphics.Bitmap pixel = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888);
+            android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+            android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+            int width = Math.max(metrics.widthPixels, manager.getDesiredMinimumWidth());
+            int height = Math.max(metrics.heightPixels, manager.getDesiredMinimumHeight());
+            width = Math.max(1, Math.min(2048, width));
+            height = Math.max(1, Math.min(4096, height));
+            android.graphics.Bitmap pixel = android.graphics.Bitmap.createBitmap(
+                width, height, android.graphics.Bitmap.Config.ARGB_8888);
             pixel.eraseColor(color);
             try {
-                android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
                 if (Build.VERSION.SDK_INT >= 24) {
                     manager.setBitmap(pixel, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
                 } else {
@@ -4946,9 +5058,7 @@ public class MainActivity extends Activity {
                 .apply();
             cachedWallpaperBitmapUri = null;
             cachedWallpaperBitmap = null;
-            if (showingSettings) showWallpaperSettings();
-            else render();
-            showMessage(isIndonesian() ? "Wallpaper Home dihapus." : "Home wallpaper cleared.");
+            if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
             return;
         }
         try {
@@ -4958,8 +5068,7 @@ public class MainActivity extends Activity {
             } else {
                 android.app.WallpaperManager.getInstance(this).clear();
             }
-            showWallpaperSettings();
-            showMessage(isIndonesian() ? "Wallpaper layar kunci dihapus." : "Lock screen wallpaper cleared.");
+            if (wallpaperLockPreview != null) bindWallpaperPreview(wallpaperLockPreview, true);
         } catch (Exception error) {
             android.util.Log.w("QRierrM", "Could not clear lock-screen wallpaper.", error);
             showMessage(isIndonesian() ? "Wallpaper layar kunci tidak dapat dihapus." : "Could not clear lock-screen wallpaper.");
@@ -5209,6 +5318,9 @@ public class MainActivity extends Activity {
             Color.green(dockColor), Color.blue(dockColor)), 22);
         dockBackground.setStroke(uiOutlineStroke(), ACCENT);
         scroll.setBackground(dockBackground);
+        scroll.setClipToPadding(false);
+        scroll.setClipChildren(false);
+        scroll.setPadding(dp(2), dp(2), dp(2), dp(2));
         scroll.setOnDragListener((target, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP
                     && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
@@ -5218,6 +5330,8 @@ public class MainActivity extends Activity {
             return true;
         });
         FrameLayout dockFrame = new FrameLayout(this);
+        dockFrame.setClipChildren(false);
+        dockFrame.setClipToPadding(false);
         appDockFrame = dockFrame;
         dockFrame.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
         dockFrame.addView(scroll, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
@@ -5225,16 +5339,16 @@ public class MainActivity extends Activity {
         if (vertical) {
             params = new LinearLayout.LayoutParams(-2, -2);
             params.gravity = Gravity.CENTER_VERTICAL;
-            params.leftMargin = dp(8);
-            params.rightMargin = dp(8);
+            params.leftMargin = dp(2);
+            params.rightMargin = dp(2);
         } else {
             params = new LinearLayout.LayoutParams(-1, -2);
             params.leftMargin = dp(18);
             params.rightMargin = dp(18);
-            params.topMargin = dp(6);
-            params.bottomMargin = "bottom".equals(position) ? dp(30) : dp(2);
+            params.topMargin = dp(2);
+            params.bottomMargin = dp(6);
         }
-        if ("top".equals(position) || "left".equals(position)) homeShell.addView(dockFrame, 0, params);
+        if ("left".equals(position)) homeShell.addView(dockFrame, 0, params);
         else homeShell.addView(dockFrame, params);
         if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
             if (simpleBottomBar != null && simpleBottomBar.getParent() instanceof ViewGroup) {
@@ -5259,23 +5373,28 @@ public class MainActivity extends Activity {
 
 
     private void refreshVisibleAppsWithoutFlicker() {
-        if (showingSettings || showingAppManager || homeShell == null) {
-            render();
-            return;
-        }
-        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
-            filterSimpleApps();
-            if (appAdapter != null) appAdapter.notifyDataSetChanged();
-        } else if (workspaceGestureArea != null) {
-            if (workspacePagerView != null && workspacePagerView.getParent() instanceof ViewGroup) {
-                ((ViewGroup) workspacePagerView.getParent()).removeView(workspacePagerView);
+        if (showingSettings || showingAppManager || homeShell == null || isFinishing() || isDestroyed()) return;
+        try {
+            if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+                // The hidden package is removed from the active list immediately. The Dock
+                // is refreshed separately so no stale icon remains there.
+                filterSimpleApps();
+                if (appDockFrame != null && appDockFrame.getParent() instanceof ViewGroup)
+                    ((ViewGroup) appDockFrame.getParent()).removeView(appDockFrame);
+                renderAppDock();
+                return;
             }
-            renderWorkspacePages(workspaceGestureArea, foreground);
+            // Complete Mode has a separate app drawer and workspace. Rebuild the launcher
+            // atomically after hiding so no stale drawer adapter or workspace reference survives.
+            render();
+        } catch (RuntimeException error) {
+            android.util.Log.e("QRierrM", "Application visibility refresh failed.", error);
+            try {
+                if (!isFinishing() && !isDestroyed()) render();
+            } catch (RuntimeException recoveryError) {
+                android.util.Log.e("QRierrM", "Launcher recovery after hide failed.", recoveryError);
+            }
         }
-        if (appDockFrame != null && appDockFrame.getParent() instanceof ViewGroup) {
-            ((ViewGroup) appDockFrame.getParent()).removeView(appDockFrame);
-        }
-        renderAppDock();
     }
 
     private java.util.List<String> orderedDockApps() {
@@ -7151,20 +7270,18 @@ public class MainActivity extends Activity {
         showLauncherChoicePanel(isIndonesian() ? "Posisi Kontrol Aplikasi" : "App Controls Position",
             labels, "top".equals(prefs.appControlsPosition()) ? 1 : 0, which -> {
                 prefs.setAppControlsPosition(values[which]);
-                render();
                 showSettings();
             });
     }
 
     private void showDockPositionPicker() {
         String[] labels = isIndonesian()
-            ? new String[]{"Bawah", "Atas", "Kiri", "Kanan"}
-            : new String[]{"Bottom", "Top", "Left", "Right"};
-        String[] values = new String[]{"bottom", "top", "left", "right"};
+            ? new String[]{"Bawah", "Kiri", "Kanan"}
+            : new String[]{"Bottom", "Left", "Right"};
+        String[] values = new String[]{"bottom", "left", "right"};
         showLauncherChoicePanel(isIndonesian() ? "Posisi Dock" : "Dock Position",
             labels, java.util.Arrays.asList(values).indexOf(prefs.dockPosition()), which -> {
                 prefs.setDockPosition(values[which]);
-                render();
                 showSettings();
             });
     }
@@ -7404,7 +7521,6 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
                 prefs.setIconSizeDp(bar.getProgress() + 24);
-                render();
                 showSettings();
             }
         });
@@ -7785,7 +7901,6 @@ public class MainActivity extends Activity {
                 prefs.setUiBackgroundColor(color);
                 prefs.setUiBackgroundOpacity(opacity.getProgress());
                 dialog.dismiss();
-                render();
                 showSettings();
             } catch (Exception error) {
                 showMessage(isIndonesian() ? "Warna HEX tidak valid." : "Invalid HEX color.");
