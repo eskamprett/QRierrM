@@ -139,8 +139,8 @@ public final class CommandTerminalActivity extends Activity {
         });
         page.addView(prompt);
 
-        addKeyRow(page, new String[]{"ESC", "TAB", "CTRL", "CTRL+C", "CTRL+D", "↑", "↓", "←", "→", "HOME", "END", "PGUP", "PGDN"});
-        addKeyRow(page, new String[]{"|", "/", "-", "_", "~", "&", ";", ">", "*", "$", "(", ")", "[", "]", "{", "}"});
+        addKeyRow(page, new String[]{"ESC", "TAB", "CTRL", "CTRL+C", "CTRL+D", "CTRL+L", "CTRL+U", "CTRL+W", "↑", "↓", "←", "→", "HOME", "END", "PGUP", "PGDN"});
+        addKeyRow(page, new String[]{"|", "/", "-", "_", "~", "&", ";", ">", "<", "*", "$", "#", "!", "?", "=", "+", "%", ":", "\\", "'", "\"", "(", ")", "[", "]", "{", "}"});
         TextView hint = text("Keys operate on the command line; ↑/↓ browse command history.", 10, MUTED, false);
         hint.setPadding(dp(4), dp(5), dp(4), 0);
         page.addView(hint);
@@ -170,6 +170,17 @@ public final class CommandTerminalActivity extends Activity {
         }
         if ("CTRL+C".equals(key)) { ctrlArmed = false; cancelCommand(); return; }
         if ("CTRL+D".equals(key)) { ctrlArmed = false; commandInput.setText(""); return; }
+        if ("CTRL+L".equals(key)) { ctrlArmed = false; output.setText(""); return; }
+        if ("CTRL+U".equals(key)) { ctrlArmed = false; commandInput.getText().delete(0, commandInput.getSelectionStart()); return; }
+        if ("CTRL+W".equals(key)) {
+            ctrlArmed = false;
+            int cursor = Math.max(0, commandInput.getSelectionStart());
+            int start = cursor;
+            while (start > 0 && Character.isWhitespace(commandInput.getText().charAt(start - 1))) start--;
+            while (start > 0 && !Character.isWhitespace(commandInput.getText().charAt(start - 1))) start--;
+            commandInput.getText().delete(start, cursor);
+            return;
+        }
         if ("PGUP".equals(key)) { outputScroll.post(() -> outputScroll.smoothScrollTo(0, 0)); return; }
         if ("PGDN".equals(key)) { scrollBottom(); return; }
         if ("HOME".equals(key)) { commandInput.setSelection(0); return; }
@@ -193,6 +204,8 @@ public final class CommandTerminalActivity extends Activity {
             if ("C".equalsIgnoreCase(key)) { cancelCommand(); return; }
             if ("A".equalsIgnoreCase(key)) { commandInput.selectAll(); return; }
             if ("D".equalsIgnoreCase(key)) { commandInput.setText(""); return; }
+            if ("L".equalsIgnoreCase(key)) { output.setText(""); return; }
+            if ("U".equalsIgnoreCase(key)) { commandInput.getText().delete(0, commandInput.getSelectionStart()); return; }
         }
         insertText(key);
     }
