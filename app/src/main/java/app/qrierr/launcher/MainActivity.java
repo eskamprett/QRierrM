@@ -3994,7 +3994,7 @@ public class MainActivity extends Activity {
         dock.setGravity(Gravity.CENTER);
         dock.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         dock.setPadding(dp(8), dp(8), dp(8), dp(8));
-        dock.setBackground(round(Color.argb(202, 7, 7, 7), 22));
+        dock.setBackgroundColor(Color.TRANSPARENT);
         dock.setOnDragListener((target, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP
                     && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
@@ -4062,6 +4062,7 @@ public class MainActivity extends Activity {
             scrollView.addView(dock, new FrameLayout.LayoutParams(-2, -2));
             scroll = scrollView;
         }
+        scroll.setBackground(round(Color.argb(202, 7, 7, 7), 22));
         scroll.setOnDragListener((target, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP
                     && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
@@ -4070,6 +4071,9 @@ public class MainActivity extends Activity {
             }
             return true;
         });
+        FrameLayout dockFrame = new FrameLayout(this);
+        dockFrame.addView(scroll, new FrameLayout.LayoutParams(
+            vertical ? -2 : -2, vertical ? -1 : -2, Gravity.CENTER));
         LinearLayout.LayoutParams params;
         if (vertical) {
             params = new LinearLayout.LayoutParams(-2, -1);
@@ -4082,8 +4086,8 @@ public class MainActivity extends Activity {
             params.topMargin = dp(6);
             params.bottomMargin = dp(2);
         }
-        if ("top".equals(position) || "left".equals(position)) homeShell.addView(scroll, 0, params);
-        else homeShell.addView(scroll, params);
+        if ("top".equals(position) || "left".equals(position)) homeShell.addView(dockFrame, 0, params);
+        else homeShell.addView(dockFrame, params);
     }
 
 
