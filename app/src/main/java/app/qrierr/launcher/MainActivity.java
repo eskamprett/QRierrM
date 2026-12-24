@@ -115,6 +115,7 @@ public class MainActivity extends Activity {
     private boolean showingHiddenSimpleApps;
     private boolean temporaryHideAll;
     private View appDockFrame;
+    private View workspacePagerView;
     private ScrollView settingsScrollView;
     private long hiddenControlFirstTap;
     private int hiddenControlTapCount;
@@ -952,8 +953,8 @@ public class MainActivity extends Activity {
                 if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
                     filterSimpleApps();
                     if (appAdapter != null) appAdapter.notifyDataSetChanged();
-                } else if (workspaceGestureArea != null) {
-                    workspaceGestureArea.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
+                } else if (workspacePagerView != null) {
+                    workspacePagerView.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
                 }
                 if (appDockFrame != null) {
                     appDockFrame.animate().cancel();
@@ -1802,6 +1803,8 @@ public class MainActivity extends Activity {
         }
         requestLandscapeWallpaper(pages);
         pager.addView(pages);
+        workspacePagerView = pager;
+        pager.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
         int currentPage = Math.max(0, Math.min(pageCount - 1,
             getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getInt("home_current_page", 0)));
         pager.post(() -> pager.scrollTo(currentPage * pageWidth, 0));
@@ -1824,7 +1827,7 @@ public class MainActivity extends Activity {
         });
         FrameLayout.LayoutParams pagerParams = new FrameLayout.LayoutParams(-1, -1);
         pagerParams.bottomMargin = dp(58);
-        host.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
+        host.setVisibility(View.VISIBLE);
         host.addView(pager, pagerParams);
     }
 
