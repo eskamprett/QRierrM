@@ -5382,16 +5382,16 @@ public class MainActivity extends Activity {
             : (isIndonesian() ? "Freeze" : "Freeze"));
         handlers.add(() -> openFreezeControls(app));
         actions.add(prefs.isAppLocked(packageName)
-            ? (isIndonesian() ? "Buka kunci di QRierrM" : "Unlock in QRierrM")
-            : (isIndonesian() ? "Kunci di QRierrM" : "Lock in QRierrM"));
+            ? (isIndonesian() ? "Buka Lock Apps" : "Unlock Apps")
+            : "Lock Apps");
         handlers.add(() -> toggleAppLock(app));
-        actions.add(isIndonesian() ? "Uninstall" : "Uninstall");
-        handlers.add(() -> requestUninstall(app));
         actions.add(isIndonesian() ? "Info aplikasi" : "App info");
         handlers.add(() -> openAppInfo(app));
+        actions.add("Uninstall");
+        handlers.add(() -> requestUninstall(app));
 
-        int surface = prefs.isDark() ? Color.rgb(35,31,28) : Color.rgb(250,248,245);
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(40,34,29);
+        int surface = Color.argb(226, 7, 7, 7);
+        int ink = Color.WHITE;
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(14), dp(18), dp(14));
@@ -5406,7 +5406,7 @@ public class MainActivity extends Activity {
             TextView row = label(actions.get(i), 15, true, ink);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(14), dp(11), dp(14), dp(11));
-            GradientDrawable rowBg = round(prefs.isDark() ? Color.rgb(44,39,35) : Color.WHITE, 13);
+            GradientDrawable rowBg = round(Color.argb(208, 17, 17, 17), 13);
             rowBg.setStroke(dp(1), ACCENT);
             row.setBackground(rowBg);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -5427,6 +5427,7 @@ public class MainActivity extends Activity {
             }
         });
         appOptionsDialog.show();
+        appOptionsDialog.setCanceledOnTouchOutside(true);
     }
 
     private void launch(ResolveInfo app) {
