@@ -1635,15 +1635,11 @@ public class MainActivity extends Activity {
     }
 
     private Intent wallpaperGalleryIntent() {
-        Intent pick;
-        if (Build.VERSION.SDK_INT >= 33) {
-            pick = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
-        } else {
-            pick = new Intent(Intent.ACTION_PICK);
-            pick.setDataAndType(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*");
-        }
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+        pick.setType("image/*");
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        return pick;
+        return Intent.createChooser(pick, isIndonesian() ? "Pilih dari Galeri" : "Choose from Gallery");
     }
 
     private void chooseWorkspaceWallpaper(boolean lockScreen) {
@@ -3854,6 +3850,7 @@ public class MainActivity extends Activity {
             confirm.setText(isIndonesian() ? "Menerapkan..." : "Applying...");
             prefs.setWallpaperSolidColor(Color.TRANSPARENT);
             prefs.setWallpaperUri(uri.toString());
+            applySystemHomeWallpaper(uri);
             getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
                 .putFloat("wallpaper_position_x", offsetX)
                 .putFloat("wallpaper_position_y", offsetY)
@@ -3987,9 +3984,51 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void applySystemHomeWallpaper(android.net.Uri uri) {
+        if (uri == null) return;
+        wallpaperExecutor.execute(() -> {
+            try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new java.io.IOException("Wallpaper image cannot be opened.");
+                android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                if (Build.VERSION.SDK_INT >= 24) {
+                    manager.setStream(input, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
+                } else {
+                    manager.setStream(input);
+                }
+            } catch (Exception error) {
+                android.util.Log.e("QRierrM", "System Home wallpaper could not be updated.", error);
+                gestureHandler.post(() -> showMessage(isIndonesian()
+                    ? "Wallpaper launcher tersimpan, tetapi wallpaper sistem gagal diperbarui: " + error.getMessage()
+                    : "Launcher wallpaper was saved, but the system wallpaper could not be updated: " + error.getMessage()));
+            }
+        });
+    }
+
+    private void applySystemSolidWallpaper(int color) {
+        wallpaperExecutor.execute(() -> {
+            android.graphics.Bitmap pixel = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888);
+            pixel.eraseColor(color);
+            try {
+                android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                if (Build.VERSION.SDK_INT >= 24) {
+                    manager.setBitmap(pixel, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
+                } else {
+                    manager.setBitmap(pixel);
+                }
+            } catch (Exception error) {
+                android.util.Log.e("QRierrM", "Solid system wallpaper could not be updated.", error);
+                gestureHandler.post(() -> showMessage(isIndonesian()
+                    ? "Warna tersimpan, tetapi wallpaper sistem gagal diperbarui."
+                    : "Color saved, but the system wallpaper could not be updated."));
+            } finally {
+                pixel.recycle();
+            }
+        });
+    }
+
     private void applySolidWallpaperColor(int color) {
-        // QRierrM owns its launcher wallpaper; do not call WallpaperManager here.
-        // OEM wallpaper services can throw or terminate the process on large/synthetic images.
+        // Keep the launcher preview and the Android system Home wallpaper in sync.
+        applySystemSolidWallpaper(color);
         prefs.setWallpaperUri(null);
         prefs.setWallpaperSolidColor(color);
         getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
@@ -4003,6 +4042,15 @@ public class MainActivity extends Activity {
 
     private void clearDeviceWallpaper(boolean lock) {
         if (!lock) {
+            try {
+                android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                if (Build.VERSION.SDK_INT >= 24) manager.clear(android.app.WallpaperManager.FLAG_SYSTEM);
+                else manager.clear();
+            } catch (Exception error) {
+                android.util.Log.w("QRierrM", "Could not clear system Home wallpaper.", error);
+                showMessage(isIndonesian() ? "Wallpaper sistem tidak dapat dihapus." : "Could not clear system wallpaper.");
+                return;
+            }
             prefs.setWallpaperUri(null);
             prefs.setWallpaperSolidColor(Color.TRANSPARENT);
             prefs.setWallpaperDimOpacity(0);
@@ -5526,8 +5574,7 @@ public class MainActivity extends Activity {
         android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(
             android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY);
         String filename = SettingsBackupNaming.fileName(java.util.Calendar.getInstance());
-        String relativePath = android.os.Environment.DIRECTORY_DOCUMENTS
-            + "/QRierr Documents/QRierrM/Backup Settings/";
+        String relativePath = "QRierr Documents/QRierrM/QRierr Settings/";
         android.net.Uri destination = null;
         try {
             String selection = android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
@@ -5572,7 +5619,7 @@ public class MainActivity extends Activity {
             if (selectedRoot == null || !selectedRoot.canWrite()) throw new java.io.IOException("Selected storage folder is not writable.");
             androidx.documentfile.provider.DocumentFile rootDirectory = ensureQrierrDocumentsFolder(selectedRoot);
             androidx.documentfile.provider.DocumentFile appDirectory = ensureBackupDirectory(rootDirectory, "QRierrM");
-            androidx.documentfile.provider.DocumentFile backupDirectory = ensureBackupDirectory(appDirectory, "Backup Settings");
+            androidx.documentfile.provider.DocumentFile backupDirectory = ensureBackupDirectory(appDirectory, "QRierr Settings");
             String filename = SettingsBackupNaming.fileName(java.util.Calendar.getInstance());
             androidx.documentfile.provider.DocumentFile destination = backupDirectory.findFile(filename);
             if (destination == null) destination = backupDirectory.createFile("application/json", filename);
