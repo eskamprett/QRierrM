@@ -5013,17 +5013,62 @@ public class MainActivity extends Activity {
         return value == null ? null : android.net.Uri.parse(value);
     }
 
-    private void requestDocumentsRoot() {
+    private void showBackupStoragePicker() {
+        if (Build.VERSION.SDK_INT < 24) {
+            requestDocumentsRootForStorage(null);
+            return;
+        }
+        android.os.storage.StorageManager storage =
+            (android.os.storage.StorageManager)getSystemService(STORAGE_SERVICE);
+        java.util.List<android.os.storage.StorageVolume> volumes =
+            storage == null ? java.util.Collections.emptyList() : storage.getStorageVolumes();
+        android.os.storage.StorageVolume removable = null;
+        for (android.os.storage.StorageVolume volume : volumes) {
+            if (volume != null && volume.isRemovable()
+                    && android.os.Environment.MEDIA_MOUNTED.equals(volume.getState())) {
+                removable = volume;
+                break;
+            }
+        }
+        if (removable == null) {
+            requestDocumentsRootForStorage(null);
+            return;
+        }
+        final android.os.storage.StorageVolume sd = removable;
+        new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Lokasi Backup" : "Backup location")
+            .setItems(new String[]{isIndonesian() ? "Penyimpanan Internal" : "Internal storage",
+                isIndonesian() ? "Kartu SD" : "SD Card"}, (dialog, which) -> {
+                    if (which == 0) requestDocumentsRootForStorage(null);
+                    else requestDocumentsRootForStorage(sd.getUuid());
+                })
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .show();
+    }
+
+    private void requestDocumentsRootForStorage(String volumeId) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         if (Build.VERSION.SDK_INT >= 26) {
-            try { intent.putExtra("android.provider.extra.INITIAL_URI",
-                android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")); }
-            catch (Exception ignored) {}
+            try {
+                String documentId = volumeId == null ? "primary:Documents" : volumeId + ":";
+                android.net.Uri initial = android.provider.DocumentsContract.buildTreeDocumentUri(
+                    "com.android.externalstorage.documents", documentId);
+                intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, initial);
+            } catch (Exception ignored) { }
         }
         try { startActivityForResult(intent, PICK_DOCUMENTS_ROOT_REQUEST); }
-        catch (Exception e) { showMessage("No folder picker is available."); pendingThemeExport = null; }
+        catch (Exception error) {
+            pendingThemeExport = null;
+            pendingSettingsBackup = false;
+            showMessage(isIndonesian() ? "Pemilih lokasi penyimpanan tidak tersedia." :
+                "Storage location picker is unavailable.");
+        }
+    }
+
+    private void requestDocumentsRoot() {
+        requestDocumentsRootForStorage(null);
     }
 
     private void savePendingThemeToDocuments() {
@@ -5188,14 +5233,7 @@ public class MainActivity extends Activity {
             saveSettingsBackupToDocuments();
             return;
         }
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        try { startActivityForResult(intent, PICK_DOCUMENTS_ROOT_REQUEST); }
-        catch (Exception e) {
-            pendingSettingsBackup = false;
-            showMessage(isIndonesian() ? "Pemilih folder Android tidak tersedia." : "Android folder picker is unavailable.");
-        }
+        showBackupStoragePicker();
     }
 
     private void saveSettingsBackupToDocuments() {
@@ -5544,7 +5582,7 @@ public class MainActivity extends Activity {
             getDocumentsTreeUri() == null
                 ? (isIndonesian() ? "Pilih QRierr Documents (internal/SD card)" : "Choose QRierr Documents (internal/SD card)")
                 : "QRierr Documents/QRierrM/Backup Settings",
-            surface, ink, muted, () -> requestDocumentsRoot());
+            surface, ink, muted, () -> showBackupStoragePicker());
         addSettingsRow(content, "⇧", isIndonesian() ? "Ekspor pengaturan" : "Export settings", "", surface, ink, muted, () -> startSettingsExport());
         addSettingsRow(content, "⇩", isIndonesian() ? "Impor pengaturan" : "Import settings", "", surface, ink, muted, () -> startSettingsImport());
         addSettingsSection(content, isIndonesian() ? "APLIKASI LAUNCHER" : "LAUNCHER APP", surface, ink, muted);
