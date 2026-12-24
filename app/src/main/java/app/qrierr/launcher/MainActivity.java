@@ -3943,9 +3943,9 @@ public class MainActivity extends Activity {
                 if (prefs.wallpaperUri() != null) {
                     android.content.SharedPreferences wp = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
                     applySystemHomeWallpaper(android.net.Uri.parse(prefs.wallpaperUri()),
-                        wp.getFloat("wallpaper_position_x", 0f), wp.getFloat("wallpaper_position_y", 0f));
+                        wp.getFloat("wallpaper_position_x", 0f), wp.getFloat("wallpaper_position_y", 0f), true);
                 } else if (prefs.wallpaperSolidColor() != Color.TRANSPARENT) {
-                    applySystemSolidWallpaper(prefs.wallpaperSolidColor(), false);
+                    applySystemSolidWallpaper(prefs.wallpaperSolidColor(), false, true);
                 } else {
                     clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_SYSTEM);
                 }
@@ -4931,6 +4931,10 @@ public class MainActivity extends Activity {
     }
 
     private void applySystemHomeWallpaper(android.net.Uri uri, float offsetX, float offsetY) {
+        applySystemHomeWallpaper(uri, offsetX, offsetY, false);
+    }
+
+    private void applySystemHomeWallpaper(android.net.Uri uri, float offsetX, float offsetY, boolean silent) {
         if (uri == null) return;
         wallpaperExecutor.execute(() -> {
             android.graphics.Bitmap bitmap = null;
@@ -4949,7 +4953,7 @@ public class MainActivity extends Activity {
                 });
             } catch (Exception error) {
                 android.util.Log.e("QRierrM", "Positioned system Home wallpaper could not be updated.", error);
-                gestureHandler.post(() -> showMessage(isIndonesian()
+                if (!silent) gestureHandler.post(() -> showMessage(isIndonesian()
                     ? "Wallpaper launcher tersimpan, tetapi wallpaper sistem gagal diperbarui: " + error.getMessage()
                     : "Launcher wallpaper was saved, but the system wallpaper could not be updated: " + error.getMessage()));
             } finally {
@@ -5023,10 +5027,14 @@ public class MainActivity extends Activity {
     }
 
     private void applySystemSolidWallpaper(int color) {
-        applySystemSolidWallpaper(color, true);
+        applySystemSolidWallpaper(color, true, false);
     }
 
     private void applySystemSolidWallpaper(int color, boolean includeLockScreen) {
+        applySystemSolidWallpaper(color, includeLockScreen, false);
+    }
+
+    private void applySystemSolidWallpaper(int color, boolean includeLockScreen, boolean silent) {
         wallpaperExecutor.execute(() -> {
             android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
             // A small uniform bitmap is scaled by WallpaperManager across the complete
@@ -5049,7 +5057,7 @@ public class MainActivity extends Activity {
                 });
             } catch (Exception error) {
                 android.util.Log.e("QRierrM", "Solid system wallpaper could not be updated.", error);
-                gestureHandler.post(() -> showMessage(isIndonesian()
+                if (!silent) gestureHandler.post(() -> showMessage(isIndonesian()
                     ? "Warna tersimpan, tetapi wallpaper sistem gagal diperbarui."
                     : "Color saved, but the system wallpaper could not be updated."));
             } finally {
@@ -5081,7 +5089,7 @@ public class MainActivity extends Activity {
                     android.content.SharedPreferences wp = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
                     applySystemHomeWallpaper(android.net.Uri.parse(prefs.landscapeWallpaperUri()),
                         wp.getFloat("landscape_wallpaper_position_x", 0f),
-                        wp.getFloat("landscape_wallpaper_position_y", 0f));
+                        wp.getFloat("landscape_wallpaper_position_y", 0f), true);
                 } else {
                     android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
                     if (Build.VERSION.SDK_INT >= 24) manager.clear(android.app.WallpaperManager.FLAG_SYSTEM);
@@ -5089,7 +5097,6 @@ public class MainActivity extends Activity {
                 }
             } catch (Exception error) {
                 android.util.Log.w("QRierrM", "Could not clear system Home wallpaper.", error);
-                showMessage(isIndonesian() ? "Wallpaper sistem tidak dapat dihapus." : "Could not clear system wallpaper.");
                 return;
             }
             prefs.setWallpaperUri(null);
@@ -5115,7 +5122,6 @@ public class MainActivity extends Activity {
             if (wallpaperLockPreview != null) bindWallpaperPreview(wallpaperLockPreview, true);
         } catch (Exception error) {
             android.util.Log.w("QRierrM", "Could not clear lock-screen wallpaper.", error);
-            showMessage(isIndonesian() ? "Wallpaper layar kunci tidak dapat dihapus." : "Could not clear lock-screen wallpaper.");
         }
     }
 
