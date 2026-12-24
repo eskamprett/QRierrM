@@ -699,9 +699,16 @@ public class MainActivity extends Activity {
         boolean dark = prefs.isDark();
         background = dark ? Color.rgb(23,21,19) : Color.rgb(247,244,240);
         foreground = dark ? Color.WHITE : Color.rgb(35,31,27);
-        getWindow().setStatusBarColor(background);
-        getWindow().setNavigationBarColor(background);
-        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) {
+            getWindow().setStatusBarContrastEnforced(false);
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
+        int homeSystemUi = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+        homeSystemUi |= dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(homeSystemUi);
         String dockPosition = prefs.dockPosition();
         boolean sideDock = "left".equals(dockPosition) || "right".equals(dockPosition);
         homeShell = new LinearLayout(this);
@@ -709,7 +716,7 @@ public class MainActivity extends Activity {
         homeShell.setBackgroundColor(background);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(24), dp(18), dp(12));
+        root.setPadding(dp(18), dp(48), dp(18), dp(28));
         root.setBackgroundColor(Color.TRANSPARENT);
         LinearLayout.LayoutParams mainParams = sideDock
             ? new LinearLayout.LayoutParams(0, -1, 1f)
@@ -3239,7 +3246,7 @@ public class MainActivity extends Activity {
         FrameLayout groupFrame = new FrameLayout(this);
         groupFrame.setBackground(round(prefs.isDark() ? Color.rgb(24,22,20) : Color.rgb(235,231,225), 12));
         populateGroupStylePreview(groupFrame, stackGroupsState[0]);
-        groupColumn.addView(groupFrame, new LinearLayout.LayoutParams(dp(76), dp(76)));
+        groupColumn.addView(groupFrame, new LinearLayout.LayoutParams(dp(64), dp(64)));
         TextView groupCaption = label(isIndonesian() ? "Group Stack" : "Group Stack", 11, true, ink);
         groupCaption.setGravity(Gravity.CENTER);
         groupColumn.addView(groupCaption);
@@ -3304,16 +3311,16 @@ public class MainActivity extends Activity {
         preview.removeAllViews();
         String[] marks = {"1", "2", "3", "4"};
         for (int i = 0; i < marks.length; i++) {
-            TextView mini = label(marks[i], 11, true, Color.WHITE);
+            TextView mini = label(marks[i], 10, true, Color.WHITE);
             mini.setGravity(Gravity.CENTER);
             mini.setBackground(round(new int[]{ACCENT,0xFF7D6958,0xFF9A846E,0xFF66564A}[i], 5));
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(27), dp(27));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(22), dp(22));
             if (stack) {
-                lp.leftMargin = dp(8 + i * 7);
-                lp.topMargin = dp(8 + i * 7);
+                lp.leftMargin = dp(5 + i * 5);
+                lp.topMargin = dp(5 + i * 4);
             } else {
-                lp.leftMargin = dp(i % 2 == 0 ? 5 : 36);
-                lp.topMargin = dp(i < 2 ? 5 : 36);
+                lp.leftMargin = dp(i % 2 == 0 ? 5 : 31);
+                lp.topMargin = dp(i < 2 ? 5 : 31);
             }
             preview.addView(mini, lp);
         }
@@ -3580,6 +3587,7 @@ public class MainActivity extends Activity {
         final int generation = ++landscapeWallpaperGeneration;
         if (saved.equals(cachedLandscapeWallpaperUri) && cachedLandscapeWallpaperBitmap != null) {
             pages.setBackground(new LandscapeWallpaperDrawable(cachedLandscapeWallpaperBitmap));
+            if (homeShell != null) homeShell.setBackground(new LandscapeWallpaperDrawable(cachedLandscapeWallpaperBitmap));
             return;
         }
         wallpaperExecutor.execute(() -> {
@@ -3593,6 +3601,7 @@ public class MainActivity extends Activity {
                 if (isFinishing() || generation != landscapeWallpaperGeneration
                         || !saved.equals(prefs.landscapeWallpaperUri()) || decoded == null) return;
                 pages.setBackground(new LandscapeWallpaperDrawable(decoded));
+                if (homeShell != null) homeShell.setBackground(new LandscapeWallpaperDrawable(decoded));
             });
         });
     }
@@ -3607,9 +3616,15 @@ public class MainActivity extends Activity {
                 android.graphics.BitmapFactory.decodeStream(input, null, bounds);
             }
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
-            int sample = Math.max(1, (int)Math.ceil(Math.max(bounds.outWidth, bounds.outHeight) / 2048.0));
+            int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels * 2);
+            int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+            int sample = 1;
+            while (bounds.outWidth / (sample * 2) >= targetWidth
+                    && bounds.outHeight / (sample * 2) >= targetHeight
+                    && sample <= (1 << 20)) sample *= 2;
             android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
             options.inSampleSize = sample;
+            options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
             try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(saved))) {
                 return input == null ? null : android.graphics.BitmapFactory.decodeStream(input, null, options);
             }
