@@ -846,6 +846,8 @@ public class MainActivity extends Activity {
         String dockPosition = prefs.dockPosition();
         boolean sideDock = "left".equals(dockPosition) || "right".equals(dockPosition);
         homeShell = new LinearLayout(this);
+        homeShell.setClipChildren(false);
+        homeShell.setClipToPadding(false);
         homeShell.setOrientation(sideDock ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         homeShell.setBackground(previousHomeBackground != null
             ? previousHomeBackground : new ColorDrawable(background));
@@ -5327,7 +5329,7 @@ public class MainActivity extends Activity {
         GradientDrawable dockBackground = round(Color.argb(dockAlpha, Color.red(dockColor),
             Color.green(dockColor), Color.blue(dockColor)), 22);
         dockBackground.setStroke(uiOutlineStroke(), ACCENT);
-        scroll.setBackground(dockBackground);
+        scroll.setBackground(new android.graphics.drawable.InsetDrawable(dockBackground, dp(1)));
         scroll.setClipToPadding(false);
         scroll.setClipChildren(false);
         scroll.setPadding(dp(2), dp(2), dp(2), dp(2));
@@ -5381,6 +5383,20 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    private void toggleAppHiddenState(String packageName) {
+        if (packageName == null || packageName.trim().isEmpty() || prefs == null) return;
+        try {
+            prefs.setHidden(packageName, !prefs.isHidden(packageName));
+            if (showingAppManager) {
+                showAppManager();
+            } else {
+                refreshVisibleAppsWithoutFlicker();
+            }
+        } catch (RuntimeException error) {
+            android.util.Log.e("QRierrM", "Could not change hidden state for " + packageName, error);
+        }
+    }
 
     private void refreshVisibleAppsWithoutFlicker() {
         if (showingSettings || showingAppManager || homeShell == null || isFinishing() || isDestroyed()) return;
@@ -8244,10 +8260,7 @@ public class MainActivity extends Activity {
         actions.add(prefs.isHidden(packageName)
             ? (isIndonesian() ? "Tampilkan" : "Unhide")
             : (isIndonesian() ? "Hide" : "Hide"));
-        handlers.add(() -> {
-            prefs.setHidden(packageName, !prefs.isHidden(packageName));
-            refreshVisibleAppsWithoutFlicker();
-        });
+        handlers.add(() -> toggleAppHiddenState(packageName));
         actions.add(isPackageFrozen(packageName)
             ? (isIndonesian() ? "Buka pembekuan" : "Unfreeze")
             : (isIndonesian() ? "Freeze" : "Freeze"));
@@ -8505,7 +8518,7 @@ public class MainActivity extends Activity {
                     () -> openAppInfo(app));
                 bindManagerAction(holder.actions[2], prefs.isHidden(packageName) ? "◉" : "◎",
                     prefs.isHidden(packageName) ? (isIndonesian() ? "Tampilkan" : "Unhide") : "Hide",
-                    () -> { prefs.setHidden(packageName, !prefs.isHidden(packageName)); showAppManager(); });
+                    () -> toggleAppHiddenState(packageName));
                 bindManagerAction(holder.actions[3], prefs.isAppLocked(packageName) ? "🔓" : "🔒",
                     prefs.isAppLocked(packageName) ? (isIndonesian() ? "Buka kunci" : "Unlock") : (isIndonesian() ? "Kunci" : "Lock"),
                     () -> toggleAppLock(app));
