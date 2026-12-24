@@ -436,6 +436,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode == PICK_DOCUMENTS_ROOT_REQUEST) {
+            preserveSettingsOnNextResume = false;
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 android.net.Uri tree = data.getData();
                 int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
@@ -457,11 +458,13 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode == IMPORT_THEME_REQUEST) {
+            preserveSettingsOnNextResume = false;
             if (resultCode == RESULT_OK && data != null && data.getData() != null) importThemeFromUri(data.getData());
             return;
         }
         if (requestCode == EXPORT_THEME_REQUEST) return;
         if (requestCode == PICK_BORDER_IMAGE_REQUEST) {
+            preserveSettingsOnNextResume = false;
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 android.net.Uri uri = data.getData();
                 try {
@@ -488,6 +491,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode == EXPORT_SETTINGS_REQUEST) {
+            preserveSettingsOnNextResume = false;
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 try { writeSettingsBackup(data.getData()); showMessage("QRierrM settings exported."); }
                 catch (Exception e) { showMessage("Could not export settings: " + e.getMessage()); }
@@ -495,6 +499,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode == IMPORT_SETTINGS_REQUEST) {
+            preserveSettingsOnNextResume = false;
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 try { readSettingsBackup(data.getData()); render(); showSettings(); }
                 catch (Exception e) { showMessage("Could not import settings: " + e.getMessage()); }
@@ -518,6 +523,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode == PICK_CUSTOM_ICON_REQUEST) {
+            preserveSettingsOnNextResume = false;
             if (resultCode == RESULT_OK && data != null && data.getData() != null && pendingCustomIconPackage != null) {
                 android.net.Uri uri = data.getData();
                 try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
@@ -4267,6 +4273,7 @@ public class MainActivity extends Activity {
 
 
     private void openBorderImagePicker() {
+        preserveSettingsOnNextResume = showingSettings || showingAppManager;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.setType("image/png");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -4622,6 +4629,7 @@ public class MainActivity extends Activity {
     }
 
     private void startThemeImportPicker() {
+        preserveSettingsOnNextResume = showingSettings || showingAppManager;
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.setType("*/*");
@@ -5055,6 +5063,7 @@ public class MainActivity extends Activity {
     }
 
     private void requestDocumentsRootForStorage(String volumeId) {
+        preserveSettingsOnNextResume = showingSettings || showingAppManager;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
@@ -5235,6 +5244,7 @@ public class MainActivity extends Activity {
     }
 
     private void startSettingsExport() {
+        preserveSettingsOnNextResume = showingSettings || showingAppManager;
         pendingSettingsBackup = true;
         String savedTree = getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).getString(DOCUMENTS_TREE_KEY, null);
         if (savedTree != null) {
@@ -5276,6 +5286,7 @@ public class MainActivity extends Activity {
     }
 
     private void startSettingsImport() {
+        preserveSettingsOnNextResume = showingSettings || showingAppManager;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
@@ -6419,6 +6430,7 @@ public class MainActivity extends Activity {
     }
 
     private void chooseCustomIcon(ResolveInfo app) {
+        preserveSettingsOnNextResume = showingSettings || showingAppManager;
         pendingCustomIconPackage = app.activityInfo.packageName;
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
