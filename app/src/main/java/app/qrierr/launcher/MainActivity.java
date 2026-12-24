@@ -2221,7 +2221,9 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(8), dp(18), dp(8));
         SeekBar width = new SeekBar(this);
+        tintSeekBar(width);
         SeekBar height = new SeekBar(this);
+        tintSeekBar(height);
         width.setMax(100); height.setMax(100);
         width.setProgress(widgetPrefs.getInt("width_" + id, 75));
         height.setProgress(widgetPrefs.getInt("height_" + id, 60));
@@ -2933,6 +2935,7 @@ public class MainActivity extends Activity {
         TextView sizeLabel = label((isIndonesian() ? "Ukuran ikon: " : "Icon Size: ") + prefs.iconSizeDp() + " dp", 15, true, ink);
         content.addView(sizeLabel);
         SeekBar size = new SeekBar(this);
+        tintSeekBar(size);
         size.setMax(72);
         size.setProgress(prefs.iconSizeDp() - 24);
         size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -3124,6 +3127,7 @@ public class MainActivity extends Activity {
         dimLabel.setPadding(dp(4), dp(12), dp(4), 0);
         wallpaperContent.addView(dimLabel);
         SeekBar dim = new SeekBar(this);
+        tintSeekBar(dim);
         dim.setMax(100);
         dim.setProgress(prefs.wallpaperDimOpacity());
         dim.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -3448,6 +3452,7 @@ public class MainActivity extends Activity {
             selectedChip.setBackground(round(color, 8));
         });
         SeekBar brightness = new SeekBar(this);
+        tintSeekBar(brightness);
         brightness.setMax(100);
         float[] initialHsv = new float[3];
         Color.colorToHSV(initial, initialHsv);
@@ -3705,6 +3710,7 @@ public class MainActivity extends Activity {
 
     private void adjustWallpaperDim() {
         SeekBar slider = new SeekBar(this);
+        tintSeekBar(slider);
         slider.setMax(100);
         slider.setProgress(prefs.wallpaperDimOpacity());
         TextView value = label("Overlay: " + slider.getProgress() + "%", 14, true, foreground);
@@ -5530,6 +5536,7 @@ public class MainActivity extends Activity {
         iconSizeLabel.setPadding(dp(4), dp(8), dp(4), 0);
         content.addView(iconSizeLabel);
         SeekBar iconSizeControl = new SeekBar(this);
+        tintSeekBar(iconSizeControl);
         iconSizeControl.setMax(72);
         iconSizeControl.setProgress(prefs.iconSizeDp() - 24);
         iconSizeControl.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -5926,6 +5933,7 @@ public class MainActivity extends Activity {
         });
 
         SeekBar brightness = new SeekBar(this);
+        tintSeekBar(brightness);
         brightness.setMax(100);
         float[] hsv = new float[3];
         Color.colorToHSV(initial, hsv);
