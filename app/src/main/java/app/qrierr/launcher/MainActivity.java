@@ -5231,6 +5231,9 @@ public class MainActivity extends Activity {
                     if (leftover != null) leftover.delete();
                 }
             }
+            androidx.documentfile.provider.DocumentFile savedTheme = themes.findFile(archiveName);
+            if (savedTheme != null) getSharedPreferences("qrierr_theme_sync", MODE_PRIVATE).edit()
+                .putBoolean("uri_" + Integer.toHexString(savedTheme.getUri().toString().hashCode()), true).apply();
             pendingThemeExport.delete();
             pendingThemeExport = null;
             showMessage(isIndonesian() ? "Tema tersimpan di QRierr Documents/QRierrM/Themes." :
@@ -5261,6 +5264,8 @@ public class MainActivity extends Activity {
             if (!rootThemes.exists() && !rootThemes.mkdirs()) throw new java.io.IOException("Cannot create theme storage.");
             File destination = new File(rootThemes, "Imported-" + System.currentTimeMillis());
             org.json.JSONObject manifest = ThemeArchive.importTheme(temporary, destination);
+            getSharedPreferences("qrierr_theme_sync", MODE_PRIVATE).edit()
+                .putBoolean("uri_" + Integer.toHexString(uri.toString().hashCode()), true).apply();
             selectedThemeDirectory = destination;
             selectedThemeName = manifest.optString("name", "Unnamed");
             selectedThemeBuiltIn = false;
