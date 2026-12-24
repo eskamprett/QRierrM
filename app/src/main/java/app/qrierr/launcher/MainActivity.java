@@ -5721,7 +5721,7 @@ public class MainActivity extends Activity {
                             if (Build.VERSION.SDK_INT >= 29) saveSettingsBackupToMediaStore();
                             else if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
                             else requestDocumentsRootForStorage(null);
-                        } else if (Build.VERSION.SDK_INT < 29 && getDocumentsTreeUri() == null) {
+                        } else if (Build.VERSION.SDK_INT < 29) {
                             requestDocumentsRootForStorage(null);
                         } else if (showingSettings) showSettings();
                     } else {
@@ -5771,7 +5771,9 @@ public class MainActivity extends Activity {
         if (pendingThemeExport == null || !pendingThemeExport.isFile()) return;
         if (Build.VERSION.SDK_INT < 29) {
             if (getDocumentsTreeUri() != null) savePendingThemeToDocuments();
-            else requestDocumentsRoot();
+            else showMessage(isIndonesian()
+                ? "Pilih Storage Location terlebih dahulu sebelum menyimpan tema."
+                : "Choose Storage Location before saving a theme.");
             return;
         }
         String volumeName = selectedMediaStoreVolumeName();
@@ -6017,7 +6019,12 @@ public class MainActivity extends Activity {
         }
         if (Build.VERSION.SDK_INT >= 29) saveSettingsBackupToMediaStore();
         else if (savedTree != null) saveSettingsBackupToDocuments();
-        else requestDocumentsRootForStorage(null);
+        else {
+            pendingSettingsBackup = false;
+            showMessage(isIndonesian()
+                ? "Pilih Storage Location terlebih dahulu sebelum mengekspor backup."
+                : "Choose Storage Location before exporting a backup.");
+        }
     }
 
     private String selectedRemovableStorageUuid() {
@@ -6049,13 +6056,23 @@ public class MainActivity extends Activity {
     private void saveSettingsBackupToMediaStore() {
         if (Build.VERSION.SDK_INT < 29) {
             if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
-            else requestDocumentsRootForStorage(null);
+            else {
+                pendingSettingsBackup = false;
+                showMessage(isIndonesian()
+                    ? "Pilih Storage Location terlebih dahulu."
+                    : "Choose Storage Location first.");
+            }
             return;
         }
         String volumeName = selectedMediaStoreVolumeName();
         if (volumeName == null) {
             if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
-            else requestDocumentsRootForStorage(selectedRemovableStorageUuid());
+            else {
+                pendingSettingsBackup = false;
+                showMessage(isIndonesian()
+                    ? "Pilih Storage Location terlebih dahulu."
+                    : "Choose Storage Location first.");
+            }
             return;
         }
         android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(volumeName);
@@ -7522,14 +7539,14 @@ public class MainActivity extends Activity {
         input.setSingleLine(true);
         input.setHint("#A47449");
         input.setText(prefs.iconBorderColor());
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Warna aksen global (HEX)" : "Global Accent Color (HEX)").setView(input)
+        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Warna Border Ikon (HEX)" : "Icon Border Color (HEX)").setView(input)
             .setPositiveButton("Apply", (d, w) -> {
                 String value = input.getText().toString().trim();
                 try {
                     if (!value.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException();
                     Color.parseColor(value);
                     prefs.setIconBorderColor(value.toUpperCase(Locale.ROOT));
-                    render();
+                    showBorderSettings();
                 } catch (IllegalArgumentException e) { showMessage("Enter a valid HEX color, for example #A47449."); }
             }).setNegativeButton("Cancel", null).show();
     }
