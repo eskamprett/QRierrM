@@ -5816,21 +5816,6 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "▣", "Theme Organizer", "",
             surface, ink, muted, () -> showThemeOrganizer());
         addSettingsSection(content, isIndonesian() ? "UKURAN & GAYA IKON" : "ICON SIZE & STYLE", surface, ink, muted);
-        LinearLayout iconPreview = new LinearLayout(this);
-        iconPreview.setGravity(Gravity.CENTER);
-        iconPreview.setPadding(dp(12), dp(12), dp(12), dp(12));
-        iconPreview.setBackground(round(surface, 15));
-        ResolveInfo previewApp = apps.isEmpty() ? null : apps.get(0);
-        if (previewApp != null) {
-            ImageView previewIcon = appIcon(previewApp, Math.min(64, prefs.iconSizeDp()));
-            iconPreview.addView(previewIcon);
-            TextView previewName = label(appLabel(previewApp), 12, false, ink);
-            previewName.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams previewNameLp = new LinearLayout.LayoutParams(-2, -2);
-            previewNameLp.leftMargin = dp(12);
-            iconPreview.addView(previewName, previewNameLp);
-        }
-        content.addView(iconPreview, new LinearLayout.LayoutParams(-1, dp(88)));
         TextView iconSizeLabel = label((isIndonesian() ? "Ukuran ikon " : "Icon Size ") + prefs.iconSizeDp() + " dp", 13, true, ink);
         iconSizeLabel.setPadding(dp(4), dp(8), dp(4), 0);
         content.addView(iconSizeLabel);
