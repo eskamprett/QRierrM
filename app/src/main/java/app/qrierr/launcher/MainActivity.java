@@ -4522,8 +4522,11 @@ public class MainActivity extends Activity {
             icon.setBounds(bounds);
             icon.draw(canvas);
             canvas.restoreToCount(save);
-            if (border != null && !border.isRecycled())
-                canvas.drawBitmap(border, null, frame, borderPaint);
+            if (border != null && !border.isRecycled()) {
+                RectF insetFrame = new RectF(frame);
+                insetFrame.inset(1f, 1f);
+                canvas.drawBitmap(border, null, insetFrame, borderPaint);
+            }
         }
 
         @Override public void setAlpha(int alpha) {
@@ -9317,8 +9320,10 @@ public class MainActivity extends Activity {
             if (shape == 1) border.setShape(GradientDrawable.OVAL);
             else border.setCornerRadius(radius);
             border.setStroke(dp(prefs.iconBorderThicknessDp()), ACCENT);
-            image.setBackground(border);
-            image.setPadding(dp(3), dp(3), dp(3), dp(3));
+            // Keep the full outline inside the ImageView bounds so Dock/list cells
+            // cannot clip the right-hand stroke on tight layouts.
+            image.setBackground(new android.graphics.drawable.InsetDrawable(border, dp(1)));
+            image.setPadding(dp(4), dp(4), dp(4), dp(4));
         }
         image.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
     }
