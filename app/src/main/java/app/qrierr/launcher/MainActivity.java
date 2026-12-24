@@ -1951,6 +1951,11 @@ public class MainActivity extends Activity {
             ListView list = new ListView(this);
             list.setDivider(new ColorDrawable(Color.TRANSPARENT));
             list.setDividerHeight(dp(1));
+            list.setCacheColorHint(Color.TRANSPARENT);
+            list.setScrollingCacheEnabled(false);
+            list.setSmoothScrollbarEnabled(true);
+            list.setVerticalScrollBarEnabled(false);
+            list.setOverScrollMode(View.OVER_SCROLL_NEVER);
             appAdapter = new AppAdapter(false, textColor);
             list.setAdapter(appAdapter);
             appList = list;
@@ -1960,6 +1965,11 @@ public class MainActivity extends Activity {
             grid.setVerticalSpacing(dp(10));
             grid.setHorizontalSpacing(dp(6));
             grid.setSelector(android.R.color.transparent);
+            grid.setCacheColorHint(Color.TRANSPARENT);
+            grid.setScrollingCacheEnabled(false);
+            grid.setSmoothScrollbarEnabled(true);
+            grid.setVerticalScrollBarEnabled(false);
+            grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
             appAdapter = new AppAdapter(true, textColor);
             grid.setAdapter(appAdapter);
             appList = grid;
