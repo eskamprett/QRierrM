@@ -1781,6 +1781,7 @@ public class MainActivity extends Activity {
             ResolveInfo app = findApp(packageName);
             if (app != null) pinned.add(app);
         }
+        final int pageWidth = launcherPageWidthPx();
         HorizontalScrollView pager = new HorizontalScrollView(this) {
             @Override protected void onScrollChanged(int l, int t, int oldl, int oldt) {
                 super.onScrollChanged(l, t, oldl, oldt);
@@ -1791,7 +1792,6 @@ public class MainActivity extends Activity {
         pager.setFillViewport(false);
         LinearLayout pages = new LinearLayout(this);
         pages.setOrientation(LinearLayout.HORIZONTAL);
-        int pageWidth = launcherPageWidthPx();
         // Start with one empty workspace page and grow it as apps are dropped.
         int pageCount = homePageCount();
         for (ResolveInfo app : pinned) pageCount = Math.max(pageCount, homePageFor(app.activityInfo.packageName) + 1);
@@ -7347,11 +7347,13 @@ public class MainActivity extends Activity {
         LinearLayout groupPreviewColumn = new LinearLayout(this);
         groupPreviewColumn.setOrientation(LinearLayout.VERTICAL);
         groupPreviewColumn.setGravity(Gravity.CENTER);
+        boolean previewStackStyle = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getBoolean("group_stack_style", false);
         FrameLayout groupPreview = new FrameLayout(this);
         groupPreview.setBackground(uiSurfaceDrawable(12));
-        populateGroupStylePreview(groupPreview, groupStackEnabled, ink);
+        populateGroupStylePreview(groupPreview, previewStackStyle, ink);
         groupPreviewColumn.addView(groupPreview, new LinearLayout.LayoutParams(dp(82), dp(82)));
-        TextView groupPreviewLabel = label(groupStackEnabled ? "Stack" : "Grid", 11, true, ink);
+        TextView groupPreviewLabel = label(previewStackStyle ? "Stack" : "Grid", 11, true, ink);
         groupPreviewLabel.setGravity(Gravity.CENTER);
         groupPreviewColumn.addView(groupPreviewLabel);
         appearancePreviews.addView(groupPreviewColumn, new LinearLayout.LayoutParams(0, -2, 1f));
