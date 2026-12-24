@@ -1259,16 +1259,22 @@ public class MainActivity extends Activity {
     }
 
     private final class SearchEditText extends EditText {
+        private boolean consumedBack;
         SearchEditText(android.content.Context context) { super(context); }
         @Override public boolean onKeyPreIme(int keyCode, android.view.KeyEvent event) {
-            if (keyCode == android.view.KeyEvent.KEYCODE_BACK
-                    && event.getAction() == android.view.KeyEvent.ACTION_UP
-                    && searchField == this) {
-                clearSearchState(true);
-                if (LauncherPrefs.SIMPLE.equals(prefs.mode()) && !showingSettings && !showingAppManager) {
-                    filterSimpleApps();
-                    if (appAdapter != null) appAdapter.notifyDataSetChanged();
+            if (keyCode == android.view.KeyEvent.KEYCODE_BACK && searchField == this) {
+                if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+                    consumedBack = true;
+                    clearSearchState(true);
+                    if (LauncherPrefs.SIMPLE.equals(prefs.mode()) && !showingSettings && !showingAppManager) {
+                        filterSimpleApps();
+                        if (appAdapter != null) appAdapter.notifyDataSetChanged();
+                    }
+                    return true;
                 }
+            } else if (keyCode == android.view.KeyEvent.KEYCODE_BACK && consumedBack
+                    && event.getAction() == android.view.KeyEvent.ACTION_UP) {
+                consumedBack = false;
                 return true;
             }
             return super.onKeyPreIme(keyCode, event);
