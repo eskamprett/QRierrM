@@ -4479,6 +4479,8 @@ public class MainActivity extends Activity {
         String orientation = settings.optString("orientation", prefs.orientation());
         if (!"vertical".equals(orientation) && !"horizontal".equals(orientation)) orientation = prefs.orientation();
         int dimOpacity = Math.max(0, Math.min(100, settings.optInt("wallpaperDimOpacity", prefs.wallpaperDimOpacity())));
+        int solidWallpaperColor = settings.optInt("wallpaperSolidColor", Color.TRANSPARENT);
+        String borderAssetPath = settings.optString("iconBorderAsset", "");
 
         File themeRoot = directory.getCanonicalFile();
         File staging = new File(getFilesDir(), "theme-apply-" + System.currentTimeMillis());
@@ -4486,6 +4488,7 @@ public class MainActivity extends Activity {
         File stagedWallpaper = new File(staging, "wallpaper");
         File iconDirectory = new File(getFilesDir(), "theme-icons");
         File wallpaperDirectory = new File(getFilesDir(), "theme-wallpapers");
+        File borderDirectory = new File(getFilesDir(), "theme-borders");
         java.util.Map<String, String> iconFiles = new java.util.HashMap<>();
         java.util.Map<String, File> stagedFiles = new java.util.HashMap<>();
         java.util.List<File> installedAssets = new java.util.ArrayList<>();
@@ -4494,6 +4497,15 @@ public class MainActivity extends Activity {
         try {
             if (!stagedIcons.mkdirs() && !stagedIcons.isDirectory()) throw new java.io.IOException("Cannot stage theme icons.");
             if (!stagedWallpaper.mkdirs() && !stagedWallpaper.isDirectory()) throw new java.io.IOException("Cannot stage theme wallpaper.");
+            File stagedBorder = null;
+            String installedBorderUri = null;
+            if (!borderAssetPath.isEmpty()) {
+                File source = new File(directory, borderAssetPath).getCanonicalFile();
+                if (!source.getPath().startsWith(themeRoot.getPath() + File.separator) || !source.isFile())
+                    throw new java.io.IOException("Theme custom border asset is missing or unsafe.");
+                stagedBorder = new File(staging, "custom-border.png");
+                copyFile(source, stagedBorder);
+            }
 
             String wallpaperAsset = settings.optString("wallpaperAsset", "");
             if (!wallpaperAsset.isEmpty()) {
@@ -4525,6 +4537,14 @@ public class MainActivity extends Activity {
 
             if (!iconDirectory.exists() && !iconDirectory.mkdirs()) throw new java.io.IOException("Cannot create icon storage.");
             if (!wallpaperDirectory.exists() && !wallpaperDirectory.mkdirs()) throw new java.io.IOException("Cannot create wallpaper storage.");
+            if (stagedBorder != null) {
+                if (!borderDirectory.exists() && !borderDirectory.mkdirs())
+                    throw new java.io.IOException("Cannot create custom border storage.");
+                File installedBorder = new File(borderDirectory, "border-" + System.currentTimeMillis() + ".png");
+                copyFile(stagedBorder, installedBorder);
+                installedAssets.add(installedBorder);
+                installedBorderUri = android.net.Uri.fromFile(installedBorder).toString();
+            }
             for (java.util.Map.Entry<String, File> item : stagedFiles.entrySet()) {
                 String filename = item.getKey().startsWith("icon:") ? item.getKey().substring(5) : item.getKey();
                 File destination = item.getKey().startsWith("icon:")
@@ -4549,7 +4569,10 @@ public class MainActivity extends Activity {
                 .putString("presentation", presentation)
                 .putString("sorting", sorting)
                 .putString("orientation", orientation)
-                .putInt("wallpaper_dim_opacity", dimOpacity);
+.putInt("wallpaper_dim_opacity", dimOpacity)
+                .putInt("wallpaper_solid_color", wallpaperUri == null ? solidWallpaperColor : Color.TRANSPARENT);
+            if (installedBorderUri == null) launcherEditor.remove("icon_border_image_uri");
+            else launcherEditor.putString("icon_border_image_uri", installedBorderUri);
             if (wallpaperUri == null) launcherEditor.remove("wallpaper_uri");
             else launcherEditor.putString("wallpaper_uri", wallpaperUri);
             if (!launcherEditor.commit()) {
@@ -4871,6 +4894,7 @@ public class MainActivity extends Activity {
             settings.put("sorting", prefs.sorting());
             settings.put("orientation", prefs.orientation());
             settings.put("wallpaperDimOpacity", prefs.wallpaperDimOpacity());
+            settings.put("wallpaperSolidColor", prefs.wallpaperSolidColor());
             File directory = new File(getCacheDir(), "theme-export");
             if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create export directory.");
             String filename = themeName.replaceAll("[^A-Za-z0-9._-]", "_");
@@ -4887,6 +4911,23 @@ public class MainActivity extends Activity {
                     media.put(archivePath, asset);
                     iconMappings.put(entry.getKey(), archivePath);
                 }
+            }
+            if (prefs.iconBorderImageUri() != null) {
+                android.net.Uri borderUri = android.net.Uri.parse(prefs.iconBorderImageUri());
+                File borderAsset = new File(directory, "custom-border.png");
+                try (java.io.InputStream in = getContentResolver().openInputStream(borderUri);
+                     java.io.OutputStream out = new java.io.FileOutputStream(borderAsset)) {
+                    if (in == null) throw new java.io.IOException("Cannot read custom icon border.");
+                    byte[] buffer = new byte[8192]; int count; long total = 0;
+                    while ((count = in.read(buffer)) != -1) {
+                        total += count;
+                        if (total > 5L * 1024L * 1024L) throw new java.io.IOException("Custom border exceeds 5 MB.");
+                        out.write(buffer, 0, count);
+                    }
+                }
+                String borderPath = "media/" + borderAsset.getName();
+                media.put(borderPath, borderAsset);
+                settings.put("iconBorderAsset", borderPath);
             }
             if (prefs.wallpaperUri() != null) {
                 android.net.Uri wallpaper = android.net.Uri.parse(prefs.wallpaperUri());
