@@ -350,6 +350,7 @@ public class MainActivity extends Activity {
             if (firstRun) promptSetDefaultLauncher();
         });
         modeDialog.show();
+        modeDialog.setCanceledOnTouchOutside(!firstRun);
         animateDialogEntrance(modeDialog);
         android.view.Window window = modeDialog.getWindow();
         if (window != null) {
@@ -3050,6 +3051,7 @@ public class MainActivity extends Activity {
         });
         folderDialog.setCanceledOnTouchOutside(true);
         folderDialog.show();
+        animateDialogEntrance(folderDialog);
         if (folderDialog.getWindow() != null) {
             folderDialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             folderDialog.getWindow().setLayout(
@@ -7796,6 +7798,7 @@ public class MainActivity extends Activity {
         });
         appOptionsDialog.show();
         appOptionsDialog.setCanceledOnTouchOutside(true);
+        animateDialogEntrance(appOptionsDialog);
         if (anchor != null) positionDialogBesideAnchor(appOptionsDialog, anchor);
     }
 
