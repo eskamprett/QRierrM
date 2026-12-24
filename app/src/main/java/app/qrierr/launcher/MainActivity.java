@@ -1842,10 +1842,7 @@ public class MainActivity extends Activity {
             try {
                 if (grantedFlags == 0) throw new SecurityException("The selected image did not grant read access.");
                 if (landscape) {
-                    if (!isLandscapeWallpaperUri(selectedUri))
-                        throw new java.io.IOException(isIndonesian()
-                            ? "Pilih gambar landscape dengan lebar lebih besar dari tinggi."
-                            : "Choose a landscape image whose width is greater than its height.");
+                    // Any image orientation is accepted; the drawable crops/pans it across both pages.
                     preparedUri = ensurePersistentWallpaperUri(selectedUri, grantedFlags);
                     prefs.setLandscapeWallpaperUri(preparedUri.toString());
                 } else if (lockScreen) {
@@ -1931,16 +1928,6 @@ public class MainActivity extends Activity {
         Intent pick = wallpaperGalleryIntent();
         try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
         catch (Exception e) { preserveSettingsOnNextResume = false; pendingLockWallpaper = false; showMessage("No image picker is available."); }
-    }
-
-    private boolean isLandscapeWallpaperUri(android.net.Uri uri) {
-        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
-        bounds.inJustDecodeBounds = true;
-        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
-            if (input == null) return false;
-            android.graphics.BitmapFactory.decodeStream(input, null, bounds);
-            return bounds.outWidth > bounds.outHeight && bounds.outHeight > 0;
-        } catch (Exception ignored) { return false; }
     }
 
     private void chooseLandscapeWallpaper() {
