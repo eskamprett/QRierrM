@@ -164,6 +164,13 @@ public class MainActivity extends Activity {
     private File selectedThemeDirectory;
     private String selectedThemeName = "QRierrM Default";
     private boolean selectedThemeBuiltIn = true;
+    private volatile boolean themeSyncInProgress;
+    private final java.util.concurrent.ExecutorService themeExecutor =
+        java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "QRierrM-ThemeSync");
+            thread.setPriority(Thread.NORM_PRIORITY - 1);
+            return thread;
+        });
     private FrameLayout workspaceGestureArea;
 
     @Override public void onCreate(Bundle state) {
@@ -4110,6 +4117,7 @@ public class MainActivity extends Activity {
         gestureHandler.removeCallbacks(refreshPackagesRunnable);
         wallpaperExecutor.shutdownNow();
         iconExecutor.shutdownNow();
+        themeExecutor.shutdownNow();
         pendingAppIconLoads.clear();
         if (packageReceiverRegistered) {
             try { unregisterReceiver(packageChangeReceiver); } catch (Exception ignored) {}
@@ -4669,6 +4677,72 @@ public class MainActivity extends Activity {
         showThemeOrganizer();
     }
 
+    private void syncExternalThemesAsync() {
+        if (themeSyncInProgress) return;
+        android.net.Uri tree = getDocumentsTreeUri();
+        if (tree == null) return;
+        themeSyncInProgress = true;
+        try {
+            themeExecutor.execute(() -> {
+                boolean importedAny = false;
+                try {
+                    androidx.documentfile.provider.DocumentFile rootFolder =
+                        androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree);
+                    androidx.documentfile.provider.DocumentFile appFolder =
+                        rootFolder == null ? null : rootFolder.findFile("QRierrM");
+                    androidx.documentfile.provider.DocumentFile themes =
+                        appFolder == null ? null : appFolder.findFile("Themes");
+                    if (themes != null && themes.isDirectory()) {
+                        android.content.SharedPreferences synced =
+                            getSharedPreferences("qrierr_theme_sync", MODE_PRIVATE);
+                        File library = new File(getFilesDir(), "themes");
+                        if (!library.exists()) library.mkdirs();
+                        for (androidx.documentfile.provider.DocumentFile file : themes.listFiles()) {
+                            if (!file.isFile() || file.getName() == null
+                                    || !file.getName().toLowerCase(Locale.ROOT).endsWith(ThemeArchive.EXTENSION)) continue;
+                            String key = "uri_" + Integer.toHexString(file.getUri().toString().hashCode());
+                            if (synced.getBoolean(key, false)) continue;
+                            File temporary = new File(getCacheDir(), "theme-sync-" + System.nanoTime());
+                            try {
+                                long total = 0;
+                                try (java.io.InputStream in = getContentResolver().openInputStream(file.getUri());
+                                     java.io.OutputStream out = new java.io.FileOutputStream(temporary)) {
+                                    if (in == null) throw new java.io.IOException("Cannot read theme from QRierr Documents.");
+                                    byte[] buffer = new byte[8192]; int count;
+                                    while ((count = in.read(buffer)) != -1) {
+                                        total += count;
+                                        if (total > 20L * 1024L * 1024L)
+                                            throw new java.io.IOException("Theme archive exceeds 20 MB.");
+                                        out.write(buffer, 0, count);
+                                    }
+                                }
+                                String id = "External-" + Integer.toHexString(file.getUri().toString().hashCode());
+                                File destination = new File(library, id);
+                                if (!destination.isDirectory()) ThemeArchive.importTheme(temporary, destination);
+                                synced.edit().putBoolean(key, true).apply();
+                                importedAny = true;
+                            } catch (Exception error) {
+                                android.util.Log.w("QRierrM", "Could not synchronize theme " + file.getName(), error);
+                            } finally {
+                                if (temporary.exists()) temporary.delete();
+                            }
+                        }
+                    }
+                } catch (Exception error) {
+                    android.util.Log.w("QRierrM", "Theme library synchronization failed.", error);
+                } finally {
+                    themeSyncInProgress = false;
+                }
+                if (importedAny) gestureHandler.post(() -> {
+                    if (!isFinishing() && showingSettings && "themes".equals(settingsSubpage))
+                        showThemeOrganizer();
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            themeSyncInProgress = false;
+        }
+    }
+
     private void showThemeOrganizer() {
         showingSettings = true;
         showingAppManager = false;
@@ -4735,6 +4809,7 @@ public class MainActivity extends Activity {
         save.setOnClickListener(v -> promptThemeExportName());
         importTheme.setOnClickListener(v -> startThemeImportPicker());
         root.addView(actions);
+        syncExternalThemesAsync();
     }
 
     private void addThemeCard(android.widget.GridLayout grid, String name, File directory,
