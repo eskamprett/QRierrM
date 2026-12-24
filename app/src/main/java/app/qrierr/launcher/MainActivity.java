@@ -4278,7 +4278,6 @@ public class MainActivity extends Activity {
                 } finally {
                     themeSyncInProgress = false;
                 }
-                syncMediaStoreThemesAsync();
                 if (importedAny) gestureHandler.post(() -> {
                     if (!isFinishing() && showingSettings && "themes".equals(settingsSubpage))
                         showThemeOrganizer();
@@ -4348,6 +4347,7 @@ public class MainActivity extends Activity {
                 } finally {
                     themeSyncInProgress = false;
                 }
+                syncMediaStoreThemesAsync();
                 if (importedAny) gestureHandler.post(() -> {
                     if (!isFinishing() && showingSettings && "themes".equals(settingsSubpage))
                         showThemeOrganizer();
