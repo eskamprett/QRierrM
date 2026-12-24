@@ -37,15 +37,24 @@ jobs:
         with:
           packages: platform-tools platforms;android-35 build-tools;35.0.0
 
-      - name: Build debug and release APKs
-        uses: gradle/gradle-build-action@v3
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-          arguments: >-
-            :app:assembleDebug
-            :app:assembleRelease
-            :app:testDebugUnitTest
-            --stacktrace
+
+      - name: Build debug and release APKs (retry transient repository failures)
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt $attempt/3"
+            if gradle :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest --stacktrace; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          exit 1
 
       - name: Report release APK size
         shell: bash
