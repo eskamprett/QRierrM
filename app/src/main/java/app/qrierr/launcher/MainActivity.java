@@ -95,6 +95,8 @@ public class MainActivity extends Activity {
     private static final int PICK_BORDER_IMAGE_REQUEST = 4108;
     private static final String DOCUMENTS_TREE_PREFS = "qrierr_storage";
     private static final String DOCUMENTS_TREE_KEY = "documents_tree_uri";
+    private static final String DOCUMENTS_TREE_STORAGE_KEY = "documents_tree_storage";
+    private String pendingStorageVolumeId;
     private File pendingThemeExport;
     private boolean pendingSettingsBackup;
     private String pendingCustomIconPackage;
@@ -504,7 +506,11 @@ public class MainActivity extends Activity {
                 int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                 try {
                     getContentResolver().takePersistableUriPermission(tree, flags);
-                    getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).edit().putString(DOCUMENTS_TREE_KEY, tree.toString()).apply();
+                    String grantedVolume = pendingStorageVolumeId == null ? "primary" : pendingStorageVolumeId;
+                    getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).edit()
+                        .putString(DOCUMENTS_TREE_KEY, tree.toString())
+                        .putString(DOCUMENTS_TREE_STORAGE_KEY, grantedVolume).apply();
+                    pendingStorageVolumeId = null;
                     CrashLogger.setDocumentsTreeUri(this, tree);
                     if (pendingThemeExport != null) savePendingThemeToDocuments();
                     else if (pendingSettingsBackup) saveSettingsBackupToDocuments();
@@ -516,6 +522,7 @@ public class MainActivity extends Activity {
                     showMessage("Could not access selected folder: " + e.getMessage());
                 }
             } else {
+                pendingStorageVolumeId = null;
                 pendingThemeExport = null;
                 pendingSettingsBackup = false;
                 showMessage(isIndonesian() ? "Pemilihan folder dibatalkan." : "Folder selection cancelled.");
@@ -5357,7 +5364,7 @@ public class MainActivity extends Activity {
 
     private void syncExternalThemesAsync() {
         if (themeSyncInProgress) return;
-        android.net.Uri tree = getDocumentsTreeUri();
+        android.net.Uri tree = getDocumentsTreeUriForSelectedStorage();
         if (tree == null) return;
         themeSyncInProgress = true;
         try {
@@ -5500,7 +5507,7 @@ public class MainActivity extends Activity {
         importTheme.setOnClickListener(v -> startThemeImportPicker());
         root.addView(actions);
         syncExternalThemesAsync();
-        if (getDocumentsTreeUri() == null) syncMediaStoreThemesAsync();
+        if (getDocumentsTreeUriForSelectedStorage() == null) syncMediaStoreThemesAsync();
     }
 
     private void addThemeCard(android.widget.GridLayout grid, String name, File directory,
@@ -5847,7 +5854,7 @@ public class MainActivity extends Activity {
             String storageChoice = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
                 .getString("backup_storage", "internal");
             if ("sd".equals(storageChoice) && Build.VERSION.SDK_INT < 29) {
-                if (getDocumentsTreeUri() != null) savePendingThemeToDocuments();
+                if (getDocumentsTreeUriForSelectedStorage() != null) savePendingThemeToDocuments();
                 else requestDocumentsRootForStorage(selectedRemovableStorageUuid());
             } else savePendingThemeToMediaStore();
         } catch (Exception e) {
@@ -5859,6 +5866,18 @@ public class MainActivity extends Activity {
     private android.net.Uri getDocumentsTreeUri() {
         String value = getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).getString(DOCUMENTS_TREE_KEY, null);
         return value == null ? null : android.net.Uri.parse(value);
+    }
+
+    private android.net.Uri getDocumentsTreeUriForSelectedStorage() {
+        android.content.SharedPreferences treePrefs =
+            getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE);
+        String selected = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getString("backup_storage", "internal");
+        String expectedVolume = "sd".equals(selected) ? selectedRemovableStorageUuid() : "primary";
+        String grantedVolume = treePrefs.getString(DOCUMENTS_TREE_STORAGE_KEY, null);
+        if (expectedVolume == null || grantedVolume == null
+                || !expectedVolume.equalsIgnoreCase(grantedVolume)) return null;
+        return getDocumentsTreeUri();
     }
 
     private boolean hasRemovableBackupStorage() {
@@ -5889,9 +5908,9 @@ public class MainActivity extends Activity {
             backupPrefs.edit().putString("backup_storage", "internal").apply();
             if (pendingSettingsBackup) {
                 if (Build.VERSION.SDK_INT >= 29) saveSettingsBackupToMediaStore();
-                else if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
+                else if (getDocumentsTreeUriForSelectedStorage() != null) saveSettingsBackupToDocuments();
                 else requestDocumentsRootForStorage(null);
-            } else if (Build.VERSION.SDK_INT < 29 && getDocumentsTreeUri() == null) {
+            } else if (Build.VERSION.SDK_INT < 29 && getDocumentsTreeUriForSelectedStorage() == null) {
                 requestDocumentsRootForStorage(null);
             } else if (showingSettings) showSettings();
             return;
@@ -5937,6 +5956,7 @@ public class MainActivity extends Activity {
 
 
     private void requestDocumentsRootForStorage(String volumeId) {
+        pendingStorageVolumeId = volumeId == null ? "primary" : volumeId;
         preserveSettingsOnNextResume = showingSettings || showingAppManager;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -5951,6 +5971,7 @@ public class MainActivity extends Activity {
         }
         try { startActivityForResult(intent, PICK_DOCUMENTS_ROOT_REQUEST); }
         catch (Exception error) {
+            pendingStorageVolumeId = null;
             pendingThemeExport = null;
             pendingSettingsBackup = false;
             showMessage(isIndonesian() ? "Pemilih lokasi penyimpanan tidak tersedia." :
@@ -5965,14 +5986,14 @@ public class MainActivity extends Activity {
     private void savePendingThemeToMediaStore() {
         if (pendingThemeExport == null || !pendingThemeExport.isFile()) return;
         if (Build.VERSION.SDK_INT < 29) {
-            if (getDocumentsTreeUri() != null) savePendingThemeToDocuments();
+            if (getDocumentsTreeUriForSelectedStorage() != null) savePendingThemeToDocuments();
             else requestDocumentsRootForStorage("sd".equals(getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
                 .getString("backup_storage", "internal")) ? selectedRemovableStorageUuid() : null);
             return;
         }
         String volumeName = selectedMediaStoreVolumeName();
         if (volumeName == null) {
-            android.net.Uri tree = getDocumentsTreeUri();
+            android.net.Uri tree = getDocumentsTreeUriForSelectedStorage();
             if (tree != null) savePendingThemeToDocuments();
             else requestDocumentsRootForStorage("sd".equals(getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
                 .getString("backup_storage", "internal")) ? selectedRemovableStorageUuid() : null);
@@ -6021,7 +6042,7 @@ public class MainActivity extends Activity {
         } catch (Exception error) {
             android.util.Log.e("QRierrM", "Theme export failed.", error);
             if (destination != null) try { getContentResolver().delete(destination, null, null); } catch (Exception ignored) {}
-            if (getDocumentsTreeUri() == null) {
+            if (getDocumentsTreeUriForSelectedStorage() == null) {
                 requestDocumentsRootForStorage("sd".equals(getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
                     .getString("backup_storage", "internal")) ? selectedRemovableStorageUuid() : null);
             } else showMessage("Theme save failed: " + error.getMessage());
@@ -6031,7 +6052,7 @@ public class MainActivity extends Activity {
     private void savePendingThemeToDocuments() {
         if (pendingThemeExport == null || !pendingThemeExport.isFile()) return;
         try {
-            android.net.Uri tree = getDocumentsTreeUri();
+            android.net.Uri tree = getDocumentsTreeUriForSelectedStorage();
             if (tree == null) throw new java.io.IOException("Choose the QRierr Documents folder first.");
             androidx.documentfile.provider.DocumentFile selectedRoot =
                 androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree);
@@ -6261,7 +6282,7 @@ public class MainActivity extends Activity {
 
     private void saveSettingsBackupToMediaStore() {
         if (Build.VERSION.SDK_INT < 29) {
-            if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
+            if (getDocumentsTreeUriForSelectedStorage() != null) saveSettingsBackupToDocuments();
             else {
                 pendingSettingsBackup = false;
                 showMessage(isIndonesian()
@@ -6272,7 +6293,7 @@ public class MainActivity extends Activity {
         }
         String volumeName = selectedMediaStoreVolumeName();
         if (volumeName == null) {
-            android.net.Uri tree = getDocumentsTreeUri();
+            android.net.Uri tree = getDocumentsTreeUriForSelectedStorage();
             if (tree != null) saveSettingsBackupToDocuments();
             else requestDocumentsRootForStorage("sd".equals(getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
                 .getString("backup_storage", "internal")) ? selectedRemovableStorageUuid() : null);
@@ -6319,7 +6340,7 @@ public class MainActivity extends Activity {
         } catch (Exception error) {
             android.util.Log.e("QRierrM", "Settings backup export failed.", error);
             if (destination != null) try { getContentResolver().delete(destination, null, null); } catch (Exception ignored) { }
-            if (getDocumentsTreeUri() == null) {
+            if (getDocumentsTreeUriForSelectedStorage() == null) {
                 requestDocumentsRootForStorage("sd".equals(getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
                     .getString("backup_storage", "internal")) ? selectedRemovableStorageUuid() : null);
             } else {
