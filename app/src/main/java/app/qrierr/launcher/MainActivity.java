@@ -2825,7 +2825,7 @@ public class MainActivity extends Activity {
                 }
                 render();
             }
-        });;
+        });
     }
 
     private String uniqueFolderName(String base) {
@@ -5674,15 +5674,11 @@ public class MainActivity extends Activity {
     private String backupLocationSummary() {
         String storage = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
             .getString("backup_storage", "auto");
-        if ("sd".equals(storage)) return isIndonesian()
-            ? "Kartu SD / QRierr Documents/QRierrM/Backup Settings"
-            : "SD Card / QRierr Documents/QRierrM/Backup Settings";
+        if ("sd".equals(storage)) return "SD Card • QRierr Documents/QRierrM/Backup Settings + Themes";
         if ("auto".equals(storage) && hasRemovableBackupStorage()) return isIndonesian()
             ? "Pilih penyimpanan Internal atau Kartu SD"
             : "Choose Internal Storage or SD Card";
-        return isIndonesian()
-            ? "Internal / QRierr Documents/QRierrM/Backup Settings"
-            : "Internal / QRierr Documents/QRierrM/Backup Settings";
+        return "Internal • QRierr Documents/QRierrM/Backup Settings + Themes";
     }
 
     private void showBackupStoragePicker() {
@@ -5714,7 +5710,7 @@ public class MainActivity extends Activity {
         }
         final android.os.storage.StorageVolume sd = removable;
         new AlertDialog.Builder(this)
-            .setTitle(isIndonesian() ? "Lokasi Backup" : "Backup Location")
+            .setTitle(isIndonesian() ? "Lokasi Penyimpanan" : "Storage Location")
             .setItems(new String[]{isIndonesian() ? "Penyimpanan Internal" : "Internal Storage",
                 isIndonesian() ? "Kartu SD" : "SD Card"}, (dialog, which) -> {
                     if (which == 0) {
