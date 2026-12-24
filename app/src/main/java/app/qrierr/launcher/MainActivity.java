@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
     private boolean appsLoaded;
     private String lastAppliedSorting;
     private final List<ResolveInfo> visibleApps = new ArrayList<>();
+    private final List<Object> simpleEntries = new ArrayList<>();
     private final java.util.Map<String, String> appLabelCache = new java.util.HashMap<>();
     private final java.util.Map<String, Drawable.ConstantState> appIconCache = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Set<String> pendingAppIconLoads = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
@@ -869,66 +870,23 @@ public class MainActivity extends Activity {
             public void onTextChanged(CharSequence value, int start, int before, int count) {
                 simpleSearchQuery = value.toString();
                 filterSimpleApps();
-            }
-            public void afterTextChanged(Editable value) {}
-        });
-        LinearLayout controls = new LinearLayout(this);
-        controls.setGravity(Gravity.CENTER_VERTICAL);
-        controls.setPadding(dp(4), dp(4), dp(4), dp(8));
-        TextView sort = label(isIndonesian() ? "⇅  Urutkan" : "⇅  Sort", 13, true, textColor);
-        sort.setGravity(Gravity.CENTER);
-        sort.setPadding(dp(12), dp(9), dp(12), dp(9));
-        sort.setBackground(round(prefs.isDark() ? Color.rgb(42,38,34) : Color.WHITE, 18));
-        TextView change = label(isIndonesian() ? "▦  Tampilan" : "▦  View", 13, true, textColor);
-        change.setGravity(Gravity.CENTER);
-        change.setPadding(dp(12), dp(9), dp(12), dp(9));
-        change.setBackground(round(prefs.isDark() ? Color.rgb(42,38,34) : Color.WHITE, 18));
-        TextView hidden = label("◉", 19, true, ACCENT);
-        hidden.setGravity(Gravity.CENTER);
-        hidden.setPadding(dp(14), dp(8), dp(14), dp(8));
-        hidden.setBackground(round(prefs.isDark() ? Color.rgb(42,38,34) : Color.WHITE, 18));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.leftMargin = dp(6);
-        controls.addView(sort);
-        controls.addView(change, lp);
-        controls.addView(hidden, lp);
-        root.addView(controls);
-        addFolderIconStrip(root, textColor);
-
-        sort.setOnClickListener(v -> showSortDialog());
-        change.setOnClickListener(v -> {
-            prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
-            render();
-        });
-        hidden.setContentDescription(isIndonesian()
-            ? "Sembunyikan aplikasi: ketuk dua kali untuk melihat aplikasi tersembunyi, tiga kali untuk menyembunyikan semua"
-            : "Hide apps: double tap to reveal hidden apps, triple tap to hide all");
-        hidden.setOnClickListener(v -> handleHiddenControlTap());
-
-        filterSimpleApps();
         if ("list".equals(prefs.presentation())) {
             ListView list = new ListView(this);
             list.setDivider(new ColorDrawable(Color.TRANSPARENT));
             list.setDividerHeight(dp(1));
-            appAdapter = new AppAdapter(false, textColor, prefs.iconSizeDp());
+            appAdapter = new SimpleModeAdapter(false, textColor, prefs.iconSizeDp(), 0);
             list.setAdapter(appAdapter);
             root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
         } else {
             int density = Math.max(1, (int)getResources().getDisplayMetrics().density);
             int availableWidthDp = Math.max(160,
                 (getResources().getDisplayMetrics().widthPixels - dp(36)) / density);
-
-            // Keep the grid geometry independent of the number of installed apps.
-            // A fixed, width-derived column count prevents large app libraries from
-            // collapsing every tile into a very narrow column. GridView then scrolls
-            // vertically when the number of rows exceeds the available viewport.
             int minCellWidthDp = 84;
             int columns = Math.max(1, availableWidthDp / minCellWidthDp);
             int cellWidthDp = Math.max(minCellWidthDp, availableWidthDp / columns);
             int fittedIconDp = Math.max(20,
                 Math.min(prefs.iconSizeDp(), Math.min(52, cellWidthDp - 16)));
             int cellHeightDp = Math.max(82, fittedIconDp + 30);
-
             GridView grid = new GridView(this);
             grid.setNumColumns(columns);
             grid.setVerticalSpacing(dp(2));
@@ -937,8 +895,7 @@ public class MainActivity extends Activity {
             grid.setSelector(android.R.color.transparent);
             grid.setVerticalScrollBarEnabled(false);
             grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
-            grid.setEnabled(true);
-            appAdapter = new AppAdapter(true, textColor, fittedIconDp, cellHeightDp);
+            appAdapter = new SimpleModeAdapter(true, textColor, fittedIconDp, cellHeightDp);
             grid.setAdapter(appAdapter);
             root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
         }
@@ -946,17 +903,175 @@ public class MainActivity extends Activity {
 
     private void filterSimpleApps() {
         visibleApps.clear();
+        simpleEntries.clear();
         String needle = simpleSearchQuery == null ? "" : simpleSearchQuery.trim().toLowerCase(Locale.ROOT);
-        if (!temporaryHideAll) for (ResolveInfo app : apps) {
-            String packageName = app.activityInfo.packageName;
-            boolean hidden = prefs.isHidden(packageName);
-            boolean inFolder = !prefs.folderFor(packageName).isEmpty();
-            boolean eligible = showingHiddenSimpleApps ? hidden : (!hidden && !inFolder);
-            if (eligible && (needle.isEmpty() || appLabel(app).toLowerCase(Locale.ROOT).contains(needle)))
-                visibleApps.add(app);
+        if (!temporaryHideAll) {
+            java.util.Set<String> addedFolders = new java.util.HashSet<>();
+            for (ResolveInfo app : apps) {
+                String packageName = app.activityInfo.packageName;
+                boolean hidden = prefs.isHidden(packageName);
+                String folder = prefs.folderFor(packageName);
+                if (showingHiddenSimpleApps) {
+                    if (hidden && (needle.isEmpty() || appLabel(app).toLowerCase(Locale.ROOT).contains(needle))) {
+                        visibleApps.add(app);
+                        simpleEntries.add(app);
+                    }
+                    continue;
+                }
+                if (hidden) continue;
+                if (folder.isEmpty()) {
+                    if (needle.isEmpty() || appLabel(app).toLowerCase(Locale.ROOT).contains(needle)) {
+                        visibleApps.add(app);
+                        simpleEntries.add(app);
+                    }
+                } else if (!addedFolders.contains(folder)) {
+                    boolean matches = needle.isEmpty() || folder.toLowerCase(Locale.ROOT).contains(needle);
+                    if (!matches) {
+                        for (String memberPackage : prefs.packagesInFolder(folder)) {
+                            ResolveInfo member = findApp(memberPackage);
+                            if (member != null && !prefs.isHidden(memberPackage)
+                                    && appLabel(member).toLowerCase(Locale.ROOT).contains(needle)) {
+                                matches = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (matches && !visiblePackagesInFolder(folder).isEmpty()) simpleEntries.add(folder);
+                    addedFolders.add(folder);
+                }
+            }
         }
         if (appAdapter != null) appAdapter.notifyDataSetChanged();
     }
+
+    private void installSimpleAppGesture(View target, ResolveInfo app) {
+        final float[] down = new float[2];
+        final boolean[] dragging = {false};
+        final boolean[] longPressed = {false};
+        final Runnable[] longPress = new Runnable[1];
+        target.setOnTouchListener((view, event) -> {
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    down[0] = event.getRawX();
+                    down[1] = event.getRawY();
+                    dragging[0] = false;
+                    longPressed[0] = false;
+                    longPress[0] = () -> {
+                        if (!dragging[0] && view.isAttachedToWindow()) {
+                            longPressed[0] = true;
+                            appOptions(app);
+                        }
+                    };
+                    gestureHandler.postDelayed(longPress[0],
+                        android.view.ViewConfiguration.getLongPressTimeout());
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    float dx = event.getRawX() - down[0];
+                    float dy = event.getRawY() - down[1];
+                    int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+                    if (!dragging[0] && !longPressed[0] && Math.hypot(dx, dy) > slop) {
+                        dragging[0] = true;
+                        if (longPress[0] != null) gestureHandler.removeCallbacks(longPress[0]);
+                        startAppDrag(view, app);
+                    }
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                    if (longPress[0] != null) gestureHandler.removeCallbacks(longPress[0]);
+                    if (!dragging[0] && !longPressed[0]) launch(app);
+                    return true;
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    if (longPress[0] != null) gestureHandler.removeCallbacks(longPress[0]);
+                    return true;
+            }
+            return true;
+        });
+    }
+
+    private final class SimpleModeAdapter extends BaseAdapter {
+        private final boolean grid;
+        private final int textColor;
+        private final int iconSize;
+        private final int cellHeight;
+        SimpleModeAdapter(boolean grid, int textColor, int iconSize, int cellHeight) {
+            this.grid = grid;
+            this.textColor = textColor;
+            this.iconSize = iconSize;
+            this.cellHeight = cellHeight;
+        }
+        public int getCount() { return simpleEntries.size(); }
+        public Object getItem(int position) { return simpleEntries.get(position); }
+        public long getItemId(int position) {
+            Object item = simpleEntries.get(position);
+            return item instanceof ResolveInfo
+                ? ((ResolveInfo)item).activityInfo.packageName.hashCode() & 0xffffffffL
+                : ("group:" + item).hashCode() & 0xffffffffL;
+        }
+        public boolean hasStableIds() { return true; }
+        public View getView(int position, View recycled, ViewGroup parent) {
+            Object item = simpleEntries.get(position);
+            if (item instanceof String) {
+                View group = folderIconView((String)item, iconSize, textColor);
+                if (grid) group.setLayoutParams(new GridView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(cellHeight > 0 ? cellHeight : iconSize + 30)));
+                else group.setLayoutParams(new AbsListView.LayoutParams(-1, dp(Math.max(64, iconSize + 18))));
+                return group;
+            }
+            ResolveInfo app = (ResolveInfo)item;
+            LinearLayout cell;
+            ImageView icon;
+            TextView name;
+            if (recycled instanceof LinearLayout && recycled.getTag() instanceof AppRowHolder) {
+                cell = (LinearLayout)recycled;
+                AppRowHolder holder = (AppRowHolder)cell.getTag();
+                icon = holder.icon;
+                name = holder.name;
+            } else {
+                cell = new LinearLayout(MainActivity.this);
+                cell.setGravity(Gravity.CENTER);
+                cell.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+                cell.setPadding(dp(4), dp(3), dp(4), dp(3));
+                icon = new ImageView(MainActivity.this);
+                cell.addView(icon, new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)));
+                name = label("", 12, false, textColor);
+                name.setGravity(grid ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+                name.setMaxLines(2);
+                LinearLayout.LayoutParams nameParams = grid
+                    ? new LinearLayout.LayoutParams(-1, -2)
+                    : new LinearLayout.LayoutParams(0, -2, 1f);
+                if (grid) nameParams.topMargin = dp(4); else nameParams.leftMargin = dp(12);
+                cell.addView(name, nameParams);
+                cell.setTag(new AppRowHolder(icon, name));
+            }
+            cell.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            icon.setLayoutParams(new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)));
+            bindAppIcon(icon, app, iconSize);
+            name.setText(appLabel(app));
+            if (grid && cellHeight > 0) cell.setLayoutParams(new GridView.LayoutParams(-1, dp(cellHeight)));
+            installSimpleAppGesture(cell, app);
+            cell.setOnDragListener((view, event) -> {
+                if (event.getAction() == android.view.DragEvent.ACTION_DROP
+                        && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
+                    CharSequence raw = event.getClipData().getItemAt(0).getText();
+                    String sourcePackage = raw == null ? "" : raw.toString();
+                    String targetPackage = app.activityInfo.packageName;
+                    if (!sourcePackage.isEmpty() && !sourcePackage.equals(targetPackage)) {
+                        String targetFolder = prefs.folderFor(targetPackage);
+                        if (targetFolder.isEmpty()) {
+                            String groupName = uniqueFolderName(appLabel(app));
+                            assignPackagesToFolder(groupName, sourcePackage, targetPackage);
+                        } else {
+                            assignPackagesToFolder(targetFolder, sourcePackage);
+                        }
+                        render();
+                    }
+                    return true;
+                }
+                return true;
+            });
+            return cell;
+        }
+    }
+
 
     private int darkAccent() { return ACCENT; }
 
@@ -2711,6 +2826,8 @@ public class MainActivity extends Activity {
         lockPreview.setScaleType(ImageView.ScaleType.CENTER_CROP);
         bindWallpaperPreview(homePreview, false);
         bindWallpaperPreview(lockPreview, true);
+        homePreview.setOnClickListener(v -> showWallpaperPreviewDialog(false));
+        lockPreview.setOnClickListener(v -> showWallpaperPreviewDialog(true));
         LinearLayout homeColumn = wallpaperPreviewColumn("Home", homePreview, ink);
         LinearLayout lockColumn = wallpaperPreviewColumn(isIndonesian() ? "Layar kunci" : "Lock screen", lockPreview, ink);
         LinearLayout.LayoutParams col = new LinearLayout.LayoutParams(0, -2, 1f);
@@ -2788,6 +2905,27 @@ public class MainActivity extends Activity {
         solid.setOnClickListener(v -> showSolidWallpaperPicker());
         wallpaperContent.addView(new View(this), new LinearLayout.LayoutParams(1, dp(12)));
         root.addView(wallpaperScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+    }
+
+    private void showWallpaperPreviewDialog(boolean lockScreen) {
+        ImageView image = new ImageView(this);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setBackgroundColor(Color.BLACK);
+        image.setAdjustViewBounds(true);
+        bindWallpaperPreview(image, lockScreen);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(lockScreen ? (isIndonesian() ? "Preview layar kunci" : "Lock screen preview")
+                : (isIndonesian() ? "Preview wallpaper Home" : "Home wallpaper preview"))
+            .setView(image)
+            .setPositiveButton(isIndonesian() ? "Tutup" : "Close", null)
+            .create();
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440)),
+                (int)(getResources().getDisplayMetrics().heightPixels * 0.72f));
+        }
     }
 
     private LinearLayout wallpaperPreviewColumn(String title, ImageView preview, int ink) {
@@ -3385,8 +3523,8 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(12), dp(16), dp(8));
         TextView hint = label(isIndonesian()
-            ? "Geser gambar ke kiri atau kanan untuk mengatur posisi. Tinggi gambar mengikuti layar dan tidak diregangkan."
-            : "Drag left or right to position the image. The image fits the screen height without stretching.", 12, false,
+            ? "Geser gambar ke kiri, kanan, atas, atau bawah di dalam bingkai layar untuk mengatur potongan wallpaper."
+            : "Drag the image in any direction inside the screen frame to choose the wallpaper crop.", 12, false,
             prefs.isDark() ? Color.WHITE : Color.DKGRAY);
         hint.setPadding(0, 0, 0, dp(10));
         panel.addView(hint);
