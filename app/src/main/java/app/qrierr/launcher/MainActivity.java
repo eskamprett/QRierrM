@@ -126,30 +126,13 @@ public class MainActivity extends Activity {
     private boolean shizukuBinding;
     private boolean shizukuServiceBound;
     private android.os.IBinder shizukuFreezeBinder;
-    private rikka.shizuku.Shizuku.UserServiceArgs shizukuUserServiceArgs;
+    // Keep Shizuku optional on Android 5/6: API classes are loaded reflectively only on API 24+.
+    private Class<?> shizukuApiClass;
+    private Object shizukuPermissionListener;
+    private Object shizukuBinderListener;
+    private Object shizukuUserServiceArgs;
     private final java.util.concurrent.ExecutorService shizukuExecutor =
         java.util.concurrent.Executors.newSingleThreadExecutor();
-    private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener shizukuPermissionListener =
-        (requestCode, grantResult) -> {
-            if (requestCode != SHIZUKU_FREEZE_PERMISSION_REQUEST) return;
-            if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                bindShizukuFreezeService();
-            } else {
-                pendingShizukuPackage = null;
-                showMessage(isIndonesian() ? "Izin Shizuku ditolak." : "Shizuku permission was denied.");
-            }
-        };
-    private final rikka.shizuku.Shizuku.OnBinderReceivedListener shizukuBinderListener =
-        () -> {
-            if (pendingShizukuPackage != null) {
-                try {
-                    if (rikka.shizuku.Shizuku.checkSelfPermission()
-                            == android.content.pm.PackageManager.PERMISSION_GRANTED) bindShizukuFreezeService();
-                } catch (Exception error) {
-                    android.util.Log.w("QRierrM", "Shizuku binder received but permission is unavailable.", error);
-                }
-            }
-        };
     private final android.content.ServiceConnection shizukuServiceConnection =
         new android.content.ServiceConnection() {
             @Override public void onServiceConnected(android.content.ComponentName name, android.os.IBinder service) {
@@ -238,12 +221,7 @@ public class MainActivity extends Activity {
         // Keep the wallpaper surface at a stable screen size when Search opens the IME.
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         CrashLogger.install(this);
-        try {
-            rikka.shizuku.Shizuku.addRequestPermissionResultListener(shizukuPermissionListener);
-            rikka.shizuku.Shizuku.addBinderReceivedListenerSticky(shizukuBinderListener);
-        } catch (Exception error) {
-            android.util.Log.i("QRierrM", "Shizuku is not active yet.", error);
-        }
+        initializeShizukuIntegration();
         prefs = new LauncherPrefs(this);
         appLock = new AppLock(this);
         android.content.IntentFilter packageFilter = new android.content.IntentFilter();
@@ -5094,10 +5072,22 @@ public class MainActivity extends Activity {
         themeExecutor.shutdownNow();
         shizukuExecutor.shutdownNow();
         try {
-            rikka.shizuku.Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener);
-            rikka.shizuku.Shizuku.removeBinderReceivedListener(shizukuBinderListener);
-            if (shizukuUserServiceArgs != null && (shizukuBinding || shizukuServiceBound))
-                rikka.shizuku.Shizuku.unbindUserService(shizukuUserServiceArgs, shizukuServiceConnection, true);
+            if (shizukuApiClass != null) {
+                Class<?> permissionType = Class.forName("rikka.shizuku.Shizuku$OnRequestPermissionResultListener");
+                Class<?> binderType = Class.forName("rikka.shizuku.Shizuku$OnBinderReceivedListener");
+                if (shizukuPermissionListener != null)
+                    shizukuApiClass.getMethod("removeRequestPermissionResultListener", permissionType)
+                        .invoke(null, shizukuPermissionListener);
+                if (shizukuBinderListener != null)
+                    shizukuApiClass.getMethod("removeBinderReceivedListener", binderType)
+                        .invoke(null, shizukuBinderListener);
+                if (shizukuUserServiceArgs != null && (shizukuBinding || shizukuServiceBound)) {
+                    Class<?> argsType = Class.forName("rikka.shizuku.Shizuku$UserServiceArgs");
+                    shizukuApiClass.getMethod("unbindUserService", argsType,
+                        android.content.ServiceConnection.class, boolean.class)
+                        .invoke(null, shizukuUserServiceArgs, shizukuServiceConnection, true);
+                }
+            }
         } catch (Exception ignored) { }
         shizukuFreezeBinder = null;
         shizukuServiceBound = false;
@@ -8427,15 +8417,81 @@ public class MainActivity extends Activity {
             });
     }
 
+    private void initializeShizukuIntegration() {
+        if (Build.VERSION.SDK_INT < 24) return;
+        try {
+            shizukuApiClass = Class.forName("rikka.shizuku.Shizuku");
+            Class<?> permissionType = Class.forName("rikka.shizuku.Shizuku$OnRequestPermissionResultListener");
+            shizukuPermissionListener = java.lang.reflect.Proxy.newProxyInstance(
+                permissionType.getClassLoader(), new Class<?>[]{permissionType}, (proxy, method, args) -> {
+                    if ("onRequestPermissionResult".equals(method.getName()) && args != null && args.length >= 2) {
+                        int requestCode = (Integer) args[0];
+                        int grantResult = (Integer) args[1];
+                        runOnUiThread(() -> {
+                            if (requestCode != SHIZUKU_FREEZE_PERMISSION_REQUEST) return;
+                            if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                                bindShizukuFreezeService();
+                            else {
+                                pendingShizukuPackage = null;
+                                showMessage(isIndonesian() ? "Izin Shizuku ditolak." : "Shizuku permission was denied.");
+                            }
+                        });
+                    }
+                    return null;
+                });
+            Class<?> binderType = Class.forName("rikka.shizuku.Shizuku$OnBinderReceivedListener");
+            shizukuBinderListener = java.lang.reflect.Proxy.newProxyInstance(
+                binderType.getClassLoader(), new Class<?>[]{binderType}, (proxy, method, args) -> {
+                    if ("onBinderReceived".equals(method.getName()) && pendingShizukuPackage != null
+                            && isShizukuPermissionGranted()) bindShizukuFreezeService();
+                    return null;
+                });
+            shizukuApiClass.getMethod("addRequestPermissionResultListener", permissionType)
+                .invoke(null, shizukuPermissionListener);
+            shizukuApiClass.getMethod("addBinderReceivedListenerSticky", binderType)
+                .invoke(null, shizukuBinderListener);
+        } catch (Exception error) {
+            shizukuApiClass = null;
+            android.util.Log.i("QRierrM", "Shizuku integration is unavailable on this device.", error);
+        }
+    }
+
+    private Object invokeShizuku(String method, Class<?>[] parameterTypes, Object... arguments) throws Exception {
+        if (Build.VERSION.SDK_INT < 24) throw new UnsupportedOperationException("Shizuku requires Android 7.0+ in this build.");
+        if (shizukuApiClass == null) shizukuApiClass = Class.forName("rikka.shizuku.Shizuku");
+        return shizukuApiClass.getMethod(method, parameterTypes).invoke(null, arguments);
+    }
+
+    private boolean isShizukuPermissionGranted() {
+        try {
+            Object result = invokeShizuku("checkSelfPermission", new Class<?>[0]);
+            return result instanceof Integer
+                && ((Integer) result) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        } catch (Exception ignored) { return false; }
+    }
+
+    private boolean isShizukuReady() {
+        try {
+            Object ping = invokeShizuku("pingBinder", new Class<?>[0]);
+            return Boolean.TRUE.equals(ping) && isShizukuPermissionGranted();
+        } catch (Exception ignored) { return false; }
+    }
+
     private void connectShizuku() {
         try {
-            if (!rikka.shizuku.Shizuku.pingBinder()) {
+            if (Build.VERSION.SDK_INT < 24) {
+                showMessage(isIndonesian()
+                    ? "Integrasi Shizuku memerlukan Android 7.0 atau lebih baru."
+                    : "Shizuku integration requires Android 7.0 or newer.");
+                return;
+            }
+            Object ping = invokeShizuku("pingBinder", new Class<?>[0]);
+            if (!Boolean.TRUE.equals(ping)) {
                 showShizukuSetupHelp();
                 return;
             }
-            if (rikka.shizuku.Shizuku.checkSelfPermission()
-                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                rikka.shizuku.Shizuku.requestPermission(SHIZUKU_FREEZE_PERMISSION_REQUEST);
+            if (!isShizukuPermissionGranted()) {
+                invokeShizuku("requestPermission", new Class<?>[]{int.class}, SHIZUKU_FREEZE_PERMISSION_REQUEST);
                 return;
             }
             bindShizukuFreezeService();
@@ -8466,14 +8522,20 @@ public class MainActivity extends Activity {
                 return;
             }
             if (shizukuBinding) return;
+            if (shizukuApiClass == null) shizukuApiClass = Class.forName("rikka.shizuku.Shizuku");
             if (shizukuUserServiceArgs == null) {
-                shizukuUserServiceArgs = new rikka.shizuku.Shizuku.UserServiceArgs(
-                    new android.content.ComponentName(this, ShizukuFreezeService.class))
-                    .daemon(false).processNameSuffix("qrierrm-freezer")
-                    .tag("qrierrm-freezer").version(1);
+                Class<?> argsType = Class.forName("rikka.shizuku.Shizuku$UserServiceArgs");
+                shizukuUserServiceArgs = argsType.getConstructor(android.content.ComponentName.class)
+                    .newInstance(new android.content.ComponentName(this, ShizukuFreezeService.class));
+                argsType.getMethod("daemon", boolean.class).invoke(shizukuUserServiceArgs, false);
+                argsType.getMethod("processNameSuffix", String.class).invoke(shizukuUserServiceArgs, "qrierrm-freezer");
+                argsType.getMethod("tag", String.class).invoke(shizukuUserServiceArgs, "qrierrm-freezer");
+                argsType.getMethod("version", int.class).invoke(shizukuUserServiceArgs, 1);
             }
             shizukuBinding = true;
-            rikka.shizuku.Shizuku.bindUserService(shizukuUserServiceArgs, shizukuServiceConnection);
+            Class<?> argsType = Class.forName("rikka.shizuku.Shizuku$UserServiceArgs");
+            shizukuApiClass.getMethod("bindUserService", argsType, android.content.ServiceConnection.class)
+                .invoke(null, shizukuUserServiceArgs, shizukuServiceConnection);
         } catch (Exception error) {
             shizukuBinding = false;
             android.util.Log.e("QRierrM", "Could not bind the Shizuku freezer service.", error);
@@ -8596,9 +8658,7 @@ public class MainActivity extends Activity {
         if (!managedOwner) {
             boolean shizukuReady = false;
             try {
-                shizukuReady = rikka.shizuku.Shizuku.pingBinder()
-                    && rikka.shizuku.Shizuku.checkSelfPermission()
-                        == android.content.pm.PackageManager.PERMISSION_GRANTED;
+                shizukuReady = isShizukuReady();
             } catch (Exception ignored) { }
             if (shizukuReady) {
                 requestShizukuFreeze(app.activityInfo.packageName, !isPackageFrozen(app.activityInfo.packageName));
