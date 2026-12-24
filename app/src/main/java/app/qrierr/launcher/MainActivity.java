@@ -474,7 +474,10 @@ public class MainActivity extends Activity {
                     CrashLogger.setDocumentsTreeUri(this, tree);
                     if (pendingThemeExport != null) savePendingThemeToDocuments();
                     else if (pendingSettingsBackup) saveSettingsBackupToDocuments();
-                    else showMessage(isIndonesian() ? "Folder QRierr Documents berhasil dihubungkan." : "QRierr Documents folder connected.");
+                    else {
+                        if (showingSettings) showSettings();
+                        showMessage(isIndonesian() ? "Folder QRierr Documents berhasil dihubungkan." : "QRierr Documents folder connected.");
+                    }
                 } catch (Exception e) {
                     showMessage("Could not access selected folder: " + e.getMessage());
                 }
@@ -5280,6 +5283,7 @@ public class MainActivity extends Activity {
                             else if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
                             else requestDocumentsRootForStorage(null);
                         } else {
+                            if (showingSettings) showSettings();
                             showMessage(isIndonesian()
                                 ? "Lokasi backup diatur ke penyimpanan internal."
                                 : "Backup location set to internal storage.");
@@ -5551,6 +5555,7 @@ public class MainActivity extends Activity {
             pendingSettingsBackup = false;
             showMessage((isIndonesian() ? "Backup tersimpan di penyimpanan internal: " :
                 "Backup saved to internal storage: ") + filename);
+            if (showingSettings) showSettings();
         } catch (Exception error) {
             if (destination != null) try { getContentResolver().delete(destination, null, null); } catch (Exception ignored) { }
             pendingSettingsBackup = false;
@@ -5575,6 +5580,7 @@ public class MainActivity extends Activity {
             writeSettingsBackup(destination.getUri());
             pendingSettingsBackup = false;
             showMessage((isIndonesian() ? "Backup pengaturan tersimpan: " : "Settings backup saved: ") + filename);
+            if (showingSettings) showSettings();
         } catch (Exception e) {
             pendingSettingsBackup = false;
             showMessage("Could not save settings backup: " + e.getMessage());
