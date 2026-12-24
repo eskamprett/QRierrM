@@ -8,7 +8,7 @@ import java.util.Calendar;
 
 public class SettingsBackupNamingTest {
     @Test public void formatsYearMonthNameAndDayWithRequiredExtension() {
-        assertEquals("QRierrM-Settings 2026-December-23.qrierrm.backup",
+        assertEquals("QRierrM-Settings 2026-December-23.qrierrm.settings",
             SettingsBackupNaming.fileName(2026, Calendar.DECEMBER, 23));
     }
 
@@ -16,12 +16,12 @@ public class SettingsBackupNamingTest {
         Calendar date = Calendar.getInstance();
         date.clear();
         date.set(2026, Calendar.JANUARY, 4);
-        assertEquals("QRierrM-Settings 2026-January-04.qrierrm.backup",
+        assertEquals("QRierrM-Settings 2026-January-04.qrierrm.settings",
             SettingsBackupNaming.fileName(date));
     }
 
     @Test public void acceptsLeapDayOnlyInLeapYears() {
-        assertEquals("QRierrM-Settings 2024-February-29.qrierrm.backup",
+        assertEquals("QRierrM-Settings 2024-February-29.qrierrm.settings",
             SettingsBackupNaming.fileName(2024, Calendar.FEBRUARY, 29));
         assertInvalid(2025, Calendar.FEBRUARY, 29);
     }
