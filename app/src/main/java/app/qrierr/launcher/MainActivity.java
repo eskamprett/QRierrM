@@ -3848,7 +3848,9 @@ public class MainActivity extends Activity {
             }
         });
         bar.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        if (homeShell != null) homeShell.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
+        if (homeShell != null && !sideDock)
+            homeShell.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
         else root.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
