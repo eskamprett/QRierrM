@@ -6147,6 +6147,9 @@ public class MainActivity extends Activity {
             if (destination.exists() && !destination.delete()) throw new java.io.IOException("Cannot replace existing theme archive.");
             if (!temporary.renameTo(destination)) throw new java.io.IOException("Cannot finalize theme archive.");
             android.media.MediaScannerConnection.scanFile(this, new String[]{destination.getAbsolutePath()}, null, null);
+            String syncKey = "file_" + Integer.toHexString(destination.getAbsolutePath().hashCode());
+            getSharedPreferences("qrierr_theme_sync", MODE_PRIVATE).edit()
+                .putString(syncKey, destination.length() + ":" + destination.lastModified()).apply();
             pendingThemeExport.delete();
             pendingThemeExport = null;
             showMessage(isIndonesian() ? "Tema tersimpan di QRierr Documents/QRierrM/Themes." :
