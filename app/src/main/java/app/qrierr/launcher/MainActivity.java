@@ -3865,7 +3865,7 @@ public class MainActivity extends Activity {
     private void applyWallpaper() {
         final String saved = prefs.wallpaperUri();
         if (root == null) return;
-        final LinearLayout targetRoot = homeShell != null ? homeShell : root;
+        final LinearLayout targetRoot = showingSettings ? root : (homeShell != null ? homeShell : root);
         final int generation = ++wallpaperLoadGeneration;
         final int dimOpacity = prefs.wallpaperDimOpacity();
         final int solid = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
