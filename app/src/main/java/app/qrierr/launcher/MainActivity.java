@@ -397,6 +397,8 @@ public class MainActivity extends Activity {
     @Override protected void onStop() { try { widgetHost.stopListening(); } catch (Exception ignored) {} super.onStop(); }
 
     @Override protected void onUserLeaveHint() {
+        if (appOptionsDialog != null && appOptionsDialog.isShowing()) appOptionsDialog.dismiss();
+        if (folderDialog != null && folderDialog.isShowing()) folderDialog.dismiss();
         if (searchField != null || !simpleSearchQuery.isEmpty() || !drawerSearchQuery.isEmpty()) {
             clearSearchState(true);
         }
