@@ -6359,8 +6359,8 @@ public class MainActivity extends Activity {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(0, dp(14), 0, dp(12));
-        addSettingsRow(content, "文", isIndonesian() ? "Bahasa" : "Language",
-            isIndonesian() ? "Bahasa Indonesia" : "English", surface, ink, muted, () -> chooseLanguageFromSettings());
+        addSettingsRow(content, "文", "Language", languageDisplayName(),
+            surface, ink, muted, () -> chooseLanguageFromSettings());
         addSettingsSection(content, isIndonesian() ? "PERSONALISASI" : "PERSONALIZATION", surface, ink, muted);
         addModeSelector(content, surface, ink, muted);
         addSettingsRow(content, "▤", isIndonesian() ? "Posisi Dock" : "Dock Position",
@@ -6428,7 +6428,6 @@ public class MainActivity extends Activity {
         addSettingsSwitchRow(content, "◌", "Icon Border",
             prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
                 prefs.setIconBorderEnabled(enabled);
-                showSettings();
             });
         addSettingsSection(content, isIndonesian() ? "WARNA AKSEN GLOBAL" : "GLOBAL ACCENT COLOR", surface, ink, muted);
         int accentPreview;
@@ -6468,7 +6467,6 @@ public class MainActivity extends Activity {
                 }
                 prefs.setSettingsLockEnabled(enabled);
                 settingsAuthenticated = enabled;
-                showSettings();
             });
         addSettingsRow(content, "Ⅱ", "Freezer", "", surface, ink, muted, () -> showFreezerLimits());
         addSettingsSection(content, isIndonesian() ? "PANDUAN" : "GUIDE", surface, ink, muted);
@@ -6773,9 +6771,17 @@ public class MainActivity extends Activity {
     }
 
     private void chooseLanguageFromSettings() {
+        String[] codes = {"system","en","id","es","fr","de","pt","ja","ko","zh","ar","hi"};
+        String[] labels = {"System Default","English","Bahasa Indonesia","Español","Français",
+            "Deutsch","Português","日本語","한국어","中文","العربية","हिन्दी"};
+        int selected = 1;
+        for (int i = 0; i < codes.length; i++) if (codes[i].equals(prefs.language())) selected = i;
         new AlertDialog.Builder(this).setTitle("Language")
-            .setSingleChoiceItems(new String[]{"English", "Bahasa Indonesia"}, isIndonesian() ? 1 : 0,
-                (dialog, which) -> { prefs.setLanguage(which == 1 ? "id" : "en"); dialog.dismiss(); showSettings(); })
+            .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                prefs.setLanguage(codes[which]);
+                dialog.dismiss();
+                showSettings();
+            })
             .setNegativeButton("Cancel", null).show();
     }
 
@@ -6854,7 +6860,28 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Language").setSingleChoiceItems(new String[]{"English", "Bahasa Indonesia"}, isIndonesian() ? 1 : 0, (dialog, which) -> { prefs.setLanguage(which == 1 ? "id" : "en"); dialog.dismiss(); render(); }).setNegativeButton("Cancel", null).show();
     }
 
-    private boolean isIndonesian() { return "id".equals(prefs.language()); }
+    private boolean isIndonesian() {
+        String language = prefs.language();
+        return "id".equals(language) || ("system".equals(language)
+            && "id".equalsIgnoreCase(Locale.getDefault().getLanguage()));
+    }
+
+    private String languageDisplayName() {
+        switch (prefs.language()) {
+            case "system": return "System Default";
+            case "id": return "Bahasa Indonesia";
+            case "es": return "Español";
+            case "fr": return "Français";
+            case "de": return "Deutsch";
+            case "pt": return "Português";
+            case "ja": return "日本語";
+            case "ko": return "한국어";
+            case "zh": return "中文";
+            case "ar": return "العربية";
+            case "hi": return "हिन्दी";
+            default: return "English";
+        }
+    }
 
     private void appOptions(ResolveInfo app) {
         String packageName = app.activityInfo.packageName;
