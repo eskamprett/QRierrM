@@ -519,6 +519,7 @@ public class MainActivity extends Activity {
                         showMessage(isIndonesian() ? "Folder QRierr Documents berhasil dihubungkan." : "QRierr Documents folder connected.");
                     }
                 } catch (Exception e) {
+                    pendingStorageVolumeId = null;
                     showMessage("Could not access selected folder: " + e.getMessage());
                 }
             } else {
@@ -6216,7 +6217,8 @@ public class MainActivity extends Activity {
         pendingSettingsBackup = true;
         String selectedStorage = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
             .getString("backup_storage", "internal");
-        String savedTree = getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).getString(DOCUMENTS_TREE_KEY, null);
+        android.net.Uri selectedTree = getDocumentsTreeUriForSelectedStorage();
+        String savedTree = selectedTree == null ? null : selectedTree.toString();
         if ("auto".equals(selectedStorage)) {
             getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
                 .putString("backup_storage", "internal").apply();
@@ -6230,7 +6232,8 @@ public class MainActivity extends Activity {
                 else {
                     pendingSettingsBackup = false;
                     getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).edit()
-                        .remove(DOCUMENTS_TREE_KEY).apply();
+                        .remove(DOCUMENTS_TREE_KEY)
+                        .remove(DOCUMENTS_TREE_STORAGE_KEY).apply();
                     showMessage(isIndonesian()
                         ? "Kartu SD tidak tersedia. Buka Storage Location dan pilih penyimpanan internal."
                         : "SD card is unavailable. Open Storage Location and select internal storage.");
@@ -6352,8 +6355,9 @@ public class MainActivity extends Activity {
 
     private void saveSettingsBackupToDocuments() {
         try {
-            String savedTree = getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).getString(DOCUMENTS_TREE_KEY, null);
-            if (savedTree == null) throw new java.io.IOException("QRierr Documents folder has not been selected.");
+            android.net.Uri selectedTree = getDocumentsTreeUriForSelectedStorage();
+            String savedTree = selectedTree == null ? null : selectedTree.toString();
+            if (savedTree == null) throw new java.io.IOException("QRierr Documents folder has not been selected for this storage.");
             androidx.documentfile.provider.DocumentFile selectedRoot =
                 androidx.documentfile.provider.DocumentFile.fromTreeUri(this, android.net.Uri.parse(savedTree));
             if (selectedRoot == null || !selectedRoot.canWrite()) throw new java.io.IOException("Selected storage folder is not writable.");
