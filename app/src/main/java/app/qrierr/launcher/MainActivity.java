@@ -177,6 +177,8 @@ public class MainActivity extends Activity {
         boolean darkTheme = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("dark", true);
         setTheme(darkTheme ? app.qrierr.launcher.R.style.AppThemeDark : app.qrierr.launcher.R.style.AppThemeLight);
         super.onCreate(state);
+        // Keep the wallpaper surface at a stable screen size when Search opens the IME.
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         CrashLogger.install(this);
         prefs = new LauncherPrefs(this);
         appLock = new AppLock(this);
@@ -3855,10 +3857,7 @@ public class MainActivity extends Activity {
                 .remove("solid_wallpaper_color")
                 .apply();
             cachedWallpaperBitmapUri = null;
-            if (cachedWallpaperBitmap != null && !cachedWallpaperBitmap.isRecycled()) {
-                cachedWallpaperBitmap.recycle();
-                cachedWallpaperBitmap = null;
-            }
+            cachedWallpaperBitmap = null;
             dialog.dismiss();
             render();
             if (wallpaperPickerFromSettings) showWallpaperSettings();
@@ -3996,10 +3995,7 @@ public class MainActivity extends Activity {
             .remove("wallpaper_position_y")
             .apply();
         cachedWallpaperBitmapUri = null;
-        if (cachedWallpaperBitmap != null && !cachedWallpaperBitmap.isRecycled()) {
-            cachedWallpaperBitmap.recycle();
-            cachedWallpaperBitmap = null;
-        }
+        cachedWallpaperBitmap = null;
     }
 
     private void clearDeviceWallpaper(boolean lock) {
@@ -4013,7 +4009,6 @@ public class MainActivity extends Activity {
                 .remove("wallpaper_position_y")
                 .apply();
             cachedWallpaperBitmapUri = null;
-            if (cachedWallpaperBitmap != null && !cachedWallpaperBitmap.isRecycled()) cachedWallpaperBitmap.recycle();
             cachedWallpaperBitmap = null;
             render();
             showWallpaperSettings();
@@ -4731,7 +4726,6 @@ public class MainActivity extends Activity {
             if (files != null) for (File file : files) if (file.isFile()) file.delete();
         }
         cachedWallpaperBitmapUri = null;
-        if (cachedWallpaperBitmap != null && !cachedWallpaperBitmap.isRecycled()) cachedWallpaperBitmap.recycle();
         cachedWallpaperBitmap = null;
         render();
         showThemeOrganizer();
