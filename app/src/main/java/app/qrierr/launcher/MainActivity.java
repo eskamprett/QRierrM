@@ -1016,7 +1016,9 @@ public class MainActivity extends Activity {
             String packageName = app.activityInfo.packageName;
             boolean hidden = prefs.isHidden(packageName);
             boolean inFolder = !prefs.folderFor(packageName).isEmpty();
-            boolean eligible = showingHiddenSimpleApps || (!hidden && !inFolder);
+            boolean eligible = showingHiddenSimpleApps
+                ? (hidden || !inFolder)
+                : (!hidden && !inFolder);
             String name = appLabel(app).toLowerCase(Locale.ROOT);
             if (eligible && (needle.isEmpty() || name.contains(needle))) visibleApps.add(app);
         }
