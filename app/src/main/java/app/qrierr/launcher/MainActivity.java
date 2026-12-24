@@ -6496,7 +6496,7 @@ public class MainActivity extends Activity {
         int outlineColor;
         try { outlineColor = Color.parseColor(prefs.iconBorderColor()); }
         catch (Exception ignored) { outlineColor = ACCENT; }
-        iconOutline.setStroke(dp(prefs.iconBorderEnabled() ? 2 : 1), outlineColor);
+        if (prefs.iconBorderEnabled()) iconOutline.setStroke(dp(2), outlineColor);
         View iconOutlineView = new View(this);
         iconOutlineView.setBackground(iconOutline);
         appPreviewFrame.addView(iconOutlineView, new FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER));
@@ -6509,7 +6509,7 @@ public class MainActivity extends Activity {
         groupPreviewColumn.setOrientation(LinearLayout.VERTICAL);
         groupPreviewColumn.setGravity(Gravity.CENTER);
         FrameLayout groupPreview = new FrameLayout(this);
-        groupPreview.setBackground(round(prefs.uiBackgroundColor(), 12));
+        groupPreview.setBackground(uiSurfaceDrawable(12));
         populateGroupStylePreview(groupPreview, groupStackEnabled, ink);
         groupPreviewColumn.addView(groupPreview, new LinearLayout.LayoutParams(dp(82), dp(82)));
         TextView groupPreviewLabel = label(groupStackEnabled ? "Stack" : "Grid", 11, true, ink);
