@@ -3825,20 +3825,20 @@ public class MainActivity extends Activity {
     }
 
     private void applySolidWallpaperColor(int color) {
+        // QRierrM owns its launcher wallpaper; do not call WallpaperManager here.
+        // OEM wallpaper services can throw or terminate the process on large/synthetic images.
         prefs.setWallpaperUri(null);
+        prefs.setWallpaperSolidColor(color);
         getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
-            .putInt("solid_wallpaper_color", color).apply();
-        android.graphics.Bitmap pixel = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888);
-        pixel.eraseColor(color);
-        try {
-            android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
-            if (Build.VERSION.SDK_INT >= 24)
-                manager.setBitmap(pixel, null, true, android.app.WallpaperManager.FLAG_SYSTEM | android.app.WallpaperManager.FLAG_LOCK);
-            else manager.setBitmap(pixel);
-        } catch (Exception e) {
-            showMessage(isIndonesian() ? "Warna solid disimpan, tetapi wallpaper sistem tidak dapat diperbarui." :
-                "Solid color was saved, but Android could not update the system wallpaper.");
-        } finally { pixel.recycle(); }
+            .remove("solid_wallpaper_color")
+            .remove("wallpaper_position_x")
+            .remove("wallpaper_position_y")
+            .apply();
+        cachedWallpaperBitmapUri = null;
+        if (cachedWallpaperBitmap != null && !cachedWallpaperBitmap.isRecycled()) {
+            cachedWallpaperBitmap.recycle();
+            cachedWallpaperBitmap = null;
+        }
     }
 
     private void clearDeviceWallpaper(boolean lock) {
