@@ -4821,13 +4821,42 @@ public class MainActivity extends Activity {
         FrameLayout preview = new FrameLayout(this);
         int previewColor = builtIn ? Color.rgb(30,27,25) : surface;
         int accent = ACCENT;
+        String previewWallpaper = null;
         if (!builtIn) {
             try {
                 org.json.JSONObject settings = ThemeArchive.readManifest(directory).optJSONObject("settings");
-                if (settings != null) accent = Color.parseColor(settings.optString("iconBorderColor", "#A47449"));
+                if (settings != null) {
+                    accent = Color.parseColor(settings.optString("iconBorderColor", "#A47449"));
+                    int solidColor = settings.optInt("wallpaperSolidColor", Color.TRANSPARENT);
+                    if (solidColor != Color.TRANSPARENT) previewColor = solidColor;
+                    String asset = settings.optString("wallpaperAsset", "");
+                    if (!asset.isEmpty()) previewWallpaper = new File(directory, asset).getAbsolutePath();
+                }
             } catch (Exception ignored) { }
         }
         preview.setBackground(round(previewColor, 10));
+        if (previewWallpaper != null) {
+            final String imagePath = previewWallpaper;
+            ImageView wallpaperImage = new ImageView(this);
+            wallpaperImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            preview.addView(wallpaperImage, new FrameLayout.LayoutParams(-1, -1));
+            try {
+                themeExecutor.execute(() -> {
+                    android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                    bounds.inJustDecodeBounds = true;
+                    android.graphics.BitmapFactory.decodeFile(imagePath, bounds);
+                    int sample = 1;
+                    while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) sample *= 2;
+                    android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+                    options.inSampleSize = sample;
+                    android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeFile(imagePath, options);
+                    if (bitmap != null) gestureHandler.post(() -> {
+                        if (!isFinishing() && wallpaperImage.isAttachedToWindow()) wallpaperImage.setImageBitmap(bitmap);
+                        else bitmap.recycle();
+                    });
+                });
+            } catch (java.util.concurrent.RejectedExecutionException ignored) { }
+        }
         LinearLayout mini = new LinearLayout(this);
         mini.setOrientation(LinearLayout.VERTICAL);
         mini.setPadding(dp(9), dp(9), dp(9), dp(8));
