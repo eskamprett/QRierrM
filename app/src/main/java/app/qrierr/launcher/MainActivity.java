@@ -913,6 +913,10 @@ public class MainActivity extends Activity {
 
     private void filterApps(String query) {
         visibleApps.clear();
+        if (temporaryHideAll) {
+            if (appAdapter != null) appAdapter.notifyDataSetChanged();
+            return;
+        }
         String needle = query.trim().toLowerCase(Locale.ROOT);
         for (ResolveInfo app : apps) {
             String packageName = app.activityInfo.packageName;
@@ -955,6 +959,7 @@ public class MainActivity extends Activity {
 
     private java.util.List<String> visiblePackagesInFolder(String folder) {
         java.util.List<String> visible = new java.util.ArrayList<>();
+        if (temporaryHideAll) return visible;
         for (String packageName : prefs.packagesInFolder(folder)) {
             if (!prefs.isHidden(packageName) && findApp(packageName) != null) visible.add(packageName);
         }
@@ -1148,6 +1153,18 @@ public class MainActivity extends Activity {
         simpleSearch.setBackgroundColor(Color.TRANSPARENT);
         simpleSearch.setText(simpleSearchQuery);
         simpleSearch.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        simpleSearch.setOnEditorActionListener((view, actionId, event) -> {
+            boolean enter = event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER;
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+                    || actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE || enter) {
+                android.view.inputmethod.InputMethodManager keyboard =
+                    (android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+                if (keyboard != null) keyboard.hideSoftInputFromWindow(view.getWindowToken(), 0);
+                view.clearFocus();
+                return true;
+            }
+            return false;
+        });
         searchRow.addView(simpleSearch, new LinearLayout.LayoutParams(0, dp(42), 1f));
         appsPage.addView(searchRow, new LinearLayout.LayoutParams(-1, -2));
         simpleSearch.addTextChangedListener(new TextWatcher() {
@@ -1638,7 +1655,7 @@ public class MainActivity extends Activity {
 
     private void renderWorkspacePages(FrameLayout host, int textColor) {
         java.util.List<ResolveInfo> pinned = new ArrayList<>();
-        for (String packageName : orderedHomePackages()) {
+        for (String packageName : (temporaryHideAll ? java.util.Collections.<String>emptyList() : orderedHomePackages())) {
             ResolveInfo app = findApp(packageName);
             if (app != null) pinned.add(app);
         }
@@ -2086,6 +2103,19 @@ public class MainActivity extends Activity {
         EditText search = new SearchEditText(this);
         searchField = search;
         search.setSingleLine(true);
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        search.setOnEditorActionListener((view, actionId, event) -> {
+            boolean enter = event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER;
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+                    || actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE || enter) {
+                android.view.inputmethod.InputMethodManager keyboard =
+                    (android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+                if (keyboard != null) keyboard.hideSoftInputFromWindow(view.getWindowToken(), 0);
+                view.clearFocus();
+                return true;
+            }
+            return false;
+        });
         search.setTextSize(14);
         search.setTextColor(textColor);
         search.setHint(isIndonesian() ? "Cari aplikasi" : "Search applications");
@@ -4816,7 +4846,7 @@ public class MainActivity extends Activity {
             }
             return true;
         });
-        java.util.List<String> names = orderedDockApps();
+        java.util.List<String> names = temporaryHideAll ? new java.util.ArrayList<>() : orderedDockApps();
         for (String packageName : names) {
             if (prefs.isHidden(packageName) || !prefs.folderFor(packageName).isEmpty()) continue;
             ResolveInfo app = findApp(packageName);
@@ -4845,7 +4875,8 @@ public class MainActivity extends Activity {
             else iconParams.leftMargin = iconParams.rightMargin = dp(3);
             dock.addView(icon, iconParams);
         }
-        java.util.List<String> dockedFolders = new java.util.ArrayList<>(prefs.dockFolders());
+        java.util.List<String> dockedFolders = temporaryHideAll ? new java.util.ArrayList<>()
+            : new java.util.ArrayList<>(prefs.dockFolders());
         Collections.sort(dockedFolders, String.CASE_INSENSITIVE_ORDER);
         for (String folder : dockedFolders) {
             if (!prefs.folderNames().contains(folder) || visiblePackagesInFolder(folder).isEmpty()) continue;
