@@ -24,7 +24,8 @@ import java.util.zip.ZipOutputStream;
  * Safe container format for QRierrM themes.
  *
  * Archive layout:
- *   manifest.json
+ *   theme.qrrier
+ *   media/<asset files>
  *   media/<asset files>
  *
  * The class deliberately has no dependency on the UI. Callers must gate theme
@@ -32,7 +33,8 @@ import java.util.zip.ZipOutputStream;
  */
 final class ThemeArchive {
     static final String EXTENSION = ".qrierrm.theme";
-    private static final String MANIFEST = "manifest.json";
+    private static final String MANIFEST = "theme.qrrier";
+    private static final String LEGACY_MANIFEST = "manifest.json";
     private static final int MAX_ENTRIES = 128;
     private static final long MAX_TOTAL_BYTES = 20L * 1024L * 1024L;
     private static final long MAX_ENTRY_BYTES = 5L * 1024L * 1024L;
@@ -139,7 +141,7 @@ final class ThemeArchive {
                 File target = new File(staging, name);
                 String canonicalRoot = staging.getCanonicalPath() + File.separator;
                 if (!target.getCanonicalPath().startsWith(canonicalRoot)) throw new IOException("Theme entry escapes destination.");
-                if (MANIFEST.equals(name)) {
+                if (MANIFEST.equals(name) || LEGACY_MANIFEST.equals(name)) {
                     byte[] bytes = readBounded(zip, 256 * 1024);
                     total += bytes.length;
                     try { manifest = new JSONObject(new String(bytes, StandardCharsets.UTF_8)); }
@@ -197,6 +199,7 @@ final class ThemeArchive {
 
     static JSONObject readManifest(File themeDirectory) throws IOException {
         File file = new File(themeDirectory, MANIFEST);
+        if (!file.isFile()) file = new File(themeDirectory, LEGACY_MANIFEST);
         if (!file.isFile() || file.length() > 256 * 1024) throw new IOException("Theme manifest is missing or oversized.");
         try (InputStream in = new FileInputStream(file)) {
             return new JSONObject(new String(readBounded(in, 256 * 1024), StandardCharsets.UTF_8));
