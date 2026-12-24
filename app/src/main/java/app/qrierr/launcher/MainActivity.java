@@ -4945,6 +4945,11 @@ public class MainActivity extends Activity {
                 .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
                 .setPositiveButton(isIndonesian() ? "Hapus" : "Delete", (d, w) -> {
                     if (directory != null) deleteThemeFiles(directory);
+                    if (directory != null && directory.equals(selectedThemeDirectory)) {
+                        selectedThemeDirectory = null;
+                        selectedThemeName = "QRierrM Default";
+                        selectedThemeBuiltIn = true;
+                    }
                     showThemeOrganizer();
                 }).show());
         }
@@ -5223,6 +5228,9 @@ public class MainActivity extends Activity {
         if ("sd".equals(storage)) return isIndonesian()
             ? "Kartu SD / QRierr Documents/QRierrM/Backup Settings"
             : "SD Card / QRierr Documents/QRierrM/Backup Settings";
+        if ("auto".equals(storage) && hasRemovableBackupStorage()) return isIndonesian()
+            ? "Pilih penyimpanan Internal atau Kartu SD"
+            : "Choose Internal Storage or SD Card";
         return isIndonesian()
             ? "Internal / Documents/QRierr Documents/QRierrM/Backup Settings"
             : "Internal / Documents/QRierr Documents/QRierrM/Backup Settings";
