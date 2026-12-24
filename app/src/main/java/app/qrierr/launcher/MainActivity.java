@@ -5715,22 +5715,23 @@ public class MainActivity extends Activity {
                 isIndonesian() ? "Kartu SD" : "SD Card"}, (dialog, which) -> {
                     if (which == 0) {
                         backupPrefs.edit().putString("backup_storage", "internal").apply();
-                        if (pendingSettingsBackup) {
-                            if (Build.VERSION.SDK_INT >= 29) saveSettingsBackupToMediaStore();
-                            else if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
-                            else requestDocumentsRootForStorage(null);
-                        } else if (Build.VERSION.SDK_INT < 29) {
+                        if (Build.VERSION.SDK_INT < 29) {
                             requestDocumentsRootForStorage(null);
+                        } else if (pendingSettingsBackup) {
+                            saveSettingsBackupToMediaStore();
                         } else if (showingSettings) showSettings();
                     } else {
                         backupPrefs.edit().putString("backup_storage", "sd").apply();
-                        if (pendingSettingsBackup) {
-                            if (Build.VERSION.SDK_INT >= 29 && selectedMediaStoreVolumeName() != null)
-                                saveSettingsBackupToMediaStore();
-                            else if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
-                            else requestDocumentsRootForStorage(sd.getUuid());
-                        } else if (Build.VERSION.SDK_INT < 29) {
+                        if (Build.VERSION.SDK_INT < 29) {
                             requestDocumentsRootForStorage(sd.getUuid());
+                        } else if (pendingSettingsBackup) {
+                            if (selectedMediaStoreVolumeName() != null) saveSettingsBackupToMediaStore();
+                            else {
+                                pendingSettingsBackup = false;
+                                showMessage(isIndonesian()
+                                    ? "Kartu SD tidak tersedia. Pilih Storage Location kembali."
+                                    : "SD card is unavailable. Re-select Storage Location.");
+                            }
                         } else if (showingSettings) showSettings();
                     }
                 })
@@ -5992,7 +5993,7 @@ public class MainActivity extends Activity {
         preserveSettingsOnNextResume = showingSettings || showingAppManager;
         pendingSettingsBackup = true;
         String selectedStorage = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
-            .getString("backup_storage", "auto");
+            .getString("backup_storage", "internal");
         String savedTree = getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).getString(DOCUMENTS_TREE_KEY, null);
         if ("auto".equals(selectedStorage)) {
             if (hasRemovableBackupStorage()) {
@@ -6008,12 +6009,23 @@ public class MainActivity extends Activity {
                 getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
                     .putString("backup_storage", "internal").apply();
                 if (Build.VERSION.SDK_INT >= 29) saveSettingsBackupToMediaStore();
-                else if (savedTree != null) saveSettingsBackupToDocuments();
-                else requestDocumentsRootForStorage(null);
+                else {
+                    pendingSettingsBackup = false;
+                    getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).edit()
+                        .remove(DOCUMENTS_TREE_KEY).apply();
+                    showMessage(isIndonesian()
+                        ? "Kartu SD tidak tersedia. Buka Storage Location dan pilih penyimpanan internal."
+                        : "SD card is unavailable. Open Storage Location and select internal storage.");
+                }
             } else if (Build.VERSION.SDK_INT >= 29 && selectedMediaStoreVolumeName() != null)
                 saveSettingsBackupToMediaStore();
             else if (savedTree != null) saveSettingsBackupToDocuments();
-            else showBackupStoragePicker();
+            else {
+                pendingSettingsBackup = false;
+                showMessage(isIndonesian()
+                    ? "Pilih Storage Location terlebih dahulu."
+                    : "Choose Storage Location first.");
+            }
             return;
         }
         if (Build.VERSION.SDK_INT >= 29) saveSettingsBackupToMediaStore();
