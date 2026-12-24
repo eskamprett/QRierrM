@@ -1088,6 +1088,15 @@ public class MainActivity extends Activity {
         pager.setSmoothScrollingEnabled(true);
         pager.setOverScrollMode(View.OVER_SCROLL_NEVER);
         pager.addView(pages, new HorizontalScrollView.LayoutParams(pageWidth * 2, -1));
+        pager.setOnTouchListener((view, event) -> {
+            if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
+                view.postDelayed(() -> {
+                    int target = pager.getScrollX() < pageWidth / 2 ? 0 : pageWidth;
+                    pager.smoothScrollTo(target, 0);
+                }, 35);
+            }
+            return false;
+        });
         root.addView(pager, new LinearLayout.LayoutParams(-1, 0, 1f));
         pager.post(() -> pager.scrollTo(pageWidth, 0));
     }
