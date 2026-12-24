@@ -102,6 +102,7 @@ public class MainActivity extends Activity {
     private int background;
     private android.graphics.Bitmap cachedBorderBitmap;
     private String cachedBorderUri;
+    private View homeWallpaperDimOverlay;
     private boolean showingSettings;
     private String settingsSubpage = "";
     private boolean showingAppManager;
@@ -3533,17 +3534,14 @@ public class MainActivity extends Activity {
         dim.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                 dimLabel.setText("Dim wallpaper: " + value + "%");
-                prefs.setWallpaperDimOpacity(value);
                 int solid = prefs.wallpaperSolidColor();
                 try {
                     if (solid != Color.TRANSPARENT) {
                         homePreview.setImageDrawable(null);
-                        homePreview.setBackgroundColor(dimWallpaperColor(solid, value));
-                    } else {
-                        if (value > 0) homePreview.setColorFilter(Color.argb(value * 255 / 100, 0, 0, 0),
-                            android.graphics.PorterDuff.Mode.SRC_ATOP);
-                        else homePreview.clearColorFilter();
+                        homePreview.setBackgroundColor(solid);
                     }
+                    if (homeWallpaperDimOverlay != null)
+                        homeWallpaperDimOverlay.setAlpha(value / 100f);
                     homePreview.invalidate();
                 } catch (RuntimeException previewError) {
                     android.util.Log.w("QRierrM", "Wallpaper dim preview update failed.", previewError);
@@ -3582,10 +3580,19 @@ public class MainActivity extends Activity {
         image.setBackgroundColor(Color.BLACK);
         image.setAdjustViewBounds(true);
         bindWallpaperPreview(image, lockScreen);
+        FrameLayout previewFrame = new FrameLayout(this);
+        previewFrame.setBackgroundColor(Color.BLACK);
+        previewFrame.addView(image, new FrameLayout.LayoutParams(-1, -1));
+        if (!lockScreen) {
+            View shade = new View(this);
+            shade.setBackgroundColor(Color.BLACK);
+            shade.setAlpha(prefs.wallpaperDimOpacity() / 100f);
+            previewFrame.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+        }
         AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle(lockScreen ? (isIndonesian() ? "Preview layar kunci" : "Lock screen preview")
                 : (isIndonesian() ? "Preview wallpaper Home" : "Home wallpaper preview"))
-            .setView(image)
+            .setView(previewFrame)
             .setPositiveButton(isIndonesian() ? "Tutup" : "Close", null)
             .create();
         dialog.setCanceledOnTouchOutside(true);
@@ -3612,6 +3619,14 @@ public class MainActivity extends Activity {
             / getResources().getDisplayMetrics().density);
         int previewHeightDp = Math.max(160, screenHeightDp / 2);
         frame.addView(preview, new FrameLayout.LayoutParams(-1, dp(previewHeightDp)));
+        if ("Home".equals(title)) {
+            View shade = new View(this);
+            shade.setBackgroundColor(Color.BLACK);
+            shade.setAlpha(prefs.wallpaperDimOpacity() / 100f);
+            shade.setClickable(false);
+            frame.addView(shade, new FrameLayout.LayoutParams(-1, dp(previewHeightDp)));
+            homeWallpaperDimOverlay = shade;
+        }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(previewHeightDp + 8));
         lp.topMargin = dp(5);
         column.addView(frame, lp);
@@ -3716,7 +3731,7 @@ public class MainActivity extends Activity {
             int solid = prefs.wallpaperSolidColor();
             if (solid != Color.TRANSPARENT) {
                 view.setImageDrawable(null);
-                view.setBackgroundColor(dimWallpaperColor(solid, prefs.wallpaperDimOpacity()));
+                view.setBackgroundColor(solid);
                 return;
             }
         }
@@ -3741,12 +3756,7 @@ public class MainActivity extends Activity {
             gestureHandler.post(() -> {
                 if (!isFinishing() && key.equals(view.getTag()) && result != null) {
                     view.setImageDrawable(result);
-                    if (!lock) {
-                        int dim = prefs.wallpaperDimOpacity();
-                        if (dim > 0) view.setColorFilter(Color.argb(dim * 255 / 100, 0, 0, 0),
-                            android.graphics.PorterDuff.Mode.SRC_ATOP);
-                        else view.clearColorFilter();
-                    }
+                    if (!lock) view.clearColorFilter();
                 }
             });
         });
