@@ -2768,6 +2768,8 @@ public class MainActivity extends Activity {
             showMessage(isIndonesian() ? "Ikon kustom tidak dapat dihapus." : "Could not clear the custom icon.");
             return;
         }
+        customIconCache.clear();
+        appIconCache.clear();
         if (filename != null) {
             File directory = new File(getFilesDir(), "theme-icons");
             try {
