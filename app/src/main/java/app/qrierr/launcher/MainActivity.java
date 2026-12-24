@@ -4040,6 +4040,10 @@ public class MainActivity extends Activity {
         if (!"bottom".equals(dockPosition) && !"top".equals(dockPosition)
                 && !"left".equals(dockPosition) && !"right".equals(dockPosition)) dockPosition = "bottom";
         boolean groupStackStyle = settings.optBoolean("groupStackStyle", false);
+        int dockSurfaceColor = settings.optInt("dockSurfaceColor", prefs.dockSurfaceColor());
+        int dockSurfaceOpacity = Math.max(0, Math.min(100, settings.optInt("dockSurfaceOpacity", prefs.dockSurfaceOpacity())));
+        int searchSurfaceColor = settings.optInt("searchSurfaceColor", prefs.searchSurfaceColor());
+        int searchSurfaceOpacity = Math.max(0, Math.min(100, settings.optInt("searchSurfaceOpacity", prefs.searchSurfaceOpacity())));
         float wallpaperPositionX = Math.max(-1f, Math.min(1f, (float)settings.optDouble("wallpaperPositionX", 0f)));
         float wallpaperPositionY = Math.max(-1f, Math.min(1f, (float)settings.optDouble("wallpaperPositionY", 0f)));
         String borderAssetPath = settings.optString("iconBorderAsset", "");
@@ -4150,6 +4154,10 @@ public class MainActivity extends Activity {
                 .putInt("wallpaper_solid_color", wallpaperUri == null ? solidWallpaperColor : Color.TRANSPARENT)
                 .putInt("icon_size_dp", iconSizeDp)
                 .putString("dock_position", dockPosition)
+                .putInt("dock_surface_color", dockSurfaceColor)
+                .putInt("dock_surface_opacity", dockSurfaceOpacity)
+                .putInt("search_surface_color", searchSurfaceColor)
+                .putInt("search_surface_opacity", searchSurfaceOpacity)
                 .putBoolean("group_stack_style", groupStackStyle)
                 .putFloat("wallpaper_position_x", wallpaperPositionX)
                 .putFloat("wallpaper_position_y", wallpaperPositionY);
@@ -4677,6 +4685,10 @@ public class MainActivity extends Activity {
             settings.put("wallpaperSolidColor", prefs.wallpaperSolidColor());
             settings.put("iconSizeDp", prefs.iconSizeDp());
             settings.put("dockPosition", prefs.dockPosition());
+            settings.put("dockSurfaceColor", prefs.dockSurfaceColor());
+            settings.put("dockSurfaceOpacity", prefs.dockSurfaceOpacity());
+            settings.put("searchSurfaceColor", prefs.searchSurfaceColor());
+            settings.put("searchSurfaceOpacity", prefs.searchSurfaceOpacity());
             settings.put("groupStackStyle", getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false));
             android.content.SharedPreferences wallpaperPositionPrefs = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
             settings.put("wallpaperPositionX", wallpaperPositionPrefs.getFloat("wallpaper_position_x", 0f));
