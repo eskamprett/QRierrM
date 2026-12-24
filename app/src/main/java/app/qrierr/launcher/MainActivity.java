@@ -5219,7 +5219,7 @@ public class MainActivity extends Activity {
 
     private String backupLocationSummary() {
         String storage = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
-            .getString("backup_storage", "internal");
+            .getString("backup_storage", "auto");
         if ("sd".equals(storage)) return isIndonesian()
             ? "Kartu SD / QRierr Documents/QRierrM/Backup Settings"
             : "SD Card / QRierr Documents/QRierrM/Backup Settings";
@@ -5232,15 +5232,17 @@ public class MainActivity extends Activity {
         android.content.SharedPreferences backupPrefs = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
         if (!hasRemovableBackupStorage()) {
             backupPrefs.edit().putString("backup_storage", "internal").apply();
-            if (Build.VERSION.SDK_INT < 29 && getDocumentsTreeUri() == null) {
-                requestDocumentsRootForStorage(null);
+            if (pendingSettingsBackup) {
+                if (Build.VERSION.SDK_INT >= 29) saveSettingsBackupToMediaStore();
+                else if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
+                else requestDocumentsRootForStorage(null);
                 return;
             }
             new AlertDialog.Builder(this)
                 .setTitle(isIndonesian() ? "Lokasi Backup" : "Backup Location")
                 .setMessage(isIndonesian()
-                    ? "Backup otomatis menggunakan penyimpanan internal pada Documents/QRierr Documents/QRierrM/Backup Settings/."
-                    : "Backups use internal storage at Documents/QRierr Documents/QRierrM/Backup Settings/.")
+                    ? "Tidak ada kartu SD. Backup otomatis menggunakan penyimpanan internal pada Documents/QRierr Documents/QRierrM/Backup Settings/."
+                    : "No SD card is available. Backups automatically use internal storage at Documents/QRierr Documents/QRierrM/Backup Settings/.")
                 .setPositiveButton(isIndonesian() ? "Ekspor Sekarang" : "Export Now",
                     (dialog, which) -> startSettingsExport())
                 .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null)
@@ -5268,8 +5270,10 @@ public class MainActivity extends Activity {
                 isIndonesian() ? "Kartu SD" : "SD Card"}, (dialog, which) -> {
                     if (which == 0) {
                         backupPrefs.edit().putString("backup_storage", "internal").apply();
-                        if (Build.VERSION.SDK_INT < 29 && getDocumentsTreeUri() == null) {
-                            requestDocumentsRootForStorage(null);
+                        if (pendingSettingsBackup) {
+                            if (Build.VERSION.SDK_INT >= 29) saveSettingsBackupToMediaStore();
+                            else if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
+                            else requestDocumentsRootForStorage(null);
                         } else {
                             showMessage(isIndonesian()
                                 ? "Lokasi backup diatur ke penyimpanan internal."
@@ -5476,18 +5480,30 @@ public class MainActivity extends Activity {
         preserveSettingsOnNextResume = showingSettings || showingAppManager;
         pendingSettingsBackup = true;
         String selectedStorage = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
-            .getString("backup_storage", "internal");
+            .getString("backup_storage", "auto");
         String savedTree = getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).getString(DOCUMENTS_TREE_KEY, null);
+        if ("auto".equals(selectedStorage)) {
+            if (hasRemovableBackupStorage()) {
+                showBackupStoragePicker();
+                return;
+            }
+            getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                .putString("backup_storage", "internal").apply();
+            selectedStorage = "internal";
+        }
         if ("sd".equals(selectedStorage)) {
-            if (savedTree != null) saveSettingsBackupToDocuments();
+            if (!hasRemovableBackupStorage()) {
+                getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                    .putString("backup_storage", "internal").apply();
+                if (Build.VERSION.SDK_INT >= 29) saveSettingsBackupToMediaStore();
+                else if (savedTree != null) saveSettingsBackupToDocuments();
+                else requestDocumentsRootForStorage(null);
+            } else if (savedTree != null) saveSettingsBackupToDocuments();
             else showBackupStoragePicker();
             return;
         }
-        if (Build.VERSION.SDK_INT >= 29) {
-            saveSettingsBackupToMediaStore();
-            return;
-        }
-        if (savedTree != null) saveSettingsBackupToDocuments();
+        if (Build.VERSION.SDK_INT >= 29) saveSettingsBackupToMediaStore();
+        else if (savedTree != null) saveSettingsBackupToDocuments();
         else requestDocumentsRootForStorage(null);
     }
 
