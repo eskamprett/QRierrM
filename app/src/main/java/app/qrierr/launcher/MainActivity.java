@@ -114,6 +114,7 @@ public class MainActivity extends Activity {
     private boolean showingAppManager;
     private boolean showingHiddenSimpleApps;
     private boolean temporaryHideAll;
+    private View appDockFrame;
     private ScrollView settingsScrollView;
     private long hiddenControlFirstTap;
     private int hiddenControlTapCount;
@@ -946,7 +947,23 @@ public class MainActivity extends Activity {
                     drawerOverlay = null;
                     drawerSortToggle = null;
                 }
-                render();
+                if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+                    filterSimpleApps();
+                    if (appAdapter != null) appAdapter.notifyDataSetChanged();
+                } else if (workspaceGestureArea != null) {
+                    workspaceGestureArea.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
+                }
+                if (appDockFrame != null) {
+                    appDockFrame.animate().cancel();
+                    if (temporaryHideAll) {
+                        appDockFrame.animate().alpha(0f).setDuration(120)
+                            .withEndAction(() -> appDockFrame.setVisibility(View.GONE)).start();
+                    } else {
+                        appDockFrame.setVisibility(View.VISIBLE);
+                        appDockFrame.setAlpha(0f);
+                        appDockFrame.animate().alpha(1f).setDuration(150).start();
+                    }
+                }
                 // Silent triple-tap toggle: no toast or dialog.
             } else if (taps == 2) {
                 showingHiddenSimpleApps = !showingHiddenSimpleApps;
@@ -1386,19 +1403,18 @@ public class MainActivity extends Activity {
         private boolean consumedBack;
         SearchEditText(android.content.Context context) { super(context); }
         @Override public boolean onKeyPreIme(int keyCode, android.view.KeyEvent event) {
-            if (keyCode == android.view.KeyEvent.KEYCODE_BACK && searchField == this) {
-                if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
-                    consumedBack = true;
-                    clearSearchState(true);
-                    if (LauncherPrefs.SIMPLE.equals(prefs.mode()) && !showingSettings && !showingAppManager) {
-                        filterSimpleApps();
-                        if (appAdapter != null) appAdapter.notifyDataSetChanged();
-                    }
-                    return true;
+            if (keyCode == android.view.KeyEvent.KEYCODE_BACK && consumedBack) {
+                if (event.getAction() == android.view.KeyEvent.ACTION_UP) consumedBack = false;
+                return true;
+            }
+            if (keyCode == android.view.KeyEvent.KEYCODE_BACK && searchField == this
+                    && event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+                consumedBack = true;
+                clearSearchState(true);
+                if (LauncherPrefs.SIMPLE.equals(prefs.mode()) && !showingSettings && !showingAppManager) {
+                    filterSimpleApps();
+                    if (appAdapter != null) appAdapter.notifyDataSetChanged();
                 }
-            } else if (keyCode == android.view.KeyEvent.KEYCODE_BACK && consumedBack
-                    && event.getAction() == android.view.KeyEvent.ACTION_UP) {
-                consumedBack = false;
                 return true;
             }
             return super.onKeyPreIme(keyCode, event);
@@ -1806,6 +1822,7 @@ public class MainActivity extends Activity {
         });
         FrameLayout.LayoutParams pagerParams = new FrameLayout.LayoutParams(-1, -1);
         pagerParams.bottomMargin = dp(58);
+        host.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
         host.addView(pager, pagerParams);
     }
 
@@ -5015,6 +5032,8 @@ public class MainActivity extends Activity {
             return true;
         });
         FrameLayout dockFrame = new FrameLayout(this);
+        appDockFrame = dockFrame;
+        dockFrame.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
         dockFrame.addView(scroll, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         LinearLayout.LayoutParams params;
         if (vertical) {
