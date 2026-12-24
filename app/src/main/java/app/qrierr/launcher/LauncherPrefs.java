@@ -53,7 +53,7 @@ final class LauncherPrefs {
     void setUiColor(String color) { prefs.edit().putString("ui_color", color).apply(); }
     int uiBackgroundColor() { return prefs.getInt("ui_background_color", 0xFF070707); }
     void setUiBackgroundColor(int color) { prefs.edit().putInt("ui_background_color", color).apply(); }
-    int uiBackgroundOpacity() { return Math.max(0, Math.min(100, prefs.getInt("ui_background_opacity", 79))); }
+    int uiBackgroundOpacity() { return Math.max(0, Math.min(100, prefs.getInt("ui_background_opacity", 50))); }
     void setUiBackgroundOpacity(int value) { prefs.edit().putInt("ui_background_opacity", Math.max(0, Math.min(100, value))).apply(); }
     int iconShape() { return Math.max(0, Math.min(2, prefs.getInt("icon_shape", 0))); }
     int iconSizeDp() { return Math.max(24, Math.min(96, prefs.getInt("icon_size_dp", 48))); }
