@@ -5043,9 +5043,16 @@ public class MainActivity extends Activity {
     private void clearDeviceWallpaper(boolean lock) {
         if (!lock) {
             try {
-                android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
-                if (Build.VERSION.SDK_INT >= 24) manager.clear(android.app.WallpaperManager.FLAG_SYSTEM);
-                else manager.clear();
+                if (prefs.landscapeWallpaperUri() != null) {
+                    android.content.SharedPreferences wp = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+                    applySystemHomeWallpaper(android.net.Uri.parse(prefs.landscapeWallpaperUri()),
+                        wp.getFloat("landscape_wallpaper_position_x", 0f),
+                        wp.getFloat("landscape_wallpaper_position_y", 0f));
+                } else {
+                    android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                    if (Build.VERSION.SDK_INT >= 24) manager.clear(android.app.WallpaperManager.FLAG_SYSTEM);
+                    else manager.clear();
+                }
             } catch (Exception error) {
                 android.util.Log.w("QRierrM", "Could not clear system Home wallpaper.", error);
                 showMessage(isIndonesian() ? "Wallpaper sistem tidak dapat dihapus." : "Could not clear system wallpaper.");
@@ -5349,7 +5356,7 @@ public class MainActivity extends Activity {
             params.leftMargin = dp(18);
             params.rightMargin = dp(18);
             params.topMargin = dp(2);
-            params.bottomMargin = dp(6);
+            params.bottomMargin = dp(30);
         }
         if ("left".equals(position)) homeShell.addView(dockFrame, 0, params);
         else homeShell.addView(dockFrame, params);
