@@ -2071,7 +2071,6 @@ public class MainActivity extends Activity {
 
     private void handleSelectedWallpaper(android.net.Uri selectedUri, int grantedFlags,
             boolean landscape, boolean lockScreen) {
-        final boolean fromSettings = wallpaperPickerFromSettings;
         final AlertDialog loading = new AlertDialog.Builder(this)
             .setTitle(isIndonesian() ? "Menyiapkan wallpaper..." : "Preparing wallpaper...")
             .setView(new android.widget.ProgressBar(this))
