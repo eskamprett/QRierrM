@@ -928,7 +928,7 @@ public class MainActivity extends Activity {
             String packageName = app.activityInfo.packageName;
             boolean hidden = prefs.isHidden(packageName);
             boolean inFolder = !prefs.folderFor(packageName).isEmpty();
-            boolean eligible = showingHiddenSimpleApps ? hidden : (!hidden && !inFolder);
+            boolean eligible = showingHiddenSimpleApps || (!hidden && !inFolder);
             String name = appLabel(app).toLowerCase(Locale.ROOT);
             if (eligible && (needle.isEmpty() || name.contains(needle))) visibleApps.add(app);
         }
@@ -994,7 +994,7 @@ public class MainActivity extends Activity {
         tile.setGravity(Gravity.CENTER);
         FrameLayout iconBox = new FrameLayout(this);
         GradientDrawable box = round(prefs.isDark() ? Color.rgb(43, 38, 34) : Color.rgb(238, 232, 224), 15);
-        box.setStroke(dp(1), ACCENT);
+        box.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         iconBox.setBackground(box);
         java.util.List<String> members = visiblePackagesInFolder(folder);
         Collections.sort(members, String.CASE_INSENSITIVE_ORDER);
@@ -1156,7 +1156,7 @@ public class MainActivity extends Activity {
         appsPage.setOrientation(LinearLayout.VERTICAL);
         appsPage.setPadding(dp(12), dp(14), dp(12), dp(8));
         GradientDrawable appPageBackground = (GradientDrawable) uiSurfaceDrawable(22);
-        appPageBackground.setStroke(dp(1), ACCENT);
+        appPageBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         appsPage.setBackground(appPageBackground);
         LinearLayout.LayoutParams pageParams = new LinearLayout.LayoutParams(pageWidth, -1);
 
@@ -1209,19 +1209,19 @@ public class MainActivity extends Activity {
         sort.setGravity(Gravity.CENTER);
         sort.setPadding(dp(12), dp(9), dp(12), dp(9));
         GradientDrawable sortBackground = (GradientDrawable) uiSurfaceDrawable(10);
-        sortBackground.setStroke(dp(1), ACCENT);
+        sortBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         sort.setBackground(sortBackground);
         TextView change = label(isIndonesian() ? "▦  Tampilan" : "▦  View", 13, true, textColor);
         change.setGravity(Gravity.CENTER);
         change.setPadding(dp(12), dp(9), dp(12), dp(9));
         GradientDrawable viewBackground = (GradientDrawable) uiSurfaceDrawable(10);
-        viewBackground.setStroke(dp(1), ACCENT);
+        viewBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         change.setBackground(viewBackground);
         TextView hidden = label("◉", 19, true, ACCENT);
         hidden.setGravity(Gravity.CENTER);
         hidden.setPadding(dp(14), dp(8), dp(14), dp(8));
         GradientDrawable hideBackground = (GradientDrawable) uiSurfaceDrawable(10);
-        hideBackground.setStroke(dp(1), ACCENT);
+        hideBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         hidden.setBackground(hideBackground);
         LinearLayout.LayoutParams controlParams = new LinearLayout.LayoutParams(-2, -2);
         controlParams.leftMargin = dp(6);
@@ -1326,14 +1326,14 @@ public class MainActivity extends Activity {
                 String packageName = app.activityInfo.packageName;
                 boolean hidden = prefs.isHidden(packageName);
                 String folder = prefs.folderFor(packageName);
-                if (showingHiddenSimpleApps) {
-                    if (hidden && (needle.isEmpty() || appLabel(app).toLowerCase(Locale.ROOT).contains(needle))) {
+                if (hidden) {
+                    if (showingHiddenSimpleApps
+                            && (needle.isEmpty() || appLabel(app).toLowerCase(Locale.ROOT).contains(needle))) {
                         visibleApps.add(app);
                         simpleEntries.add(app);
                     }
                     continue;
                 }
-                if (hidden) continue;
                 if (folder.isEmpty()) {
                     if (needle.isEmpty() || appLabel(app).toLowerCase(Locale.ROOT).contains(needle)) {
                         visibleApps.add(app);
@@ -1839,7 +1839,7 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(16), dp(18), dp(16));
         GradientDrawable outline = round(surface, 22);
-        outline.setStroke(dp(1), ACCENT);
+        outline.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         panel.setBackground(outline);
         TextView title = label(isIndonesian() ? "Home" : "Home", 18, true, ACCENT);
         title.setPadding(0, 0, 0, dp(10));
@@ -1865,7 +1865,7 @@ public class MainActivity extends Activity {
         item.setGravity(Gravity.CENTER_VERTICAL);
         item.setPadding(dp(14), dp(13), dp(14), dp(13));
         GradientDrawable border = round(prefs.isDark() ? Color.rgb(43, 38, 34) : Color.WHITE, 14);
-        border.setStroke(dp(1), ACCENT);
+        border.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         item.setBackground(border);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(6);
@@ -2121,7 +2121,7 @@ public class MainActivity extends Activity {
         int searchColor = prefs.uiBackgroundColor();
         GradientDrawable searchOutline = round(Color.argb(uiBackgroundAlpha(),
             Color.red(searchColor), Color.green(searchColor), Color.blue(searchColor)), 14);
-        searchOutline.setStroke(dp(1), ACCENT);
+        searchOutline.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         searchPanel.setBackground(searchOutline);
         LinearLayout searchRow = new LinearLayout(this);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -2164,7 +2164,7 @@ public class MainActivity extends Activity {
             : "Hide apps: double tap to reveal, triple tap to hide all");
         for (TextView control : new TextView[]{layoutToggle, sortToggle, hiddenToggle}) {
             GradientDrawable controlBackground = (GradientDrawable) uiSurfaceDrawable(14);
-            controlBackground.setStroke(dp(1), ACCENT);
+            controlBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
             control.setBackground(controlBackground);
         }
         controls.addView(layoutToggle);
@@ -2860,7 +2860,7 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(14), dp(16), dp(14));
         GradientDrawable background = round(surface, 22);
-        background.setStroke(dp(1), ACCENT);
+        background.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         panel.setBackground(background);
         TextView heading = label(title, 17, true, ACCENT);
         heading.setPadding(dp(4), 0, dp(4), dp(10));
@@ -2875,7 +2875,7 @@ public class MainActivity extends Activity {
                 uiBackgroundAlpha(),
                 Color.red(color), Color.green(color), Color.blue(color));
             GradientDrawable rowBackground = round(rowColor, 13);
-            rowBackground.setStroke(dp(1), ACCENT);
+            rowBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
             row.setBackground(rowBackground);
             LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
             rowParams.topMargin = dp(5);
@@ -2901,11 +2901,33 @@ public class MainActivity extends Activity {
 
     private void animateDialogEntrance(AlertDialog dialog) {
         if (dialog == null || dialog.getWindow() == null) return;
+        String animation = prefs == null ? "zoom" : prefs.popupAnimation();
         View decor = dialog.getWindow().getDecorView();
+        decor.animate().cancel();
+        if ("none".equals(animation)) {
+            decor.setAlpha(1f);
+            decor.setScaleX(1f);
+            decor.setScaleY(1f);
+            decor.setTranslationY(0f);
+            return;
+        }
         decor.setAlpha(0f);
-        decor.setScaleX(0.96f);
-        decor.setScaleY(0.96f);
-        decor.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start();
+        if ("fade".equals(animation)) {
+            decor.setScaleX(1f);
+            decor.setScaleY(1f);
+            decor.setTranslationY(0f);
+            decor.animate().alpha(1f).setDuration(180).start();
+        } else if ("slide".equals(animation)) {
+            decor.setScaleX(1f);
+            decor.setScaleY(1f);
+            decor.setTranslationY(dp(22));
+            decor.animate().alpha(1f).translationY(0f).setDuration(200).start();
+        } else {
+            decor.setTranslationY(0f);
+            decor.setScaleX(0.94f);
+            decor.setScaleY(0.94f);
+            decor.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start();
+        }
     }
 
     private void positionDialogNearAnchor(AlertDialog dialog, View anchor) {
@@ -2987,7 +3009,7 @@ public class MainActivity extends Activity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(14), dp(12), dp(14), dp(12));
         GradientDrawable groupPanelBackground = (GradientDrawable) uiSurfaceDrawable(22);
-        groupPanelBackground.setStroke(dp(1), ACCENT);
+        groupPanelBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         content.setBackground(groupPanelBackground);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -3743,7 +3765,7 @@ public class MainActivity extends Activity {
         solidRow.setGravity(Gravity.CENTER_VERTICAL);
         solidRow.setPadding(dp(14), dp(8), dp(12), dp(8));
         GradientDrawable solidBackground = round(prefs.isDark() ? Color.rgb(40,35,31) : Color.WHITE, 13);
-        solidBackground.setStroke(dp(1), ACCENT);
+        solidBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         solidRow.setBackground(solidBackground);
         TextView solid = label(isIndonesian() ? "Warna Solid" : "Solid Color", 13, true, ink);
         solidRow.addView(solid, new LinearLayout.LayoutParams(0, dp(28), 1f));
@@ -3799,7 +3821,7 @@ public class MainActivity extends Activity {
         column.addView(label);
         FrameLayout frame = new FrameLayout(this);
         GradientDrawable border = round(prefs.isDark() ? Color.rgb(42,37,33) : Color.WHITE, 14);
-        border.setStroke(dp(1), ACCENT);
+        border.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         frame.setBackground(border);
         frame.setPadding(dp(3), dp(3), dp(3), dp(3));
         int screenHeightDp = (int) (getResources().getDisplayMetrics().heightPixels
@@ -3825,7 +3847,7 @@ public class MainActivity extends Activity {
         action.setGravity(Gravity.CENTER);
         action.setPadding(dp(8), dp(8), dp(8), dp(8));
         GradientDrawable bg = round(prefs.isDark() ? Color.rgb(40,35,31) : Color.WHITE, 13);
-        bg.setStroke(dp(1), ACCENT);
+        bg.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         action.setBackground(bg);
         return action;
     }
@@ -4030,7 +4052,6 @@ public class MainActivity extends Activity {
             swatch.setOnClickListener(v -> {
                 applySolidWallpaperColor(color);
                 dialog.dismiss();
-                render();
                 showWallpaperSettings();
             });
         }
@@ -4106,7 +4127,6 @@ public class MainActivity extends Activity {
             applySolidWallpaperColor(color);
             picker.dismiss();
             paletteDialog.dismiss();
-            render();
             showWallpaperSettings();
         }));
         picker.show();
@@ -4547,8 +4567,8 @@ public class MainActivity extends Activity {
                 cachedWallpaperBitmap = null;
             }
             dialog.dismiss();
-            render();
-            if (wallpaperPickerFromSettings) showWallpaperSettings();
+            if (wallpaperPickerFromSettings && showingSettings) showWallpaperSettings();
+            else render();
             wallpaperPickerFromSettings = false;
         }));
         dialog.setOnDismissListener(d -> {
@@ -4795,8 +4815,8 @@ public class MainActivity extends Activity {
                 .apply();
             cachedWallpaperBitmapUri = null;
             cachedWallpaperBitmap = null;
-            render();
-            showWallpaperSettings();
+            if (showingSettings) showWallpaperSettings();
+            else render();
             showMessage(isIndonesian() ? "Wallpaper Home dihapus." : "Home wallpaper cleared.");
             return;
         }
@@ -5032,7 +5052,7 @@ public class MainActivity extends Activity {
         int dockColor = prefs.uiBackgroundColor();
         GradientDrawable dockBackground = round(Color.argb(dockAlpha, Color.red(dockColor),
             Color.green(dockColor), Color.blue(dockColor)), 22);
-        dockBackground.setStroke(dp(1), ACCENT);
+        dockBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         scroll.setBackground(dockBackground);
         scroll.setOnDragListener((target, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP
@@ -5148,7 +5168,7 @@ public class MainActivity extends Activity {
         int uiBg = prefs.uiBackgroundColor();
         GradientDrawable menuBg = round(Color.argb(uiBackgroundAlpha(),
             Color.red(uiBg), Color.green(uiBg), Color.blue(uiBg)), 18);
-        menuBg.setStroke(dp(1), ACCENT);
+        menuBg.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         menu.setBackground(menuBg);
         menu.setContentDescription(isIndonesian()
             ? "Pengaturan. Ketuk tiga kali untuk menonaktifkan semua kunci."
@@ -5183,7 +5203,7 @@ public class MainActivity extends Activity {
         int uiBg = prefs.uiBackgroundColor();
         GradientDrawable commandBg = round(Color.argb(uiBackgroundAlpha(),
             Color.red(uiBg), Color.green(uiBg), Color.blue(uiBg)), 18);
-        commandBg.setStroke(dp(1), ACCENT);
+        commandBg.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         command.setBackground(commandBg);
         command.setContentDescription(isIndonesian() ? "Command Center / Terminal" : "Command Center / Terminal");
         command.setOnClickListener(v -> {
@@ -6933,9 +6953,9 @@ public class MainActivity extends Activity {
 
     private void showSimplePageTransitionPicker() {
         String[] labels = isIndonesian()
-            ? new String[]{"Geser", "Fade", "Zoom", "Tanpa Animasi"}
-            : new String[]{"Slide", "Fade", "Zoom", "None"};
-        String[] values = new String[]{"slide", "fade", "zoom", "none"};
+            ? new String[]{"Tanpa Animasi", "Zoom", "Geser", "Fade"}
+            : new String[]{"None", "Zoom", "Slide", "Fade"};
+        String[] values = new String[]{"none", "zoom", "slide", "fade"};
         int selected = java.util.Arrays.asList(values).indexOf(prefs.simplePageTransition());
         showLauncherChoicePanel(isIndonesian() ? "Transisi Halaman Simple Mode" : "Simple Mode Page Transition",
             labels, Math.max(0, selected), which -> {
@@ -7115,6 +7135,27 @@ public class MainActivity extends Activity {
                 prefs.setIconBorderEnabled(enabled);
                 showSettings();
             });
+        TextView uiOutlineThicknessLabel = label(
+            (isIndonesian() ? "Ketebalan outline UI: " : "UI outline thickness: ")
+                + prefs.uiOutlineThicknessDp() + " dp", 13, true, ink);
+        uiOutlineThicknessLabel.setPadding(dp(4), dp(8), dp(4), 0);
+        content.addView(uiOutlineThicknessLabel);
+        SeekBar uiOutlineThickness = new SeekBar(this);
+        tintSeekBar(uiOutlineThickness);
+        uiOutlineThickness.setMax(7);
+        uiOutlineThickness.setProgress(prefs.uiOutlineThicknessDp() - 1);
+        uiOutlineThickness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                uiOutlineThicknessLabel.setText((isIndonesian() ? "Ketebalan outline UI: " : "UI outline thickness: ")
+                    + (value + 1) + " dp");
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {
+                prefs.setUiOutlineThicknessDp(bar.getProgress() + 1);
+                showSettings();
+            }
+        });
+        content.addView(uiOutlineThickness);
         boolean groupStackEnabled = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
             .getBoolean("group_stack_style", false);
         addSettingsRow(content, "▣", "Group Stack Style",
@@ -7161,11 +7202,32 @@ public class MainActivity extends Activity {
         int accentPreview;
         try { accentPreview = Color.parseColor(prefs.uiColor()); }
         catch (Exception ignored) { accentPreview = ACCENT; }
+        addSettingsRow(content, "▱", isIndonesian() ? "Bentuk sudut UI" : "UI Corner Shape",
+            prefs.uiCornerShape() == 0 ? "Rounded" : "Square", surface, ink, muted, () -> {
+                prefs.setUiCornerShape(prefs.uiCornerShape() == 0 ? 1 : 0);
+                showSettings();
+            });
         addSettingsColorRow(content, "✎", "UI Color", prefs.uiColor(), accentPreview,
             surface, ink, muted, () -> chooseUiColorFromSettings());
         addSettingsColorRow(content, "▧", "UI Background Color",
             String.format(Locale.ROOT, "#%06X", 0xFFFFFF & prefs.uiBackgroundColor()),
             prefs.uiBackgroundColor(), surface, ink, muted, () -> chooseUiBackgroundColorFromSettings());
+        addSettingsRow(content, "◌", isIndonesian() ? "Animasi Popup UI" : "UI Popup Animation",
+            prefs.popupAnimation().equals("none") ? "None"
+                : prefs.popupAnimation().equals("fade") ? "Fade"
+                : prefs.popupAnimation().equals("slide") ? "Slide" : "Zoom",
+            surface, ink, muted, () -> {
+                String[] labels = isIndonesian()
+                    ? new String[]{"Tanpa Animasi", "Zoom", "Fade", "Slide"}
+                    : new String[]{"None", "Zoom", "Fade", "Slide"};
+                String[] values = new String[]{"none", "zoom", "fade", "slide"};
+                int selected = java.util.Arrays.asList(values).indexOf(prefs.popupAnimation());
+                showLauncherChoicePanel(isIndonesian() ? "Animasi Popup UI" : "UI Popup Animation",
+                    labels, Math.max(0, selected), which -> {
+                        prefs.setPopupAnimation(values[which]);
+                        showSettings();
+                    });
+            });
         addSettingsRow(content, "▧", isIndonesian() ? "Border Kustom" : "Custom Border",
             prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Belum ada" : "Not set") : (isIndonesian() ? "PNG terpasang" : "PNG applied"),
             surface, ink, muted, () -> openBorderImagePicker());
@@ -7558,7 +7620,7 @@ public class MainActivity extends Activity {
         int uiBg = prefs.uiBackgroundColor();
         GradientDrawable background = round(Color.argb(uiBackgroundAlpha(),
             Color.red(uiBg), Color.green(uiBg), Color.blue(uiBg)), 18);
-        background.setStroke(dp(1), ACCENT);
+        background.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         home.setBackground(background);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(46), dp(46),
             Gravity.RIGHT | Gravity.BOTTOM);
@@ -7803,7 +7865,7 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(14), dp(18), dp(14));
         GradientDrawable panelBg = round(surface, 22);
-        panelBg.setStroke(dp(1), ACCENT);
+        panelBg.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         panel.setBackground(panelBg);
         TextView title = label(appLabel(app), 18, true, ACCENT);
         title.setPadding(dp(4), dp(2), dp(4), dp(10));
@@ -7816,7 +7878,7 @@ public class MainActivity extends Activity {
             GradientDrawable rowBg = round(Color.argb(
                 uiBackgroundAlpha(),
                 Color.red(dockColor), Color.green(dockColor), Color.blue(dockColor)), 13);
-            rowBg.setStroke(dp(1), ACCENT);
+            rowBg.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
             row.setBackground(rowBg);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.topMargin = dp(5);
@@ -8016,7 +8078,7 @@ public class MainActivity extends Activity {
                     row.setGravity(Gravity.CENTER_VERTICAL);
                     row.setPadding(dp(8), dp(8), dp(6), dp(8));
                     GradientDrawable rowBg = round(prefs.isDark() ? Color.rgb(35, 31, 28) : Color.WHITE, 14);
-                    rowBg.setStroke(dp(1), ACCENT);
+                    rowBg.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
                     row.setBackground(rowBg);
                     ImageView icon = new ImageView(MainActivity.this);
                     row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
@@ -8084,7 +8146,7 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(16), dp(18), dp(14));
         GradientDrawable panelBackground = round(surface, 20);
-        panelBackground.setStroke(dp(1), ACCENT);
+        panelBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         panel.setBackground(panelBackground);
         TextView heading = label(title, 18, true, ACCENT);
         heading.setPadding(0, 0, 0, dp(10));
@@ -8350,7 +8412,7 @@ public class MainActivity extends Activity {
         filter.setGravity(Gravity.CENTER);
         filter.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable filterBg = round(prefs.isDark() ? Color.rgb(39, 34, 30) : Color.WHITE, 14);
-        filterBg.setStroke(dp(1), ACCENT);
+        filterBg.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         filter.setBackground(filterBg);
         filter.setOnClickListener(v -> { showAllFreezerApps = !showAllFreezerApps; showFreezerLimits(); });
         root.addView(filter);
@@ -8395,7 +8457,7 @@ public class MainActivity extends Activity {
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(10), dp(8), dp(10), dp(8));
                 GradientDrawable rowBg = round(prefs.isDark() ? Color.rgb(35, 31, 28) : Color.WHITE, 14);
-                rowBg.setStroke(dp(1), ACCENT);
+                rowBg.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
                 row.setBackground(rowBg);
                 ImageView icon = appIcon(app, 40);
                 row.addView(icon);
@@ -8589,7 +8651,8 @@ public class MainActivity extends Activity {
     private GradientDrawable round(int color, int radius) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color);
-        d.setCornerRadius(dp(radius));
+        int effectiveRadius = prefs != null && prefs.uiCornerShape() == 1 ? 0 : radius;
+        d.setCornerRadius(dp(effectiveRadius));
         return d;
     }
 
