@@ -4196,8 +4196,9 @@ public class MainActivity extends Activity {
             if (bitmap == null || bitmap.isRecycled()) return;
             android.graphics.Rect bounds = getBounds();
             if (bounds.isEmpty()) return;
-            // Fit to the full device height, preserving the landscape image's native aspect ratio.
-            float scale = bounds.height() / (float) bitmap.getHeight();
+            // Cover the combined two-page viewport so portrait, square and landscape images all pan horizontally.
+            float scale = Math.max(bounds.width() / (float) bitmap.getWidth(),
+                bounds.height() / (float) bitmap.getHeight());
             float width = bitmap.getWidth() * scale;
             float height = bitmap.getHeight() * scale;
             float overflowX = Math.max(0f, width - bounds.width());
