@@ -47,6 +47,10 @@ final class LauncherPrefs {
     }
     boolean iconBorderEnabled() { return prefs.getBoolean("icon_border_enabled", false); }
     void setIconBorderEnabled(boolean enabled) { prefs.edit().putBoolean("icon_border_enabled", enabled).apply(); }
+    int iconBorderThicknessDp() { return Math.max(1, Math.min(8, prefs.getInt("icon_border_thickness_dp", 2))); }
+    void setIconBorderThicknessDp(int value) {
+        prefs.edit().putInt("icon_border_thickness_dp", Math.max(1, Math.min(8, value))).apply();
+    }
     String iconBorderColor() { return prefs.getString("icon_border_color", "#A47449"); }
     void setIconBorderColor(String color) { prefs.edit().putString("icon_border_color", color).apply(); }
     String uiColor() { return prefs.getString("ui_color", prefs.getString("icon_border_color", "#A47449")); }
