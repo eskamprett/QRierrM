@@ -120,6 +120,47 @@ public class MainActivity extends Activity {
     private View workspacePagerView;
     private ScrollView settingsScrollView;
     private TextView customBorderStatusView;
+    private static final int SHIZUKU_FREEZE_PERMISSION_REQUEST = 7412;
+    private String pendingShizukuPackage;
+    private boolean pendingShizukuSuspend;
+    private boolean shizukuBinding;
+    private android.os.IBinder shizukuFreezeBinder;
+    private rikka.shizuku.Shizuku.UserServiceArgs shizukuUserServiceArgs;
+    private final java.util.concurrent.ExecutorService shizukuExecutor =
+        java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener shizukuPermissionListener =
+        (requestCode, grantResult) -> {
+            if (requestCode != SHIZUKU_FREEZE_PERMISSION_REQUEST) return;
+            if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                bindShizukuFreezeService();
+            } else {
+                pendingShizukuPackage = null;
+                showMessage(isIndonesian() ? "Izin Shizuku ditolak." : "Shizuku permission was denied.");
+            }
+        };
+    private final rikka.shizuku.Shizuku.OnBinderReceivedListener shizukuBinderListener =
+        () -> {
+            if (pendingShizukuPackage != null) {
+                try {
+                    if (rikka.shizuku.Shizuku.checkSelfPermission()
+                            == android.content.pm.PackageManager.PERMISSION_GRANTED) bindShizukuFreezeService();
+                } catch (Exception error) {
+                    android.util.Log.w("QRierrM", "Shizuku binder received but permission is unavailable.", error);
+                }
+            }
+        };
+    private final android.content.ServiceConnection shizukuServiceConnection =
+        new android.content.ServiceConnection() {
+            @Override public void onServiceConnected(android.content.ComponentName name, android.os.IBinder service) {
+                shizukuFreezeBinder = service;
+                shizukuBinding = false;
+                executePendingShizukuFreeze();
+            }
+            @Override public void onServiceDisconnected(android.content.ComponentName name) {
+                shizukuFreezeBinder = null;
+                shizukuBinding = false;
+            }
+        };
     private long hiddenControlFirstTap;
     private int hiddenControlTapCount;
     private Runnable hiddenControlTapAction;
@@ -194,6 +235,12 @@ public class MainActivity extends Activity {
         // Keep the wallpaper surface at a stable screen size when Search opens the IME.
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         CrashLogger.install(this);
+        try {
+            rikka.shizuku.Shizuku.addRequestPermissionResultListener(shizukuPermissionListener);
+            rikka.shizuku.Shizuku.addBinderReceivedListenerSticky(shizukuBinderListener);
+        } catch (Exception error) {
+            android.util.Log.i("QRierrM", "Shizuku is not active yet.", error);
+        }
         prefs = new LauncherPrefs(this);
         appLock = new AppLock(this);
         android.content.IntentFilter packageFilter = new android.content.IntentFilter();
@@ -216,8 +263,16 @@ public class MainActivity extends Activity {
         }
         render();
         if (getIntent() != null && getIntent().getBooleanExtra("open_freezer", false)) {
-            getIntent().removeExtra("open_freezer");
+            Intent launchIntent = getIntent();
+            launchIntent.removeExtra("open_freezer");
+            String freezePackage = launchIntent.getStringExtra("freeze_package");
+            boolean shizukuHelp = launchIntent.getBooleanExtra("open_shizuku_help", false);
+            launchIntent.removeExtra("freeze_package");
+            launchIntent.removeExtra("open_shizuku_help");
             showFreezerLimits();
+            if (shizukuHelp) gestureHandler.post(this::showShizukuSetupHelp);
+            if (freezePackage != null && !freezePackage.isEmpty())
+                gestureHandler.post(() -> openFreezeControls(findApp(freezePackage)));
         } else if (state != null && state.getBoolean("restore_settings_after_theme_change", false)) {
             showSettings();
         }
@@ -440,7 +495,14 @@ public class MainActivity extends Activity {
         setIntent(intent);
         if (intent != null && intent.getBooleanExtra("open_freezer", false)) {
             intent.removeExtra("open_freezer");
+            String freezePackage = intent.getStringExtra("freeze_package");
+            boolean shizukuHelp = intent.getBooleanExtra("open_shizuku_help", false);
+            intent.removeExtra("freeze_package");
+            intent.removeExtra("open_shizuku_help");
             showFreezerLimits();
+            if (shizukuHelp) gestureHandler.post(this::showShizukuSetupHelp);
+            if (freezePackage != null && !freezePackage.isEmpty())
+                gestureHandler.post(() -> openFreezeControls(findApp(freezePackage)));
             return;
         }
         if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
@@ -5003,6 +5065,14 @@ public class MainActivity extends Activity {
         wallpaperExecutor.shutdownNow();
         iconExecutor.shutdownNow();
         themeExecutor.shutdownNow();
+        shizukuExecutor.shutdownNow();
+        try {
+            rikka.shizuku.Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener);
+            rikka.shizuku.Shizuku.removeBinderReceivedListener(shizukuBinderListener);
+            if (shizukuUserServiceArgs != null && shizukuBinding)
+                rikka.shizuku.Shizuku.unbindUserService(shizukuUserServiceArgs, shizukuServiceConnection, true);
+        } catch (Exception ignored) { }
+        shizukuFreezeBinder = null;
         pendingAppIconLoads.clear();
         if (packageReceiverRegistered) {
             try { unregisterReceiver(packageChangeReceiver); } catch (Exception ignored) {}
