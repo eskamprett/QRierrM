@@ -914,7 +914,7 @@ public class MainActivity extends Activity {
                     filterSimpleApps();
                     if (appAdapter != null) appAdapter.notifyDataSetChanged();
                 } else render();
-            }, anchor);
+            });
     }
 
     private void filterApps(String query) {
