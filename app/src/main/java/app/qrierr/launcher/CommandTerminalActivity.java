@@ -172,7 +172,7 @@ public final class CommandTerminalActivity extends Activity {
         if ("CTRL+C".equals(key)) { ctrlArmed = false; cancelCommand(); return; }
         if ("CTRL+D".equals(key)) { ctrlArmed = false; commandInput.setText(""); return; }
         if ("CTRL+L".equals(key)) { ctrlArmed = false; output.setText(""); return; }
-        if ("CTRL+U".equals(key)) { ctrlArmed = false; commandInput.getText().delete(0, commandInput.getSelectionStart()); return; }
+        if ("CTRL+U".equals(key)) { ctrlArmed = false; int p = Math.max(0, commandInput.getSelectionStart()); commandInput.getText().delete(0, p); commandInput.setSelection(0); return; }
         if ("CTRL+W".equals(key)) {
             ctrlArmed = false;
             int cursor = Math.max(0, commandInput.getSelectionStart());
@@ -236,7 +236,7 @@ public final class CommandTerminalActivity extends Activity {
             if ("A".equalsIgnoreCase(key)) { commandInput.selectAll(); return; }
             if ("D".equalsIgnoreCase(key)) { commandInput.setText(""); return; }
             if ("L".equalsIgnoreCase(key)) { output.setText(""); return; }
-            if ("U".equalsIgnoreCase(key)) { commandInput.getText().delete(0, commandInput.getSelectionStart()); return; }
+            if ("U".equalsIgnoreCase(key)) { int p = Math.max(0, commandInput.getSelectionStart()); commandInput.getText().delete(0, p); commandInput.setSelection(0); return; }
         }
         insertText(key);
     }
