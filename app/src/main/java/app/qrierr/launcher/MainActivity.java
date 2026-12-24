@@ -725,7 +725,7 @@ public class MainActivity extends Activity {
         homeShell.setBackgroundColor(background);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(48), dp(18), dp(28));
+        root.setPadding(dp(18), dp(48), dp(18), dp(48));
         root.setBackgroundColor(Color.TRANSPARENT);
         LinearLayout.LayoutParams mainParams = sideDock
             ? new LinearLayout.LayoutParams(0, -1, 1f)
@@ -1021,18 +1021,70 @@ public class MainActivity extends Activity {
             pager.setAlpha(1f);
             pager.setScaleX(1f);
             pager.setScaleY(1f);
-            pager.smoothScrollTo(target, 0);
+            pager.scrollTo(target, 0);
+        }
+    }
+
+    private final class SnapPageScrollView extends HorizontalScrollView {
+        private final int pageWidth;
+        private float downX;
+        private float downY;
+        private boolean horizontalGesture;
+        private final int touchSlop;
+
+        SnapPageScrollView(android.content.Context context, int pageWidth) {
+            super(context);
+            this.pageWidth = pageWidth;
+            touchSlop = android.view.ViewConfiguration.get(context).getScaledTouchSlop();
+        }
+
+        @Override public boolean onInterceptTouchEvent(android.view.MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    downX = event.getX();
+                    downY = event.getY();
+                    horizontalGesture = false;
+                    break;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    float dx = event.getX() - downX;
+                    float dy = event.getY() - downY;
+                    if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.25f) {
+                        horizontalGesture = true;
+                        return true;
+                    }
+                    break;
+            }
+            return false;
+        }
+
+        @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                    || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                float dx = event.getX() - downX;
+                int target = horizontalGesture && Math.abs(dx) > Math.max(touchSlop * 2, pageWidth / 8)
+                    ? (dx < 0 ? pageWidth : 0)
+                    : (getScrollX() < pageWidth / 2 ? 0 : pageWidth);
+                simpleStartOnAppsPage = target == pageWidth;
+                navigateSimplePage(this, target);
+                horizontalGesture = false;
+                return true;
+            }
+            return true;
         }
     }
 
     private void renderSimple(int textColor, int pageColor) {
         simplePanel = null;
         filterSimpleApps();
-        final int pageWidth = getResources().getDisplayMetrics().widthPixels;
+        final int pageWidth = Math.max(dp(240),
+            getResources().getDisplayMetrics().widthPixels - dp(36));
 
         LinearLayout appsPage = new LinearLayout(this);
         appsPage.setOrientation(LinearLayout.VERTICAL);
-        appsPage.setPadding(dp(18), dp(14), dp(18), dp(8));
+        appsPage.setPadding(dp(12), dp(14), dp(12), dp(8));
+        GradientDrawable appPageBackground = (GradientDrawable) uiSurfaceDrawable(22);
+        appPageBackground.setStroke(dp(1), ACCENT);
+        appsPage.setBackground(appPageBackground);
         LinearLayout.LayoutParams pageParams = new LinearLayout.LayoutParams(pageWidth, -1);
 
         LinearLayout searchRow = new LinearLayout(this);
@@ -1117,11 +1169,11 @@ public class MainActivity extends Activity {
             appList = list;
         } else {
             int density = Math.max(1, (int)getResources().getDisplayMetrics().density);
-            int availableWidthDp = Math.max(160, (pageWidth - dp(36)) / density);
+            int availableWidthDp = Math.max(160, (pageWidth - dp(24)) / density);
             int columns = Math.max(1, availableWidthDp / 84);
             int cellWidthDp = Math.max(84, availableWidthDp / columns);
             int fittedIconDp = Math.max(20, Math.min(prefs.iconSizeDp(), Math.min(52, cellWidthDp - 16)));
-            int cellHeightDp = Math.max(82, fittedIconDp + 30);
+            int cellHeightDp = Math.max(88, fittedIconDp + 38);
             GridView grid = new GridView(this);
             grid.setNumColumns(columns);
             grid.setVerticalSpacing(dp(2));
@@ -1166,36 +1218,13 @@ public class MainActivity extends Activity {
         pages.addView(mainPage, new LinearLayout.LayoutParams(pageWidth, -1));
         pages.addView(appsPage, new LinearLayout.LayoutParams(pageWidth, -1));
         if (prefs.landscapeWallpaperUri() != null) requestLandscapeWallpaper(pages);
-        HorizontalScrollView pager = new HorizontalScrollView(this);
+        SnapPageScrollView pager = new SnapPageScrollView(this, pageWidth);
         pager.setHorizontalScrollBarEnabled(false);
         pager.setVerticalScrollBarEnabled(false);
         pager.setFillViewport(false);
-        pager.setSmoothScrollingEnabled(true);
+        pager.setSmoothScrollingEnabled(false);
         pager.setOverScrollMode(View.OVER_SCROLL_NEVER);
         pager.addView(pages, new HorizontalScrollView.LayoutParams(pageWidth * 2, -1));
-        final float[] pageSwipeStart = new float[2];
-        final int[] pageScrollStart = new int[1];
-        pager.setOnTouchListener((view, event) -> {
-            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
-                pageSwipeStart[0] = event.getRawX();
-                pageSwipeStart[1] = event.getRawY();
-                pageScrollStart[0] = pager.getScrollX();
-            } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
-                    || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
-                float dx = event.getRawX() - pageSwipeStart[0];
-                float dy = event.getRawY() - pageSwipeStart[1];
-                int threshold = Math.max(dp(52), (int)(pageWidth * 0.22f));
-                int target;
-                if (Math.abs(dx) >= threshold && Math.abs(dx) > Math.abs(dy) * 1.15f) {
-                    target = dx < 0 ? pageWidth : 0;
-                } else {
-                    target = pageScrollStart[0] < pageWidth / 2 ? 0 : pageWidth;
-                }
-                simpleStartOnAppsPage = target == pageWidth;
-                pager.post(() -> navigateSimplePage(pager, target));
-            }
-            return false;
-        });
         FrameLayout pagerFrame = new FrameLayout(this);
         pagerFrame.addView(pager, new FrameLayout.LayoutParams(-1, -1));
         TextView settingsGear = createSettingsGearButton();
@@ -3709,7 +3738,11 @@ public class MainActivity extends Activity {
     private Drawable landscapeWallpaperBackground(android.graphics.Bitmap bitmap) {
         ColorDrawable shade = new ColorDrawable(Color.BLACK);
         shade.setAlpha(prefs.wallpaperDimOpacity() * 255 / 100);
-        return new LayerDrawable(new Drawable[]{new LandscapeWallpaperDrawable(bitmap), shade});
+        android.content.SharedPreferences values = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        float offsetX = values.getFloat("landscape_wallpaper_position_x", 0f);
+        float offsetY = values.getFloat("landscape_wallpaper_position_y", 0f);
+        return new LayerDrawable(new Drawable[]{
+            new LandscapeWallpaperDrawable(bitmap, offsetX, offsetY), shade});
     }
 
     private void requestLandscapeWallpaper(LinearLayout pages) {
@@ -4137,8 +4170,14 @@ public class MainActivity extends Activity {
 
     private static final class LandscapeWallpaperDrawable extends Drawable {
         private final android.graphics.Bitmap bitmap;
+        private final float offsetX;
+        private final float offsetY;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        LandscapeWallpaperDrawable(android.graphics.Bitmap bitmap) { this.bitmap = bitmap; }
+        LandscapeWallpaperDrawable(android.graphics.Bitmap bitmap, float offsetX, float offsetY) {
+            this.bitmap = bitmap;
+            this.offsetX = Math.max(-1f, Math.min(1f, offsetX));
+            this.offsetY = Math.max(-1f, Math.min(1f, offsetY));
+        }
         @Override public void draw(Canvas canvas) {
             if (bitmap == null || bitmap.isRecycled()) return;
             android.graphics.Rect bounds = getBounds();
@@ -4147,8 +4186,10 @@ public class MainActivity extends Activity {
                 bounds.height() / (float) bitmap.getHeight());
             float width = bitmap.getWidth() * scale;
             float height = bitmap.getHeight() * scale;
-            float left = bounds.left + (bounds.width() - width) / 2f;
-            float top = bounds.top + (bounds.height() - height) / 2f;
+            float overflowX = Math.max(0f, width - bounds.width());
+            float overflowY = Math.max(0f, height - bounds.height());
+            float left = bounds.left + (bounds.width() - width) / 2f - overflowX * offsetX * 0.5f;
+            float top = bounds.top + (bounds.height() - height) / 2f - overflowY * offsetY * 0.5f;
             canvas.drawBitmap(bitmap, null, new RectF(left, top, left + width, top + height), paint);
         }
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
