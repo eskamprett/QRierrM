@@ -2989,7 +2989,7 @@ public class MainActivity extends Activity {
         setContentView(screenRoot);
         screenRoot.setAlpha(0f);
         screenRoot.animate().alpha(1f).setDuration(160).start();
-        TextView header = label("‹      " + (isIndonesian() ? "Ikon Kustom" : "Custom Icon"), 22, true, ink);
+        TextView header = label("‹      Icon Manager", 22, true, ink);
         header.setPadding(0, 0, 0, dp(10));
         header.setOnClickListener(v -> showSettings());
         root.addView(header);
@@ -3308,7 +3308,7 @@ public class MainActivity extends Activity {
         setContentView(screenRoot);
         screenRoot.setAlpha(0f);
         screenRoot.animate().alpha(1f).setDuration(160).start();
-        TextView header = label("‹      Wallpaper", 22, true, ink);
+        TextView header = label("‹      Wallpaper Manager", 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
         root.addView(header);
