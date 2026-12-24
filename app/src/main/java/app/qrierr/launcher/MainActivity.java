@@ -3134,11 +3134,22 @@ public class MainActivity extends Activity {
         });
         wallpaperContent.addView(dim);
 
-        TextView solid = wallpaperAction(isIndonesian() ? "Warna solid" : "Solid color", ink);
+        LinearLayout solidRow = new LinearLayout(this);
+        solidRow.setGravity(Gravity.CENTER_VERTICAL);
+        solidRow.setPadding(dp(14), dp(8), dp(12), dp(8));
+        GradientDrawable solidBackground = round(prefs.isDark() ? Color.rgb(40,35,31) : Color.WHITE, 13);
+        solidBackground.setStroke(dp(1), ACCENT);
+        solidRow.setBackground(solidBackground);
+        TextView solid = label(isIndonesian() ? "Warna Solid" : "Solid Color", 13, true, ink);
+        solidRow.addView(solid, new LinearLayout.LayoutParams(0, dp(28), 1f));
+        View solidSwatch = new View(this);
+        solidSwatch.setBackground(round(prefs.wallpaperSolidColor() == Color.TRANSPARENT
+            ? ACCENT : prefs.wallpaperSolidColor(), 5));
+        solidRow.addView(solidSwatch, new LinearLayout.LayoutParams(dp(28), dp(28)));
         LinearLayout.LayoutParams solidParams = new LinearLayout.LayoutParams(-1, dp(44));
         solidParams.topMargin = dp(12);
-        wallpaperContent.addView(solid, solidParams);
-        solid.setOnClickListener(v -> showSolidWallpaperPicker());
+        wallpaperContent.addView(solidRow, solidParams);
+        solidRow.setOnClickListener(v -> showSolidWallpaperPicker());
         wallpaperContent.addView(new View(this), new LinearLayout.LayoutParams(1, dp(12)));
         root.addView(wallpaperScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
@@ -5385,8 +5396,11 @@ public class MainActivity extends Activity {
                 showSettings();
             });
         addSettingsSection(content, isIndonesian() ? "WARNA AKSEN GLOBAL" : "GLOBAL ACCENT COLOR", surface, ink, muted);
-        addSettingsRow(content, "✎", isIndonesian() ? "Warna Aksen Global" : "Global Accent Color",
-            prefs.iconBorderColor(), surface, ink, muted, () -> chooseIconBorderColorFromSettings());
+        int accentPreview;
+        try { accentPreview = Color.parseColor(prefs.iconBorderColor()); }
+        catch (Exception ignored) { accentPreview = ACCENT; }
+        addSettingsColorRow(content, "✎", isIndonesian() ? "Warna Aksen Global" : "Global Accent Color",
+            prefs.iconBorderColor(), accentPreview, surface, ink, muted, () -> chooseIconBorderColorFromSettings());
         addSettingsRow(content, "▧", isIndonesian() ? "Border Kustom" : "Custom Border",
             prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Belum ada" : "Not set") : (isIndonesian() ? "PNG terpasang" : "PNG applied"),
             surface, ink, muted, () -> openBorderImagePicker());
@@ -5600,6 +5614,45 @@ public class MainActivity extends Activity {
     }
 
     private interface BooleanSettingAction { void accept(boolean enabled); }
+
+    private void addSettingsColorRow(LinearLayout parent, String icon, String title, String summary,
+            int color, int surface, int ink, int muted, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(10), dp(12), dp(10));
+        row.setBackground(round(surface, 15));
+        TextView glyph = label(icon, 20, true, ACCENT);
+        glyph.setGravity(Gravity.CENTER);
+        row.addView(glyph, new LinearLayout.LayoutParams(dp(34), dp(40)));
+        LinearLayout textColumn = new LinearLayout(this);
+        textColumn.setOrientation(LinearLayout.VERTICAL);
+        textColumn.addView(label(title, 14, true, ink));
+        if (summary != null && !summary.trim().isEmpty()) {
+            TextView detail = label(summary, 11, false, muted);
+            detail.setPadding(0, dp(2), 0, 0);
+            textColumn.addView(detail);
+        }
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        textLp.leftMargin = dp(10);
+        row.addView(textColumn, textLp);
+        View swatch = new View(this);
+        GradientDrawable colorBox = round(color, 5);
+        colorBox.setStroke(dp(1), prefs.isDark() ? Color.WHITE : Color.DKGRAY);
+        swatch.setBackground(colorBox);
+        row.addView(swatch, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        TextView arrow = label("›", 24, false, muted);
+        LinearLayout.LayoutParams arrowLp = new LinearLayout.LayoutParams(-2, -2);
+        arrowLp.leftMargin = dp(5);
+        row.addView(arrow, arrowLp);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(7);
+        parent.addView(row, lp);
+        row.setOnClickListener(v -> {
+            if (settingsScrollView != null && settingsScrollView.getParent() != null)
+                settingsScrollY = settingsScrollView.getScrollY();
+            action.run();
+        });
+    }
 
     private void addSettingsSwitchRow(LinearLayout parent, String icon, String title, boolean checked,
             int surface, int ink, int muted, BooleanSettingAction onChanged) {
