@@ -3928,7 +3928,7 @@ public class MainActivity extends Activity {
             chooseLandscapeParams.topMargin = dp(5);
             wallpaperContent.addView(chooseLandscape, chooseLandscapeParams);
             chooseLandscape.setOnClickListener(v -> chooseLandscapeWallpaper());
-            TextView clearLandscape = wallpaperAction(isIndonesian() ? "Hapus wallpaper landscape" : "Clear landscape wallpaper", ink);
+            TextView clearLandscape = wallpaperAction(isIndonesian() ? "Hapus wallpaper lanskap" : "Clear landscape wallpaper", ink);
             LinearLayout.LayoutParams clearLandscapeParams = new LinearLayout.LayoutParams(-1, dp(38));
             clearLandscapeParams.topMargin = dp(5);
             wallpaperContent.addView(clearLandscape, clearLandscapeParams);
@@ -7530,7 +7530,8 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams appearanceParams = new LinearLayout.LayoutParams(-1, -2);
         appearanceParams.bottomMargin = dp(8);
         content.addView(appearanceMode, appearanceParams);
-        addSettingsRow(content, "▧", "Wallpaper Manager", "", surface, ink, muted, () -> showWallpaperSettings());
+        addSettingsRow(content, "▧", isIndonesian() ? "Pengelola Wallpaper" : "Wallpaper Manager",
+            "", surface, ink, muted, () -> showWallpaperSettings());
         addSettingsRow(content, "✦", "Icon Manager", "",
             surface, ink, muted, () -> showCustomIconsScreen());
         addSettingsRow(content, "▣", "Theme Manager", "",
@@ -7749,7 +7750,7 @@ public class MainActivity extends Activity {
                 "App Lock mengunci aplikasi ketika dibuka melalui QRierrM. Penguncian ini adalah proteksi launcher, bukan pemblokiran sistem untuk semua launcher.",
                 "Freeze mendukung Shizuku/Sui (instal dan jalankan terpisah, lalu berikan izin QRierrM) atau Device Owner/Profile Owner. Android 11+: gunakan Wireless debugging. Android 10 ke bawah: jalankan di ADB komputer: adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh. Lalu pilih Hubungkan Shizuku di Freezer.",
                 "Pilih Internal Storage atau SD Card melalui Storage Location. Backup otomatis tersimpan di QRierr Documents/QRierrM/Backup Settings; tema tersimpan di QRierr Documents/QRierrM/Themes. Save dan Export tidak meminta lokasi folder lagi.",
-                "Simple Mode adalah tampilan launcher ringkas dengan Search, Sort, Grid/List. Complete Mode menyediakan workspace, halaman Home, widget, dan wallpaper landscape.",
+                "Simple Mode adalah tampilan launcher ringkas dengan Search, Sort, Grid/List. Complete Mode menyediakan workspace, halaman Home, widget, dan wallpaper lanskap.",
                 "Di Complete Mode, tambahkan widget melalui opsi Home. Atur ukuran widget dari kontrol widget yang tersedia dan kelola aplikasi workspace.",
                 "Tombol Back Android dari halaman Settings bagian dalam kembali ke halaman Settings sebelumnya. Back dari Settings utama kembali ke Home launcher. Tombol Home sistem meninggalkan Settings; saat QRierrM dibuka kembali, halaman Home launcher ditampilkan.",
                 "Ketuk ikon 🤖 di samping Settings untuk membuka Command Run. Ketik help untuk melihat perintah. Ketik freezer untuk membuka Freezer QRierrM, lalu pilih aplikasi yang ingin dibekukan; tindakan suspend memerlukan QRierrM sebagai Device Owner atau Profile Owner. Terminal juga mendukung pwd, ls, cd, history, clear, dan exit. Terminal berjalan dengan izin aplikasi QRierrM, bukan root; aplikasi interaktif yang membutuhkan TTY penuh tidak didukung."
