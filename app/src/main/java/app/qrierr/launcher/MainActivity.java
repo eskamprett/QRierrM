@@ -765,8 +765,7 @@ public class MainActivity extends Activity {
         setContentView(screenRoot);
         screenRoot.setBackgroundColor(background);
         getWindow().setBackgroundDrawable(new ColorDrawable(background));
-        screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(220).start();
+        screenRoot.setAlpha(1f);
         drawerOverlay = null;
         applyWallpaper();
 
@@ -3233,8 +3232,7 @@ public class MainActivity extends Activity {
         setContentView(screenRoot);
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(220).start();
+        screenRoot.setAlpha(1f);
         TextView header = label("‹      Icon Manager", 22, true, ink);
         header.setPadding(0, 0, 0, dp(10));
         header.setOnClickListener(v -> showSettings());
@@ -3353,8 +3351,7 @@ public class MainActivity extends Activity {
         setContentView(screenRoot);
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(220).start();
+        screenRoot.setAlpha(1f);
         TextView header = label("‹      " + (isIndonesian() ? "Ikon" : "Icons"), 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
@@ -3515,8 +3512,7 @@ public class MainActivity extends Activity {
         setContentView(screenRoot);
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(220).start();
+        screenRoot.setAlpha(1f);
         TextView header = label("‹      " + (isIndonesian() ? "Border ikon" : "Icon border"), 22, true, ink);
         header.setPadding(0, 0, 0, dp(18));
         header.setOnClickListener(v -> showSettings());
@@ -3555,8 +3551,7 @@ public class MainActivity extends Activity {
         setContentView(screenRoot);
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(220).start();
+        screenRoot.setAlpha(1f);
         TextView header = label("‹      Wallpaper Manager", 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
@@ -5580,8 +5575,7 @@ public class MainActivity extends Activity {
         setContentView(screenRoot);
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(220).start();
+        screenRoot.setAlpha(1f);
         TextView header = label("‹      Theme Manager", 22, true, ink);
         header.setPadding(0, 0, 0, dp(10));
         header.setOnClickListener(v -> showSettings());
@@ -5618,19 +5612,17 @@ public class MainActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER);
         actions.setPadding(0, dp(8), 0, dp(2));
-        View spacer = new View(this);
         TextView save = label(isIndonesian() ? "Simpan" : "Save", 13, true, Color.WHITE);
-        TextView importTheme = label("Import", 13, true, Color.WHITE);
+        TextView importTheme = label("Load", 13, true, Color.WHITE);
         for (TextView button : new TextView[]{save, importTheme}) {
             button.setGravity(Gravity.CENTER);
             button.setBackground(round(ACCENT, 12));
         }
-        actions.addView(spacer, new LinearLayout.LayoutParams(0, dp(44), 1f));
-        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(dp(116), dp(44));
         saveParams.leftMargin = dp(4);
         saveParams.rightMargin = dp(4);
         actions.addView(save, saveParams);
-        LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(dp(116), dp(44));
         importParams.leftMargin = dp(4);
         importParams.rightMargin = dp(4);
         actions.addView(importTheme, importParams);
@@ -6026,65 +6018,28 @@ public class MainActivity extends Activity {
     private String backupLocationSummary() {
         String storage = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
             .getString("backup_storage", "internal");
-        if ("sd".equals(storage)) return "SD Card • QRierr Documents/QRierrM/Backup Settings + Themes";
-        if ("auto".equals(storage) && hasRemovableBackupStorage()) return isIndonesian()
-            ? "Pilih penyimpanan Internal atau Kartu SD"
-            : "Choose Internal Storage or SD Card";
-        return "Internal • QRierr Documents/QRierrM/Backup Settings + Themes";
+        String volume = "sd".equals(storage) ? "SD Card" : "Internal Storage";
+        return volume + " • QRierr Documents/QRierrM/{Backup Settings, Themes}";
     }
 
     private void showBackupStoragePicker() {
         android.content.SharedPreferences backupPrefs = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
         if (!hasRemovableBackupStorage()) {
             backupPrefs.edit().putString("backup_storage", "internal").apply();
-            if (pendingSettingsBackup) {
-                if (Build.VERSION.SDK_INT >= 29) saveSettingsBackupToMediaStore();
-                else if (getDocumentsTreeUriForSelectedStorage() != null) saveSettingsBackupToDocuments();
-                else requestDocumentsRootForStorage(null);
-            } else if (Build.VERSION.SDK_INT < 29 && getDocumentsTreeUriForSelectedStorage() == null) {
-                requestDocumentsRootForStorage(null);
-            } else if (showingSettings) showSettings();
+            ensureSharedStorageFolders();
+            if (showingSettings) showSettings();
             return;
         }
-        android.os.storage.StorageManager storage =
-            (android.os.storage.StorageManager)getSystemService(STORAGE_SERVICE);
-        android.os.storage.StorageVolume removable = null;
-        if (storage != null) for (android.os.storage.StorageVolume volume : storage.getStorageVolumes()) {
-            if (volume != null && volume.isRemovable() && volume.getUuid() != null
-                    && android.os.Environment.MEDIA_MOUNTED.equals(volume.getState())) {
-                removable = volume;
-                break;
-            }
-        }
-        if (removable == null) {
-            backupPrefs.edit().putString("backup_storage", "internal").apply();
-            return;
-        }
-        final android.os.storage.StorageVolume sd = removable;
-        new AlertDialog.Builder(this)
-            .setTitle(isIndonesian() ? "Lokasi Penyimpanan" : "Storage Location")
-            .setItems(new String[]{isIndonesian() ? "Penyimpanan Internal" : "Internal Storage",
-                isIndonesian() ? "Kartu SD" : "SD Card"}, (dialog, which) -> {
-                    if (which == 0) {
-                        backupPrefs.edit().putString("backup_storage", "internal").apply();
-                        if (Build.VERSION.SDK_INT < 29) {
-                            requestDocumentsRootForStorage(null);
-                        } else if (pendingSettingsBackup) {
-                            saveSettingsBackupToMediaStore();
-                        } else if (showingSettings) showSettings();
-                    } else {
-                        backupPrefs.edit().putString("backup_storage", "sd").apply();
-                        if (Build.VERSION.SDK_INT < 29 || selectedMediaStoreVolumeName() == null) {
-                            requestDocumentsRootForStorage(sd.getUuid());
-                        } else if (pendingSettingsBackup) {
-                            saveSettingsBackupToMediaStore();
-                        } else if (showingSettings) showSettings();
-                    }
-                })
-            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
-            .show();
+        String current = backupPrefs.getString("backup_storage", "internal");
+        showLauncherChoicePanel(isIndonesian() ? "Lokasi Penyimpanan" : "Storage Location",
+            new String[]{isIndonesian() ? "Penyimpanan Internal" : "Internal Storage",
+                isIndonesian() ? "Kartu SD" : "SD Card"},
+            "sd".equals(current) ? 1 : 0, which -> {
+                backupPrefs.edit().putString("backup_storage", which == 1 ? "sd" : "internal").apply();
+                ensureSharedStorageFolders();
+                if (showingSettings) showSettings();
+            });
     }
-
 
     private void requestDocumentsRootForStorage(String volumeId) {
         pendingStorageVolumeId = volumeId == null ? "primary" : volumeId;
@@ -6786,8 +6741,7 @@ public class MainActivity extends Activity {
         setContentView(screenRoot);
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(220).start();
+        screenRoot.setAlpha(1f);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = label("‹", 34, false, ink);
@@ -6989,8 +6943,8 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "▣", isIndonesian() ? "Lokasi penyimpanan" : "Storage Location",
             backupLocationSummary(),
             surface, ink, muted, () -> showBackupStoragePicker());
-        addSettingsRow(content, "⇧", isIndonesian() ? "Ekspor pengaturan" : "Export Settings", "", surface, ink, muted, () -> startSettingsExport());
-        addSettingsRow(content, "⇩", isIndonesian() ? "Impor pengaturan" : "Import Settings", "", surface, ink, muted, () -> startSettingsImport());
+        addSettingsRow(content, "⇧", isIndonesian() ? "Simpan Pengaturan" : "Save Settings", "", surface, ink, muted, () -> startSettingsExport());
+        addSettingsRow(content, "⇩", isIndonesian() ? "Muat Pengaturan" : "Load Settings", "", surface, ink, muted, () -> startSettingsImport());
         addSettingsSection(content, isIndonesian() ? "APLIKASI LAUNCHER" : "LAUNCHER APP", surface, ink, muted);
         addSettingsRow(content, "▣", isIndonesian() ? "Uninstall QRierrM" : "Uninstall QRierrM", "", surface, ink, muted, () -> requestLauncherUninstall());
         TextView credits = label("©2026 Quirrie Rierr & EsKamprett / eSKa", 11, false, muted);
@@ -7062,8 +7016,7 @@ public class MainActivity extends Activity {
         setContentView(screenRoot);
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(220).start();
+        screenRoot.setAlpha(1f);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = label("‹", 32, false, ink);
@@ -7158,11 +7111,10 @@ public class MainActivity extends Activity {
             choices.addView(card, lp);
             card.setOnClickListener(v -> {
                 prefs.setMode(simple ? LauncherPrefs.SIMPLE : LauncherPrefs.COMPLETE);
-                settingsAuthenticated = false;
-                showingSettings = false;
-                showingAppManager = false;
                 settingsSubpage = "";
-                render();
+                showingSettings = true;
+                showingAppManager = false;
+                showSettings();
             });
         }
         parent.addView(choices, new LinearLayout.LayoutParams(-1, -2));
@@ -7740,8 +7692,7 @@ public class MainActivity extends Activity {
         setContentView(screenRoot);
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(220).start();
+        screenRoot.setAlpha(1f);
         TextView header = label("‹      " + (isIndonesian() ? "Manajer aplikasi" : "App Manager"), 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
@@ -8056,8 +8007,7 @@ public class MainActivity extends Activity {
         setContentView(screenRoot);
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(220).start();
+        screenRoot.setAlpha(1f);
         TextView header = label("‹      Freezer", 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
