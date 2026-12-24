@@ -139,7 +139,7 @@ public final class CommandTerminalActivity extends Activity {
         });
         page.addView(prompt);
 
-        addKeyRow(page, new String[]{"ESC", "TAB", "CTRL", "ALT", "↑", "↓", "←", "→", "HOME", "END", "PGUP", "PGDN"});
+        addKeyRow(page, new String[]{"ESC", "TAB", "CTRL", "CTRL+C", "CTRL+D", "↑", "↓", "←", "→", "HOME", "END", "PGUP", "PGDN"});
         addKeyRow(page, new String[]{"|", "/", "-", "_", "~", "&", ";", ">", "*", "$", "(", ")", "[", "]", "{", "}"});
         TextView hint = text("Keys operate on the command line; ↑/↓ browse command history.", 10, MUTED, false);
         hint.setPadding(dp(4), dp(5), dp(4), 0);
@@ -168,10 +168,8 @@ public final class CommandTerminalActivity extends Activity {
             ctrlArmed = !ctrlArmed;
             return;
         }
-        if ("ALT".equals(key)) {
-            insertText(" ");
-            return;
-        }
+        if ("CTRL+C".equals(key)) { ctrlArmed = false; cancelCommand(); return; }
+        if ("CTRL+D".equals(key)) { ctrlArmed = false; commandInput.setText(""); return; }
         if ("PGUP".equals(key)) { outputScroll.post(() -> outputScroll.smoothScrollTo(0, 0)); return; }
         if ("PGDN".equals(key)) { scrollBottom(); return; }
         if ("HOME".equals(key)) { commandInput.setSelection(0); return; }
@@ -265,6 +263,8 @@ public final class CommandTerminalActivity extends Activity {
             builder.environment().put("TERM", "dumb");
             process = builder.start();
             runningProcess = process;
+            // Commands run non-interactively; close stdin so commands waiting for input receive EOF.
+            process.getOutputStream().close();
             StringBuilder result = new StringBuilder();
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
                 String line;
