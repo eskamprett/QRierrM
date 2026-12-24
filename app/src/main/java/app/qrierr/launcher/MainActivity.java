@@ -4965,12 +4965,28 @@ public class MainActivity extends Activity {
                         .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).show();
                 } else requestDefaultLauncher();
             });
-        addSettingsSwitchRow(content, "◐", isIndonesian() ? "Tema gelap" : "Dark appearance",
-            prefs.isDark(), surface, ink, muted, enabled -> {
-                prefs.setDark(enabled);
-                showSettings();
-            });
+        LinearLayout appearanceMode = new LinearLayout(this);
+        appearanceMode.setOrientation(LinearLayout.HORIZONTAL);
+        appearanceMode.setPadding(dp(5), dp(5), dp(5), dp(5));
+        appearanceMode.setBackground(round(surface, 15));
+        TextView darkMode = label("Dark Mode", 13, true, prefs.isDark() ? Color.WHITE : muted);
+        darkMode.setGravity(Gravity.CENTER);
+        darkMode.setBackground(round(prefs.isDark() ? ACCENT : Color.TRANSPARENT, 11));
+        TextView lightMode = label("Light Mode", 13, true, prefs.isDark() ? muted : Color.WHITE);
+        lightMode.setGravity(Gravity.CENTER);
+        lightMode.setBackground(round(prefs.isDark() ? Color.TRANSPARENT : ACCENT, 11));
+        appearanceMode.addView(darkMode, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        appearanceMode.addView(lightMode, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        darkMode.setOnClickListener(v -> { if (!prefs.isDark()) { prefs.setDark(true); showSettings(); } });
+        lightMode.setOnClickListener(v -> { if (prefs.isDark()) { prefs.setDark(false); showSettings(); } });
+        LinearLayout.LayoutParams appearanceParams = new LinearLayout.LayoutParams(-1, -2);
+        appearanceParams.bottomMargin = dp(8);
+        content.addView(appearanceMode, appearanceParams);
         addSettingsRow(content, "▧", "Wallpaper", "", surface, ink, muted, () -> showWallpaperSettings());
+        addSettingsRow(content, "✦", isIndonesian() ? "Ikon Kustom" : "Custom Icon", "",
+            surface, ink, muted, () -> showCustomIconsScreen());
+        addSettingsRow(content, "▣", "Theme Organizer", "",
+            surface, ink, muted, () -> showThemeOrganizer());
         addSettingsSection(content, isIndonesian() ? "UKURAN & GAYA IKON" : "ICON SIZE & STYLE", surface, ink, muted);
         LinearLayout iconPreview = new LinearLayout(this);
         iconPreview.setGravity(Gravity.CENTER);
@@ -5008,15 +5024,15 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape",
             new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted,
             () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); showSettings(); });
-        addSettingsSection(content, isIndonesian() ? "WARNA AKSEN GLOBAL" : "GLOBAL ACCENT COLOR", surface, ink, muted);
-        addSettingsSwitchRow(content, "◌", isIndonesian() ? "Aktifkan border ikon" : "Enable icon border",
+        addSettingsSwitchRow(content, "◌", "Icon Border",
             prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
                 prefs.setIconBorderEnabled(enabled);
                 showSettings();
             });
-        addSettingsRow(content, "✎", isIndonesian() ? "Warna aksen global" : "Global accent color",
+        addSettingsSection(content, isIndonesian() ? "WARNA AKSEN GLOBAL" : "GLOBAL ACCENT COLOR", surface, ink, muted);
+        addSettingsRow(content, "✎", isIndonesian() ? "Warna Aksen Global" : "Global Accent Color",
             prefs.iconBorderColor(), surface, ink, muted, () -> chooseIconBorderColorFromSettings());
-        addSettingsRow(content, "▧", isIndonesian() ? "Impor border PNG" : "Import PNG border",
+        addSettingsRow(content, "▧", isIndonesian() ? "Border Kustom" : "Custom Border",
             prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Belum ada" : "Not set") : (isIndonesian() ? "PNG terpasang" : "PNG applied"),
             surface, ink, muted, () -> openBorderImagePicker());
         addSettingsRow(content, "×", isIndonesian() ? "Hapus border PNG" : "Remove PNG border", "",
