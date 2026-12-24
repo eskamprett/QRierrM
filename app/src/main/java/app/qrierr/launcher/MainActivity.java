@@ -4839,8 +4839,8 @@ public class MainActivity extends Activity {
         }
         String volumeName = selectedMediaStoreVolumeName();
         if (volumeName == null) {
-            if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
-            else requestDocumentsRootForStorage(null);
+            if (getDocumentsTreeUri() != null) savePendingThemeToDocuments();
+            else requestDocumentsRootForStorage(selectedRemovableStorageUuid());
             return;
         }
         android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(volumeName);
@@ -5081,6 +5081,16 @@ public class MainActivity extends Activity {
         else requestDocumentsRootForStorage(null);
     }
 
+    private String selectedRemovableStorageUuid() {
+        android.os.storage.StorageManager manager =
+            (android.os.storage.StorageManager)getSystemService(STORAGE_SERVICE);
+        if (manager != null) for (android.os.storage.StorageVolume volume : manager.getStorageVolumes()) {
+            if (volume != null && volume.isRemovable() && volume.getUuid() != null
+                    && android.os.Environment.MEDIA_MOUNTED.equals(volume.getState())) return volume.getUuid();
+        }
+        return null;
+    }
+
     private String selectedMediaStoreVolumeName() {
         if (Build.VERSION.SDK_INT < 29) return null;
         String choice = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
@@ -5105,8 +5115,8 @@ public class MainActivity extends Activity {
         }
         String volumeName = selectedMediaStoreVolumeName();
         if (volumeName == null) {
-            if (getDocumentsTreeUri() != null) savePendingThemeToDocuments();
-            else requestDocumentsRootForStorage(null);
+            if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
+            else requestDocumentsRootForStorage(selectedRemovableStorageUuid());
             return;
         }
         android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(volumeName);
