@@ -4238,6 +4238,57 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static final class ShapeBorderDrawable extends Drawable implements Drawable.Callback {
+        private final Drawable icon;
+        private final android.graphics.Bitmap border;
+        private final int shape;
+        private final float radius;
+        private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+
+        ShapeBorderDrawable(Drawable icon, android.graphics.Bitmap border, int shape, float radius) {
+            this.icon = icon;
+            this.border = border;
+            this.shape = shape;
+            this.radius = radius;
+            this.icon.setCallback(this);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            android.graphics.Rect bounds = getBounds();
+            if (bounds.isEmpty()) return;
+            RectF frame = new RectF(bounds);
+            Path clip = new Path();
+            if (shape == 1) clip.addOval(frame, Path.Direction.CW);
+            else clip.addRoundRect(frame, radius, radius, Path.Direction.CW);
+            int save = canvas.save();
+            canvas.clipPath(clip);
+            icon.setBounds(bounds);
+            icon.draw(canvas);
+            canvas.restoreToCount(save);
+            if (border != null && !border.isRecycled())
+                canvas.drawBitmap(border, null, frame, borderPaint);
+        }
+
+        @Override public void setAlpha(int alpha) {
+            icon.setAlpha(alpha);
+            borderPaint.setAlpha(alpha);
+            invalidateSelf();
+        }
+
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) {
+            icon.setColorFilter(filter);
+            borderPaint.setColorFilter(filter);
+            invalidateSelf();
+        }
+
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        @Override public int getIntrinsicWidth() { return icon.getIntrinsicWidth(); }
+        @Override public int getIntrinsicHeight() { return icon.getIntrinsicHeight(); }
+        @Override public void invalidateDrawable(Drawable who) { invalidateSelf(); }
+        @Override public void scheduleDrawable(Drawable who, Runnable what, long when) { scheduleSelf(what, when); }
+        @Override public void unscheduleDrawable(Drawable who, Runnable what) { unscheduleSelf(what); }
+    }
+
     private static final class LandscapeWallpaperDrawable extends Drawable {
         private final android.graphics.Bitmap bitmap;
         private final float offsetX;
@@ -8412,8 +8463,9 @@ public class MainActivity extends Activity {
         android.graphics.Bitmap borderBitmap = loadBorderBitmap(image, app, sizeDp);
         if (borderBitmap != null && image.getDrawable() != null) {
             Drawable iconLayer = image.getDrawable();
-            Drawable borderLayer = new android.graphics.drawable.BitmapDrawable(getResources(), borderBitmap);
-            image.setImageDrawable(new LayerDrawable(new Drawable[]{iconLayer, borderLayer}));
+            // Keep the PNG frame outside the icon's clip path while clipping only the app artwork.
+            if (Build.VERSION.SDK_INT >= 21) image.setClipToOutline(false);
+            image.setImageDrawable(new ShapeBorderDrawable(iconLayer, borderBitmap, shape, radius));
         }
         if (prefs.iconBorderEnabled() && borderUri == null) {
             GradientDrawable border = new GradientDrawable();
