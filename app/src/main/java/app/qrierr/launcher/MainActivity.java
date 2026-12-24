@@ -124,6 +124,7 @@ public class MainActivity extends Activity {
     private String pendingShizukuPackage;
     private boolean pendingShizukuSuspend;
     private boolean shizukuBinding;
+    private boolean shizukuServiceBound;
     private android.os.IBinder shizukuFreezeBinder;
     private rikka.shizuku.Shizuku.UserServiceArgs shizukuUserServiceArgs;
     private final java.util.concurrent.ExecutorService shizukuExecutor =
@@ -154,11 +155,13 @@ public class MainActivity extends Activity {
             @Override public void onServiceConnected(android.content.ComponentName name, android.os.IBinder service) {
                 shizukuFreezeBinder = service;
                 shizukuBinding = false;
-                executePendingShizukuFreeze();
+                shizukuServiceBound = true;
+                if (!isFinishing() && !isDestroyed()) executePendingShizukuFreeze();
             }
             @Override public void onServiceDisconnected(android.content.ComponentName name) {
                 shizukuFreezeBinder = null;
                 shizukuBinding = false;
+                shizukuServiceBound = false;
             }
         };
     private long hiddenControlFirstTap;
@@ -507,12 +510,20 @@ public class MainActivity extends Activity {
         }
         if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
                 && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            boolean leavingSettings = showingSettings || showingAppManager;
             clearSearchState(true);
             settingsAuthenticated = false;
             showingSettings = false;
             showingAppManager = false;
             settingsSubpage = "";
-            render();
+            if (leavingSettings) {
+                render();
+            } else if (drawerOverlay != null && screenRoot != null) {
+                screenRoot.removeView(drawerOverlay);
+                drawerOverlay = null;
+                drawerSortToggle = null;
+            }
+            // If QRierrM is already on Home, do not rebuild the screen on every system Home press.
         }
     }
 
@@ -820,6 +831,8 @@ public class MainActivity extends Activity {
     }
 
     private void render() {
+        // Keep the previous wallpaper drawable in place while the next frame is prepared.
+        Drawable previousHomeBackground = homeShell == null ? null : homeShell.getBackground();
         simpleActionControls = null;
         simpleBottomBar = null;
         try { ACCENT = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
@@ -842,7 +855,8 @@ public class MainActivity extends Activity {
         boolean sideDock = "left".equals(dockPosition) || "right".equals(dockPosition);
         homeShell = new LinearLayout(this);
         homeShell.setOrientation(sideDock ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        homeShell.setBackgroundColor(background);
+        homeShell.setBackground(previousHomeBackground != null
+            ? previousHomeBackground : new ColorDrawable(background));
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(48), dp(18), dp(48));
@@ -5069,10 +5083,11 @@ public class MainActivity extends Activity {
         try {
             rikka.shizuku.Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener);
             rikka.shizuku.Shizuku.removeBinderReceivedListener(shizukuBinderListener);
-            if (shizukuUserServiceArgs != null && shizukuBinding)
+            if (shizukuUserServiceArgs != null && (shizukuBinding || shizukuServiceBound))
                 rikka.shizuku.Shizuku.unbindUserService(shizukuUserServiceArgs, shizukuServiceConnection, true);
         } catch (Exception ignored) { }
         shizukuFreezeBinder = null;
+        shizukuServiceBound = false;
         pendingAppIconLoads.clear();
         if (packageReceiverRegistered) {
             try { unregisterReceiver(packageChangeReceiver); } catch (Exception ignored) {}
