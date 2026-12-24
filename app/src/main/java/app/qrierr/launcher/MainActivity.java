@@ -8336,9 +8336,144 @@ public class MainActivity extends Activity {
     }
 
     private boolean isPackageFrozen(String packageName) {
-        if (Build.VERSION.SDK_INT < 24) return false;
-        try { return getPackageManager().isPackageSuspended(packageName); }
-        catch (Exception ignored) { return false; }
+        if (packageName == null || packageName.isEmpty()) return false;
+        boolean remembered = getSharedPreferences("qrierr_shizuku_freezer", MODE_PRIVATE)
+            .getBoolean("frozen_" + packageName, false);
+        if (Build.VERSION.SDK_INT < 24) return remembered;
+        try { return getPackageManager().isPackageSuspended(packageName) || remembered; }
+        catch (Exception ignored) { return remembered; }
+    }
+
+    private void showShizukuSetupHelp() {
+        String message = isIndonesian()
+            ? "QRierrM mendukung pembekuan aplikasi melalui Shizuku. Shizuku harus dipasang dan dijalankan terlebih dahulu (bukan dibundel di dalam QRierrM).\n\n"
+                + "1. Instal Shizuku dari situs resminya.\n"
+                + "2. Jalankan Shizuku melalui Wireless debugging (Android 11+) atau ADB/Root.\n"
+                + "3. Kembali ke QRierrM dan pilih Hubungkan Shizuku.\n"
+                + "4. Setujui izin QRierrM pada dialog Shizuku.\n"
+                + "5. Pilih aplikasi di Freezer untuk Freeze/Unfreeze.\n\n"
+                + "Jika perangkat membatasi perintah suspend, gunakan metode Device Owner."
+            : "QRierrM can suspend apps through Shizuku. Shizuku must be installed and started separately; it is not bundled inside QRierrM.\n\n"
+                + "1. Install Shizuku from its official site.\n"
+                + "2. Start Shizuku using Wireless debugging (Android 11+) or ADB/Root.\n"
+                + "3. Return to QRierrM and choose Connect Shizuku.\n"
+                + "4. Grant QRierrM permission in the Shizuku dialog.\n"
+                + "5. Select an app in Freezer to Freeze/Unfreeze.\n\n"
+                + "If the device blocks package suspension, use the Device Owner method.";
+        showLauncherInfoPanel("Shizuku • QRierrM",
+            message, isIndonesian() ? "Buka Shizuku" : "Open Shizuku", () -> {
+                try {
+                    Intent launch = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
+                    if (launch != null) startActivity(launch);
+                    else startActivity(new Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://shizuku.rikka.app/download/")));
+                } catch (Exception error) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://shizuku.rikka.app/download/"))); }
+                    catch (Exception ignored) { }
+                }
+            });
+    }
+
+    private void connectShizuku() {
+        try {
+            if (!rikka.shizuku.Shizuku.pingBinder()) {
+                showShizukuSetupHelp();
+                return;
+            }
+            if (rikka.shizuku.Shizuku.checkSelfPermission()
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                rikka.shizuku.Shizuku.requestPermission(SHIZUKU_FREEZE_PERMISSION_REQUEST);
+                return;
+            }
+            bindShizukuFreezeService();
+            showMessage(isIndonesian()
+                ? "Izin Shizuku aktif. Pilih aplikasi untuk Freeze."
+                : "Shizuku permission is active. Select an app to Freeze.");
+        } catch (Exception error) {
+            android.util.Log.w("QRierrM", "Could not connect to Shizuku.", error);
+            showShizukuSetupHelp();
+        }
+    }
+
+    private void requestShizukuFreeze(String packageName, boolean suspend) {
+        if (packageName == null || packageName.isEmpty()) return;
+        pendingShizukuPackage = packageName;
+        pendingShizukuSuspend = suspend;
+        connectShizuku();
+    }
+
+    private void bindShizukuFreezeService() {
+        try {
+            if (!rikka.shizuku.Shizuku.pingBinder()) {
+                showShizukuSetupHelp();
+                return;
+            }
+            if (shizukuFreezeBinder != null) {
+                executePendingShizukuFreeze();
+                return;
+            }
+            if (shizukuBinding) return;
+            if (shizukuUserServiceArgs == null) {
+                shizukuUserServiceArgs = new rikka.shizuku.Shizuku.UserServiceArgs(
+                    new android.content.ComponentName(this, ShizukuFreezeService.class))
+                    .daemon(false).processNameSuffix("qrierrm-freezer")
+                    .tag("qrierrm-freezer").version(1);
+            }
+            shizukuBinding = true;
+            rikka.shizuku.Shizuku.bindUserService(shizukuUserServiceArgs, shizukuServiceConnection);
+        } catch (Exception error) {
+            shizukuBinding = false;
+            android.util.Log.e("QRierrM", "Could not bind the Shizuku freezer service.", error);
+            showMessage(isIndonesian()
+                ? "Tidak dapat menghubungkan layanan Shizuku. Pastikan Shizuku aktif dan izin diberikan."
+                : "Could not connect to Shizuku. Make sure its service is running and permission is granted.");
+        }
+    }
+
+    private void executePendingShizukuFreeze() {
+        final String packageName = pendingShizukuPackage;
+        final boolean suspend = pendingShizukuSuspend;
+        final android.os.IBinder binder = shizukuFreezeBinder;
+        if (packageName == null || binder == null || isFinishing()) return;
+        pendingShizukuPackage = null;
+        shizukuExecutor.execute(() -> {
+            int exitCode = 1;
+            String output = "Shizuku service did not return a result.";
+            android.os.Parcel data = android.os.Parcel.obtain();
+            android.os.Parcel reply = android.os.Parcel.obtain();
+            try {
+                data.writeInterfaceToken(ShizukuFreezeService.DESCRIPTOR);
+                data.writeString(packageName);
+                data.writeInt(suspend ? 1 : 0);
+                if (!binder.transact(ShizukuFreezeService.TRANSACTION_SET_SUSPENDED, data, reply, 0))
+                    throw new java.io.IOException("Shizuku service rejected the request.");
+                reply.readException();
+                exitCode = reply.readInt();
+                output = reply.readString();
+            } catch (Exception error) {
+                output = error.getClass().getSimpleName() + ": " + String.valueOf(error.getMessage());
+                android.util.Log.e("QRierrM", "Shizuku suspend command failed.", error);
+            } finally {
+                data.recycle();
+                reply.recycle();
+            }
+            final int resultCode = exitCode;
+            final String resultText = output == null ? "" : output;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (resultCode == 0) {
+                    getSharedPreferences("qrierr_shizuku_freezer", MODE_PRIVATE).edit()
+                        .putBoolean("frozen_" + packageName, suspend).apply();
+                    showMessage((suspend
+                        ? (isIndonesian() ? "Aplikasi berhasil di-freeze melalui Shizuku." : "App frozen through Shizuku.")
+                        : (isIndonesian() ? "Aplikasi berhasil di-unfreeze melalui Shizuku." : "App unfrozen through Shizuku.")));
+                    showFreezerLimits();
+                } else {
+                    showMessage((isIndonesian() ? "Shizuku gagal: " : "Shizuku failed: ") + resultText);
+                }
+            });
+        });
     }
 
     private void showLauncherInfoPanel(String title, String message, String actionLabel, Runnable action) {
@@ -8403,15 +8538,30 @@ public class MainActivity extends Activity {
         boolean managedOwner = policy != null && (policy.isDeviceOwnerApp(getPackageName())
             || policy.isProfileOwnerApp(getPackageName()));
         if (!managedOwner) {
-            new AlertDialog.Builder(this)
-                .setTitle(isIndonesian() ? "Freeze memerlukan izin pengelola perangkat" : "Freeze requires device-owner privileges")
-                .setMessage(isIndonesian()
-                    ? "Android tidak mengizinkan launcher biasa membekukan aplikasi lain. QRierrM harus menjadi Device Owner atau Profile Owner. Buka panduan untuk melihat persyaratan dan perintah aktivasi."
-                    : "Android does not allow an ordinary launcher to suspend other apps. QRierrM must be a Device Owner or Profile Owner. Open the guide for requirements and the provisioning command.")
-                .setPositiveButton(isIndonesian() ? "Panduan" : "Setup guide",
-                    (dialog, which) -> showFreezerLimits())
-                .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
-                .show();
+            boolean shizukuReady = false;
+            try {
+                shizukuReady = rikka.shizuku.Shizuku.pingBinder()
+                    && rikka.shizuku.Shizuku.checkSelfPermission()
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            } catch (Exception ignored) { }
+            if (shizukuReady) {
+                requestShizukuFreeze(app.activityInfo.packageName, !isPackageFrozen(app.activityInfo.packageName));
+            } else {
+                new AlertDialog.Builder(this)
+                    .setTitle(isIndonesian() ? "Pilih metode Freeze" : "Choose Freeze method")
+                    .setMessage(isIndonesian()
+                        ? "Gunakan Shizuku (lebih sederhana) atau aktifkan QRierrM sebagai Device Owner/Profile Owner."
+                        : "Use Shizuku (simpler) or provision QRierrM as Device Owner/Profile Owner.")
+                    .setPositiveButton("Shizuku", (dialog, which) -> {
+                        pendingShizukuPackage = app.activityInfo.packageName;
+                        pendingShizukuSuspend = !isPackageFrozen(app.activityInfo.packageName);
+                        connectShizuku();
+                    })
+                    .setNeutralButton(isIndonesian() ? "Panduan Device Owner" : "Device Owner guide",
+                        (dialog, which) -> showDeviceOwnerProvisioningHelp())
+                    .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+                    .show();
+            }
             return;
         }
         boolean frozen = isPackageFrozen(app.activityInfo.packageName);
