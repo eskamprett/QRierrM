@@ -955,17 +955,17 @@ public class MainActivity extends Activity {
         String order = prefs.sorting();
         if (isIndonesian()) {
             if ("reverse".equals(order)) return "Nama Z–A  ⇅";
-            if ("recent".equals(order)) return "Terakhir dibuka  ⇅";
-            if ("least_recent".equals(order)) return "Jarang dibuka  ⇅";
-            if ("installed_newest".equals(order)) return "Baru diinstal  ⇅";
-            if ("installed_oldest".equals(order)) return "Lama diinstal  ⇅";
+            if ("recent".equals(order)) return "Terakhir Dibuka  ⇅";
+            if ("least_recent".equals(order)) return "Jarang Dibuka  ⇅";
+            if ("installed_newest".equals(order)) return "Baru Diinstal  ⇅";
+            if ("installed_oldest".equals(order)) return "Lama Diinstal  ⇅";
             return "Nama A–Z  ⇅";
         }
         if ("reverse".equals(order)) return "Name Z–A  ⇅";
         if ("recent".equals(order)) return "Recently Opened  ⇅";
         if ("least_recent".equals(order)) return "Least Recently Opened  ⇅";
-        if ("installed_newest".equals(order)) return "Newest installed  ⇅";
-        if ("installed_oldest".equals(order)) return "Oldest installed  ⇅";
+        if ("installed_newest".equals(order)) return "Newest Installed  ⇅";
+        if ("installed_oldest".equals(order)) return "Oldest Installed  ⇅";
         return "Name A–Z  ⇅";
     }
 
@@ -974,7 +974,7 @@ public class MainActivity extends Activity {
     private void showSortDialog(View anchor) {
         final String[] keys = {"name", "reverse", "recent", "least_recent", "installed_newest", "installed_oldest"};
         final String[] labels = isIndonesian()
-            ? new String[]{"Nama A–Z", "Nama Z–A", "Terakhir dibuka", "Paling lama tidak dibuka", "Terbaru diinstal", "Paling lama diinstal"}
+            ? new String[]{"Nama A–Z", "Nama Z–A", "Terakhir Dibuka", "Paling Lama Tidak Dibuka", "Terbaru Diinstal", "Paling Lama Diinstal"}
             : new String[]{"Name A–Z", "Name Z–A", "Recently Opened", "Least Recently Opened", "Recently Installed", "Oldest Installed"};
         int selected = 0;
         for (int i = 0; i < keys.length; i++) if (keys[i].equals(prefs.sorting())) selected = i;
@@ -3034,7 +3034,8 @@ public class MainActivity extends Activity {
         dialog.setCancelable(true);
         dialog.setCanceledOnTouchOutside(true);
         if (dialog.getWindow() == null) return;
-        dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);
+        dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+            | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
         dialog.getWindow().getDecorView().setOnTouchListener((view, event) -> {
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_OUTSIDE) {
                 dialog.dismiss();
@@ -5011,10 +5012,13 @@ public class MainActivity extends Activity {
         final LinearLayout targetRoot = homeShell != null ? homeShell : root;
         final int generation = ++wallpaperLoadGeneration;
         final String saved = prefs.wallpaperUri();
+        final String landscapeSaved = prefs.landscapeWallpaperUri();
         final int dimOpacity = prefs.wallpaperDimOpacity();
         final int solid = prefs.wallpaperSolidColor();
 
         if (wallpaperLoadTask != null) wallpaperLoadTask.cancel(true);
+        // A configured Landscape image owns the entire shell background; never paint Home wallpaper over it.
+        if (landscapeSaved != null && !landscapeSaved.isEmpty()) return;
         if (saved == null) {
             if (solid != Color.TRANSPARENT) {
                 ColorDrawable base = new ColorDrawable(solid);
