@@ -5981,7 +5981,9 @@ public class MainActivity extends Activity {
     }
 
     private void requestDocumentsRoot() {
-        requestDocumentsRootForStorage(null);
+        String selected = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getString("backup_storage", "internal");
+        requestDocumentsRootForStorage("sd".equals(selected) ? selectedRemovableStorageUuid() : null);
     }
 
     private void savePendingThemeToMediaStore() {
