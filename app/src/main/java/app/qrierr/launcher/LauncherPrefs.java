@@ -59,6 +59,11 @@ final class LauncherPrefs {
         else editor.putString("icon_border_image_uri", uri);
         return editor.commit();
     }
+    String dockPosition() { return prefs.getString("dock_position", "bottom"); }
+    void setDockPosition(String value) {
+        if (!"top".equals(value) && !"left".equals(value) && !"right".equals(value)) value = "bottom";
+        prefs.edit().putString("dock_position", value).apply();
+    }
     Set<String> dockApps() { return new HashSet<>(prefs.getStringSet("dock_apps", new HashSet<>())); }
     boolean setDockApps(Set<String> packages) {
         if (packages == null || packages.size() > 8) return false;
