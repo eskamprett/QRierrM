@@ -204,6 +204,14 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
+        if (searchField != null && searchField.hasFocus()) {
+            ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE))
+                .hideSoftInputFromWindow(searchField.getWindowToken(), 0);
+            searchField.setText("");
+            searchField.clearFocus();
+            searchField = null;
+            return;
+        }
         if (drawerOverlay != null && screenRoot != null) {
             screenRoot.removeView(drawerOverlay);
             drawerOverlay = null;
@@ -924,6 +932,14 @@ public class MainActivity extends Activity {
 
     private void renderSimple(int textColor, int pageColor) {
         simplePanel = null;
+        filterSimpleApps();
+        final int pageWidth = getResources().getDisplayMetrics().widthPixels;
+
+        LinearLayout appsPage = new LinearLayout(this);
+        appsPage.setOrientation(LinearLayout.VERTICAL);
+        appsPage.setPadding(dp(18), dp(14), dp(18), dp(8));
+        LinearLayout.LayoutParams pageParams = new LinearLayout.LayoutParams(pageWidth, -1);
+
         LinearLayout searchRow = new LinearLayout(this);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
         searchRow.setPadding(dp(10), dp(2), dp(10), dp(2));
@@ -934,16 +950,17 @@ public class MainActivity extends Activity {
         searchGlyph.setGravity(Gravity.CENTER);
         searchRow.addView(searchGlyph, new LinearLayout.LayoutParams(dp(30), dp(42)));
         EditText simpleSearch = new EditText(this);
+        searchField = simpleSearch;
         simpleSearch.setSingleLine(true);
         simpleSearch.setTextSize(14);
-        simpleSearch.setTextColor(Color.WHITE);
+        simpleSearch.setTextColor(textColor);
         simpleSearch.setHint(isIndonesian() ? "Cari aplikasi..." : "Search apps...");
-        simpleSearch.setHintTextColor(Color.rgb(170, 165, 160));
+        simpleSearch.setHintTextColor(prefs.isDark() ? Color.LTGRAY : Color.GRAY);
         simpleSearch.setBackgroundColor(Color.TRANSPARENT);
         simpleSearch.setText(simpleSearchQuery);
         simpleSearch.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         searchRow.addView(simpleSearch, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        root.addView(searchRow, new LinearLayout.LayoutParams(-1, -2));
+        appsPage.addView(searchRow, new LinearLayout.LayoutParams(-1, -2));
         simpleSearch.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             public void onTextChanged(CharSequence value, int start, int before, int count) {
@@ -959,21 +976,21 @@ public class MainActivity extends Activity {
         TextView sort = label(isIndonesian() ? "⇅  Urutkan" : "⇅  Sort", 13, true, textColor);
         sort.setGravity(Gravity.CENTER);
         sort.setPadding(dp(12), dp(9), dp(12), dp(9));
-        sort.setBackground(round(Color.argb(202, 7, 7, 7), 18));
+        sort.setBackground(round(prefs.isDark() ? 0xCC070707 : 0x99FFFFFF, 18));
         TextView change = label(isIndonesian() ? "▦  Tampilan" : "▦  View", 13, true, textColor);
         change.setGravity(Gravity.CENTER);
         change.setPadding(dp(12), dp(9), dp(12), dp(9));
-        change.setBackground(round(Color.argb(202, 7, 7, 7), 18));
+        change.setBackground(round(prefs.isDark() ? 0xCC070707 : 0x99FFFFFF, 18));
         TextView hidden = label("◉", 19, true, ACCENT);
         hidden.setGravity(Gravity.CENTER);
         hidden.setPadding(dp(14), dp(8), dp(14), dp(8));
-        hidden.setBackground(round(Color.argb(202, 7, 7, 7), 18));
+        hidden.setBackground(round(prefs.isDark() ? 0xCC070707 : 0x99FFFFFF, 18));
         LinearLayout.LayoutParams controlParams = new LinearLayout.LayoutParams(-2, -2);
         controlParams.leftMargin = dp(6);
         controls.addView(sort);
         controls.addView(change, controlParams);
         controls.addView(hidden, controlParams);
-        root.addView(controls);
+        appsPage.addView(controls);
 
         sort.setOnClickListener(v -> showSortDialog());
         change.setOnClickListener(v -> {
@@ -985,23 +1002,24 @@ public class MainActivity extends Activity {
             : "Hide apps: double tap to reveal hidden apps, triple tap to hide all");
         hidden.setOnClickListener(v -> handleHiddenControlTap());
 
-        filterSimpleApps();
+        View appList;
         if ("list".equals(prefs.presentation())) {
             ListView list = new ListView(this);
             list.setDivider(new ColorDrawable(Color.TRANSPARENT));
             list.setDividerHeight(dp(1));
+            list.setCacheColorHint(Color.TRANSPARENT);
+            list.setScrollingCacheEnabled(false);
+            list.setSmoothScrollbarEnabled(true);
+            list.setVerticalScrollBarEnabled(false);
             appAdapter = new SimpleModeAdapter(false, textColor, prefs.iconSizeDp(), 0);
             list.setAdapter(appAdapter);
-            root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+            appList = list;
         } else {
             int density = Math.max(1, (int)getResources().getDisplayMetrics().density);
-            int availableWidthDp = Math.max(160,
-                (getResources().getDisplayMetrics().widthPixels - dp(36)) / density);
-            int minCellWidthDp = 84;
-            int columns = Math.max(1, availableWidthDp / minCellWidthDp);
-            int cellWidthDp = Math.max(minCellWidthDp, availableWidthDp / columns);
-            int fittedIconDp = Math.max(20,
-                Math.min(prefs.iconSizeDp(), Math.min(52, cellWidthDp - 16)));
+            int availableWidthDp = Math.max(160, (pageWidth - dp(36)) / density);
+            int columns = Math.max(1, availableWidthDp / 84);
+            int cellWidthDp = Math.max(84, availableWidthDp / columns);
+            int fittedIconDp = Math.max(20, Math.min(prefs.iconSizeDp(), Math.min(52, cellWidthDp - 16)));
             int cellHeightDp = Math.max(82, fittedIconDp + 30);
             GridView grid = new GridView(this);
             grid.setNumColumns(columns);
@@ -1011,669 +1029,46 @@ public class MainActivity extends Activity {
             grid.setSelector(android.R.color.transparent);
             grid.setVerticalScrollBarEnabled(false);
             grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            grid.setScrollingCacheEnabled(false);
             appAdapter = new SimpleModeAdapter(true, textColor, fittedIconDp, cellHeightDp);
             grid.setAdapter(appAdapter);
-            root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
+            appList = grid;
         }
-    }
+        appsPage.addView(appList, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-    private void filterSimpleApps() {
-        visibleApps.clear();
-        simpleEntries.clear();
-        String needle = simpleSearchQuery == null ? "" : simpleSearchQuery.trim().toLowerCase(Locale.ROOT);
-        if (!temporaryHideAll) {
-            java.util.Set<String> addedFolders = new java.util.HashSet<>();
-            for (ResolveInfo app : apps) {
-                String packageName = app.activityInfo.packageName;
-                boolean hidden = prefs.isHidden(packageName);
-                String folder = prefs.folderFor(packageName);
-                if (showingHiddenSimpleApps) {
-                    if (hidden && (needle.isEmpty() || appLabel(app).toLowerCase(Locale.ROOT).contains(needle))) {
-                        visibleApps.add(app);
-                        simpleEntries.add(app);
-                    }
-                    continue;
-                }
-                if (hidden) continue;
-                if (folder.isEmpty()) {
-                    if (needle.isEmpty() || appLabel(app).toLowerCase(Locale.ROOT).contains(needle)) {
-                        visibleApps.add(app);
-                        simpleEntries.add(app);
-                    }
-                } else if (!addedFolders.contains(folder)) {
-                    boolean matches = needle.isEmpty() || folder.toLowerCase(Locale.ROOT).contains(needle);
-                    if (!matches) {
-                        for (String memberPackage : prefs.packagesInFolder(folder)) {
-                            ResolveInfo member = findApp(memberPackage);
-                            if (member != null && !prefs.isHidden(memberPackage)
-                                    && appLabel(member).toLowerCase(Locale.ROOT).contains(needle)) {
-                                matches = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (matches && !visiblePackagesInFolder(folder).isEmpty()) simpleEntries.add(folder);
-                    addedFolders.add(folder);
-                }
-            }
-        }
-        if (appAdapter != null) appAdapter.notifyDataSetChanged();
-    }
+        FrameLayout mainPage = new FrameLayout(this);
+        mainPage.setLayoutParams(pageParams);
+        LinearLayout clockPanel = new LinearLayout(this);
+        clockPanel.setOrientation(LinearLayout.VERTICAL);
+        clockPanel.setGravity(Gravity.CENTER);
+        android.widget.TextClock clock = new android.widget.TextClock(this);
+        clock.setFormat12Hour("h:mm");
+        clock.setFormat24Hour("HH:mm");
+        clock.setTextSize(64);
+        clock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        clock.setTextColor(textColor);
+        TextView date = label(new java.text.SimpleDateFormat("EEEE, d MMMM", Locale.getDefault())
+            .format(new java.util.Date()), 14, false, textColor);
+        date.setGravity(Gravity.CENTER);
+        date.setAlpha(0.78f);
+        clockPanel.addView(clock);
+        clockPanel.addView(date);
+        FrameLayout.LayoutParams clockParams = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
+        mainPage.addView(clockPanel, clockParams);
 
-    private void installSimpleAppGesture(View target, ResolveInfo app) {
-        final float[] down = new float[2];
-        final boolean[] dragging = {false};
-        final boolean[] longPressed = {false};
-        final Runnable[] longPress = new Runnable[1];
-        target.setOnTouchListener((view, event) -> {
-            switch (event.getActionMasked()) {
-                case android.view.MotionEvent.ACTION_DOWN:
-                    down[0] = event.getRawX();
-                    down[1] = event.getRawY();
-                    dragging[0] = false;
-                    longPressed[0] = false;
-                    longPress[0] = () -> {
-                        if (!dragging[0] && view.isAttachedToWindow()) {
-                            longPressed[0] = true;
-                            appOptions(app);
-                        }
-                    };
-                    gestureHandler.postDelayed(longPress[0],
-                        android.view.ViewConfiguration.getLongPressTimeout());
-                    return true;
-                case android.view.MotionEvent.ACTION_MOVE:
-                    float dx = event.getRawX() - down[0];
-                    float dy = event.getRawY() - down[1];
-                    int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
-                    if (!dragging[0] && !longPressed[0] && Math.hypot(dx, dy) > slop) {
-                        dragging[0] = true;
-                        if (longPress[0] != null) gestureHandler.removeCallbacks(longPress[0]);
-                        startAppDrag(view, app);
-                    }
-                    return true;
-                case android.view.MotionEvent.ACTION_UP:
-                    if (longPress[0] != null) gestureHandler.removeCallbacks(longPress[0]);
-                    if (!dragging[0] && !longPressed[0]) launch(app);
-                    return true;
-                case android.view.MotionEvent.ACTION_CANCEL:
-                    if (longPress[0] != null) gestureHandler.removeCallbacks(longPress[0]);
-                    return true;
-            }
-            return true;
-        });
-    }
-
-    private final class SimpleModeAdapter extends BaseAdapter {
-        private final boolean grid;
-        private final int textColor;
-        private final int iconSize;
-        private final int cellHeight;
-        SimpleModeAdapter(boolean grid, int textColor, int iconSize, int cellHeight) {
-            this.grid = grid;
-            this.textColor = textColor;
-            this.iconSize = iconSize;
-            this.cellHeight = cellHeight;
-        }
-        public int getCount() { return simpleEntries.size(); }
-        public Object getItem(int position) { return simpleEntries.get(position); }
-        public long getItemId(int position) {
-            Object item = simpleEntries.get(position);
-            return item instanceof ResolveInfo
-                ? ((ResolveInfo)item).activityInfo.packageName.hashCode() & 0xffffffffL
-                : ("group:" + item).hashCode() & 0xffffffffL;
-        }
-        public boolean hasStableIds() { return true; }
-        public View getView(int position, View recycled, ViewGroup parent) {
-            Object item = simpleEntries.get(position);
-            if (item instanceof String) {
-                View group = folderIconView((String)item, iconSize, textColor);
-                if (grid) group.setLayoutParams(new GridView.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(cellHeight > 0 ? cellHeight : iconSize + 30)));
-                else group.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, dp(Math.max(64, iconSize + 18))));
-                return group;
-            }
-            ResolveInfo app = (ResolveInfo)item;
-            LinearLayout cell;
-            ImageView icon;
-            TextView name;
-            if (recycled instanceof LinearLayout && recycled.getTag() instanceof AppRowHolder) {
-                cell = (LinearLayout)recycled;
-                AppRowHolder holder = (AppRowHolder)cell.getTag();
-                icon = holder.icon;
-                name = holder.name;
-            } else {
-                cell = new LinearLayout(MainActivity.this);
-                cell.setGravity(Gravity.CENTER);
-                cell.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-                cell.setPadding(dp(4), dp(3), dp(4), dp(3));
-                icon = new ImageView(MainActivity.this);
-                cell.addView(icon, new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)));
-                name = label("", 12, false, textColor);
-                name.setGravity(grid ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
-                name.setMaxLines(2);
-                LinearLayout.LayoutParams nameParams = grid
-                    ? new LinearLayout.LayoutParams(-1, -2)
-                    : new LinearLayout.LayoutParams(0, -2, 1f);
-                if (grid) nameParams.topMargin = dp(4); else nameParams.leftMargin = dp(12);
-                cell.addView(name, nameParams);
-                cell.setTag(new AppRowHolder(icon, name));
-            }
-            cell.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-            icon.setLayoutParams(new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)));
-            bindAppIcon(icon, app, iconSize);
-            name.setText(appLabel(app));
-            if (grid && cellHeight > 0) cell.setLayoutParams(new GridView.LayoutParams(-1, dp(cellHeight)));
-            cell.setOnClickListener(v -> launch(app));
-            cell.setOnLongClickListener(v -> {
-                appOptions(app);
-                return true;
-            });
-
-            return cell;
-        }
-    }
-
-
-    private int darkAccent() { return ACCENT; }
-
-    private java.util.Set<String> homePackages() {
-        return new java.util.HashSet<>(getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
-            .getStringSet("home_apps", new java.util.HashSet<>()));
-    }
-
-    private java.util.List<String> orderedHomePackages() {
-        java.util.Set<String> pinned = homePackages();
-        java.util.Set<String> eligible = new java.util.HashSet<>();
-        for (String packageName : pinned) {
-            if (!prefs.isHidden(packageName) && prefs.folderFor(packageName).isEmpty() && findApp(packageName) != null)
-                eligible.add(packageName);
-        }
-        java.util.List<String> ordered = new java.util.ArrayList<>();
-        String saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getString("home_app_order", "");
-        if (!saved.isEmpty()) for (String packageName : saved.split("\n"))
-            if (eligible.contains(packageName) && !ordered.contains(packageName)) ordered.add(packageName);
-        java.util.List<String> missing = new java.util.ArrayList<>(eligible);
-        missing.removeAll(ordered);
-        java.util.Collections.sort(missing, (a, b) -> {
-            ResolveInfo left = findApp(a), right = findApp(b);
-            String leftName = left == null ? a : appLabel(left);
-            String rightName = right == null ? b : appLabel(right);
-            return leftName.compareToIgnoreCase(rightName);
-        });
-        ordered.addAll(missing);
-        return ordered;
-    }
-
-    private int homePageFor(String packageName) {
-        return Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
-            getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
-                .getInt("home_page_" + packageName, 0)));
-    }
-
-    private int homePageCount() {
-        return Math.max(1, Math.min(WorkspaceLayout.MAX_PAGES,
-            getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
-                .getInt("home_page_count", 1)));
-    }
-
-    private void addPackageToHomeAtPage(String packageName, int page) {
-        if (findApp(packageName) == null) return;
-        java.util.Set<String> pinned = homePackages();
-        java.util.List<String> order = orderedHomePackages();
-        int requestedPage = Math.max(0, Math.min(24, page));
-        pinned.add(packageName);
-        order.remove(packageName);
-
-        // A workspace page has 20 visible shortcut slots (4 columns x 5 rows).
-        // Find a page with room rather than persisting an invisible 21st shortcut.
-        int safePage = WorkspaceLayout.findAvailablePage(
-            pinned, packageName, requestedPage, this::homePageFor);
-        if (safePage < 0) {
-            showMessage("All workspace pages are full. Remove a shortcut before adding another app.");
-            return;
-        }
-
-        int insert = WorkspaceLayout.insertionIndex(order, safePage, this::homePageFor);
-        order.add(insert, packageName);
-        boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
-            .putStringSet("home_apps", new java.util.HashSet<>(pinned))
-            .putString("home_app_order", android.text.TextUtils.join("\n", order))
-            .putInt("home_page_" + packageName, safePage)
-            .putInt("home_page_count", Math.max(homePageCount(), safePage + 1))
-            .putInt("home_current_page", safePage).commit();
-        if (!saved) {
-            showMessage("Could not save the workspace shortcut.");
-            return;
-        }
-        render();
-    }
-
-    private void moveHomePackageToPage(String packageName, int page) {
-        if (!homePackages().contains(packageName)) {
-            addPackageToHomeAtPage(packageName, page);
-            return;
-        }
-        int safePage = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, page));
-        if (!WorkspaceLayout.hasCapacity(homePackages(), packageName, safePage, this::homePageFor)) {
-            showMessage("That workspace page is full. Move or remove a shortcut first.");
-            return;
-        }
-        boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
-            .putInt("home_page_" + packageName, safePage)
-            .putInt("home_page_count", Math.max(homePageCount(), safePage + 1))
-            .putInt("home_current_page", safePage).commit();
-        if (saved) render(); else showMessage("Could not save the workspace page.");
-    }
-
-    private boolean saveHomePackageOrder(java.util.List<String> order) {
-        return getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
-            .putString("home_app_order", android.text.TextUtils.join("\n", order)).commit();
-    }
-
-    private void moveHomePackage(String packageName, int delta) {
-        java.util.List<String> order = orderedHomePackages();
-        int from = order.indexOf(packageName);
-        int to = from + delta;
-        if (from < 0 || to < 0 || to >= order.size()) return;
-        java.util.Collections.swap(order, from, to);
-        if (!saveHomePackageOrder(order)) {
-            showMessage("Could not save the new app order.");
-            return;
-        }
-        render();
-    }
-    private void reorderHomePackage(String sourcePackage, String targetPackage) {
-        if (sourcePackage == null || targetPackage == null || sourcePackage.equals(targetPackage)) return;
-        java.util.List<String> order = orderedHomePackages();
-        int source = order.indexOf(sourcePackage);
-        int target = order.indexOf(targetPackage);
-        if (source < 0 || target < 0) return;
-        order.remove(source);
-        target = order.indexOf(targetPackage);
-        order.add(target, sourcePackage);
-        if (!saveHomePackageOrder(order)) {
-            showMessage("Could not save the new app order.");
-            return;
-        }
-        render();
-    }
-
-    private boolean saveWorkspaceState(java.util.Set<String> pinned, java.util.List<String> order) {
-        return getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
-            .putStringSet("home_apps", new java.util.HashSet<>(pinned))
-            .putString("home_app_order", android.text.TextUtils.join("\n", order))
-            .commit();
-    }
-
-    private void addPackageToHome(String packageName) {
-        addPackageToHomeAtPage(packageName, Math.max(0, homePageCount() - 1));
-    }
-
-    private void removePackageFromHome(String packageName) {
-        java.util.Set<String> pinned = homePackages();
-        java.util.List<String> order = orderedHomePackages();
-        boolean changed = pinned.remove(packageName) | order.remove(packageName);
-        if (!changed) return;
-        if (!saveWorkspaceState(pinned, order)) {
-            showMessage("Could not remove the workspace shortcut.");
-            return;
-        }
-        render();
-    }
-
-    private void moveHomePackageToSlot(String packageName, int page, int slot) {
-        if (findApp(packageName) == null) return;
-        int safePage = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, page));
-        int safeSlot = Math.max(0, Math.min(WorkspaceLayout.PAGE_CAPACITY - 1, slot));
-        android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
-        java.util.Set<String> pinned = homePackages();
-        java.util.List<String> order = orderedHomePackages();
-        boolean isNew = pinned.add(packageName);
-        if (!WorkspaceLayout.hasCapacity(pinned, packageName, safePage, this::homePageFor)) {
-            showMessage("That workspace page is full. Move or remove a shortcut first.");
-            return;
-        }
-        if (isNew) order.add(packageName);
-        android.content.SharedPreferences.Editor edit = store.edit()
-            .putStringSet("home_apps", new java.util.HashSet<>(pinned))
-            .putString("home_app_order", android.text.TextUtils.join("\n", order))
-            .putInt("home_page_" + packageName, safePage)
-            .putInt("home_slot_" + packageName, safeSlot)
-            .putInt("home_page_count", Math.max(homePageCount(), safePage + 1))
-            .putInt("home_current_page", safePage);
-        for (String other : pinned) {
-            if (!other.equals(packageName) && homePageFor(other) == safePage
-                    && store.getInt("home_slot_" + other, -1) == safeSlot) {
-                edit.putInt("home_slot_" + other, -1);
-            }
-        }
-        if (!edit.commit()) {
-            showMessage("Could not save the workspace position.");
-            return;
-        }
-        render();
-    }
-
-    private void renderWorkspacePages(FrameLayout host, int textColor) {
-        java.util.List<ResolveInfo> pinned = new ArrayList<>();
-        for (String packageName : orderedHomePackages()) {
-            ResolveInfo app = findApp(packageName);
-            if (app != null) pinned.add(app);
-        }
-        HorizontalScrollView pager = new HorizontalScrollView(this);
-        pager.setHorizontalScrollBarEnabled(false);
-        pager.setFillViewport(false);
         LinearLayout pages = new LinearLayout(this);
         pages.setOrientation(LinearLayout.HORIZONTAL);
-        int pageWidth = getResources().getDisplayMetrics().widthPixels - dp(36);
-        // Start with one empty workspace page and grow it as apps are dropped.
-        int pageCount = homePageCount();
-        for (ResolveInfo app : pinned) pageCount = Math.max(pageCount, homePageFor(app.activityInfo.packageName) + 1);
-        for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
-            final int targetPage = pageIndex;
-            LinearLayout page = new LinearLayout(this);
-            page.setOrientation(LinearLayout.VERTICAL);
-            page.setPadding(dp(4), dp(8), dp(4), dp(64));
-            ResolveInfo[] slotApps = new ResolveInfo[20];
-            java.util.List<ResolveInfo> pageApps = new java.util.ArrayList<>();
-            for (ResolveInfo candidate : pinned)
-                if (homePageFor(candidate.activityInfo.packageName) == pageIndex) pageApps.add(candidate);
-            java.util.Collections.sort(pageApps, (left, right) -> {
-                int leftSlot = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
-                    .getInt("home_slot_" + left.activityInfo.packageName, -1);
-                int rightSlot = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
-                    .getInt("home_slot_" + right.activityInfo.packageName, -1);
-                if (leftSlot >= 0 && rightSlot >= 0 && leftSlot != rightSlot) return Integer.compare(leftSlot, rightSlot);
-                if (leftSlot >= 0) return -1;
-                if (rightSlot >= 0) return 1;
-                return orderedHomePackages().indexOf(left.activityInfo.packageName)
-                    - orderedHomePackages().indexOf(right.activityInfo.packageName);
-            });
-            for (int index = 0; index < pageApps.size(); index++) {
-                ResolveInfo candidate = pageApps.get(index);
-                int requestedSlot = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
-                    .getInt("home_slot_" + candidate.activityInfo.packageName, -1);
-                int slot = requestedSlot >= 0 && requestedSlot < 20 && slotApps[requestedSlot] == null
-                    ? requestedSlot : index;
-                while (slot < 20 && slotApps[slot] != null) slot++;
-                if (slot < 20) slotApps[slot] = candidate;
-            }
-            for (int slot = 0; slot < 20; slot++) {
-                final int targetSlot = slot;
-                ResolveInfo app = slotApps[slot];
-                LinearLayout cell = new LinearLayout(this);
-                cell.setGravity(Gravity.CENTER);
-                cell.setOrientation(LinearLayout.VERTICAL);
-                cell.setPadding(dp(3), dp(6), dp(3), dp(6));
-                if (app == null) {
-                    cell.setOnClickListener(v -> showWorkspaceOptions());
-                    cell.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
-                }
-                if (app != null) {
-                    ImageView shortcutIcon = appIcon(app, prefs.iconSizeDp());
-                    attachAppDragGesture(shortcutIcon, app);
-                    cell.addView(shortcutIcon);
-                    TextView title = label(appLabel(app), 11, false, textColor);
-                    title.setGravity(Gravity.CENTER);
-                    title.setMaxLines(2);
-                    cell.addView(title, new LinearLayout.LayoutParams(-1, -2));
-                    cell.setOnClickListener(v -> {
-                launch(app);
-            });
-                    cell.setOnLongClickListener(v -> {
-                        new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager()))
-                            .setItems(new String[]{isIndonesian() ? "Buka" : "Open",
-                                isIndonesian() ? "Pindah ke kiri/atas" : "Move earlier",
-                                isIndonesian() ? "Pindah ke kanan/bawah" : "Move later",
-                                isIndonesian() ? "Hapus dari Home" : "Remove from Home",
-                                isIndonesian() ? "Opsi aplikasi" : "App options"}, (dialog, which) -> {
-                                if (which == 0) launch(app);
-                                else if (which == 1) moveHomePackage(app.activityInfo.packageName, -1);
-                                else if (which == 2) moveHomePackage(app.activityInfo.packageName, 1);
-                                else if (which == 3) removePackageFromHome(app.activityInfo.packageName);
-                                else appOptions(app);
-                            }).show();
-                        return true;
-                    });
-                }
-                cell.setOnDragListener((target, event) -> {
-                    if (event.getAction() == android.view.DragEvent.ACTION_DROP
-                            && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
-                        CharSequence value = event.getClipData().getItemAt(0).getText();
-                        if (value != null) moveHomePackageToSlot(value.toString(), targetPage, targetSlot);
-                        return true;
-                    }
-                    return true;
-                });
-                if (slot % 4 == 0) {
-                    LinearLayout row = new LinearLayout(this);
-                    row.setGravity(Gravity.TOP);
-                    page.addView(row, new LinearLayout.LayoutParams(-1, dp(88)));
-                }
-                ((LinearLayout) page.getChildAt(page.getChildCount() - 1)).addView(cell,
-                    new LinearLayout.LayoutParams(0, dp(88), 1f));
-            }
-            if (pageIndex == 0 && !prefs.folderNames().isEmpty()) {
-                LinearLayout folderRow = new LinearLayout(this);
-                folderRow.setGravity(Gravity.CENTER_VERTICAL);
-                for (String folder : new java.util.TreeSet<>(prefs.folderNames())) {
-                    if (visiblePackagesInFolder(folder).isEmpty()) continue;
-                    LinearLayout.LayoutParams folderLp = new LinearLayout.LayoutParams(dp(76), dp(92));
-                    folderLp.rightMargin = dp(6);
-                    folderRow.addView(folderIconView(folder, 52, textColor), folderLp);
-                }
-                page.addView(folderRow, new LinearLayout.LayoutParams(-1, dp(96)));
-            }
-            page.setOnClickListener(v -> showWorkspaceOptions());
-            page.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
-            page.setOnDragListener((target, event) -> {
-                if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
-                        && event.getClipData().getItemCount() > 0) {
-                    CharSequence value = event.getClipData().getItemAt(0).getText();
-                    if (value != null) moveHomePackageToSlot(value.toString(), targetPage, 19);
-                    return true;
-                }
-                return true;
-            });
-            pages.addView(page, new LinearLayout.LayoutParams(pageWidth, -1));
-        }
-        requestLandscapeWallpaper(pages);
-        pager.addView(pages);
-        int currentPage = Math.max(0, Math.min(pageCount - 1,
-            getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getInt("home_current_page", 0)));
-        pager.post(() -> pager.scrollTo(currentPage * pageWidth, 0));
-        final float[] swipeStart = new float[1];
-        final boolean[] drawerOpened = {false};
-        pager.setOnTouchListener((view, event) -> {
-            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
-                swipeStart[0] = event.getY();
-                drawerOpened[0] = false;
-            } else if (event.getAction() == android.view.MotionEvent.ACTION_MOVE
-                    && !drawerOpened[0] && swipeStart[0] - event.getY() > dp(24)) {
-                drawerOpened[0] = true;
-                showAppDrawer(textColor);
-            } else if (event.getAction() == android.view.MotionEvent.ACTION_UP
-                    && !drawerOpened[0] && swipeStart[0] - event.getY() > dp(24)) {
-                drawerOpened[0] = true;
-                showAppDrawer(textColor);
-            }
-            return false;
-        });
-        FrameLayout.LayoutParams pagerParams = new FrameLayout.LayoutParams(-1, -1);
-        pagerParams.bottomMargin = dp(58);
-        host.addView(pager, pagerParams);
-    }
-
-    private void showWorkspaceOptions() {
-        int surface = prefs.isDark() ? Color.rgb(34, 30, 27) : Color.rgb(250, 248, 245);
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(40, 34, 29);
-        int muted = prefs.isDark() ? Color.rgb(190, 177, 164) : Color.rgb(105, 91, 78);
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(18), dp(16), dp(18), dp(16));
-        GradientDrawable outline = round(surface, 22);
-        outline.setStroke(dp(1), ACCENT);
-        panel.setBackground(outline);
-        TextView title = label(isIndonesian() ? "Home" : "Home", 18, true, ACCENT);
-        title.setPadding(0, 0, 0, dp(10));
-        panel.addView(title);
-        addWorkspaceAction(panel, isIndonesian() ? "Freezer" : "Freezer", ink, muted, this::showFreezerLimits);
-        addWorkspaceAction(panel, isIndonesian() ? "Tambah widget" : "Add widget", ink, muted, this::pickAndroidWidget);
-        addWorkspaceAction(panel, isIndonesian() ? "Wallpaper Home" : "Home wallpaper", ink, muted, () -> chooseWorkspaceWallpaper(false));
-        addWorkspaceAction(panel, isIndonesian() ? "Wallpaper Lock Screen" : "Lock screen wallpaper", ink, muted, () -> chooseWorkspaceWallpaper(true));
-        AlertDialog dialog = new AlertDialog.Builder(this).setView(panel).create();
-        dialog.setOnShowListener(d -> {
-            if (dialog.getWindow() != null) {
-                dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-                dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(420)),
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-                dialog.getWindow().setGravity(Gravity.BOTTOM);
-            }
-        });
-        dialog.show();
-    }
-
-    private void addWorkspaceAction(LinearLayout parent, String title, int ink, int muted, Runnable action) {
-        TextView item = label(title, 15, true, ink);
-        item.setGravity(Gravity.CENTER_VERTICAL);
-        item.setPadding(dp(14), dp(13), dp(14), dp(13));
-        GradientDrawable border = round(prefs.isDark() ? Color.rgb(43, 38, 34) : Color.WHITE, 14);
-        border.setStroke(dp(1), ACCENT);
-        item.setBackground(border);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(6);
-        parent.addView(item, lp);
-        item.setOnClickListener(v -> {
-            action.run();
-        });
-    }
-
-    private void handleSelectedWallpaper(android.net.Uri selectedUri, int grantedFlags,
-            boolean landscape, boolean lockScreen) {
-        final boolean fromSettings = wallpaperPickerFromSettings;
-        final AlertDialog loading = new AlertDialog.Builder(this)
-            .setTitle(isIndonesian() ? "Menyiapkan wallpaper..." : "Preparing wallpaper...")
-            .setView(new android.widget.ProgressBar(this))
-            .setCancelable(false).create();
-        loading.show();
-        wallpaperExecutor.execute(() -> {
-            android.net.Uri preparedUri = selectedUri;
-            Exception failure = null;
-            try {
-                if (grantedFlags == 0) throw new SecurityException("The selected image did not grant read access.");
-                if (landscape) {
-                    if (!isLandscapeWallpaperUri(selectedUri))
-                        throw new java.io.IOException(isIndonesian()
-                            ? "Pilih gambar landscape dengan lebar lebih besar dari tinggi."
-                            : "Choose a landscape image whose width is greater than its height.");
-                    preparedUri = ensurePersistentWallpaperUri(selectedUri, grantedFlags);
-                    prefs.setLandscapeWallpaperUri(preparedUri.toString());
-                } else if (lockScreen) {
-                    if (Build.VERSION.SDK_INT < 24)
-                        throw new UnsupportedOperationException("Lock-screen wallpaper requires Android 7.0 or newer.");
-                    try (java.io.InputStream input = getContentResolver().openInputStream(selectedUri)) {
-                        if (input == null) throw new java.io.IOException("The selected image cannot be opened.");
-                        android.app.WallpaperManager.getInstance(MainActivity.this)
-                            .setStream(input, null, true, android.app.WallpaperManager.FLAG_LOCK);
-                    }
-                } else {
-                    preparedUri = ensurePersistentWallpaperUri(selectedUri, grantedFlags);
-                }
-            } catch (Exception error) {
-                failure = error;
-            }
-            final android.net.Uri readyUri = preparedUri;
-            final Exception result = failure;
-            gestureHandler.post(() -> {
-                if (loading.isShowing()) loading.dismiss();
-                if (isFinishing()) return;
-                if (result != null) {
-                    android.util.Log.w("QRierrM", "Could not prepare selected wallpaper.", result);
-                    showMessage("Could not apply wallpaper: " + result.getMessage());
-                    return;
-                }
-                if (landscape) {
-                    render();
-                    showWallpaperSettings();
-                    showMessage(isIndonesian()
-                        ? "Wallpaper landscape disimpan untuk halaman Home Complete Mode."
-                        : "Landscape wallpaper saved for Complete Mode home pages.");
-                } else if (lockScreen) {
-                    showMessage(isIndonesian() ? "Wallpaper Lock Screen diperbarui." : "Lock screen wallpaper updated.");
-                    if (fromSettings) showWallpaperSettings();
-                } else {
-                    showWallpaperPositionPicker(readyUri);
-                }
-            });
-        });
-    }
-
-    private android.net.Uri ensurePersistentWallpaperUri(android.net.Uri uri, int grantedFlags) throws java.io.IOException {
-        try {
-            getContentResolver().takePersistableUriPermission(uri, grantedFlags);
-            return uri;
-        } catch (SecurityException | IllegalArgumentException ignored) {
-            // Older Gallery providers grant temporary access only; copy the image into app-private storage.
-        }
-        File directory = new File(getFilesDir(), "wallpapers");
-        if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Could not create wallpaper storage.");
-        String extension = ".img";
-        String mime = getContentResolver().getType(uri);
-        if ("image/png".equals(mime)) extension = ".png";
-        else if ("image/jpeg".equals(mime)) extension = ".jpg";
-        else if ("image/webp".equals(mime)) extension = ".webp";
-        else if ("image/svg+xml".equals(mime)) extension = ".svg";
-        File destination = new File(directory, "wallpaper-" + System.currentTimeMillis() + extension);
-        try (java.io.InputStream input = getContentResolver().openInputStream(uri);
-             java.io.OutputStream output = new java.io.FileOutputStream(destination)) {
-            if (input == null) throw new java.io.IOException("Could not read the selected wallpaper.");
-            byte[] buffer = new byte[32 * 1024];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-        } catch (Exception error) {
-            destination.delete();
-            if (error instanceof java.io.IOException) throw (java.io.IOException) error;
-            throw new java.io.IOException("Could not save the selected wallpaper.", error);
-        }
-        return android.net.Uri.fromFile(destination);
-    }
-
-    private Intent wallpaperGalleryIntent() {
-        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
-        pick.setType("image/*");
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        return Intent.createChooser(pick, isIndonesian() ? "Pilih dari Galeri" : "Choose from Gallery");
-    }
-
-    private void chooseWorkspaceWallpaper(boolean lockScreen) {
-        preserveSettingsOnNextResume = true;
-        pendingLockWallpaper = lockScreen;
-        pendingLandscapeWallpaper = false;
-        wallpaperPickerFromSettings = showingSettings;
-        Intent pick = wallpaperGalleryIntent();
-        try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
-        catch (Exception e) { preserveSettingsOnNextResume = false; pendingLockWallpaper = false; showMessage("No image picker is available."); }
-    }
-
-    private boolean isLandscapeWallpaperUri(android.net.Uri uri) {
-        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
-        bounds.inJustDecodeBounds = true;
-        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
-            if (input == null) return false;
-            android.graphics.BitmapFactory.decodeStream(input, null, bounds);
-            return bounds.outWidth > bounds.outHeight && bounds.outHeight > 0;
-        } catch (Exception ignored) { return false; }
-    }
-
-    private void chooseLandscapeWallpaper() {
-        preserveSettingsOnNextResume = true;
-        pendingLockWallpaper = false;
-        pendingLandscapeWallpaper = true;
-        wallpaperPickerFromSettings = true;
-        Intent pick = wallpaperGalleryIntent();
-        try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
-        catch (Exception e) { preserveSettingsOnNextResume = false; pendingLandscapeWallpaper = false; showMessage("No image picker is available."); }
+        pages.addView(appsPage, pageParams);
+        pages.addView(mainPage, pageParams);
+        HorizontalScrollView pager = new HorizontalScrollView(this);
+        pager.setHorizontalScrollBarEnabled(false);
+        pager.setVerticalScrollBarEnabled(false);
+        pager.setFillViewport(false);
+        pager.setSmoothScrollingEnabled(true);
+        pager.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        pager.addView(pages, new HorizontalScrollView.LayoutParams(pageWidth * 2, -1));
+        root.addView(pager, new LinearLayout.LayoutParams(-1, 0, 1f));
+        pager.post(() -> pager.scrollTo(pageWidth, 0));
     }
 
     private void renderFull(int textColor, int pageColor) {
@@ -1818,6 +1213,7 @@ public class MainActivity extends Activity {
         searchIcon.setGravity(Gravity.CENTER);
         searchRow.addView(searchIcon, new LinearLayout.LayoutParams(dp(34), dp(38)));
         EditText search = new EditText(this);
+        searchField = search;
         search.setSingleLine(true);
         search.setTextSize(14);
         search.setTextColor(textColor);
