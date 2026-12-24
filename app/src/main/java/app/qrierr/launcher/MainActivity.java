@@ -5294,6 +5294,8 @@ public class MainActivity extends Activity {
 
     private void syncMediaStoreThemesAsync() {
         if (Build.VERSION.SDK_INT < 29 || themeSyncInProgress) return;
+        final String selectedVolume = selectedMediaStoreVolumeName();
+        if (selectedVolume == null) return;
         themeSyncInProgress = true;
         try {
             themeExecutor.execute(() -> {
@@ -5304,47 +5306,43 @@ public class MainActivity extends Activity {
                         throw new java.io.IOException("Cannot create local theme library.");
                     android.content.SharedPreferences synced =
                         getSharedPreferences("qrierr_theme_sync", MODE_PRIVATE);
-                    java.util.Set<String> volumes = android.provider.MediaStore.getExternalVolumeNames(this);
-                    for (String volumeName : volumes) {
-                        android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(volumeName);
-                        String selection = android.provider.MediaStore.MediaColumns.RELATIVE_PATH + "=? AND "
-                            + android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?";
-                        try (android.database.Cursor cursor = getContentResolver().query(collection,
-                                new String[]{android.provider.MediaStore.MediaColumns._ID,
-                                    android.provider.MediaStore.MediaColumns.DISPLAY_NAME},
-                                selection, new String[]{"QRierr Documents/QRierrM/Themes/", "%.qrierrm.theme"},
-                                android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " COLLATE NOCASE ASC")) {
-                            if (cursor == null) continue;
-                            while (cursor.moveToNext()) {
-                                long id = cursor.getLong(0);
-                                String name = cursor.getString(1);
-                                android.net.Uri uri = android.content.ContentUris.withAppendedId(collection, id);
-                                String key = "uri_" + Integer.toHexString(uri.toString().hashCode());
-                                if (synced.getBoolean(key, false)) continue;
-                                File temporary = new File(getCacheDir(), "theme-media-sync-" + System.nanoTime());
-                                try {
-                                    long total = 0;
-                                    try (java.io.InputStream input = getContentResolver().openInputStream(uri);
-                                         java.io.OutputStream output = new java.io.FileOutputStream(temporary)) {
-                                        if (input == null) throw new java.io.IOException("Cannot read theme archive.");
-                                        byte[] buffer = new byte[8192]; int count;
-                                        while ((count = input.read(buffer)) != -1) {
-                                            total += count;
-                                            if (total > 20L * 1024L * 1024L)
-                                                throw new java.io.IOException("Theme archive exceeds 20 MB.");
-                                            output.write(buffer, 0, count);
-                                        }
+                    android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(selectedVolume);
+                    String selection = android.provider.MediaStore.MediaColumns.RELATIVE_PATH + "=? AND "
+                        + android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?";
+                    try (android.database.Cursor cursor = getContentResolver().query(collection,
+                            new String[]{android.provider.MediaStore.MediaColumns._ID,
+                                android.provider.MediaStore.MediaColumns.DISPLAY_NAME},
+                            selection, new String[]{"QRierr Documents/QRierrM/Themes/", "%.qrierrm.theme"},
+                            android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " COLLATE NOCASE ASC")) {
+                        if (cursor != null) while (cursor.moveToNext()) {
+                            long id = cursor.getLong(0);
+                            String name = cursor.getString(1);
+                            android.net.Uri uri = android.content.ContentUris.withAppendedId(collection, id);
+                            String key = "uri_" + Integer.toHexString(uri.toString().hashCode());
+                            if (synced.getBoolean(key, false)) continue;
+                            File temporary = new File(getCacheDir(), "theme-media-sync-" + System.nanoTime());
+                            try {
+                                long total = 0;
+                                try (java.io.InputStream input = getContentResolver().openInputStream(uri);
+                                     java.io.OutputStream output = new java.io.FileOutputStream(temporary)) {
+                                    if (input == null) throw new java.io.IOException("Cannot read theme archive.");
+                                    byte[] buffer = new byte[8192]; int count;
+                                    while ((count = input.read(buffer)) != -1) {
+                                        total += count;
+                                        if (total > 20L * 1024L * 1024L)
+                                            throw new java.io.IOException("Theme archive exceeds 20 MB.");
+                                        output.write(buffer, 0, count);
                                     }
-                                    String localId = "MediaStore-" + Integer.toHexString(uri.toString().hashCode());
-                                    File destination = new File(library, localId);
-                                    if (!destination.isDirectory()) ThemeArchive.importTheme(temporary, destination);
-                                    synced.edit().putBoolean(key, true).apply();
-                                    importedAny = true;
-                                } catch (Exception error) {
-                                    android.util.Log.w("QRierrM", "Could not synchronize theme " + name, error);
-                                } finally {
-                                    if (temporary.exists()) temporary.delete();
                                 }
+                                String localId = "MediaStore-" + Integer.toHexString(uri.toString().hashCode());
+                                File destination = new File(library, localId);
+                                if (!destination.isDirectory()) ThemeArchive.importTheme(temporary, destination);
+                                synced.edit().putBoolean(key, true).apply();
+                                importedAny = true;
+                            } catch (Exception error) {
+                                android.util.Log.w("QRierrM", "Could not synchronize theme " + name, error);
+                            } finally {
+                                if (temporary.exists()) temporary.delete();
                             }
                         }
                     }
