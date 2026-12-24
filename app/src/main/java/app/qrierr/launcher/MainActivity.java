@@ -74,10 +74,11 @@ public class MainActivity extends Activity {
     private final List<ResolveInfo> visibleApps = new ArrayList<>();
     private final List<Object> simpleEntries = new ArrayList<>();
     private final java.util.Map<String, String> appLabelCache = new java.util.HashMap<>();
-    private final java.util.Map<String, Drawable.ConstantState> appIconCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private final android.util.LruCache<String, Drawable.ConstantState> appIconCache =
+        new android.util.LruCache<>(128);
     private final java.util.Set<String> pendingAppIconLoads = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
-    private final java.util.Map<String, Drawable.ConstantState> customIconCache =
-        new java.util.concurrent.ConcurrentHashMap<>();
+    private final android.util.LruCache<String, Drawable.ConstantState> customIconCache =
+        new android.util.LruCache<>(48);
     private final java.util.Set<String> pendingCustomIconLoads =
         java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
     private final java.util.concurrent.ExecutorService iconExecutor = java.util.concurrent.Executors.newFixedThreadPool(2, runnable -> {
@@ -2299,7 +2300,6 @@ public class MainActivity extends Activity {
             java.util.Set<String> installedPackages = new java.util.HashSet<>();
             for (ResolveInfo app : apps) installedPackages.add(app.activityInfo.packageName);
             appLabelCache.keySet().retainAll(installedPackages);
-            appIconCache.keySet().retainAll(installedPackages);
             if (!prefs.pruneMissingFolderPackages(installedPackages)) {
                 android.util.Log.w("QRierrM", "Could not persist cleanup of stale folder assignments.");
             }
