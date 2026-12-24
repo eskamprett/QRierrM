@@ -92,6 +92,7 @@ public class MainActivity extends Activity {
     private String settingsSubpage = "";
     private boolean showingAppManager;
     private boolean showingHiddenSimpleApps;
+    private boolean temporarilyHideAllApps;
     private long hiddenControlFirstTap;
     private int hiddenControlTapCount;
     private Runnable hiddenControlTapAction;
@@ -445,7 +446,9 @@ public class MainActivity extends Activity {
             if (resultCode != RESULT_OK || data == null || data.getData() == null) {
                 pendingLockWallpaper = false;
                 pendingLandscapeWallpaper = false;
+                boolean returnToSettings = wallpaperPickerFromSettings;
                 wallpaperPickerFromSettings = false;
+                if (returnToSettings) showWallpaperSettings();
                 return;
             }
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
@@ -722,7 +725,7 @@ public class MainActivity extends Activity {
             String packageName = app.activityInfo.packageName;
             boolean hidden = prefs.isHidden(packageName);
             boolean inFolder = !prefs.folderFor(packageName).isEmpty();
-            boolean eligible = showingHiddenSimpleApps ? hidden : (!hidden && !inFolder);
+            boolean eligible = !temporarilyHideAllApps && (showingHiddenSimpleApps ? !inFolder : (!hidden && !inFolder));
             String name = appLabel(app).toLowerCase(Locale.ROOT);
             if (eligible && (needle.isEmpty() || name.contains(needle))) visibleApps.add(app);
         }
@@ -737,7 +740,7 @@ public class MainActivity extends Activity {
             hiddenControlTapCount = 0;
             hiddenControlTapAction = null;
             if (taps >= 3) {
-                for (ResolveInfo app : apps) prefs.setHidden(app.activityInfo.packageName, true);
+                temporarilyHideAllApps = !temporarilyHideAllApps;
                 showingHiddenSimpleApps = false;
                 if (drawerOverlay != null && screenRoot != null) {
                     screenRoot.removeView(drawerOverlay);
@@ -745,7 +748,9 @@ public class MainActivity extends Activity {
                     drawerSortToggle = null;
                 }
                 render();
-                showMessage(isIndonesian() ? "Semua aplikasi disembunyikan." : "All applications are hidden.");
+                showMessage(temporarilyHideAllApps
+                    ? (isIndonesian() ? "Semua aplikasi disembunyikan sementara." : "All applications are temporarily hidden.")
+                    : (isIndonesian() ? "Semua aplikasi ditampilkan kembali." : "All applications are visible again."));
             } else if (taps == 2) {
                 showingHiddenSimpleApps = !showingHiddenSimpleApps;
                 if (drawerOverlay != null) {
@@ -760,7 +765,7 @@ public class MainActivity extends Activity {
     private java.util.List<String> visiblePackagesInFolder(String folder) {
         java.util.List<String> visible = new java.util.ArrayList<>();
         for (String packageName : prefs.packagesInFolder(folder)) {
-            if (!prefs.isHidden(packageName) && findApp(packageName) != null) visible.add(packageName);
+            if (!temporarilyHideAllApps && !prefs.isHidden(packageName) && findApp(packageName) != null) visible.add(packageName);
         }
         return visible;
     }
@@ -876,8 +881,9 @@ public class MainActivity extends Activity {
         for (ResolveInfo app : apps) {
             boolean hiddenApp = prefs.isHidden(app.activityInfo.packageName);
             boolean inFolder = !prefs.folderFor(app.activityInfo.packageName).isEmpty();
+            if (temporarilyHideAllApps) continue;
             if (showingHiddenSimpleApps) {
-                if (hiddenApp) visibleApps.add(app);
+                if (!inFolder) visibleApps.add(app);
                 continue;
             }
             if (!hiddenApp && !inFolder) visibleApps.add(app);
@@ -931,7 +937,7 @@ public class MainActivity extends Activity {
         java.util.Set<String> pinned = homePackages();
         java.util.Set<String> eligible = new java.util.HashSet<>();
         for (String packageName : pinned) {
-            if (!prefs.isHidden(packageName) && prefs.folderFor(packageName).isEmpty() && findApp(packageName) != null)
+            if (!temporarilyHideAllApps && !prefs.isHidden(packageName) && prefs.folderFor(packageName).isEmpty() && findApp(packageName) != null)
                 eligible.add(packageName);
         }
         java.util.List<String> ordered = new java.util.ArrayList<>();
@@ -1658,7 +1664,7 @@ public class MainActivity extends Activity {
             }
         }
         sortApps();
-        for (ResolveInfo app : apps) if (!prefs.isHidden(app.activityInfo.packageName) && prefs.folderFor(app.activityInfo.packageName).isEmpty()) visibleApps.add(app);
+        for (ResolveInfo app : apps) if (!temporarilyHideAllApps && !prefs.isHidden(app.activityInfo.packageName) && prefs.folderFor(app.activityInfo.packageName).isEmpty()) visibleApps.add(app);
         appAdapter = null;
         simplePanel = null;
     }
@@ -3159,7 +3165,7 @@ public class MainActivity extends Activity {
         if (names.isEmpty()) dock.setMinimumHeight(dp(56));
 
         for (String packageName : names) {
-            if (prefs.isHidden(packageName) || !prefs.folderFor(packageName).isEmpty()) continue;
+            if (temporarilyHideAllApps || prefs.isHidden(packageName) || !prefs.folderFor(packageName).isEmpty()) continue;
             ResolveInfo app = findApp(packageName);
             if (app == null) continue;
             ImageView icon = appIcon(app, Math.min(prefs.iconSizeDp(), 56));
@@ -3239,7 +3245,7 @@ public class MainActivity extends Activity {
     }
 
     private void addToDock(String packageName) {
-        if (findApp(packageName) == null || prefs.isHidden(packageName)
+        if (temporarilyHideAllApps || findApp(packageName) == null || prefs.isHidden(packageName)
                 || !prefs.folderFor(packageName).isEmpty()) return;
         java.util.List<String> order = orderedDockApps();
         if (order.contains(packageName)) return;
