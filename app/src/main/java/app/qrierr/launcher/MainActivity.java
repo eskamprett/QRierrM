@@ -3760,13 +3760,14 @@ public class MainActivity extends Activity {
     }
 
     private void showWallpaperPreviewDialog(boolean lockScreen) {
+        int previewBackground = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
         ImageView image = new ImageView(this);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        image.setBackgroundColor(Color.BLACK);
+        image.setBackgroundColor(previewBackground);
         image.setAdjustViewBounds(true);
         bindWallpaperPreview(image, lockScreen);
         FrameLayout previewFrame = new FrameLayout(this);
-        previewFrame.setBackgroundColor(Color.BLACK);
+        previewFrame.setBackgroundColor(previewBackground);
         previewFrame.addView(image, new FrameLayout.LayoutParams(-1, -1));
         if (!lockScreen) {
             View shade = new View(this);
@@ -3784,7 +3785,7 @@ public class MainActivity extends Activity {
         dialog.show();
         animateDialogEntrance(dialog);
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(previewBackground));
             dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440)),
                 (int)(getResources().getDisplayMetrics().heightPixels * 0.72f));
         }
