@@ -5944,9 +5944,8 @@ public class MainActivity extends Activity {
         if (pendingThemeExport == null || !pendingThemeExport.isFile()) return;
         if (Build.VERSION.SDK_INT < 29) {
             if (getDocumentsTreeUri() != null) savePendingThemeToDocuments();
-            else showMessage(isIndonesian()
-                ? "Pilih Storage Location terlebih dahulu sebelum menyimpan tema."
-                : "Choose Storage Location before saving a theme.");
+            else requestDocumentsRootForStorage("sd".equals(getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+                .getString("backup_storage", "internal")) ? selectedRemovableStorageUuid() : null);
             return;
         }
         String volumeName = selectedMediaStoreVolumeName();
@@ -6201,12 +6200,7 @@ public class MainActivity extends Activity {
         }
         if (Build.VERSION.SDK_INT >= 29) saveSettingsBackupToMediaStore();
         else if (savedTree != null) saveSettingsBackupToDocuments();
-        else {
-            pendingSettingsBackup = false;
-            showMessage(isIndonesian()
-                ? "Pilih Storage Location terlebih dahulu sebelum mengekspor backup."
-                : "Choose Storage Location before exporting a backup.");
-        }
+        else requestDocumentsRootForStorage(null);
     }
 
     private String selectedRemovableStorageUuid() {
