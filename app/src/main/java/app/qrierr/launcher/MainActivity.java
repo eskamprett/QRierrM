@@ -2817,6 +2817,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT);
             folderDialog.getWindow().setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         }
+        if (anchor != null) positionDialogBesideAnchor(folderDialog, anchor);
     }
 
 
@@ -3451,17 +3452,24 @@ public class MainActivity extends Activity {
                 dimLabel.setText("Dim wallpaper: " + value + "%");
                 prefs.setWallpaperDimOpacity(value);
                 int solid = prefs.wallpaperSolidColor();
-                if (solid != Color.TRANSPARENT) {
-                    homePreview.setImageDrawable(null);
-                    homePreview.setBackgroundColor(dimWallpaperColor(solid, value));
-                } else {
-                    if (value > 0) homePreview.setColorFilter(Color.argb(value * 255 / 100, 0, 0, 0),
-                        android.graphics.PorterDuff.Mode.SRC_ATOP);
-                    else homePreview.clearColorFilter();
+                try {
+                    if (solid != Color.TRANSPARENT) {
+                        homePreview.setImageDrawable(null);
+                        homePreview.setBackgroundColor(dimWallpaperColor(solid, value));
+                    } else {
+                        if (value > 0) homePreview.setColorFilter(Color.argb(value * 255 / 100, 0, 0, 0),
+                            android.graphics.PorterDuff.Mode.SRC_ATOP);
+                        else homePreview.clearColorFilter();
+                    }
+                    homePreview.invalidate();
+                } catch (RuntimeException previewError) {
+                    android.util.Log.w("QRierrM", "Wallpaper dim preview update failed.", previewError);
                 }
             }
             public void onStartTrackingTouch(SeekBar bar) {}
-            public void onStopTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {
+                prefs.setWallpaperDimOpacity(bar.getProgress());
+            }
         });
         wallpaperContent.addView(dim);
 
@@ -5086,7 +5094,7 @@ public class MainActivity extends Activity {
             .putInt("search_surface_opacity", 79)
             .putString("ui_color", "#A47449")
             .putInt("ui_background_color", 0xFF070707)
-            .putInt("ui_background_opacity", 79)
+            .putInt("ui_background_opacity", 50)
             .putBoolean("group_stack_style", false)
             .putBoolean("icon_border_enabled", false)
             .putString("icon_border_color", "#A47449")
@@ -7091,6 +7099,36 @@ public class MainActivity extends Activity {
             case "hi": return "हिन्दी";
             default: return "English";
         }
+    }
+
+    private void appOptions(ResolveInfo app, View anchor) {
+        appOptions(app);
+        if (anchor != null && appOptionsDialog != null) positionDialogBesideAnchor(appOptionsDialog, anchor);
+    }
+
+    private void positionDialogBesideAnchor(AlertDialog dialog, View anchor) {
+        if (dialog == null || anchor == null) return;
+        anchor.post(() -> {
+            if (dialog.getWindow() == null || !dialog.isShowing()) return;
+            int[] location = new int[2];
+            anchor.getLocationOnScreen(location);
+            android.view.Window window = dialog.getWindow();
+            int panelWidth = window.getDecorView().getWidth();
+            int panelHeight = window.getDecorView().getHeight();
+            if (panelWidth <= 0 || panelHeight <= 0) return;
+            int screenWidth = getResources().getDisplayMetrics().widthPixels;
+            int screenHeight = getResources().getDisplayMetrics().heightPixels;
+            int x = location[0] + anchor.getWidth() + dp(6);
+            if (x + panelWidth > screenWidth) x = location[0] - panelWidth - dp(6);
+            x = Math.max(dp(8), Math.min(screenWidth - panelWidth - dp(8), x));
+            int y = location[1] + anchor.getHeight() / 2 - panelHeight / 2;
+            y = Math.max(dp(24), Math.min(screenHeight - panelHeight - dp(24), y));
+            window.setGravity(Gravity.TOP | Gravity.LEFT);
+            android.view.WindowManager.LayoutParams attributes = window.getAttributes();
+            attributes.x = x;
+            attributes.y = y;
+            window.setAttributes(attributes);
+        });
     }
 
     private void appOptions(ResolveInfo app) {
