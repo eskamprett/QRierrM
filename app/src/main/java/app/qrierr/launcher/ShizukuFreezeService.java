@@ -41,7 +41,7 @@ public final class ShizukuFreezeService extends Binder {
                 try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
                     String line;
                     while ((line = reader.readLine()) != null) {
-                        if (response.length() < 4000) response.append(line).append('\\n');
+                        if (response.length() < 4000) response.append(line).append('\n');
                     }
                 }
                 result = process.waitFor();
