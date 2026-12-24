@@ -313,8 +313,16 @@ public final class CommandTerminalActivity extends Activity {
         append("\n" + workingDirectory.getAbsolutePath() + " $ " + command + "\n");
         if ("clear".equals(command)) { output.setText(""); promptAgain(); return; }
         if ("exit".equals(command)) { finish(); return; }
+        if ("freezer".equals(command) || "freeze".equals(command)) {
+            Intent openFreezer = new Intent(this, MainActivity.class);
+            openFreezer.putExtra("open_freezer", true);
+            openFreezer.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(openFreezer);
+            finish();
+            return;
+        }
         if ("help".equals(command)) {
-            append("Built-ins: help, clear, pwd, cd [path], history, exit\n");
+            append("Built-ins: help, clear, pwd, cd [path], history, freezer, exit\n");
             append("Other commands run through /system/bin/sh with QRierrM app permissions.\n");
             append("This is not a Linux distro: no apt/pkg, no root, and no automatic ADB privileges.\n");
             promptAgain();
