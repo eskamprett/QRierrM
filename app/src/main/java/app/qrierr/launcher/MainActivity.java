@@ -1035,7 +1035,8 @@ public class MainActivity extends Activity {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                     && event.getClipData().getItemCount() > 0) {
                 CharSequence value = event.getClipData().getItemAt(0).getText();
-                if (value != null && assignPackagesToFolder(folder, value.toString())) render();
+                if (value != null && assignPackagesToFolder(folder, value.toString()))
+                refreshVisibleAppsWithoutFlicker();
                 return true;
             }
             return true;
@@ -7331,7 +7332,7 @@ public class MainActivity extends Activity {
         String[] descriptions = isIndonesian()
             ? new String[]{
                 "Simple Mode: ketik nama aplikasi di kolom Search di bagian atas. Hasil langsung disaring; hapus teks untuk melihat seluruh aplikasi.",
-                "Ketuk ikon Hide dua kali dengan cepat untuk menampilkan aplikasi yang disembunyikan. Ketuk dua kali lagi untuk kembali ke daftar normal.",
+                "Ketuk ikon Hide dua kali untuk menampilkan semua aplikasi sekaligus. Aplikasi yang disembunyikan tetap terlihat dengan ikon dan teks lebih transparan; ketuk dua kali lagi untuk kembali ke daftar normal.",
                 "Ketuk ikon Hide tiga kali dengan cepat untuk menyembunyikan seluruh aplikasi sementara. Ketuk tiga kali lagi untuk memulihkannya; status Hide tiap aplikasi tidak diubah.",
                 "Ketuk roda gigi Settings di pojok kanan bawah tiga kali dengan cepat. App Lock, kunci per aplikasi, dan Settings Lock akan dinonaktifkan tanpa dialog autentikasi.",
                 "Gunakan Sort untuk memilih urutan aplikasi. Tombol View mengganti Grid dan List. Beberapa urutan berdasarkan aktivitas membutuhkan izin Usage Access Android.",
@@ -7351,7 +7352,7 @@ public class MainActivity extends Activity {
             }
             : new String[]{
                 "Simple Mode: type an app name in the Search field at the top. Results filter immediately; clear the text to show all apps.",
-                "Quickly double-tap Hide to reveal hidden apps. Double-tap again to return to the normal application list.",
+                "Double-tap Hide to show all applications together. Hidden apps remain visible with more transparent icons and labels; double-tap again to return to the normal list.",
                 "Quickly triple-tap Hide to temporarily hide all apps. Triple-tap again to restore them without changing each app's permanent hidden state.",
                 "Quickly triple-tap the Settings gear in the bottom-right corner. App Lock, per-app locks, and Settings Lock are disabled without an authentication dialog.",
                 "Use Sort to choose application ordering. View switches between Grid and List. Activity-based sorting may require Android Usage Access permission.",
@@ -8886,7 +8887,7 @@ public class MainActivity extends Activity {
                             String nameValue = uniqueFolderName(appLabel(app));
                             if (!assignPackagesToFolder(nameValue, packageName, app.activityInfo.packageName)) return true;
                         } else if (!assignPackagesToFolder(folder, packageName)) return true;
-                        render();
+                        refreshVisibleAppsWithoutFlicker();
                     }
                     return true;
                 }
