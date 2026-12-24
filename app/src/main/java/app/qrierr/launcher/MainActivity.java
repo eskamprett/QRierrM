@@ -7407,10 +7407,23 @@ public class MainActivity extends Activity {
             if (panelWidth <= 0 || panelHeight <= 0) return;
             int screenWidth = getResources().getDisplayMetrics().widthPixels;
             int screenHeight = getResources().getDisplayMetrics().heightPixels;
-            int x = location[0] + anchor.getWidth() + dp(6);
-            if (x + panelWidth > screenWidth) x = location[0] - panelWidth - dp(6);
-            x = Math.max(dp(8), Math.min(screenWidth - panelWidth - dp(8), x));
-            int y = location[1] + anchor.getHeight() / 2 - panelHeight / 2;
+            int rightX = location[0] + anchor.getWidth() + dp(6);
+            int leftX = location[0] - panelWidth - dp(6);
+            boolean fitsRight = rightX + panelWidth <= screenWidth - dp(8);
+            boolean fitsLeft = leftX >= dp(8);
+            int x;
+            int y;
+            if (fitsRight || fitsLeft) {
+                x = fitsRight ? rightX : leftX;
+                y = location[1] + anchor.getHeight() / 2 - panelHeight / 2;
+            } else {
+                // On narrow screens, place the panel above/below rather than covering the icon.
+                x = location[0] + anchor.getWidth() / 2 - panelWidth / 2;
+                y = location[1] + anchor.getHeight() + dp(6);
+                if (y + panelHeight > screenHeight - dp(16))
+                    y = location[1] - panelHeight - dp(6);
+            }
+            x = Math.max(dp(4), Math.min(screenWidth - panelWidth - dp(4), x));
             y = Math.max(dp(24), Math.min(screenHeight - panelHeight - dp(24), y));
             window.setGravity(Gravity.TOP | Gravity.LEFT);
             android.view.WindowManager.LayoutParams attributes = window.getAttributes();
