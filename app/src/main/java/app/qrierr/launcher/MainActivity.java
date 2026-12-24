@@ -559,6 +559,8 @@ public class MainActivity extends Activity {
                     }
                     if (previous != null && !previous.equals(filename)) new File(directory, previous).delete();
                     pendingCustomIconPackage = null;
+                    customIconCache.clear();
+                    appIconCache.clear();
                     render();
                     showCustomIconsScreen();
                 } catch (Exception e) {
@@ -2923,14 +2925,14 @@ public class MainActivity extends Activity {
         content.addView(previews);
 
         addSettingsSection(content, isIndonesian() ? "UKURAN & GAYA IKON" : "ICON SIZE & STYLE", surface, ink, muted);
-        TextView sizeLabel = label((isIndonesian() ? "Ukuran ikon: " : "Icon size: ") + prefs.iconSizeDp() + " dp", 15, true, ink);
+        TextView sizeLabel = label((isIndonesian() ? "Ukuran ikon: " : "Icon Size: ") + prefs.iconSizeDp() + " dp", 15, true, ink);
         content.addView(sizeLabel);
         SeekBar size = new SeekBar(this);
         size.setMax(72);
         size.setProgress(prefs.iconSizeDp() - 24);
         size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
-                sizeLabel.setText((isIndonesian() ? "Ukuran ikon: " : "Icon size: ") + (value + 24) + " dp");
+                sizeLabel.setText((isIndonesian() ? "Ukuran ikon: " : "Icon Size: ") + (value + 24) + " dp");
             }
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
@@ -2939,7 +2941,7 @@ public class MainActivity extends Activity {
             }
         });
         content.addView(size);
-        addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape",
+        addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon Shape",
             new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted,
             () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); showIconSettings(); });
 
@@ -5040,7 +5042,7 @@ public class MainActivity extends Activity {
         }
         final android.os.storage.StorageVolume sd = removable;
         new AlertDialog.Builder(this)
-            .setTitle(isIndonesian() ? "Lokasi Backup" : "Backup location")
+            .setTitle(isIndonesian() ? "Lokasi Backup" : "Backup Location")
             .setItems(new String[]{isIndonesian() ? "Penyimpanan Internal" : "Internal storage",
                 isIndonesian() ? "Kartu SD" : "SD Card"}, (dialog, which) -> {
                     if (which == 0) requestDocumentsRootForStorage(null);
@@ -5390,7 +5392,7 @@ public class MainActivity extends Activity {
             : new String[]{"Bottom", "Top", "Left", "Right"};
         String[] values = new String[]{"bottom", "top", "left", "right"};
         new AlertDialog.Builder(this)
-            .setTitle(isIndonesian() ? "Posisi Dock" : "Dock position")
+            .setTitle(isIndonesian() ? "Posisi Dock" : "Dock Position")
             .setSingleChoiceItems(labels, java.util.Arrays.asList(values).indexOf(prefs.dockPosition()),
                 (dialog, which) -> {
                     prefs.setDockPosition(values[which]);
@@ -5458,9 +5460,9 @@ public class MainActivity extends Activity {
             isIndonesian() ? "Bahasa Indonesia" : "English", surface, ink, muted, () -> chooseLanguageFromSettings());
         addSettingsSection(content, isIndonesian() ? "PERSONALISASI" : "PERSONALIZATION", surface, ink, muted);
         addModeSelector(content, surface, ink, muted);
-        addSettingsRow(content, "▤", isIndonesian() ? "Posisi Dock" : "Dock position",
+        addSettingsRow(content, "▤", isIndonesian() ? "Posisi Dock" : "Dock Position",
             dockPositionLabel(prefs.dockPosition()), surface, ink, muted, () -> showDockPositionPicker());
-        addSettingsRow(content, "⌂", isIndonesian() ? "Launcher default" : "Default launcher",
+        addSettingsRow(content, "⌂", isIndonesian() ? "Launcher default" : "Default Launcher",
             "",
             surface, ink, muted, () -> {
                 if (isDefaultHomeLauncher()) {
@@ -5510,7 +5512,7 @@ public class MainActivity extends Activity {
             iconPreview.addView(previewName, previewNameLp);
         }
         content.addView(iconPreview, new LinearLayout.LayoutParams(-1, dp(88)));
-        TextView iconSizeLabel = label((isIndonesian() ? "Ukuran ikon " : "Icon size ") + prefs.iconSizeDp() + " dp", 13, true, ink);
+        TextView iconSizeLabel = label((isIndonesian() ? "Ukuran ikon " : "Icon Size ") + prefs.iconSizeDp() + " dp", 13, true, ink);
         iconSizeLabel.setPadding(dp(4), dp(8), dp(4), 0);
         content.addView(iconSizeLabel);
         SeekBar iconSizeControl = new SeekBar(this);
@@ -5518,7 +5520,7 @@ public class MainActivity extends Activity {
         iconSizeControl.setProgress(prefs.iconSizeDp() - 24);
         iconSizeControl.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
-                iconSizeLabel.setText((isIndonesian() ? "Ukuran ikon " : "Icon size ") + (value + 24) + " dp");
+                iconSizeLabel.setText((isIndonesian() ? "Ukuran ikon " : "Icon Size ") + (value + 24) + " dp");
             }
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
@@ -5528,7 +5530,7 @@ public class MainActivity extends Activity {
             }
         });
         content.addView(iconSizeControl);
-        addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape",
+        addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon Shape",
             new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted,
             () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); showSettings(); });
         addSettingsSwitchRow(content, "◌", "Icon Border",
@@ -5545,7 +5547,7 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "▧", isIndonesian() ? "Border Kustom" : "Custom Border",
             prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Belum ada" : "Not set") : (isIndonesian() ? "PNG terpasang" : "PNG applied"),
             surface, ink, muted, () -> openBorderImagePicker());
-        addSettingsRow(content, "×", isIndonesian() ? "Hapus border PNG" : "Remove PNG border", "",
+        addSettingsRow(content, "×", isIndonesian() ? "Hapus border PNG" : "Remove Custom Border", "",
             surface, ink, muted, () -> {
                 prefs.setIconBorderImageUri(null);
                 cachedBorderUri = null;
@@ -5553,15 +5555,15 @@ public class MainActivity extends Activity {
                 showSettings();
             });
         addSettingsSection(content, isIndonesian() ? "APLIKASI & KEAMANAN" : "APPS & SECURITY", surface, ink, muted);
-        addSettingsRow(content, "◷", isIndonesian() ? "Akses penggunaan aplikasi" : "App usage access",
+        addSettingsRow(content, "◷", isIndonesian() ? "Akses penggunaan aplikasi" : "App Usage Access",
             hasUsageStatsAccess() ? (isIndonesian() ? "Aktif — sort memakai data sistem" : "Enabled — sorting uses system data")
                 : (isIndonesian() ? "Opsional — untuk sort akurat" : "Optional — for accurate recent sorting"),
             surface, ink, muted, () -> requestUsageStatsAccess());
-        addSettingsRow(content, "▤", isIndonesian() ? "Manajer aplikasi" : "App manager", "", surface, ink, muted, () -> showAppManager());
-        addSettingsRow(content, "🔐", isIndonesian() ? "Metode keamanan perangkat" : "Device security method",
+        addSettingsRow(content, "▤", isIndonesian() ? "Manajer aplikasi" : "App Manager", "", surface, ink, muted, () -> showAppManager());
+        addSettingsRow(content, "🔐", isIndonesian() ? "Metode keamanan perangkat" : "Device Security Method",
             isIndonesian() ? "PIN • Sandi • Pola • Sidik jari" : "PIN • Password • Pattern • Fingerprint",
             surface, ink, muted, () -> openDeviceSecuritySettings());
-        addSettingsSwitchRow(content, "🔐", isIndonesian() ? "Kunci menu Pengaturan" : "Lock Settings menu",
+        addSettingsSwitchRow(content, "🔐", isIndonesian() ? "Kunci menu Pengaturan" : "Lock Settings Menu",
             prefs.isSettingsLockEnabled(), surface, ink, muted, enabled -> {
                 if (enabled && !hasSecureDeviceCredential()) {
                     prefs.setSettingsLockEnabled(false);
@@ -5582,13 +5584,13 @@ public class MainActivity extends Activity {
             isIndonesian() ? "Gestur tersembunyi dan cara penggunaan" : "Hidden gestures and usage instructions",
             surface, ink, muted, () -> showFeatureManual());
         addSettingsSection(content, isIndonesian() ? "CADANGAN PENGATURAN" : "SETTINGS BACKUP", surface, ink, muted);
-        addSettingsRow(content, "▣", isIndonesian() ? "Lokasi backup" : "Backup location",
+        addSettingsRow(content, "▣", isIndonesian() ? "Lokasi backup" : "Backup Location",
             getDocumentsTreeUri() == null
                 ? (isIndonesian() ? "Pilih QRierr Documents (internal/SD card)" : "Choose QRierr Documents (internal/SD card)")
                 : "QRierr Documents/QRierrM/Backup Settings",
             surface, ink, muted, () -> showBackupStoragePicker());
-        addSettingsRow(content, "⇧", isIndonesian() ? "Ekspor pengaturan" : "Export settings", "", surface, ink, muted, () -> startSettingsExport());
-        addSettingsRow(content, "⇩", isIndonesian() ? "Impor pengaturan" : "Import settings", "", surface, ink, muted, () -> startSettingsImport());
+        addSettingsRow(content, "⇧", isIndonesian() ? "Ekspor pengaturan" : "Export Settings", "", surface, ink, muted, () -> startSettingsExport());
+        addSettingsRow(content, "⇩", isIndonesian() ? "Impor pengaturan" : "Import Settings", "", surface, ink, muted, () -> startSettingsImport());
         addSettingsSection(content, isIndonesian() ? "APLIKASI LAUNCHER" : "LAUNCHER APP", surface, ink, muted);
         addSettingsRow(content, "▣", isIndonesian() ? "Uninstall QRierrM" : "Uninstall QRierrM", "", surface, ink, muted, () -> requestLauncherUninstall());
         TextView credits = label("©2026 Quirrie Rierr & EsKamprett / eSKa", 11, false, muted);
@@ -5767,6 +5769,15 @@ public class MainActivity extends Activity {
     }
 
     private interface BooleanSettingAction { void accept(boolean enabled); }
+
+    private void tintSeekBar(SeekBar seekBar) {
+        if (seekBar == null || Build.VERSION.SDK_INT < 21) return;
+        android.content.res.ColorStateList accentTint =
+            android.content.res.ColorStateList.valueOf(ACCENT);
+        seekBar.setProgressTintList(accentTint);
+        seekBar.setThumbTintList(accentTint);
+        seekBar.setProgressBackgroundTintList(accentTint);
+    }
 
     private void addSettingsColorRow(LinearLayout parent, String icon, String title, String summary,
             int color, int surface, int ink, int muted, Runnable action) {
