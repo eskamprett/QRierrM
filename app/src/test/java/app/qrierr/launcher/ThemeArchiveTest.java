@@ -87,7 +87,7 @@ public class ThemeArchiveTest {
     @Test public void importRejectsTraversalAndCleansStagingDirectory() throws Exception {
         File archive = new File(temporary.getRoot(), "traversal.theme");
         try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(archive))) {
-            zip.putNextEntry(new ZipEntry("manifest.json"));
+            zip.putNextEntry(new ZipEntry("theme.qrrier"));
             zip.write(new JSONObject().put("format", "qrierrm-theme").put("version", 1)
                     .put("name", "Bad").put("settings", new JSONObject())
                     .put("iconMappings", new JSONObject()).put("assets", new org.json.JSONArray())
