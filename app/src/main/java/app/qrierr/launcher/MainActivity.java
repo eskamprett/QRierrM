@@ -638,7 +638,9 @@ public class MainActivity extends Activity {
             if (resultCode != RESULT_OK || data == null || data.getData() == null) {
                 pendingLockWallpaper = false;
                 pendingLandscapeWallpaper = false;
+                boolean returnToWallpaperSettings = wallpaperPickerFromSettings && showingSettings;
                 wallpaperPickerFromSettings = false;
+                if (returnToWallpaperSettings) showWallpaperSettings();
                 return;
             }
             boolean landscape = pendingLandscapeWallpaper;
@@ -4341,7 +4343,7 @@ public class MainActivity extends Activity {
         float savedOffsetY = wallpaperPrefs.getFloat(landscape
             ? "landscape_wallpaper_position_y" : "wallpaper_position_y", 0f);
         WallpaperPositionPreview preview = new WallpaperPositionPreview(this, image, savedOffsetX, savedOffsetY,
-            1f);
+            landscape ? 2f : 1f);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(12), dp(16), dp(8));
@@ -4397,12 +4399,23 @@ public class MainActivity extends Activity {
         }));
         dialog.setOnDismissListener(d -> {
             if (!image.isRecycled()) image.recycle();
-            if (!wallpaperConfirmed[0]) wallpaperPickerFromSettings = false;
+            if (!wallpaperConfirmed[0]) {
+                boolean returnToSettings = wallpaperPickerFromSettings && showingSettings;
+                wallpaperPickerFromSettings = false;
+                if (returnToSettings) showWallpaperSettings();
+            }
         });
         dialog.show();
-        if (dialog.getWindow() != null)
-            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440)),
-                ViewGroup.LayoutParams.WRAP_CONTENT);
+        dialog.setCanceledOnTouchOutside(true);
+        if (dialog.getWindow() != null) {
+            if (landscape) {
+                dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    Math.min(getResources().getDisplayMetrics().heightPixels - dp(48), dp(720)));
+            } else {
+                dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+        }
     }
 
     private android.graphics.Bitmap createPositionedSystemWallpaper(android.graphics.Bitmap source, float offsetX, float offsetY) {
