@@ -2507,7 +2507,7 @@ public class MainActivity extends Activity {
         marker.setShape(GradientDrawable.RECTANGLE);
         marker.setColor(Color.WHITE);
         marker.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
-        marker.setCornerRadius(dp(4));
+        marker.setCornerRadius(dp(prefs.uiCornerShape() == 1 ? 0 : 4));
         handle.setBackground(marker);
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(dp(18), dp(18), gravity);
         hp.setMargins(dp(3), dp(3), dp(3), dp(3));
@@ -4061,58 +4061,9 @@ public class MainActivity extends Activity {
     }
 
     private void showSolidWallpaperPicker() {
-        int[] colors = {
-            0xFF111111, 0xFF252525, 0xFF3A302A, 0xFF5A3828, ACCENT, 0xFFD18A42,
-            0xFFE4B85C, 0xFF315B3D, 0xFF27835A, 0xFF267C82, 0xFF285A86, 0xFF394A9A,
-            0xFF72519A, 0xFF8C456F, 0xFFB85C67, 0xFFC23A3A, 0xFFE8E0D4, 0xFFBFC5C9
-        };
-        String[] names = {"Black","Graphite","Charcoal","Espresso","QRierr Brown","Amber",
-            "Gold","Forest","Emerald","Teal","Ocean","Cobalt","Violet","Plum","Rose",
-            "Crimson","Ivory","Silver"};
-        android.widget.GridLayout grid = new android.widget.GridLayout(this);
-        grid.setColumnCount(3);
-        grid.setBackground(uiSurfaceDrawable(14));
-        grid.setPadding(dp(12), dp(12), dp(12), dp(12));
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Pilih warna" : "Choose a color")
-            .setView(grid).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).create();
-        for (int i = 0; i < colors.length; i++) {
-            final int color = colors[i];
-            LinearLayout swatch = new LinearLayout(this);
-            swatch.setOrientation(LinearLayout.VERTICAL);
-            swatch.setGravity(Gravity.CENTER);
-            TextView tile = label("", 12, true, Color.DKGRAY);
-            tile.setBackground(round(color, 10));
-            swatch.addView(tile, new LinearLayout.LayoutParams(dp(78), dp(38)));
-            TextView name = label(names[i], 11, false, ACCENT);
-            swatch.addView(name);
-            android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
-            lp.setMargins(dp(5), dp(5), dp(5), dp(5));
-            grid.addView(swatch, lp);
-            swatch.setOnClickListener(v -> {
-                applySolidWallpaperColor(color);
-                dialog.dismiss();
-                showWallpaperSettings();
-            });
-        }
-        TextView custom = wallpaperAction(isIndonesian() ? "Color wheel / HEX" : "Color wheel / HEX", ACCENT);
-        android.widget.GridLayout.LayoutParams customLp = new android.widget.GridLayout.LayoutParams();
-        customLp.width = dp(260);
-        customLp.height = dp(40);
-        customLp.columnSpec = android.widget.GridLayout.spec(0, 3);
-        customLp.setMargins(dp(5), dp(6), dp(5), dp(5));
-        grid.addView(custom, customLp);
-        custom.setOnClickListener(v -> showCustomWallpaperColorWheel(dialog));
-        dialog.show();
-        dialog.setCanceledOnTouchOutside(true);
-        animateDialogEntrance(dialog);
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(round(prefs.uiBackgroundColor(), 14));
-            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(48), dp(330)), -2);
-        }
-        int titleId = getResources().getIdentifier("alertTitle", "id", "android");
-        TextView dialogTitle = titleId == 0 ? null : dialog.findViewById(titleId);
-        if (dialogTitle != null) dialogTitle.setTextColor(ACCENT);
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ACCENT);
+        // Reuse the same wheel, HEX input, brightness control and recent-color palette
+        // used by UI Color and UI Background Color.
+        showCustomWallpaperColorWheel(null);
     }
 
     private void showCustomWallpaperColorWheel(AlertDialog paletteDialog) {
@@ -4163,7 +4114,9 @@ public class MainActivity extends Activity {
         panel.addView(hex);
         bindHexToWheel(hex, wheel, preview, selectedChip);
         AlertDialog picker = new AlertDialog.Builder(this)
-            .setTitle(isIndonesian() ? "Pilih warna" : "Color wheel")
+            .setTitle(paletteDialog == null
+                ? (isIndonesian() ? "Warna Wallpaper Solid" : "Solid Wallpaper Color")
+                : (isIndonesian() ? "Pilih warna" : "Color wheel"))
             .setView(panel)
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
             .setPositiveButton(isIndonesian() ? "Gunakan" : "Apply", null).create();
@@ -4172,11 +4125,11 @@ public class MainActivity extends Activity {
             rememberRecentColor(color);
             applySolidWallpaperColor(color);
             picker.dismiss();
-            paletteDialog.dismiss();
+            if (paletteDialog != null) paletteDialog.dismiss();
             showWallpaperSettings();
         }));
         picker.show();
-        picker.setCanceledOnTouchOutside(true);
+        enableOutsideTapDismiss(picker);
         animateDialogEntrance(picker);
         if (picker.getWindow() != null) {
             picker.getWindow().setBackgroundDrawable(round(prefs.uiBackgroundColor(), 14));
