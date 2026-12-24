@@ -5016,6 +5016,9 @@ public class MainActivity extends Activity {
             String localId = filename + "-" + Long.toHexString(System.nanoTime());
             File localTheme = new File(library, localId);
             ThemeArchive.importTheme(pendingThemeExport, localTheme);
+            selectedThemeDirectory = localTheme;
+            selectedThemeName = themeName;
+            selectedThemeBuiltIn = false;
             if (getDocumentsTreeUri() == null) requestDocumentsRoot();
             else savePendingThemeToDocuments();
         } catch (Exception e) {
@@ -5154,6 +5157,7 @@ public class MainActivity extends Activity {
             pendingThemeExport = null;
             showMessage(isIndonesian() ? "Tema tersimpan di QRierr Documents/QRierrM/Themes." :
                 "Theme saved to QRierr Documents/QRierrM/Themes.");
+            if ("themes".equals(settingsSubpage)) showThemeOrganizer();
         } catch (Exception e) {
             showMessage("Theme export failed: " + e.getMessage());
         }
