@@ -1026,21 +1026,27 @@ public class MainActivity extends Activity {
         TextView sort = label(isIndonesian() ? "⇅  Urutkan" : "⇅  Sort", 13, true, textColor);
         sort.setGravity(Gravity.CENTER);
         sort.setPadding(dp(12), dp(9), dp(12), dp(9));
-        sort.setBackground(uiSurfaceDrawable(18));
+        GradientDrawable sortBackground = uiSurfaceDrawable(18);
+        sortBackground.setStroke(dp(1), ACCENT);
+        sort.setBackground(sortBackground);
         TextView change = label(isIndonesian() ? "▦  Tampilan" : "▦  View", 13, true, textColor);
         change.setGravity(Gravity.CENTER);
         change.setPadding(dp(12), dp(9), dp(12), dp(9));
-        change.setBackground(uiSurfaceDrawable(18));
+        GradientDrawable viewBackground = uiSurfaceDrawable(18);
+        viewBackground.setStroke(dp(1), ACCENT);
+        change.setBackground(viewBackground);
         TextView hidden = label("◉", 19, true, ACCENT);
         hidden.setGravity(Gravity.CENTER);
         hidden.setPadding(dp(14), dp(8), dp(14), dp(8));
-        hidden.setBackground(uiSurfaceDrawable(18));
+        GradientDrawable hideBackground = uiSurfaceDrawable(18);
+        hideBackground.setStroke(dp(1), ACCENT);
+        hidden.setBackground(hideBackground);
         LinearLayout.LayoutParams controlParams = new LinearLayout.LayoutParams(-2, -2);
         controlParams.leftMargin = dp(6);
         controls.addView(sort);
         controls.addView(change, controlParams);
         controls.addView(hidden, controlParams);
-        appsPage.addView(controls);
+        if ("top".equals(prefs.appControlsPosition())) appsPage.addView(controls);
 
         sort.setOnClickListener(v -> showSortDialog());
         change.setOnClickListener(v -> {
@@ -1085,6 +1091,7 @@ public class MainActivity extends Activity {
             appList = grid;
         }
         appsPage.addView(appList, new LinearLayout.LayoutParams(-1, 0, 1f));
+        if ("bottom".equals(prefs.appControlsPosition())) appsPage.addView(controls);
 
         FrameLayout mainPage = new FrameLayout(this);
         mainPage.setLayoutParams(pageParams);
@@ -1979,7 +1986,7 @@ public class MainActivity extends Activity {
         controls.addView(layoutToggle);
         controls.addView(sortToggle);
         controls.addView(hiddenToggle);
-        searchPanel.addView(controls);
+        if ("top".equals(prefs.appControlsPosition())) searchPanel.addView(controls);
         LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, -2);
         searchParams.topMargin = dp(8);
         drawer.addView(searchPanel, searchParams);
@@ -2023,6 +2030,8 @@ public class MainActivity extends Activity {
             appList = grid;
         }
         listHost.addView(appList, new FrameLayout.LayoutParams(-1, -1));
+        if ("bottom".equals(prefs.appControlsPosition()))
+            drawer.addView(controls, new LinearLayout.LayoutParams(-1, -2));
         drawerSearchQuery = "";
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -6375,6 +6384,21 @@ public class MainActivity extends Activity {
         panel.addView(slider);
     }
 
+    private void showAppControlsPositionPicker() {
+        String[] labels = isIndonesian()
+            ? new String[]{"Bawah (sejajar area Dock dan Settings)", "Atas"}
+            : new String[]{"Bottom (near Dock and Settings)", "Top"};
+        String[] values = new String[]{"bottom", "top"};
+        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Posisi Kontrol Aplikasi" : "App Controls Position")
+            .setSingleChoiceItems(labels, "top".equals(prefs.appControlsPosition()) ? 1 : 0,
+                (dialog, which) -> {
+                    prefs.setAppControlsPosition(values[which]);
+                    dialog.dismiss();
+                    render();
+                    showSettings();
+                }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+    }
+
     private void showDockPositionPicker() {
         String[] labels = isIndonesian()
             ? new String[]{"Bawah", "Atas", "Kiri", "Kanan"}
@@ -6456,6 +6480,10 @@ public class MainActivity extends Activity {
         addModeSelector(content, surface, ink, muted);
         addSettingsRow(content, "▤", isIndonesian() ? "Posisi Dock" : "Dock Position",
             dockPositionLabel(prefs.dockPosition()), surface, ink, muted, () -> showDockPositionPicker());
+        addSettingsRow(content, "☷", isIndonesian() ? "Posisi Kontrol Aplikasi" : "App Controls Position",
+            "top".equals(prefs.appControlsPosition())
+                ? (isIndonesian() ? "Atas" : "Top") : (isIndonesian() ? "Bawah" : "Bottom"),
+            surface, ink, muted, () -> showAppControlsPositionPicker());
 
         addSettingsRow(content, "⌂", isIndonesian() ? "Launcher default" : "Default Launcher",
             "",
