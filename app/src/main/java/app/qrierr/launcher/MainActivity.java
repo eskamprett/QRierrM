@@ -886,9 +886,9 @@ public class MainActivity extends Activity {
         EditText simpleSearch = new EditText(this);
         simpleSearch.setSingleLine(true);
         simpleSearch.setTextSize(14);
-        simpleSearch.setTextColor(textColor);
+        simpleSearch.setTextColor(Color.WHITE);
         simpleSearch.setHint(isIndonesian() ? "Cari aplikasi..." : "Search apps...");
-        simpleSearch.setHintTextColor(prefs.isDark() ? Color.rgb(155,145,135) : Color.rgb(140,130,120));
+        simpleSearch.setHintTextColor(Color.rgb(170, 165, 160));
         simpleSearch.setBackgroundColor(Color.TRANSPARENT);
         simpleSearch.setText(simpleSearchQuery);
         simpleSearch.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
@@ -899,6 +899,43 @@ public class MainActivity extends Activity {
             public void onTextChanged(CharSequence value, int start, int before, int count) {
                 simpleSearchQuery = value.toString();
                 filterSimpleApps();
+            }
+            public void afterTextChanged(Editable value) {}
+        });
+
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        controls.setPadding(dp(4), dp(4), dp(4), dp(8));
+        TextView sort = label(isIndonesian() ? "⇅  Urutkan" : "⇅  Sort", 13, true, textColor);
+        sort.setGravity(Gravity.CENTER);
+        sort.setPadding(dp(12), dp(9), dp(12), dp(9));
+        sort.setBackground(round(Color.argb(202, 7, 7, 7), 18));
+        TextView change = label(isIndonesian() ? "▦  Tampilan" : "▦  View", 13, true, textColor);
+        change.setGravity(Gravity.CENTER);
+        change.setPadding(dp(12), dp(9), dp(12), dp(9));
+        change.setBackground(round(Color.argb(202, 7, 7, 7), 18));
+        TextView hidden = label("◉", 19, true, ACCENT);
+        hidden.setGravity(Gravity.CENTER);
+        hidden.setPadding(dp(14), dp(8), dp(14), dp(8));
+        hidden.setBackground(round(Color.argb(202, 7, 7, 7), 18));
+        LinearLayout.LayoutParams controlParams = new LinearLayout.LayoutParams(-2, -2);
+        controlParams.leftMargin = dp(6);
+        controls.addView(sort);
+        controls.addView(change, controlParams);
+        controls.addView(hidden, controlParams);
+        root.addView(controls);
+
+        sort.setOnClickListener(v -> showSortDialog());
+        change.setOnClickListener(v -> {
+            prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
+            render();
+        });
+        hidden.setContentDescription(isIndonesian()
+            ? "Sembunyikan aplikasi: ketuk dua kali untuk melihat aplikasi tersembunyi, tiga kali untuk menyembunyikan semua"
+            : "Hide apps: double tap to reveal hidden apps, triple tap to hide all");
+        hidden.setOnClickListener(v -> handleHiddenControlTap());
+
+        filterSimpleApps();
         if ("list".equals(prefs.presentation())) {
             ListView list = new ListView(this);
             list.setDivider(new ColorDrawable(Color.TRANSPARENT));
