@@ -104,6 +104,8 @@ public class MainActivity extends Activity {
     private int background;
     private android.graphics.Bitmap cachedBorderBitmap;
     private String cachedBorderUri;
+    private final java.util.Set<String> pendingBorderBitmapLoads =
+        java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
     private View homeWallpaperDimOverlay;
     private boolean showingSettings;
     private String settingsSubpage = "";
@@ -8150,30 +8152,60 @@ public class MainActivity extends Activity {
         return image;
     }
 
-    private android.graphics.Bitmap loadBorderBitmap() {
-        String uri = prefs.iconBorderImageUri();
-        if (uri == null) {
+    private android.graphics.Bitmap loadBorderBitmap(ImageView target, ResolveInfo app, int sizeDp) {
+        String uriValue = prefs.iconBorderImageUri();
+        if (uriValue == null) {
             cachedBorderUri = null;
             cachedBorderBitmap = null;
             return null;
         }
-        if (uri.equals(cachedBorderUri)) return cachedBorderBitmap;
-        cachedBorderUri = uri;
-        cachedBorderBitmap = null;
-        try {
-            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(uri))) {
-                android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+        if (!uriValue.equals(cachedBorderUri)) {
+            cachedBorderUri = uriValue;
+            cachedBorderBitmap = null;
+        }
+        if (cachedBorderBitmap == null && pendingBorderBitmapLoads.add(uriValue)) {
+            try {
+                iconExecutor.execute(() -> {
+                    android.graphics.Bitmap decoded = null;
+                    try {
+                        android.net.Uri uri = android.net.Uri.parse(uriValue);
+                        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                        bounds.inJustDecodeBounds = true;
+                        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                            if (input != null) android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+                        }
+                        if (bounds.outWidth > 0 && bounds.outHeight > 0
+                                && bounds.outWidth <= 8192 && bounds.outHeight <= 8192) {
+                            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+                            options.inSampleSize = Math.max(1,
+                                (int)Math.ceil(Math.max(bounds.outWidth, bounds.outHeight) / 512.0));
+                            try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                                if (input != null) decoded = android.graphics.BitmapFactory.decodeStream(input, null, options);
+                            }
+                        }
+                    } catch (Exception error) {
+                        android.util.Log.w("QRierrM", "Could not decode custom icon border.", error);
+                    }
+                    final android.graphics.Bitmap result = decoded;
+                    gestureHandler.post(() -> {
+                        pendingBorderBitmapLoads.remove(uriValue);
+                        if (!uriValue.equals(prefs.iconBorderImageUri())) {
+                            if (result != null && !result.isRecycled()) result.recycle();
+                            return;
+                        }
+                        cachedBorderUri = uriValue;
+                        cachedBorderBitmap = result;
+                        if (result != null && target != null && app != null
+                                && !isFinishing() && app.activityInfo.packageName.equals(target.getTag())) {
+                            configureAppIcon(target, app, sizeDp);
+                        }
+                        if (appAdapter != null) appAdapter.notifyDataSetChanged();
+                    });
+                });
+            } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                pendingBorderBitmapLoads.remove(uriValue);
             }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth > 4096 || bounds.outHeight > 4096)
-                return null;
-            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
-            options.inSampleSize = Math.max(1, (int) Math.ceil(Math.max(bounds.outWidth, bounds.outHeight) / 512.0));
-            try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(uri))) {
-                cachedBorderBitmap = android.graphics.BitmapFactory.decodeStream(input, null, options);
-            }
-        } catch (Exception ignored) { }
+        }
         return cachedBorderBitmap;
     }
 
@@ -8239,7 +8271,7 @@ public class MainActivity extends Activity {
             });
         }
         String borderUri = prefs.iconBorderImageUri();
-        android.graphics.Bitmap borderBitmap = loadBorderBitmap();
+        android.graphics.Bitmap borderBitmap = loadBorderBitmap(image, app, sizeDp);
         if (borderBitmap != null && image.getDrawable() != null) {
             Drawable iconLayer = image.getDrawable();
             Drawable borderLayer = new android.graphics.drawable.BitmapDrawable(getResources(), borderBitmap);
