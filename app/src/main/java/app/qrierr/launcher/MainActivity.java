@@ -3348,7 +3348,7 @@ public class MainActivity extends Activity {
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
                     throw new java.io.IOException("Selected wallpaper is not a supported image.");
                 int sample = 1;
-                while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2;
+                while (bounds.outWidth / sample > 6000 || bounds.outHeight / sample > 6000) sample *= 2;
                 android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
                 options.inSampleSize = sample;
                 try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
@@ -3378,8 +3378,9 @@ public class MainActivity extends Activity {
     }
 
     private void showWallpaperPositionDialog(android.net.Uri uri, android.graphics.Bitmap image) {
-        float savedOffset = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getFloat("wallpaper_position_x", 0f);
-        WallpaperPositionPreview preview = new WallpaperPositionPreview(this, image, savedOffset);
+        float savedOffsetX = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getFloat("wallpaper_position_x", 0f);
+        float savedOffsetY = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getFloat("wallpaper_position_y", 0f);
+        WallpaperPositionPreview preview = new WallpaperPositionPreview(this, image, savedOffsetX, savedOffsetY);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(12), dp(16), dp(8));
@@ -3399,7 +3400,8 @@ public class MainActivity extends Activity {
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
             .setPositiveButton(isIndonesian() ? "Konfirmasi" : "Confirm", null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            final float offset = preview.positionOffset();
+            final float offsetX = preview.positionOffsetX();
+            final float offsetY = preview.positionOffsetY();
             android.widget.Button confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             confirm.setEnabled(false);
             dialog.setCancelable(false);
@@ -3407,7 +3409,7 @@ public class MainActivity extends Activity {
             wallpaperExecutor.execute(() -> {
                 Exception applyFailure = null;
                 try {
-                    android.graphics.Bitmap systemImage = createPositionedSystemWallpaper(image, offset);
+                    android.graphics.Bitmap systemImage = createPositionedSystemWallpaper(image, offsetX, offsetY);
                     try {
                         android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
                         if (Build.VERSION.SDK_INT >= 24)
@@ -3432,7 +3434,7 @@ public class MainActivity extends Activity {
                     }
                     prefs.setWallpaperUri(uri.toString());
                     getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
-                        .putFloat("wallpaper_position_x", offset).remove("solid_wallpaper_color").apply();
+                        .putFloat("wallpaper_position_x", offsetX).putFloat("wallpaper_position_y", offsetY).remove("solid_wallpaper_color").apply();
                     dialog.dismiss();
                     render();
                     if (wallpaperPickerFromSettings) showWallpaperSettings();
@@ -3447,68 +3449,113 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
-    private android.graphics.Bitmap createPositionedSystemWallpaper(android.graphics.Bitmap source, float offset) {
-        int width = Math.max(1, getResources().getDisplayMetrics().widthPixels);
-        int height = Math.max(1, getResources().getDisplayMetrics().heightPixels);
-        android.graphics.Bitmap output = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888);
+    private android.graphics.Bitmap createPositionedSystemWallpaper(android.graphics.Bitmap source, float offsetX, float offsetY) {
+        float screenRatio = getResources().getDisplayMetrics().widthPixels
+            / (float) Math.max(1, getResources().getDisplayMetrics().heightPixels);
+        int sourceWidth = source.getWidth();
+        int sourceHeight = source.getHeight();
+        int cropWidth = sourceWidth;
+        int cropHeight = sourceHeight;
+        if (sourceWidth / (float) sourceHeight > screenRatio) {
+            cropWidth = Math.max(1, Math.round(sourceHeight * screenRatio));
+        } else {
+            cropHeight = Math.max(1, Math.round(sourceWidth / screenRatio));
+        }
+        int extraX = sourceWidth - cropWidth;
+        int extraY = sourceHeight - cropHeight;
+        int left = Math.max(0, Math.min(extraX,
+            Math.round(extraX * (0.5f + 0.5f * Math.max(-1f, Math.min(1f, offsetX))))));
+        int top = Math.max(0, Math.min(extraY,
+            Math.round(extraY * (0.5f + 0.5f * Math.max(-1f, Math.min(1f, offsetY))))));
+        android.graphics.Bitmap output = android.graphics.Bitmap.createBitmap(
+            cropWidth, cropHeight, android.graphics.Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(output);
-        canvas.drawColor(Color.BLACK);
-        float scale = height / (float) source.getHeight();
-        float drawWidth = source.getWidth() * scale;
-        float left = (width - drawWidth) / 2f;
-        if (drawWidth > width) left -= ((drawWidth - width) / 2f) * Math.max(-1f, Math.min(1f, offset));
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        canvas.drawBitmap(source, null, new RectF(left, 0, left + drawWidth, height), paint);
+        paint.setFilterBitmap(true);
+        canvas.drawBitmap(source, new RectF(-left, -top, sourceWidth - left, sourceHeight - top), 
+            new RectF(0, 0, sourceWidth, sourceHeight), paint);
         return output;
     }
 
     private final class WallpaperPositionPreview extends View {
         private final android.graphics.Bitmap bitmap;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private final Paint screenFramePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private float offset;
+        private final Paint framePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint scrimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float offsetX;
+        private float offsetY;
         private float downX;
-        private float downOffset;
-        WallpaperPositionPreview(android.content.Context context, android.graphics.Bitmap bitmap, float initialOffset) {
+        private float downY;
+        private float downOffsetX;
+        private float downOffsetY;
+        private RectF viewport = new RectF();
+        WallpaperPositionPreview(android.content.Context context, android.graphics.Bitmap bitmap,
+                float initialOffsetX, float initialOffsetY) {
             super(context);
             this.bitmap = bitmap;
-            offset = Math.max(-1f, Math.min(1f, initialOffset));
-            setBackgroundColor(Color.BLACK);
-            screenFramePaint.setStyle(Paint.Style.STROKE);
-            screenFramePaint.setStrokeWidth(Math.max(2f, getResources().getDisplayMetrics().density * 2f));
-            screenFramePaint.setColor(Color.WHITE);
-            screenFramePaint.setShadowLayer(5f, 0f, 0f, Color.BLACK);
+            offsetX = Math.max(-1f, Math.min(1f, initialOffsetX));
+            offsetY = Math.max(-1f, Math.min(1f, initialOffsetY));
+            setBackgroundColor(Color.rgb(8, 8, 8));
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            framePaint.setStyle(Paint.Style.STROKE);
+            framePaint.setStrokeWidth(Math.max(3f, getResources().getDisplayMetrics().density * 2.5f));
+            framePaint.setColor(Color.WHITE);
+            framePaint.setShadowLayer(7f, 0f, 0f, Color.BLACK);
+            scrimPaint.setColor(0x99000000);
         }
-        float positionOffset() { return offset; }
+        float positionOffsetX() { return offsetX; }
+        float positionOffsetY() { return offsetY; }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            if (bitmap == null || bitmap.isRecycled() || getHeight() <= 0) return;
-            float scale = getHeight() / (float) bitmap.getHeight();
-            float drawWidth = bitmap.getWidth() * scale;
-            float left = (getWidth() - drawWidth) / 2f;
-            if (drawWidth > getWidth()) left -= ((drawWidth - getWidth()) / 2f) * offset;
-            canvas.drawBitmap(bitmap, null, new RectF(left, 0, left + drawWidth, getHeight()), paint);
-            // The outlined viewport represents the actual device screen proportions.
-            float screenRatio = getResources().getDisplayMetrics().widthPixels /
-                (float) Math.max(1, getResources().getDisplayMetrics().heightPixels);
-            float frameW = getWidth();
-            float frameH = frameW / Math.max(0.25f, screenRatio);
-            if (frameH > getHeight()) { frameH = getHeight(); frameW = frameH * screenRatio; }
-            float frameLeft = (getWidth() - frameW) / 2f;
-            float frameTop = (getHeight() - frameH) / 2f;
-            RectF screenFrame = new RectF(frameLeft + 2f, frameTop + 2f, frameLeft + frameW - 2f, frameTop + frameH - 2f);
-            canvas.drawRoundRect(screenFrame, 5f, 5f, screenFramePaint);
+            if (bitmap == null || bitmap.isRecycled() || getWidth() <= 0 || getHeight() <= 0) return;
+            float ratio = getResources().getDisplayMetrics().widthPixels
+                / (float) Math.max(1, getResources().getDisplayMetrics().heightPixels);
+            float frameW = getWidth() - dp(28);
+            float frameH = frameW / Math.max(0.2f, ratio);
+            if (frameH > getHeight() - dp(24)) {
+                frameH = getHeight() - dp(24);
+                frameW = frameH * ratio;
+            }
+            float frameL = (getWidth() - frameW) / 2f;
+            float frameT = (getHeight() - frameH) / 2f;
+            viewport.set(frameL, frameT, frameL + frameW, frameT + frameH);
+            canvas.drawRect(0, 0, getWidth(), getHeight(), scrimPaint);
+            canvas.save();
+            canvas.clipRect(viewport);
+            float scale = Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight());
+            float drawW = bitmap.getWidth() * scale;
+            float drawH = bitmap.getHeight() * scale;
+            float overflowX = Math.max(0f, (drawW - frameW) / 2f);
+            float overflowY = Math.max(0f, (drawH - frameH) / 2f);
+            float left = frameL + (frameW - drawW) / 2f - overflowX * offsetX;
+            float top = frameT + (frameH - drawH) / 2f - overflowY * offsetY;
+            canvas.drawBitmap(bitmap, null, new RectF(left, top, left + drawW, top + drawH), paint);
+            canvas.restore();
+            Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+            fill.setColor(0x18000000);
+            canvas.drawRoundRect(viewport, dp(4), dp(4), fill);
+            canvas.drawRoundRect(viewport, dp(4), dp(4), framePaint);
         }
         @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+            if (bitmap == null || bitmap.isRecycled()) return false;
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
                 downX = event.getX();
-                downOffset = offset;
+                downY = event.getY();
+                downOffsetX = offsetX;
+                downOffsetY = offsetY;
                 return true;
             }
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
-                float scale = getHeight() / (float) Math.max(1, bitmap.getHeight());
-                float overflow = Math.max(1f, (bitmap.getWidth() * scale - getWidth()) / 2f);
-                offset = Math.max(-1f, Math.min(1f, downOffset - (event.getX() - downX) / overflow));
+                float ratio = getResources().getDisplayMetrics().widthPixels
+                    / (float) Math.max(1, getResources().getDisplayMetrics().heightPixels);
+                float frameW = getWidth() - dp(28);
+                float frameH = Math.min(getHeight() - dp(24), frameW / Math.max(0.2f, ratio));
+                frameW = frameH * ratio;
+                float scale = Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight());
+                float overflowX = Math.max(1f, (bitmap.getWidth() * scale - frameW) / 2f);
+                float overflowY = Math.max(1f, (bitmap.getHeight() * scale - frameH) / 2f);
+                offsetX = Math.max(-1f, Math.min(1f, downOffsetX - (event.getX() - downX) / overflowX));
+                offsetY = Math.max(-1f, Math.min(1f, downOffsetY - (event.getY() - downY) / overflowY));
                 invalidate();
                 return true;
             }
