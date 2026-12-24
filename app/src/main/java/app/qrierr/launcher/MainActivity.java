@@ -2075,7 +2075,7 @@ public class MainActivity extends Activity {
         listHost.addView(appList, new FrameLayout.LayoutParams(-1, -1));
         if ("bottom".equals(prefs.appControlsPosition())) {
             if (!LauncherPrefs.SIMPLE.equals(prefs.mode())) {
-                Space spacer = new Space(this);
+                View spacer = new View(this);
                 controls.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
                 controls.addView(createSettingsGearButton(),
                     new LinearLayout.LayoutParams(dp(44), dp(44)));
