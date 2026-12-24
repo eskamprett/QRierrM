@@ -4217,6 +4217,78 @@ public class MainActivity extends Activity {
         showThemeOrganizer();
     }
 
+    private void syncMediaStoreThemesAsync() {
+        if (Build.VERSION.SDK_INT < 29 || themeSyncInProgress) return;
+        themeSyncInProgress = true;
+        try {
+            themeExecutor.execute(() -> {
+                boolean importedAny = false;
+                try {
+                    File library = new File(getFilesDir(), "themes");
+                    if (!library.exists() && !library.mkdirs())
+                        throw new java.io.IOException("Cannot create local theme library.");
+                    android.content.SharedPreferences synced =
+                        getSharedPreferences("qrierr_theme_sync", MODE_PRIVATE);
+                    java.util.Set<String> volumes = android.provider.MediaStore.getExternalVolumeNames(this);
+                    for (String volumeName : volumes) {
+                        android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(volumeName);
+                        String selection = android.provider.MediaStore.MediaColumns.RELATIVE_PATH + "=? AND "
+                            + android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?";
+                        try (android.database.Cursor cursor = getContentResolver().query(collection,
+                                new String[]{android.provider.MediaStore.MediaColumns._ID,
+                                    android.provider.MediaStore.MediaColumns.DISPLAY_NAME},
+                                selection, new String[]{"QRierr Documents/QRierrM/Themes/", "%.qrierrm.theme"},
+                                android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " COLLATE NOCASE ASC")) {
+                            if (cursor == null) continue;
+                            while (cursor.moveToNext()) {
+                                long id = cursor.getLong(0);
+                                String name = cursor.getString(1);
+                                android.net.Uri uri = android.content.ContentUris.withAppendedId(collection, id);
+                                String key = "uri_" + Integer.toHexString(uri.toString().hashCode());
+                                if (synced.getBoolean(key, false)) continue;
+                                File temporary = new File(getCacheDir(), "theme-media-sync-" + System.nanoTime());
+                                try {
+                                    long total = 0;
+                                    try (java.io.InputStream input = getContentResolver().openInputStream(uri);
+                                         java.io.OutputStream output = new java.io.FileOutputStream(temporary)) {
+                                        if (input == null) throw new java.io.IOException("Cannot read theme archive.");
+                                        byte[] buffer = new byte[8192]; int count;
+                                        while ((count = input.read(buffer)) != -1) {
+                                            total += count;
+                                            if (total > 20L * 1024L * 1024L)
+                                                throw new java.io.IOException("Theme archive exceeds 20 MB.");
+                                            output.write(buffer, 0, count);
+                                        }
+                                    }
+                                    String localId = "MediaStore-" + Integer.toHexString(uri.toString().hashCode());
+                                    File destination = new File(library, localId);
+                                    if (!destination.isDirectory()) ThemeArchive.importTheme(temporary, destination);
+                                    synced.edit().putBoolean(key, true).apply();
+                                    importedAny = true;
+                                } catch (Exception error) {
+                                    android.util.Log.w("QRierrM", "Could not synchronize theme " + name, error);
+                                } finally {
+                                    if (temporary.exists()) temporary.delete();
+                                }
+                            }
+                        }
+                    }
+                } catch (Exception error) {
+                    android.util.Log.w("QRierrM", "MediaStore theme synchronization failed.", error);
+                } finally {
+                    themeSyncInProgress = false;
+                }
+                syncMediaStoreThemesAsync();
+                if (importedAny) gestureHandler.post(() -> {
+                    if (!isFinishing() && showingSettings && "themes".equals(settingsSubpage))
+                        showThemeOrganizer();
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            themeSyncInProgress = false;
+        }
+    }
+
     private void syncExternalThemesAsync() {
         if (themeSyncInProgress) return;
         android.net.Uri tree = getDocumentsTreeUri();
@@ -4353,6 +4425,7 @@ public class MainActivity extends Activity {
         importTheme.setOnClickListener(v -> startThemeImportPicker());
         root.addView(actions);
         syncExternalThemesAsync();
+        if (getDocumentsTreeUri() == null) syncMediaStoreThemesAsync();
     }
 
     private void addThemeCard(android.widget.GridLayout grid, String name, File directory,
@@ -4875,6 +4948,8 @@ public class MainActivity extends Activity {
             android.content.ContentValues publish = new android.content.ContentValues();
             publish.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
             getContentResolver().update(destination, publish, null, null);
+            getSharedPreferences("qrierr_theme_sync", MODE_PRIVATE).edit()
+                .putBoolean("uri_" + Integer.toHexString(destination.toString().hashCode()), true).apply();
             pendingThemeExport.delete();
             pendingThemeExport = null;
             showMessage(isIndonesian() ? "Tema tersimpan di QRierr Documents/QRierrM/Themes." :
