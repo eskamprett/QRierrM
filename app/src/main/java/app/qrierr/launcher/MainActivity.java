@@ -213,6 +213,7 @@ public class MainActivity extends Activity {
         });
     private FrameLayout workspaceGestureArea;
     private LinearLayout simpleActionControls;
+    private FrameLayout simpleAppListHost;
 
     @Override public void onCreate(Bundle state) {
         boolean darkTheme = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("dark", true);
@@ -821,6 +822,7 @@ public class MainActivity extends Activity {
         Drawable previousHomeBackground = homeShell == null ? null : homeShell.getBackground();
         simpleActionControls = null;
         simpleBottomBar = null;
+        simpleAppListHost = null;
         try { ACCENT = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
         showingSettings = false;
         showingAppManager = false;
@@ -1165,9 +1167,9 @@ public class MainActivity extends Activity {
         if ("left".equals(position) || "right".equals(position)) {
             int dockIcon = prefs == null ? 56 : Math.min(prefs.iconSizeDp(), 56);
             // Icon + dock padding + side margins. The root page is measured inside this remaining width.
-            sideDockReserve = dp(dockIcon + 32);
+            sideDockReserve = dp(dockIcon + 44);
         }
-        return Math.max(dp(200), screenWidth - dp(36) - sideDockReserve);
+        return Math.max(dp(160), screenWidth - dp(36) - sideDockReserve);
     }
 
     private void updateLandscapeWallpaperPan(int scrollX, int pageWidth) {
@@ -1242,6 +1244,52 @@ public class MainActivity extends Activity {
         }
     }
 
+    private View createSimpleAppListView(int pageWidth, int textColor) {
+        if ("list".equals(prefs.presentation())) {
+            ListView list = new ListView(this);
+            list.setDivider(new ColorDrawable(Color.TRANSPARENT));
+            list.setDividerHeight(dp(1));
+            list.setCacheColorHint(Color.TRANSPARENT);
+            list.setScrollingCacheEnabled(false);
+            list.setSmoothScrollbarEnabled(true);
+            list.setVerticalScrollBarEnabled(false);
+            appAdapter = new SimpleModeAdapter(false, textColor, prefs.iconSizeDp(), 0);
+            list.setAdapter(appAdapter);
+            return list;
+        }
+        int density = Math.max(1, (int) getResources().getDisplayMetrics().density);
+        int availableWidthDp = Math.max(160, (pageWidth - dp(24)) / density);
+        int columns = Math.max(1, availableWidthDp / 84);
+        int cellWidthDp = Math.max(84, availableWidthDp / columns);
+        int fittedIconDp = Math.max(20, Math.min(prefs.iconSizeDp(), Math.min(52, cellWidthDp - 16)));
+        int cellHeightDp = Math.max(88, fittedIconDp + 38);
+        GridView grid = new GridView(this);
+        grid.setNumColumns(columns);
+        grid.setVerticalSpacing(dp(2));
+        grid.setHorizontalSpacing(dp(2));
+        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        grid.setSelector(android.R.color.transparent);
+        grid.setVerticalScrollBarEnabled(false);
+        grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        grid.setScrollingCacheEnabled(false);
+        appAdapter = new SimpleModeAdapter(true, textColor, fittedIconDp, cellHeightDp);
+        grid.setAdapter(appAdapter);
+        return grid;
+    }
+
+    private void refreshSimplePresentation() {
+        if (simpleAppListHost == null || isFinishing() || isDestroyed()) return;
+        try {
+            appAdapter = null;
+            filterSimpleApps();
+            View updated = createSimpleAppListView(launcherPageWidthPx(), foreground);
+            simpleAppListHost.removeAllViews();
+            simpleAppListHost.addView(updated, new FrameLayout.LayoutParams(-1, -1));
+        } catch (RuntimeException error) {
+            android.util.Log.e("QRierrM", "Could not switch Simple Mode app presentation.", error);
+        }
+    }
+
     private void renderSimple(int textColor, int pageColor) {
         simplePanel = null;
         filterSimpleApps();
@@ -1251,6 +1299,15 @@ public class MainActivity extends Activity {
         appsPage.setOrientation(LinearLayout.VERTICAL);
         appsPage.setPadding(dp(12), dp(14), dp(12), dp(8));
         GradientDrawable appPageBackground = (GradientDrawable) uiSurfaceDrawable(22);
+        float appPageRadius = dp(22);
+        String dockSide = prefs.dockPosition();
+        if ("left".equals(dockSide)) {
+            appPageBackground.setCornerRadii(new float[]{0f, 0f, appPageRadius, appPageRadius,
+                appPageRadius, appPageRadius, 0f, 0f});
+        } else if ("right".equals(dockSide)) {
+            appPageBackground.setCornerRadii(new float[]{appPageRadius, appPageRadius, 0f, 0f,
+                0f, 0f, appPageRadius, appPageRadius});
+        }
         appPageBackground.setStroke(uiOutlineStroke(), ACCENT);
         appsPage.setBackground(appPageBackground);
         LinearLayout.LayoutParams pageParams = new LinearLayout.LayoutParams(pageWidth, -1);
@@ -1330,46 +1387,17 @@ public class MainActivity extends Activity {
         sort.setOnClickListener(v -> showSortDialog(sort));
         change.setOnClickListener(v -> {
             prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
-            render();
+            refreshSimplePresentation();
         });
         hidden.setContentDescription(isIndonesian()
             ? "Sembunyikan aplikasi: ketuk dua kali untuk melihat aplikasi tersembunyi, tiga kali untuk menyembunyikan semua"
             : "Hide apps: double tap to reveal hidden apps, triple tap to hide all");
         hidden.setOnClickListener(v -> handleHiddenControlTap());
 
-        View appList;
-        if ("list".equals(prefs.presentation())) {
-            ListView list = new ListView(this);
-            list.setDivider(new ColorDrawable(Color.TRANSPARENT));
-            list.setDividerHeight(dp(1));
-            list.setCacheColorHint(Color.TRANSPARENT);
-            list.setScrollingCacheEnabled(false);
-            list.setSmoothScrollbarEnabled(true);
-            list.setVerticalScrollBarEnabled(false);
-            appAdapter = new SimpleModeAdapter(false, textColor, prefs.iconSizeDp(), 0);
-            list.setAdapter(appAdapter);
-            appList = list;
-        } else {
-            int density = Math.max(1, (int)getResources().getDisplayMetrics().density);
-            int availableWidthDp = Math.max(160, (pageWidth - dp(24)) / density);
-            int columns = Math.max(1, availableWidthDp / 84);
-            int cellWidthDp = Math.max(84, availableWidthDp / columns);
-            int fittedIconDp = Math.max(20, Math.min(prefs.iconSizeDp(), Math.min(52, cellWidthDp - 16)));
-            int cellHeightDp = Math.max(88, fittedIconDp + 38);
-            GridView grid = new GridView(this);
-            grid.setNumColumns(columns);
-            grid.setVerticalSpacing(dp(2));
-            grid.setHorizontalSpacing(dp(2));
-            grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-            grid.setSelector(android.R.color.transparent);
-            grid.setVerticalScrollBarEnabled(false);
-            grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
-            grid.setScrollingCacheEnabled(false);
-            appAdapter = new SimpleModeAdapter(true, textColor, fittedIconDp, cellHeightDp);
-            grid.setAdapter(appAdapter);
-            appList = grid;
-        }
-        appsPage.addView(appList, new LinearLayout.LayoutParams(-1, 0, 1f));
+        simpleAppListHost = new FrameLayout(this);
+        simpleAppListHost.addView(createSimpleAppListView(pageWidth, textColor),
+            new FrameLayout.LayoutParams(-1, -1));
+        appsPage.addView(simpleAppListHost, new LinearLayout.LayoutParams(-1, 0, 1f));
 
 
         FrameLayout mainPage = new FrameLayout(this);
