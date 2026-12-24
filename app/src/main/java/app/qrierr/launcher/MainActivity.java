@@ -4678,7 +4678,7 @@ public class MainActivity extends Activity {
         View scroll;
         if (vertical) {
             ScrollView scrollView = new ScrollView(this);
-            scrollView.setFillViewport(true);
+            scrollView.setFillViewport(false);
             scrollView.setVerticalScrollBarEnabled(false);
             scrollView.addView(dock, new FrameLayout.LayoutParams(-2, -2));
             scroll = scrollView;
@@ -4691,8 +4691,10 @@ public class MainActivity extends Activity {
         }
         int dockAlpha = uiBackgroundAlpha();
         int dockColor = prefs.uiBackgroundColor();
-        scroll.setBackground(round(Color.argb(dockAlpha, Color.red(dockColor),
-            Color.green(dockColor), Color.blue(dockColor)), 22));
+        GradientDrawable dockBackground = round(Color.argb(dockAlpha, Color.red(dockColor),
+            Color.green(dockColor), Color.blue(dockColor)), 22);
+        dockBackground.setStroke(dp(1), ACCENT);
+        scroll.setBackground(dockBackground);
         scroll.setOnDragListener((target, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP
                     && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
@@ -4702,13 +4704,13 @@ public class MainActivity extends Activity {
             return true;
         });
         FrameLayout dockFrame = new FrameLayout(this);
-        dockFrame.addView(scroll, new FrameLayout.LayoutParams(
-            vertical ? -2 : -2, vertical ? -1 : -2, Gravity.CENTER));
+        dockFrame.addView(scroll, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         LinearLayout.LayoutParams params;
         if (vertical) {
-            params = new LinearLayout.LayoutParams(-2, -1);
-            params.topMargin = dp(10);
-            params.bottomMargin = dp(10);
+            params = new LinearLayout.LayoutParams(-2, -2);
+            params.gravity = Gravity.CENTER_VERTICAL;
+            params.leftMargin = dp(8);
+            params.rightMargin = dp(8);
         } else {
             params = new LinearLayout.LayoutParams(-1, -2);
             params.leftMargin = dp(2);
