@@ -7532,12 +7532,8 @@ public class MainActivity extends Activity {
     private void chooseCustomIcon(ResolveInfo app) {
         preserveSettingsOnNextResume = showingSettings || showingAppManager;
         pendingCustomIconPackage = app.activityInfo.packageName;
-        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.setType("image/*");
-        pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/png", "image/gif", "image/jpeg", "image/svg+xml"});
-        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try { startActivityForResult(Intent.createChooser(pick, isIndonesian() ? "Pilih ikon dari Galeri" : "Choose icon from Gallery"), PICK_CUSTOM_ICON_REQUEST); }
+        Intent pick = wallpaperGalleryIntent();
+        try { startActivityForResult(pick, PICK_CUSTOM_ICON_REQUEST); }
         catch (Exception e) { pendingCustomIconPackage = null; showMessage("No compatible image picker is available."); }
     }
 
