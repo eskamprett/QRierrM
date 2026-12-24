@@ -2840,14 +2840,14 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Group baru" : "New Group").setView(input)
             .setPositiveButton(isIndonesian() ? "Buat" : "Create", (d, w) -> {
                 String name = input.getText().toString().trim();
-                if (name.isEmpty()) { showMessage("Folder name cannot be empty."); return; }
+                if (name.isEmpty()) { showMessage(isIndonesian() ? "Nama Group tidak boleh kosong." : "Group name cannot be empty."); return; }
                 if (name.length() > 32 || name.contains("/") || name.contains("\\")) {
-                    showMessage("Folder names must be 1–32 characters and cannot contain slashes.");
+                    showMessage(isIndonesian() ? "Nama Group harus 1–32 karakter dan tidak boleh memakai garis miring." : "Group names must be 1–32 characters and cannot contain slashes.");
                     return;
                 }
                 for (String existing : prefs.folderNames()) {
                     if (existing.equalsIgnoreCase(name)) {
-                        showMessage("A folder with that name already exists.");
+                        showMessage(isIndonesian() ? "Nama Group tersebut sudah digunakan." : "A Group with that name already exists.");
                         return;
                     }
                 }
@@ -2957,7 +2957,7 @@ public class MainActivity extends Activity {
         String[] actions = new String[]{
             docked ? (isIndonesian() ? "Hapus dari Dock" : "Remove from Dock") : (isIndonesian() ? "Tambahkan ke Dock" : "Add to Dock"),
             isIndonesian() ? "Ganti nama Group" : "Rename Group",
-            isIndonesian() ? "Hapus folder dan keluarkan aplikasi" : "Delete folder and move apps out"
+            isIndonesian() ? "Hapus Group dan keluarkan aplikasi" : "Delete Group and remove its apps"
         };
         showLauncherChoicePanel(folder, actions, -1, which -> {
             if (which == 0) {
@@ -2969,7 +2969,7 @@ public class MainActivity extends Activity {
             }
             else if (which == 1) {
                 EditText input = new EditText(this); input.setText(folder);
-                new AlertDialog.Builder(this).setTitle("Rename folder").setView(input)
+                new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Ganti nama Group" : "Rename Group").setView(input)
                     .setPositiveButton("Save", (dialog, w) -> {
                         String next = input.getText().toString().trim();
                         if (next.isEmpty()) return;
@@ -3000,8 +3000,8 @@ public class MainActivity extends Activity {
     }
 
     private String uniqueFolderName(String base) {
-        String candidate = base == null ? "Folder" : base.trim();
-        if (candidate.isEmpty()) candidate = "Folder";
+        String candidate = base == null ? "Group" : base.trim();
+        if (candidate.isEmpty()) candidate = "Group";
         if (candidate.length() > 26) candidate = candidate.substring(0, 26).trim();
         java.util.Set<String> existing = prefs.folderNames();
         String value = candidate;
