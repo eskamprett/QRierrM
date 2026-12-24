@@ -6308,8 +6308,13 @@ public class MainActivity extends Activity {
                 throw new java.io.IOException("The backup could not be published to shared storage.");
             if (previous != null) getContentResolver().delete(previous, null, null);
             pendingSettingsBackup = false;
-            showMessage((isIndonesian() ? "Backup tersimpan di penyimpanan internal: " :
-                "Backup saved to internal storage: ") + filename);
+            boolean savedToSd = "sd".equals(getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+                .getString("backup_storage", "internal"));
+            String storageLabel = savedToSd
+                ? (isIndonesian() ? "Kartu SD" : "SD Card")
+                : (isIndonesian() ? "Penyimpanan Internal" : "Internal Storage");
+            showMessage((isIndonesian() ? "Backup tersimpan di " : "Backup saved to ")
+                + storageLabel + ": " + filename);
             if (showingSettings) showSettings();
         } catch (Exception error) {
             android.util.Log.e("QRierrM", "Settings backup export failed.", error);
