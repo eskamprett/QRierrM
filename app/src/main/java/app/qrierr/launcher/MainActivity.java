@@ -1087,6 +1087,7 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams clockParams = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
         mainPage.addView(clockPanel, clockParams);
 
+        clock.setGravity(Gravity.CENTER);
         LinearLayout pages = new LinearLayout(this);
         pages.setOrientation(LinearLayout.HORIZONTAL);
         pages.addView(mainPage, new LinearLayout.LayoutParams(pageWidth, -1));
@@ -3366,8 +3367,8 @@ public class MainActivity extends Activity {
         lockColumn.addView(clearLock, lockClearLp);
 
         {
-            if (LauncherPrefs.COMPLETE.equals(prefs.mode())) {
-            addSettingsSection(wallpaperContent, isIndonesian() ? "WALLPAPER LANDSCAPE (COMPLETE MODE)" : "LANDSCAPE WALLPAPER (COMPLETE MODE)", page, ink, muted);
+            if (LauncherPrefs.COMPLETE.equals(prefs.mode()) || LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+            addSettingsSection(wallpaperContent, isIndonesian() ? "WALLPAPER LANDSCAPE" : "LANDSCAPE WALLPAPER", page, ink, muted);
             ImageView landscapePreview = new ImageView(this);
             landscapePreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
             landscapePreview.setBackgroundColor(prefs.isDark() ? Color.rgb(35,31,28) : Color.WHITE);
@@ -3937,10 +3938,13 @@ public class MainActivity extends Activity {
             if (bitmap == null || bitmap.isRecycled()) return;
             android.graphics.Rect bounds = getBounds();
             if (bounds.isEmpty()) return;
-            float scale = bounds.height() / (float) bitmap.getHeight();
+            float scale = Math.max(bounds.width() / (float) bitmap.getWidth(),
+                bounds.height() / (float) bitmap.getHeight());
             float width = bitmap.getWidth() * scale;
+            float height = bitmap.getHeight() * scale;
             float left = bounds.left + (bounds.width() - width) / 2f;
-            canvas.drawBitmap(bitmap, null, new RectF(left, bounds.top, left + width, bounds.bottom), paint);
+            float top = bounds.top + (bounds.height() - height) / 2f;
+            canvas.drawBitmap(bitmap, null, new RectF(left, top, left + width, top + height), paint);
         }
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
         @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
@@ -5298,7 +5302,7 @@ public class MainActivity extends Activity {
             try {
                 org.json.JSONObject settings = ThemeArchive.readManifest(directory).optJSONObject("settings");
                 if (settings != null) {
-                    accent = Color.parseColor(settings.optString("iconBorderColor", "#A47449"));
+                    accent = Color.parseColor(settings.optString("uiColor", "#A47449"));
                     int solidColor = settings.optInt("wallpaperSolidColor", Color.TRANSPARENT);
                     if (solidColor != Color.TRANSPARENT) previewColor = solidColor;
                     String asset = settings.optString("wallpaperAsset", "");
@@ -6249,18 +6253,7 @@ public class MainActivity extends Activity {
         return isIndonesian() ? "Bawah" : "Bottom";
     }
 
-    private void showDockSearchAppearance() {
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(35,31,27);
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(16), dp(8), dp(16), dp(8));
-        int[] colors = {0xFF070707,0xFF202020,0xFF3A302A,0xFF5A3828,0xFF315B3D,0xFF285A86,0xFF394A9A,0xFF72519A,0xFFFFFFFF};
-        String[] names = {"Black","Graphite","Charcoal","Brown","Forest","Ocean","Cobalt","Violet","White","Custom HEX"};
-        addSurfaceControls(panel, true, ink, colors, names);
-        addSurfaceControls(panel, false, ink, colors, names);
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Tampilan Dock & Search" : "Dock & Search Appearance")
-            .setView(panel).setPositiveButton(isIndonesian() ? "Selesai" : "Done", null).show();
-    }
+    private void showDockSearchAppearance() { chooseUiBackgroundColorFromSettings(); }
 
     private void addSurfaceControls(LinearLayout panel, boolean dock, int ink, int[] colors, String[] names) {
         TextView title = label(dock ? "Dock" : "Search", 15, true, ink);
@@ -6335,7 +6328,7 @@ public class MainActivity extends Activity {
     }
 
     private void showSettings() {
-        try { ACCENT = Color.parseColor(prefs.iconBorderColor()); } catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
+        try { ACCENT = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
         if (prefs.isSettingsLockEnabled() && !settingsAuthenticated) {
             requestDeviceCredential(4118, isIndonesian() ? "Buka Pengaturan QRierrM" : "Unlock QRierrM Settings");
             return;
@@ -6694,6 +6687,79 @@ public class MainActivity extends Activity {
 
     private interface BooleanSettingAction { void accept(boolean enabled); }
 
+    private Drawable uiSurfaceDrawable(int radiusDp) {
+        int color = prefs.uiBackgroundColor();
+        int alpha = prefs.uiBackgroundOpacity() * 255 / 100;
+        return round(Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color)), radiusDp);
+    }
+
+    private void chooseUiBackgroundColorFromSettings() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(12), dp(16), dp(10));
+        int initial = prefs.uiBackgroundColor();
+        TextView preview = label("UI", 20, true, Color.WHITE);
+        preview.setGravity(Gravity.CENTER);
+        preview.setBackground(round(initial, 12));
+        ColorWheelView wheel = new ColorWheelView(this);
+        wheel.setColor(initial);
+        EditText hex = new EditText(this);
+        hex.setSingleLine(true);
+        hex.setHint("#070707");
+        hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
+        TextView chip = label(" ", 10, true, Color.WHITE);
+        chip.setBackground(round(initial, 8));
+        chip.setGravity(Gravity.CENTER);
+        wheel.setOnColorChanged(color -> {
+            preview.setBackground(round(color, 12));
+            hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
+            chip.setBackground(round(color, 8));
+        });
+        LinearLayout colors = new LinearLayout(this);
+        colors.setOrientation(LinearLayout.HORIZONTAL);
+        colors.addView(wheel, new LinearLayout.LayoutParams(0, dp(220), 1f));
+        colors.addView(buildColorPaletteColumn(wheel, preview, hex, chip, initial),
+            new LinearLayout.LayoutParams(dp(116), dp(220)));
+        SeekBar opacity = new SeekBar(this);
+        tintSeekBar(opacity);
+        opacity.setMax(100);
+        opacity.setProgress(prefs.uiBackgroundOpacity());
+        TextView opacityLabel = label((isIndonesian() ? "Transparansi: " : "Opacity: ")
+            + opacity.getProgress() + "%", 12, true, foreground);
+        opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                opacityLabel.setText((isIndonesian() ? "Transparansi: " : "Opacity: ") + value + "%");
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(54)));
+        panel.addView(colors);
+        panel.addView(opacityLabel);
+        panel.addView(opacity);
+        panel.addView(hex);
+        bindHexToWheel(hex, wheel, preview, chip);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle("UI Background Color")
+            .setView(panel)
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", null).create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            try {
+                int color = Color.parseColor(hex.getText().toString().trim());
+                rememberRecentColor(color);
+                prefs.setUiBackgroundColor(color);
+                prefs.setUiBackgroundOpacity(opacity.getProgress());
+                dialog.dismiss();
+                render();
+                showSettings();
+            } catch (Exception error) {
+                showMessage(isIndonesian() ? "Warna HEX tidak valid." : "Invalid HEX color.");
+            }
+        }));
+        dialog.show();
+    }
+
     private void tintSeekBar(SeekBar seekBar) {
         if (seekBar == null || Build.VERSION.SDK_INT < 21) return;
         android.content.res.ColorStateList accentTint =
@@ -6816,7 +6882,7 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel", null).show();
     }
 
-    private void chooseIconBorderColorFromSettings() {
+    private void chooseUiColorFromSettings() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(10), dp(16), dp(8));
@@ -6825,7 +6891,7 @@ public class MainActivity extends Activity {
         preview.setGravity(Gravity.CENTER);
         ColorWheelView wheel = new ColorWheelView(this);
         int initial;
-        try { initial = Color.parseColor(prefs.iconBorderColor()); }
+        try { initial = Color.parseColor(prefs.uiColor()); }
         catch (Exception ignored) { initial = ACCENT; }
         wheel.setColor(initial);
         EditText hex = new EditText(this);
@@ -6867,7 +6933,7 @@ public class MainActivity extends Activity {
         panel.addView(hex);
         bindHexToWheel(hex, wheel, preview, selectedChip);
         AlertDialog dialog = new AlertDialog.Builder(this)
-            .setTitle(isIndonesian() ? "Pilih warna aksen global" : "Choose Global Accent Color")
+            .setTitle(isIndonesian() ? "Pilih UI Color" : "Choose UI Color")
             .setView(panel)
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
             .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", null).create();
@@ -6876,7 +6942,7 @@ public class MainActivity extends Activity {
                 String value = hex.getText().toString().trim();
                 int selected = value.isEmpty() ? wheel.selectedColor() : Color.parseColor(value);
                 rememberRecentColor(selected);
-                prefs.setIconBorderColor(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & selected));
+                prefs.setUiColor(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & selected));
                 dialog.dismiss();
                 showSettings();
             } catch (IllegalArgumentException e) {
