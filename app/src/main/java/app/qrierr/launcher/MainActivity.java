@@ -877,7 +877,7 @@ public class MainActivity extends Activity {
         LinearLayout searchRow = new LinearLayout(this);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
         searchRow.setPadding(dp(10), dp(2), dp(10), dp(2));
-        searchRow.setBackground(round(prefs.isDark() ? Color.rgb(42,38,34) : Color.WHITE, 14));
+        searchRow.setBackground(round(Color.argb(202, 7, 7, 7), 14));
         TextView searchGlyph = label("⌕", 22, true, ACCENT);
         searchGlyph.setGravity(Gravity.CENTER);
         searchRow.addView(searchGlyph, new LinearLayout.LayoutParams(dp(30), dp(42)));
@@ -3946,29 +3946,28 @@ public class MainActivity extends Activity {
     }
 
     private void renderAppDock() {
-        java.util.Set<String> docked = prefs.dockApps();
+        String position = prefs.dockPosition();
+        boolean vertical = "left".equals(position) || "right".equals(position);
+        int iconSize = Math.min(prefs.iconSizeDp(), 56);
         LinearLayout dock = new LinearLayout(this);
         dock.setGravity(Gravity.CENTER);
-        dock.setOrientation(LinearLayout.HORIZONTAL);
-        dock.setPadding(dp(6), dp(5), dp(6), dp(5));
-        dock.setBackground(round(prefs.isDark() ? Color.rgb(37,33,29) : Color.rgb(235,229,221), 20));
+        dock.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        dock.setPadding(dp(8), dp(8), dp(8), dp(8));
+        dock.setBackground(round(Color.argb(202, 7, 7, 7), 22));
         dock.setOnDragListener((target, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP
                     && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
                 CharSequence value = event.getClipData().getItemAt(0).getText();
                 if (value != null) addToDock(value.toString());
-                return true;
             }
             return true;
         });
         java.util.List<String> names = orderedDockApps();
-        if (names.isEmpty()) dock.setMinimumHeight(dp(56));
-
         for (String packageName : names) {
             if (prefs.isHidden(packageName) || !prefs.folderFor(packageName).isEmpty()) continue;
             ResolveInfo app = findApp(packageName);
             if (app == null) continue;
-            ImageView icon = appIcon(app, Math.min(prefs.iconSizeDp(), 56));
+            ImageView icon = appIcon(app, iconSize);
             if (!LauncherPrefs.SIMPLE.equals(prefs.mode())) attachAppDragGesture(icon, app);
             icon.setOnClickListener(v -> launch(app));
             icon.setOnLongClickListener(v -> {
@@ -3980,45 +3979,72 @@ public class MainActivity extends Activity {
                 return true;
             });
             icon.setOnDragListener((v, event) -> {
-                if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
-                        && event.getClipData().getItemCount() > 0) {
+                if (event.getAction() == android.view.DragEvent.ACTION_DROP
+                        && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
                     CharSequence value = event.getClipData().getItemAt(0).getText();
                     if (value != null) reorderDockApp(value.toString(), packageName);
-                    return true;
                 }
                 return true;
             });
-            dock.addView(icon, new LinearLayout.LayoutParams(dp(Math.min(prefs.iconSizeDp(), 56)), dp(Math.min(prefs.iconSizeDp(), 56))));
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize));
+            if (vertical) iconParams.topMargin = iconParams.bottomMargin = dp(3);
+            else iconParams.leftMargin = iconParams.rightMargin = dp(3);
+            dock.addView(icon, iconParams);
         }
-        int groupIconSize = Math.min(prefs.iconSizeDp(), 56);
         java.util.List<String> dockedFolders = new java.util.ArrayList<>(prefs.dockFolders());
         Collections.sort(dockedFolders, String.CASE_INSENSITIVE_ORDER);
         for (String folder : dockedFolders) {
             if (!prefs.folderNames().contains(folder) || visiblePackagesInFolder(folder).isEmpty()) continue;
-            LinearLayout group = (LinearLayout) folderIconView(folder, groupIconSize, foreground);
-            LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(dp(groupIconSize + 12), dp(groupIconSize + 20));
-            groupParams.leftMargin = dp(3);
-            groupParams.rightMargin = dp(3);
+            View group = folderIconView(folder, iconSize, Color.WHITE);
+            LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(dp(iconSize + 12), dp(iconSize + 20));
+            if (vertical) groupParams.topMargin = groupParams.bottomMargin = dp(3);
+            else groupParams.leftMargin = groupParams.rightMargin = dp(3);
             dock.addView(group, groupParams);
         }
-        HorizontalScrollView dockScroll = new HorizontalScrollView(this);
-        dockScroll.setHorizontalScrollBarEnabled(false);
-        dockScroll.setFillViewport(true);
-        dockScroll.addView(dock, new ViewGroup.LayoutParams(-2, -2));
-        dockScroll.setOnDragListener((target, event) -> {
+        if (dock.getChildCount() == 0) {
+            TextView empty = label("＋", 20, true, Color.WHITE);
+            empty.setGravity(Gravity.CENTER);
+            empty.setContentDescription(isIndonesian() ? "Dock kosong" : "Empty Dock");
+            dock.addView(empty, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        }
+        View scroll;
+        if (vertical) {
+            ScrollView scrollView = new ScrollView(this);
+            scrollView.setFillViewport(true);
+            scrollView.setVerticalScrollBarEnabled(false);
+            scrollView.addView(dock, new ScrollView.LayoutParams(-2, -2));
+            scroll = scrollView;
+        } else {
+            HorizontalScrollView scrollView = new HorizontalScrollView(this);
+            scrollView.setHorizontalScrollBarEnabled(false);
+            scrollView.setFillViewport(false);
+            scrollView.addView(dock, new HorizontalScrollView.LayoutParams(-2, -2));
+            scroll = scrollView;
+        }
+        scroll.setOnDragListener((target, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP
                     && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
                 CharSequence value = event.getClipData().getItemAt(0).getText();
                 if (value != null) addToDock(value.toString());
-                return true;
             }
             return true;
         });
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = dp(6);
-        params.bottomMargin = dp(2);
-        root.addView(dockScroll, params);
+        LinearLayout.LayoutParams params;
+        if (vertical) {
+            params = new LinearLayout.LayoutParams(-2, -1);
+            params.topMargin = dp(10);
+            params.bottomMargin = dp(10);
+        } else {
+            params = new LinearLayout.LayoutParams(-1, -2);
+            params.leftMargin = dp(2);
+            params.rightMargin = dp(2);
+            params.topMargin = dp(6);
+            params.bottomMargin = dp(2);
+        }
+        if ("top".equals(position) || "left".equals(position)) homeShell.addView(scroll, 0, params);
+        else homeShell.addView(scroll, params);
     }
+
 
     private java.util.List<String> orderedDockApps() {
         java.util.Set<String> installed = prefs.dockApps();
