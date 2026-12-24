@@ -822,6 +822,10 @@ public class MainActivity extends Activity {
     }
 
     private void render() {
+        if (simplePageTransitionAnimator != null) {
+            simplePageTransitionAnimator.cancel();
+            simplePageTransitionAnimator = null;
+        }
         // Keep the previous wallpaper drawable in place while the next frame is prepared.
         Drawable previousHomeBackground = homeShell == null ? null : homeShell.getBackground();
         simpleActionControls = null;
@@ -1207,7 +1211,8 @@ public class MainActivity extends Activity {
         });
         animator.addListener(new android.animation.AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(android.animation.Animator animation) {
-                if (simplePageTransitionAnimator == animator) simplePageTransitionAnimator = null;
+                if (simplePageTransitionAnimator != animator) return;
+                simplePageTransitionAnimator = null;
                 pager.scrollTo(target, 0);
                 pager.setAlpha(1f);
                 pager.setScaleX(1f);
