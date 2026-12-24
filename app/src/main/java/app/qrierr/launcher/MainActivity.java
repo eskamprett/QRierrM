@@ -5675,7 +5675,7 @@ public class MainActivity extends Activity {
 
     private String backupLocationSummary() {
         String storage = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
-            .getString("backup_storage", "auto");
+            .getString("backup_storage", "internal");
         if ("sd".equals(storage)) return "SD Card • QRierr Documents/QRierrM/Backup Settings + Themes";
         if ("auto".equals(storage) && hasRemovableBackupStorage()) return isIndonesian()
             ? "Pilih penyimpanan Internal atau Kartu SD"
