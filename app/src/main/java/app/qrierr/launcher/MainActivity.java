@@ -205,6 +205,8 @@ public class MainActivity extends Activity {
             showModePicker(true); return;
         }
         render();
+        if (hasSharedStorageAccess()) ensureSharedStorageFolders();
+        else requestSharedStorageAccess();
     }
 
     private void clearSearchState(boolean closeDrawer) {
@@ -429,6 +431,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (hasSharedStorageAccess()) ensureSharedStorageFolders();
         if (exitSettingsOnResume) {
             exitSettingsOnResume = false;
             showingSettings = false;
@@ -450,8 +453,32 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 4121) {
+            if (hasSharedStorageAccess()) {
+                ensureSharedStorageFolders();
+                if (pendingThemeExport != null) savePendingThemeToMediaStore();
+                else if (pendingSettingsBackup) saveSettingsBackupToMediaStore();
+            } else showMessage(isIndonesian()
+                ? "Izinkan akses penyimpanan agar folder QRierr Documents dapat dibuat."
+                : "Allow storage access so QRierr Documents folders can be created.");
+        }
+    }
+
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 4120) {
+            if (hasSharedStorageAccess()) {
+                ensureSharedStorageFolders();
+                if (pendingThemeExport != null) savePendingThemeToMediaStore();
+                else if (pendingSettingsBackup) saveSettingsBackupToMediaStore();
+                else if (showingSettings) showSettings();
+            } else showMessage(isIndonesian()
+                ? "Izinkan akses semua file agar QRierrM dapat membuat folder bersama."
+                : "Allow all-files access so QRierrM can create its shared folders.");
+            return;
+        }
         if (requestCode == 4110) {
             showSettings();
             return;
