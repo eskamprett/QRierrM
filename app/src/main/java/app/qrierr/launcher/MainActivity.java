@@ -1735,7 +1735,7 @@ public class MainActivity extends Activity {
         LinearLayout searchPanel = new LinearLayout(this);
         searchPanel.setOrientation(LinearLayout.VERTICAL);
         searchPanel.setPadding(dp(8), dp(5), dp(8), dp(5));
-        GradientDrawable searchOutline = round(prefs.isDark() ? Color.rgb(27,25,23) : Color.WHITE, 14);
+        GradientDrawable searchOutline = round(Color.argb(202, 7, 7, 7), 14);
         searchOutline.setStroke(dp(1), ACCENT);
         searchPanel.setBackground(searchOutline);
         LinearLayout searchRow = new LinearLayout(this);
