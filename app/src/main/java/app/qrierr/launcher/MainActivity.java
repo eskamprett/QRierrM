@@ -76,6 +76,10 @@ public class MainActivity extends Activity {
     private final java.util.Map<String, String> appLabelCache = new java.util.HashMap<>();
     private final java.util.Map<String, Drawable.ConstantState> appIconCache = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Set<String> pendingAppIconLoads = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+    private final java.util.Map<String, Drawable.ConstantState> customIconCache =
+        new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Set<String> pendingCustomIconLoads =
+        java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
     private final java.util.concurrent.ExecutorService iconExecutor = java.util.concurrent.Executors.newFixedThreadPool(2, runnable -> {
         Thread thread = new Thread(runnable, "QRierrM-AppIcons");
         thread.setPriority(Thread.NORM_PRIORITY - 1);
@@ -6568,19 +6572,16 @@ public class MainActivity extends Activity {
             if (candidate.isFile()) customUri = android.net.Uri.fromFile(candidate).toString();
         }
         if (customUri != null) {
-            try {
-                android.net.Uri uri = android.net.Uri.parse(customUri);
-                if (isSvgUri(uri)) {
-                    SVG svg = SVG.getFromInputStream(getContentResolver().openInputStream(uri));
-                    PictureDrawable vector = new PictureDrawable(svg.renderToPicture());
-                    image.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-                    image.setImageDrawable(vector);
-                } else if (Build.VERSION.SDK_INT >= 28) {
-                    Drawable drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(getContentResolver(), uri));
-                    image.setImageDrawable(drawable);
-                    if (drawable instanceof AnimatedImageDrawable) ((AnimatedImageDrawable) drawable).start();
-                } else image.setImageURI(uri);
-            } catch (Exception e) { image.setImageDrawable(safeAppIcon(app)); }
+            Drawable.ConstantState customCached = customIconCache.get(customUri);
+            if (customCached == null) {
+                image.setImageDrawable(getDrawable(android.R.drawable.sym_def_app_icon));
+                requestCustomIconLoad(image, app, customUri, sizeDp);
+            } else {
+                Drawable customDrawable = customCached.newDrawable(getResources()).mutate();
+                image.setImageDrawable(customDrawable);
+                if (customDrawable instanceof PictureDrawable) image.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+                if (customDrawable instanceof AnimatedImageDrawable) ((AnimatedImageDrawable)customDrawable).start();
+            }
         } else {
             Drawable.ConstantState cached = appIconCache.get(packageName);
             if (cached == null) {
@@ -6687,6 +6688,66 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { label = packageName; }
         appLabelCache.put(packageName, label);
         return label;
+    }
+
+    private void requestCustomIconLoad(ImageView target, ResolveInfo app, String uriValue, int sizeDp) {
+        if (app == null || app.activityInfo == null || uriValue == null) return;
+        if (!pendingCustomIconLoads.add(uriValue)) return;
+        try {
+            iconExecutor.execute(() -> {
+                Drawable.ConstantState state = null;
+                try {
+                    android.net.Uri uri = android.net.Uri.parse(uriValue);
+                    Drawable decoded;
+                    if (isSvgUri(uri)) {
+                        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                            if (input == null) throw new java.io.IOException("Cannot read SVG icon.");
+                            SVG svg = SVG.getFromInputStream(input);
+                            if (svg == null) throw new java.io.IOException("Invalid SVG icon.");
+                            decoded = new PictureDrawable(svg.renderToPicture());
+                        }
+                    } else {
+                        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                        bounds.inJustDecodeBounds = true;
+                        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                            if (input == null) throw new java.io.IOException("Cannot read custom icon.");
+                            android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+                        }
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
+                            throw new java.io.IOException("Unsupported custom icon image.");
+                        int targetPixels = Math.max(48, dp(sizeDp) * 2);
+                        int sample = 1;
+                        while (bounds.outWidth / sample > targetPixels * 2
+                                || bounds.outHeight / sample > targetPixels * 2) sample *= 2;
+                        android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+                        options.inSampleSize = sample;
+                        options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+                        android.graphics.Bitmap bitmap;
+                        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                            if (input == null) throw new java.io.IOException("Cannot read custom icon.");
+                            bitmap = android.graphics.BitmapFactory.decodeStream(input, null, options);
+                        }
+                        if (bitmap == null) throw new java.io.IOException("Custom icon decode failed.");
+                        decoded = new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
+                    }
+                    state = decoded.getConstantState();
+                    if (state != null) customIconCache.put(uriValue, state);
+                } catch (Exception error) {
+                    android.util.Log.w("QRierrM", "Could not decode custom icon.", error);
+                } finally {
+                    pendingCustomIconLoads.remove(uriValue);
+                }
+                if (state != null) {
+                    gestureHandler.post(() -> {
+                        if (!isFinishing() && app.activityInfo.packageName.equals(target.getTag())) {
+                            configureAppIcon(target, app, sizeDp);
+                        }
+                    });
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            pendingCustomIconLoads.remove(uriValue);
+        }
     }
 
     private void requestAppIconLoad(ImageView target, ResolveInfo app, int sizeDp) {
