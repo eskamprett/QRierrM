@@ -1908,8 +1908,8 @@ public class MainActivity extends Activity {
         LinearLayout searchPanel = new LinearLayout(this);
         searchPanel.setOrientation(LinearLayout.VERTICAL);
         searchPanel.setPadding(dp(8), dp(5), dp(8), dp(5));
-        int searchColor = prefs.searchSurfaceColor();
-        GradientDrawable searchOutline = round(Color.argb(prefs.searchSurfaceOpacity() * 255 / 100,
+        int searchColor = prefs.uiBackgroundColor();
+        GradientDrawable searchOutline = round(Color.argb(prefs.uiBackgroundOpacity() * 255 / 100,
             Color.red(searchColor), Color.green(searchColor), Color.blue(searchColor)), 14);
         searchOutline.setStroke(dp(1), ACCENT);
         searchPanel.setBackground(searchOutline);
@@ -2705,7 +2705,7 @@ public class MainActivity extends Activity {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(14), dp(12), dp(14), dp(12));
-        content.setBackground(round(Color.argb(232, 8, 8, 8), 22));
+        content.setBackground(uiSurfaceDrawable(22));
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = label(folder, 18, true, Color.WHITE);
@@ -5681,17 +5681,9 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= 29) saveSettingsBackupToMediaStore();
                 else if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
                 else requestDocumentsRootForStorage(null);
-                return;
-            }
-            new AlertDialog.Builder(this)
-                .setTitle(isIndonesian() ? "Lokasi Backup" : "Backup Location")
-                .setMessage(isIndonesian()
-                    ? "Tidak ada kartu SD. Backup otomatis menggunakan QRierr Documents/QRierrM/Backup Settings/."
-                    : "No SD card is available. Backups automatically use QRierr Documents/QRierrM/Backup Settings/.")
-                .setPositiveButton(isIndonesian() ? "Ekspor Sekarang" : "Export Now",
-                    (dialog, which) -> startSettingsExport())
-                .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null)
-                .show();
+            } else if (Build.VERSION.SDK_INT < 29 && getDocumentsTreeUri() == null) {
+                requestDocumentsRootForStorage(null);
+            } else if (showingSettings) showSettings();
             return;
         }
         android.os.storage.StorageManager storage =
@@ -5719,24 +5711,19 @@ public class MainActivity extends Activity {
                             if (Build.VERSION.SDK_INT >= 29) saveSettingsBackupToMediaStore();
                             else if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
                             else requestDocumentsRootForStorage(null);
-                        } else {
-                            if (showingSettings) showSettings();
-                            showMessage(isIndonesian()
-                                ? "Lokasi backup diatur ke penyimpanan internal."
-                                : "Backup location set to internal storage.");
-                        }
+                        } else if (Build.VERSION.SDK_INT < 29 && getDocumentsTreeUri() == null) {
+                            requestDocumentsRootForStorage(null);
+                        } else if (showingSettings) showSettings();
                     } else {
                         backupPrefs.edit().putString("backup_storage", "sd").apply();
                         if (pendingSettingsBackup) {
                             if (Build.VERSION.SDK_INT >= 29 && selectedMediaStoreVolumeName() != null)
                                 saveSettingsBackupToMediaStore();
+                            else if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
                             else requestDocumentsRootForStorage(sd.getUuid());
-                        } else {
-                            if (showingSettings) showSettings();
-                            showMessage(isIndonesian()
-                                ? "Lokasi backup diatur ke Kartu SD."
-                                : "Backup location set to SD Card.");
-                        }
+                        } else if (Build.VERSION.SDK_INT < 29) {
+                            requestDocumentsRootForStorage(sd.getUuid());
+                        } else if (showingSettings) showSettings();
                     }
                 })
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
@@ -6450,6 +6437,51 @@ public class MainActivity extends Activity {
             prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
                 prefs.setIconBorderEnabled(enabled);
             });
+        boolean groupStackEnabled = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getBoolean("group_stack_style", false);
+        addSettingsRow(content, "▣", "Group Stack Style",
+            groupStackEnabled ? "Stack" : "Grid", surface, ink, muted, () -> {
+                getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                    .putBoolean("group_stack_style", !groupStackEnabled).apply();
+                showSettings();
+            });
+        LinearLayout appearancePreviews = new LinearLayout(this);
+        appearancePreviews.setGravity(Gravity.CENTER_VERTICAL);
+        appearancePreviews.setPadding(dp(8), dp(6), dp(8), dp(8));
+        ResolveInfo previewApp = apps.isEmpty() ? null : apps.get(0);
+        LinearLayout appPreviewColumn = new LinearLayout(this);
+        appPreviewColumn.setOrientation(LinearLayout.VERTICAL);
+        appPreviewColumn.setGravity(Gravity.CENTER);
+        FrameLayout appPreviewFrame = new FrameLayout(this);
+        ImageView previewIcon = new ImageView(this);
+        int previewSize = Math.min(64, prefs.iconSizeDp());
+        if (previewApp != null) configureAppIcon(previewIcon, previewApp, previewSize);
+        appPreviewFrame.addView(previewIcon, new FrameLayout.LayoutParams(dp(previewSize), dp(previewSize), Gravity.CENTER));
+        GradientDrawable iconOutline = round(Color.TRANSPARENT, 13);
+        int outlineColor;
+        try { outlineColor = Color.parseColor(prefs.iconBorderColor()); }
+        catch (Exception ignored) { outlineColor = ACCENT; }
+        iconOutline.setStroke(dp(prefs.iconBorderEnabled() ? 2 : 1), outlineColor);
+        View iconOutlineView = new View(this);
+        iconOutlineView.setBackground(iconOutline);
+        appPreviewFrame.addView(iconOutlineView, new FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER));
+        appPreviewColumn.addView(appPreviewFrame, new LinearLayout.LayoutParams(dp(82), dp(82)));
+        TextView appPreviewLabel = label("Icon", 11, true, ink);
+        appPreviewLabel.setGravity(Gravity.CENTER);
+        appPreviewColumn.addView(appPreviewLabel);
+        appearancePreviews.addView(appPreviewColumn, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout groupPreviewColumn = new LinearLayout(this);
+        groupPreviewColumn.setOrientation(LinearLayout.VERTICAL);
+        groupPreviewColumn.setGravity(Gravity.CENTER);
+        FrameLayout groupPreview = new FrameLayout(this);
+        groupPreview.setBackground(round(prefs.uiBackgroundColor(), 12));
+        populateGroupStylePreview(groupPreview, groupStackEnabled, ink);
+        groupPreviewColumn.addView(groupPreview, new LinearLayout.LayoutParams(dp(82), dp(82)));
+        TextView groupPreviewLabel = label(groupStackEnabled ? "Stack" : "Grid", 11, true, ink);
+        groupPreviewLabel.setGravity(Gravity.CENTER);
+        groupPreviewColumn.addView(groupPreviewLabel);
+        appearancePreviews.addView(groupPreviewColumn, new LinearLayout.LayoutParams(0, -2, 1f));
+        content.addView(appearancePreviews);
         addSettingsSection(content, "UI COLORS", surface, ink, muted);
         int accentPreview;
         try { accentPreview = Color.parseColor(prefs.uiColor()); }
