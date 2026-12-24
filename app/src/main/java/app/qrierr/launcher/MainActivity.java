@@ -1810,11 +1810,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 if (landscape) {
-                    render();
-                    showWallpaperSettings();
-                    showMessage(isIndonesian()
-                        ? "Wallpaper landscape disimpan untuk halaman Home Complete Mode."
-                        : "Landscape wallpaper saved for Complete Mode home pages.");
+                    showWallpaperPositionPicker(readyUri, true);
                 } else if (lockScreen) {
                     showMessage(isIndonesian() ? "Wallpaper Lock Screen diperbarui." : "Lock screen wallpaper updated.");
                     if (fromSettings) showWallpaperSettings();
@@ -4227,6 +4223,10 @@ public class MainActivity extends Activity {
     }
 
     private void showWallpaperPositionPicker(android.net.Uri uri) {
+        showWallpaperPositionPicker(uri, false);
+    }
+
+    private void showWallpaperPositionPicker(android.net.Uri uri, boolean landscape) {
         final AlertDialog loading = new AlertDialog.Builder(this)
             .setTitle(isIndonesian() ? "Memuat wallpaper..." : "Loading wallpaper...")
             .setView(new android.widget.ProgressBar(this))
@@ -4269,21 +4269,31 @@ public class MainActivity extends Activity {
                     showMessage(isIndonesian() ? "Wallpaper tidak dapat dipratinjau." : "Could not preview this wallpaper.");
                     return;
                 }
-                showWallpaperPositionDialog(uri, decoded);
+                showWallpaperPositionDialog(uri, decoded, landscape);
             });
         });
     }
 
     private void showWallpaperPositionDialog(android.net.Uri uri, android.graphics.Bitmap image) {
-        float savedOffsetX = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getFloat("wallpaper_position_x", 0f);
-        float savedOffsetY = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getFloat("wallpaper_position_y", 0f);
-        WallpaperPositionPreview preview = new WallpaperPositionPreview(this, image, savedOffsetX, savedOffsetY);
+        showWallpaperPositionDialog(uri, image, false);
+    }
+
+    private void showWallpaperPositionDialog(android.net.Uri uri, android.graphics.Bitmap image, boolean landscape) {
+        android.content.SharedPreferences wallpaperPrefs = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        float savedOffsetX = wallpaperPrefs.getFloat(landscape
+            ? "landscape_wallpaper_position_x" : "wallpaper_position_x", 0f);
+        float savedOffsetY = wallpaperPrefs.getFloat(landscape
+            ? "landscape_wallpaper_position_y" : "wallpaper_position_y", 0f);
+        WallpaperPositionPreview preview = new WallpaperPositionPreview(this, image, savedOffsetX, savedOffsetY,
+            landscape ? 2f : 1f);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(12), dp(16), dp(8));
         TextView hint = label(isIndonesian()
-            ? "Geser gambar ke kiri, kanan, atas, atau bawah di dalam bingkai layar untuk mengatur potongan wallpaper."
-            : "Drag the image in any direction inside the screen frame to choose the wallpaper crop.", 12, false,
+            ? (landscape ? "Geser gambar di dalam bingkai layar lebar untuk mengatur wallpaper pada dua halaman Home."
+                : "Geser gambar di dalam bingkai seukuran layar untuk mengatur posisinya.")
+            : (landscape ? "Drag the image inside the wide screen frame to position it across both Home pages."
+                : "Drag the image inside the device-sized frame to position your wallpaper."), 12, false,
             prefs.isDark() ? Color.WHITE : Color.DKGRAY);
         hint.setPadding(0, 0, 0, dp(10));
         panel.addView(hint);
@@ -4302,16 +4312,26 @@ public class MainActivity extends Activity {
             android.widget.Button confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             confirm.setEnabled(false);
             confirm.setText(isIndonesian() ? "Menerapkan..." : "Applying...");
-            prefs.setWallpaperSolidColor(Color.TRANSPARENT);
-            prefs.setWallpaperUri(uri.toString());
-            applySystemHomeWallpaper(uri, offsetX, offsetY);
-            getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
-                .putFloat("wallpaper_position_x", offsetX)
-                .putFloat("wallpaper_position_y", offsetY)
-                .remove("solid_wallpaper_color")
-                .apply();
-            cachedWallpaperBitmapUri = null;
-            cachedWallpaperBitmap = null;
+            if (landscape) {
+                prefs.setLandscapeWallpaperUri(uri.toString());
+                wallpaperPrefs.edit()
+                    .putFloat("landscape_wallpaper_position_x", offsetX)
+                    .putFloat("landscape_wallpaper_position_y", offsetY)
+                    .apply();
+                cachedLandscapeWallpaperUri = null;
+                cachedLandscapeWallpaperBitmap = null;
+            } else {
+                prefs.setWallpaperSolidColor(Color.TRANSPARENT);
+                prefs.setWallpaperUri(uri.toString());
+                applySystemHomeWallpaper(uri, offsetX, offsetY);
+                wallpaperPrefs.edit()
+                    .putFloat("wallpaper_position_x", offsetX)
+                    .putFloat("wallpaper_position_y", offsetY)
+                    .remove("solid_wallpaper_color")
+                    .apply();
+                cachedWallpaperBitmapUri = null;
+                cachedWallpaperBitmap = null;
+            }
             dialog.dismiss();
             render();
             if (wallpaperPickerFromSettings) showWallpaperSettings();
@@ -4363,37 +4383,43 @@ public class MainActivity extends Activity {
         private float downOffsetX;
         private float downOffsetY;
         private RectF viewport = new RectF();
+        private final float viewportRatio;
         WallpaperPositionPreview(android.content.Context context, android.graphics.Bitmap bitmap,
                 float initialOffsetX, float initialOffsetY) {
+            this(context, bitmap, initialOffsetX, initialOffsetY, 1f);
+        }
+        WallpaperPositionPreview(android.content.Context context, android.graphics.Bitmap bitmap,
+                float initialOffsetX, float initialOffsetY, float ratioMultiplier) {
             super(context);
             this.bitmap = bitmap;
+            viewportRatio = getResources().getDisplayMetrics().widthPixels
+                / (float) Math.max(1, getResources().getDisplayMetrics().heightPixels)
+                * Math.max(1f, ratioMultiplier);
             offsetX = Math.max(-1f, Math.min(1f, initialOffsetX));
             offsetY = Math.max(-1f, Math.min(1f, initialOffsetY));
-            setBackgroundColor(Color.rgb(8, 8, 8));
+            setBackgroundColor(prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239));
             setLayerType(View.LAYER_TYPE_SOFTWARE, null);
             framePaint.setStyle(Paint.Style.STROKE);
-            framePaint.setStrokeWidth(Math.max(3f, getResources().getDisplayMetrics().density * 2.5f));
-            framePaint.setColor(Color.WHITE);
-            framePaint.setShadowLayer(7f, 0f, 0f, Color.BLACK);
-            scrimPaint.setColor(0x99000000);
+            framePaint.setStrokeWidth(Math.max(2f, getResources().getDisplayMetrics().density * 1.5f));
+            framePaint.setColor(ACCENT);
+            framePaint.setShadowLayer(2f, 0f, 0f, Color.TRANSPARENT);
+            scrimPaint.setColor(Color.TRANSPARENT);
         }
         float positionOffsetX() { return offsetX; }
         float positionOffsetY() { return offsetY; }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             if (bitmap == null || bitmap.isRecycled() || getWidth() <= 0 || getHeight() <= 0) return;
-            float ratio = getResources().getDisplayMetrics().widthPixels
-                / (float) Math.max(1, getResources().getDisplayMetrics().heightPixels);
-            float frameW = getWidth() - dp(28);
+            float ratio = viewportRatio;
+            float frameW = getWidth() - dp(20);
             float frameH = frameW / Math.max(0.2f, ratio);
-            if (frameH > getHeight() - dp(24)) {
-                frameH = getHeight() - dp(24);
+            if (frameH > getHeight() - dp(20)) {
+                frameH = getHeight() - dp(20);
                 frameW = frameH * ratio;
             }
             float frameL = (getWidth() - frameW) / 2f;
             float frameT = (getHeight() - frameH) / 2f;
             viewport.set(frameL, frameT, frameL + frameW, frameT + frameH);
-            canvas.drawRect(0, 0, getWidth(), getHeight(), scrimPaint);
             canvas.save();
             canvas.clipRect(viewport);
             float scale = Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight());
@@ -4420,10 +4446,9 @@ public class MainActivity extends Activity {
                 return true;
             }
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
-                float ratio = getResources().getDisplayMetrics().widthPixels
-                    / (float) Math.max(1, getResources().getDisplayMetrics().heightPixels);
-                float frameW = getWidth() - dp(28);
-                float frameH = Math.min(getHeight() - dp(24), frameW / Math.max(0.2f, ratio));
+                float ratio = viewportRatio;
+                float frameW = getWidth() - dp(20);
+                float frameH = Math.min(getHeight() - dp(20), frameW / Math.max(0.2f, ratio));
                 frameW = frameH * ratio;
                 float scale = Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight());
                 float overflowX = Math.max(1f, (bitmap.getWidth() * scale - frameW) / 2f);
