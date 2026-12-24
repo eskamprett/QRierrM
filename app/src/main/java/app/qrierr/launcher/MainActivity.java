@@ -7769,9 +7769,15 @@ public class MainActivity extends Activity {
         boolean managedOwner = policy != null && (policy.isDeviceOwnerApp(getPackageName())
             || policy.isProfileOwnerApp(getPackageName()));
         if (!managedOwner) {
-            showMessage(isIndonesian()
-                ? "Freeze sistem memerlukan QRierrM sebagai Device Owner atau Profile Owner Android. Tanpa hak ini Android tidak mengizinkan aplikasi lain disuspensi."
-                : "System Freeze requires QRierrM to be an Android Device Owner or Profile Owner. Android does not allow ordinary apps to suspend other packages.");
+            new AlertDialog.Builder(this)
+                .setTitle(isIndonesian() ? "Freeze memerlukan izin pengelola perangkat" : "Freeze requires device-owner privileges")
+                .setMessage(isIndonesian()
+                    ? "Android tidak mengizinkan launcher biasa membekukan aplikasi lain. QRierrM harus menjadi Device Owner atau Profile Owner. Buka panduan untuk melihat persyaratan dan perintah aktivasi."
+                    : "Android does not allow an ordinary launcher to suspend other apps. QRierrM must be a Device Owner or Profile Owner. Open the guide for requirements and the provisioning command.")
+                .setPositiveButton(isIndonesian() ? "Panduan" : "Setup guide",
+                    (dialog, which) -> showFreezerLimits())
+                .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+                .show();
             return;
         }
         boolean frozen = isPackageFrozen(app.activityInfo.packageName);
