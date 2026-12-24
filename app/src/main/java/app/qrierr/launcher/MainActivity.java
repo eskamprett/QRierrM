@@ -113,6 +113,7 @@ public class MainActivity extends Activity {
     private String settingsSubpage = "";
     private boolean showingAppManager;
     private boolean showingHiddenSimpleApps;
+    private boolean hiddenRefreshInProgress;
     private boolean temporaryHideAll;
     private View appDockFrame;
     private View simpleBottomBar;
@@ -897,8 +898,8 @@ public class MainActivity extends Activity {
             return "Nama A–Z  ⇅";
         }
         if ("reverse".equals(order)) return "Name Z–A  ⇅";
-        if ("recent".equals(order)) return "Recently opened  ⇅";
-        if ("least_recent".equals(order)) return "Least recent  ⇅";
+        if ("recent".equals(order)) return "Recently Opened  ⇅";
+        if ("least_recent".equals(order)) return "Least Recently Opened  ⇅";
         if ("installed_newest".equals(order)) return "Newest installed  ⇅";
         if ("installed_oldest".equals(order)) return "Oldest installed  ⇅";
         return "Name A–Z  ⇅";
@@ -910,18 +911,13 @@ public class MainActivity extends Activity {
         final String[] keys = {"name", "reverse", "recent", "least_recent", "installed_newest", "installed_oldest"};
         final String[] labels = isIndonesian()
             ? new String[]{"Nama A–Z", "Nama Z–A", "Terakhir dibuka", "Paling lama tidak dibuka", "Terbaru diinstal", "Paling lama diinstal"}
-            : new String[]{"Name A–Z", "Name Z–A", "Recently opened", "Least recently opened", "Recently installed", "Oldest installed"};
+            : new String[]{"Name A–Z", "Name Z–A", "Recently Opened", "Least Recently Opened", "Recently Installed", "Oldest Installed"};
         int selected = 0;
         for (int i = 0; i < keys.length; i++) if (keys[i].equals(prefs.sorting())) selected = i;
         showLauncherChoicePanel(isIndonesian() ? "Urutkan Aplikasi" : "Sort Applications",
             labels, selected, which -> {
                 prefs.setSorting(keys[which]);
                 sortApps();
-                if (("recent".equals(keys[which]) || "least_recent".equals(keys[which])) && !hasUsageStatsAccess()) {
-                    showMessage(isIndonesian()
-                        ? "Sort memakai riwayat QRierrM. Aktifkan Akses penggunaan aplikasi untuk riwayat sistem lengkap."
-                        : "Sorting uses QRierrM launch history. Enable App usage access for full system-wide history.");
-                }
                 if (drawerOverlay != null) {
                     filterApps(drawerSearchQuery);
                     if (appAdapter != null) appAdapter.notifyDataSetChanged();
@@ -955,41 +951,52 @@ public class MainActivity extends Activity {
         hiddenControlTapCount++;
         if (hiddenControlTapAction != null) gestureHandler.removeCallbacks(hiddenControlTapAction);
         hiddenControlTapAction = () -> {
-            int taps = hiddenControlTapCount;
+            final int taps = hiddenControlTapCount;
             hiddenControlTapCount = 0;
             hiddenControlTapAction = null;
-            if (taps >= 3) {
-                temporaryHideAll = !temporaryHideAll;
-                showingHiddenSimpleApps = false;
-                if (drawerOverlay != null && screenRoot != null) {
-                    screenRoot.removeView(drawerOverlay);
-                    drawerOverlay = null;
-                    drawerSortToggle = null;
-                }
-                if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
-                    filterSimpleApps();
-                    if (appAdapter != null) appAdapter.notifyDataSetChanged();
-                } else if (workspacePagerView != null) {
-                    workspacePagerView.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
-                }
-                if (appDockFrame != null) {
-                    appDockFrame.animate().cancel();
+            if (isFinishing() || isDestroyed() || prefs == null || hiddenRefreshInProgress) return;
+            hiddenRefreshInProgress = true;
+            try {
+                if (taps >= 3) {
+                    temporaryHideAll = !temporaryHideAll;
+                    showingHiddenSimpleApps = false;
+                    if (drawerOverlay != null && screenRoot != null) {
+                        screenRoot.removeView(drawerOverlay);
+                        drawerOverlay = null;
+                        drawerSortToggle = null;
+                    }
+                    if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+                        filterSimpleApps();
+                    } else if (workspacePagerView != null) {
+                        workspacePagerView.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
+                    }
+                    if (appDockFrame != null) {
+                        appDockFrame.animate().cancel();
+                        appDockFrame.setAlpha(temporaryHideAll ? 0f : 1f);
+                        appDockFrame.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
+                    }
+                } else if (taps == 2) {
+                    // Double tap is a preview toggle only; it must never rebuild the launcher hierarchy.
+                    showingHiddenSimpleApps = !showingHiddenSimpleApps;
                     if (temporaryHideAll) {
-                        appDockFrame.animate().alpha(0f).setDuration(120)
-                            .withEndAction(() -> appDockFrame.setVisibility(View.GONE)).start();
-                    } else {
-                        appDockFrame.setVisibility(View.VISIBLE);
-                        appDockFrame.setAlpha(0f);
-                        appDockFrame.animate().alpha(1f).setDuration(150).start();
+                        showingHiddenSimpleApps = false;
+                    } else if (drawerOverlay != null) {
+                        filterApps(drawerSearchQuery);
+                    } else if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+                        filterSimpleApps();
                     }
                 }
-                // Silent triple-tap toggle: no toast or dialog.
-            } else if (taps == 2) {
-                showingHiddenSimpleApps = !showingHiddenSimpleApps;
-                if (drawerOverlay != null) {
-                    filterApps(drawerSearchQuery);
-                    if (appAdapter != null) appAdapter.notifyDataSetChanged();
-                } else refreshVisibleAppsWithoutFlicker();
+            } catch (RuntimeException error) {
+                showingHiddenSimpleApps = false;
+                android.util.Log.e("QRierrM", "Hide visibility toggle failed safely.", error);
+                try {
+                    if (LauncherPrefs.SIMPLE.equals(prefs.mode())) filterSimpleApps();
+                    else if (drawerOverlay != null) filterApps(drawerSearchQuery);
+                } catch (RuntimeException recoveryError) {
+                    android.util.Log.e("QRierrM", "Hide list recovery failed.", recoveryError);
+                }
+            } finally {
+                hiddenRefreshInProgress = false;
             }
         };
         gestureHandler.postDelayed(hiddenControlTapAction, 450);
@@ -1078,33 +1085,38 @@ public class MainActivity extends Activity {
     }
 
     private void navigateSimplePage(HorizontalScrollView pager, int target) {
-        String transition = prefs.simplePageTransition();
+        // A swipe between the empty Home page and the app page is a plain snap.
+        // Avoid the old zoom/fade flash on either edge of this two-page layout.
         pager.animate().cancel();
-        if ("none".equals(transition)) {
-            pager.setAlpha(1f);
-            pager.setScaleX(1f);
-            pager.setScaleY(1f);
-            pager.scrollTo(target, 0);
-        } else if ("fade".equals(transition)) {
-            pager.animate().alpha(0f).setDuration(110).withEndAction(() -> {
-                pager.scrollTo(target, 0);
-                pager.animate().alpha(1f).setDuration(170).start();
-            }).start();
-        } else if ("zoom".equals(transition)) {
-            pager.setPivotX(pager.getWidth() / 2f);
-            pager.setPivotY(pager.getHeight() / 2f);
-            pager.animate().alpha(0.12f).scaleX(0.86f).scaleY(0.86f)
-                .setDuration(170).withEndAction(() -> {
-                    pager.scrollTo(target, 0);
-                    pager.setScaleX(1.12f);
-                    pager.setScaleY(1.12f);
-                    pager.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(230).start();
-                }).start();
-        } else {
-            pager.setAlpha(1f);
-            pager.setScaleX(1f);
-            pager.setScaleY(1f);
-            pager.scrollTo(target, 0);
+        pager.setAlpha(1f);
+        pager.setScaleX(1f);
+        pager.setScaleY(1f);
+        pager.setTranslationX(0f);
+        pager.setTranslationY(0f);
+        pager.scrollTo(target, 0);
+    }
+
+    private int launcherPageWidthPx() {
+        int screenWidth = getResources().getDisplayMetrics().widthPixels;
+        int sideDockReserve = 0;
+        String position = prefs == null ? "bottom" : prefs.dockPosition();
+        if ("left".equals(position) || "right".equals(position)) {
+            int dockIcon = prefs == null ? 56 : Math.min(prefs.iconSizeDp(), 56);
+            // Icon + dock padding + side margins. The root page is measured inside this remaining width.
+            sideDockReserve = dp(dockIcon + 32);
+        }
+        return Math.max(dp(200), screenWidth - dp(36) - sideDockReserve);
+    }
+
+    private void updateLandscapeWallpaperPan(int scrollX, int pageWidth) {
+        if (homeShell == null || pageWidth <= 0) return;
+        Drawable background = homeShell.getBackground();
+        if (background instanceof LayerDrawable) {
+            Drawable image = ((LayerDrawable) background).getDrawable(0);
+            if (image instanceof LandscapeWallpaperDrawable) {
+                ((LandscapeWallpaperDrawable) image).setPanFraction(
+                    Math.max(0f, Math.min(1f, scrollX / (float) pageWidth)));
+            }
         }
     }
 
@@ -1119,6 +1131,11 @@ public class MainActivity extends Activity {
             super(context);
             this.pageWidth = pageWidth;
             touchSlop = android.view.ViewConfiguration.get(context).getScaledTouchSlop();
+        }
+
+        @Override protected void onScrollChanged(int l, int t, int oldl, int oldt) {
+            super.onScrollChanged(l, t, oldl, oldt);
+            updateLandscapeWallpaperPan(l, pageWidth);
         }
 
         @Override public boolean onInterceptTouchEvent(android.view.MotionEvent event) {
@@ -1166,8 +1183,7 @@ public class MainActivity extends Activity {
     private void renderSimple(int textColor, int pageColor) {
         simplePanel = null;
         filterSimpleApps();
-        final int pageWidth = Math.max(dp(240),
-            getResources().getDisplayMetrics().widthPixels - dp(36));
+        final int pageWidth = launcherPageWidthPx();
 
         LinearLayout appsPage = new LinearLayout(this);
         appsPage.setOrientation(LinearLayout.VERTICAL);
@@ -1703,12 +1719,17 @@ public class MainActivity extends Activity {
             ResolveInfo app = findApp(packageName);
             if (app != null) pinned.add(app);
         }
-        HorizontalScrollView pager = new HorizontalScrollView(this);
+        HorizontalScrollView pager = new HorizontalScrollView(this) {
+            @Override protected void onScrollChanged(int l, int t, int oldl, int oldt) {
+                super.onScrollChanged(l, t, oldl, oldt);
+                updateLandscapeWallpaperPan(l, pageWidth);
+            }
+        };
         pager.setHorizontalScrollBarEnabled(false);
         pager.setFillViewport(false);
         LinearLayout pages = new LinearLayout(this);
         pages.setOrientation(LinearLayout.HORIZONTAL);
-        int pageWidth = getResources().getDisplayMetrics().widthPixels - dp(36);
+        int pageWidth = launcherPageWidthPx();
         // Start with one empty workspace page and grow it as apps are dropped.
         int pageCount = homePageCount();
         for (ResolveInfo app : pinned) pageCount = Math.max(pageCount, homePageFor(app.activityInfo.packageName) + 1);
@@ -3928,7 +3949,7 @@ public class MainActivity extends Activity {
         if (saved == null) return;
         final int generation = ++landscapeWallpaperGeneration;
         if (saved.equals(cachedLandscapeWallpaperUri) && cachedLandscapeWallpaperBitmap != null) {
-            pages.setBackground(landscapeWallpaperBackground(cachedLandscapeWallpaperBitmap));
+            if (homeShell != null) homeShell.setBackground(landscapeWallpaperBackground(cachedLandscapeWallpaperBitmap));
             return;
         }
         wallpaperExecutor.execute(() -> {
@@ -3941,7 +3962,7 @@ public class MainActivity extends Activity {
             gestureHandler.post(() -> {
                 if (isFinishing() || generation != landscapeWallpaperGeneration
                         || !saved.equals(prefs.landscapeWallpaperUri()) || decoded == null) return;
-                pages.setBackground(landscapeWallpaperBackground(decoded));
+                if (homeShell != null) homeShell.setBackground(landscapeWallpaperBackground(decoded));
             });
         });
     }
@@ -4367,26 +4388,35 @@ public class MainActivity extends Activity {
         private final android.graphics.Bitmap bitmap;
         private final float offsetX;
         private final float offsetY;
+        private float panFraction;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         LandscapeWallpaperDrawable(android.graphics.Bitmap bitmap, float offsetX, float offsetY) {
             this.bitmap = bitmap;
             this.offsetX = Math.max(-1f, Math.min(1f, offsetX));
             this.offsetY = Math.max(-1f, Math.min(1f, offsetY));
         }
+        void setPanFraction(float value) {
+            panFraction = Math.max(0f, Math.min(1f, value));
+            invalidateSelf();
+        }
         @Override public void draw(Canvas canvas) {
             if (bitmap == null || bitmap.isRecycled()) return;
             android.graphics.Rect bounds = getBounds();
             if (bounds.isEmpty()) return;
-            // Cover the combined two-page viewport so portrait, square and landscape images all pan horizontally.
-            float scale = Math.max(bounds.width() / (float) bitmap.getWidth(),
+            // Render one continuous image over a two-screen virtual canvas, then reveal it as pages move.
+            float virtualWidth = bounds.width() * 2f;
+            float scale = Math.max(virtualWidth / (float) bitmap.getWidth(),
                 bounds.height() / (float) bitmap.getHeight());
             float width = bitmap.getWidth() * scale;
             float height = bitmap.getHeight() * scale;
             float overflowX = Math.max(0f, width - bounds.width());
             float overflowY = Math.max(0f, height - bounds.height());
-            float left = bounds.left + (bounds.width() - width) / 2f - overflowX * offsetX * 0.5f;
+            float left = bounds.left - overflowX * panFraction - overflowX * offsetX * 0.25f;
             float top = bounds.top + (bounds.height() - height) / 2f - overflowY * offsetY * 0.5f;
+            canvas.save();
+            canvas.clipRect(bounds);
             canvas.drawBitmap(bitmap, null, new RectF(left, top, left + width, top + height), paint);
+            canvas.restore();
         }
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
         @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
@@ -7062,6 +7092,22 @@ public class MainActivity extends Activity {
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ACCENT);
     }
 
+    private void applySettingsAppearanceInPlace() {
+        if (prefs == null || isFinishing()) return;
+        try { ACCENT = Color.parseColor(prefs.uiColor()); }
+        catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
+        boolean dark = prefs.isDark();
+        int page = dark ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        getWindow().setStatusBarColor(page);
+        getWindow().setNavigationBarColor(page);
+        if (screenRoot != null) screenRoot.setBackgroundColor(page);
+        if (root != null) root.setBackgroundColor(page);
+        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 :
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        settingsScrollY = settingsScrollView == null ? settingsScrollY : settingsScrollView.getScrollY();
+        showSettings();
+    }
+
     private void showSettings() {
         try { ACCENT = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
         if (prefs.isSettingsLockEnabled() && !settingsAuthenticated) {
@@ -7164,13 +7210,13 @@ public class MainActivity extends Activity {
         darkMode.setOnClickListener(v -> {
             if (!prefs.isDark()) {
                 prefs.setDark(true);
-                recreate();
+                applySettingsAppearanceInPlace();
             }
         });
         lightMode.setOnClickListener(v -> {
             if (prefs.isDark()) {
                 prefs.setDark(false);
-                recreate();
+                applySettingsAppearanceInPlace();
             }
         });
         LinearLayout.LayoutParams appearanceParams = new LinearLayout.LayoutParams(-1, -2);
