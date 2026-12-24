@@ -3314,7 +3314,7 @@ public class MainActivity extends Activity {
         FrameLayout groupFrame = new FrameLayout(this);
         groupFrame.setBackground(round(prefs.isDark() ? Color.rgb(24,22,20) : Color.rgb(235,231,225), 12));
         populateGroupStylePreview(groupFrame, stackGroupsState[0]);
-        groupColumn.addView(groupFrame, new LinearLayout.LayoutParams(dp(64), dp(64)));
+        groupColumn.addView(groupFrame, new LinearLayout.LayoutParams(dp(72), dp(72)));
         TextView groupCaption = label(isIndonesian() ? "Group Stack" : "Group Stack", 11, true, ink);
         groupCaption.setGravity(Gravity.CENTER);
         groupColumn.addView(groupCaption);
