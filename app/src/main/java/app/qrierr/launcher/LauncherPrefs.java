@@ -73,6 +73,11 @@ final class LauncherPrefs {
     void setSearchSurfaceColor(int value) { prefs.edit().putInt("search_surface_color", value).apply(); }
     int searchSurfaceOpacity() { return Math.max(0, Math.min(100, prefs.getInt("search_surface_opacity", 79))); }
     void setSearchSurfaceOpacity(int value) { prefs.edit().putInt("search_surface_opacity", Math.max(0, Math.min(100, value))).apply(); }
+    String appControlsPosition() { return prefs.getString("app_controls_position", "bottom"); }
+    void setAppControlsPosition(String value) {
+        if (!"top".equals(value)) value = "bottom";
+        prefs.edit().putString("app_controls_position", value).apply();
+    }
     String dockPosition() { return prefs.getString("dock_position", "bottom"); }
     void setDockPosition(String value) {
         if (!"top".equals(value) && !"left".equals(value) && !"right".equals(value)) value = "bottom";
