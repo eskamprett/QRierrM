@@ -1060,6 +1060,13 @@ public class MainActivity extends Activity {
         }
 
         @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                float dx = event.getX() - downX;
+                float dy = event.getY() - downY;
+                if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.25f)
+                    horizontalGesture = true;
+                return true;
+            }
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
                     || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
                 float dx = event.getX() - downX;
