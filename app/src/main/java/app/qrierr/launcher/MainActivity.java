@@ -4182,8 +4182,8 @@ public class MainActivity extends Activity {
             if (bitmap == null || bitmap.isRecycled()) return;
             android.graphics.Rect bounds = getBounds();
             if (bounds.isEmpty()) return;
-            float scale = Math.max(bounds.width() / (float) bitmap.getWidth(),
-                bounds.height() / (float) bitmap.getHeight());
+            // Fit to the full device height, preserving the landscape image's native aspect ratio.
+            float scale = bounds.height() / (float) bitmap.getHeight();
             float width = bitmap.getWidth() * scale;
             float height = bitmap.getHeight() * scale;
             float overflowX = Math.max(0f, width - bounds.width());
@@ -4326,7 +4326,7 @@ public class MainActivity extends Activity {
         float savedOffsetY = wallpaperPrefs.getFloat(landscape
             ? "landscape_wallpaper_position_y" : "wallpaper_position_y", 0f);
         WallpaperPositionPreview preview = new WallpaperPositionPreview(this, image, savedOffsetX, savedOffsetY,
-            landscape ? 2f : 1f);
+            1f);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(12), dp(16), dp(8));
