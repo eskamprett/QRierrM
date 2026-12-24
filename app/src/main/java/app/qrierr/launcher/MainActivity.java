@@ -3284,13 +3284,27 @@ public class MainActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         bar.setPadding(0, dp(8), 0, 0);
+
+        TextView command = label("🤖", 20, true, ACCENT);
+        command.setGravity(Gravity.CENTER);
+        command.setPadding(dp(8), dp(6), dp(8), dp(6));
+        GradientDrawable commandBg = round(prefs.isDark() ? Color.rgb(39,35,31) : Color.WHITE, 18);
+        commandBg.setStroke(dp(1), ACCENT);
+        command.setBackground(commandBg);
+        command.setContentDescription(isIndonesian() ? "Command Center / Terminal" : "Command Center / Terminal");
+        command.setOnClickListener(v -> {
+            try { startActivity(new Intent(this, CommandTerminalActivity.class)); }
+            catch (Exception e) {
+                showMessage(isIndonesian() ? "Terminal tidak dapat dibuka." : "Terminal could not be opened.");
+            }
+        });
+
         TextView menu = label("⚙", 22, true, ACCENT);
         menu.setGravity(Gravity.CENTER);
         menu.setPadding(dp(10), dp(6), dp(10), dp(6));
         GradientDrawable menuBg = round(prefs.isDark() ? Color.rgb(39,35,31) : Color.WHITE, 18);
         menuBg.setStroke(dp(1), ACCENT);
         menu.setBackground(menuBg);
-        menu.setContentDescription(isIndonesian() ? "Pengaturan" : "Settings");
         menu.setContentDescription(isIndonesian()
             ? "Pengaturan. Ketuk tiga kali untuk pemulihan kunci melalui keamanan Android."
             : "Settings. Triple tap for Android-verified App Lock recovery.");
@@ -3310,6 +3324,9 @@ public class MainActivity extends Activity {
                 gestureHandler.postDelayed(gearTapAction, 450);
             }
         });
+        LinearLayout.LayoutParams keyParams = new LinearLayout.LayoutParams(dp(44), dp(44));
+        keyParams.rightMargin = dp(8);
+        bar.addView(command, keyParams);
         bar.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(44)));
         root.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
