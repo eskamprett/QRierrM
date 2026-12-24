@@ -838,7 +838,9 @@ public class MainActivity extends Activity {
         return "Name A–Z  ⇅";
     }
 
-    private void showSortDialog() {
+    private void showSortDialog() { showSortDialog(null); }
+
+    private void showSortDialog(View anchor) {
         final String[] keys = {"name", "reverse", "recent", "least_recent", "installed_newest", "installed_oldest"};
         final String[] labels = isIndonesian()
             ? new String[]{"Nama A–Z", "Nama Z–A", "Terakhir dibuka", "Paling lama tidak dibuka", "Terbaru diinstal", "Paling lama diinstal"}
@@ -862,7 +864,7 @@ public class MainActivity extends Activity {
                     filterSimpleApps();
                     if (appAdapter != null) appAdapter.notifyDataSetChanged();
                 } else render();
-            });
+            }, anchor);
     }
 
     private void filterApps(String query) {
@@ -1055,7 +1057,7 @@ public class MainActivity extends Activity {
         controls.addView(hidden, controlParams);
         if ("top".equals(prefs.appControlsPosition())) appsPage.addView(controls);
 
-        sort.setOnClickListener(v -> showSortDialog());
+        sort.setOnClickListener(v -> showSortDialog(sort));
         change.setOnClickListener(v -> {
             prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
             render();
@@ -1999,7 +2001,7 @@ public class MainActivity extends Activity {
             layoutToggle.setText("list".equals(prefs.presentation()) ? "☷  List" : "▦  Grid");
             dialogSafeRefreshDrawer(search.getText().toString(), textColor, drawer);
         });
-        sortToggle.setOnClickListener(v -> showSortDialog());
+        sortToggle.setOnClickListener(v -> showSortDialog(sortToggle));
         hiddenToggle.setOnClickListener(v -> handleHiddenControlTap());
         FrameLayout listHost = new FrameLayout(this);
         LinearLayout.LayoutParams hostParams = new LinearLayout.LayoutParams(-1, 0, 1f);
@@ -2661,6 +2663,11 @@ public class MainActivity extends Activity {
     private interface ChoiceAction { void onChoice(int index); }
 
     private void showLauncherChoicePanel(String title, String[] choices, int selected, ChoiceAction action) {
+        showLauncherChoicePanel(title, choices, selected, action, null);
+    }
+
+    private void showLauncherChoicePanel(String title, String[] choices, int selected,
+            ChoiceAction action, View anchor) {
         int color = prefs.uiBackgroundColor();
         int alpha = Math.min(245, uiBackgroundAlpha() + 35);
         int surface = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
@@ -2704,6 +2711,32 @@ public class MainActivity extends Activity {
         });
         dialog.show();
         dialog.setCanceledOnTouchOutside(true);
+        if (anchor != null) positionDialogNearAnchor(dialog, anchor);
+    }
+
+    private void positionDialogNearAnchor(AlertDialog dialog, View anchor) {
+        if (dialog == null || anchor == null) return;
+        anchor.post(() -> {
+            if (!dialog.isShowing() || dialog.getWindow() == null) return;
+            int[] location = new int[2];
+            anchor.getLocationOnScreen(location);
+            android.view.Window window = dialog.getWindow();
+            int panelWidth = window.getDecorView().getWidth();
+            int panelHeight = window.getDecorView().getHeight();
+            if (panelWidth <= 0 || panelHeight <= 0) return;
+            int screenWidth = getResources().getDisplayMetrics().widthPixels;
+            int screenHeight = getResources().getDisplayMetrics().heightPixels;
+            int x = location[0] + anchor.getWidth() / 2 - panelWidth / 2;
+            x = Math.max(dp(8), Math.min(screenWidth - panelWidth - dp(8), x));
+            int y = location[1] + anchor.getHeight() + dp(6);
+            if (y + panelHeight > screenHeight - dp(16)) y = location[1] - panelHeight - dp(6);
+            y = Math.max(dp(24), Math.min(screenHeight - panelHeight - dp(24), y));
+            window.setGravity(Gravity.TOP | Gravity.LEFT);
+            android.view.WindowManager.LayoutParams attributes = window.getAttributes();
+            attributes.x = x;
+            attributes.y = y;
+            window.setAttributes(attributes);
+        });
     }
 
     private void addToFolder(ResolveInfo app) {
