@@ -1017,7 +1017,7 @@ public class MainActivity extends Activity {
         tile.setGravity(Gravity.CENTER);
         FrameLayout iconBox = new FrameLayout(this);
         GradientDrawable box = round(prefs.isDark() ? Color.rgb(43, 38, 34) : Color.rgb(238, 232, 224), 15);
-        box.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        box.setStroke(uiOutlineStroke(), ACCENT);
         iconBox.setBackground(box);
         java.util.List<String> members = visiblePackagesInFolder(folder);
         Collections.sort(members, String.CASE_INSENSITIVE_ORDER);
@@ -1189,7 +1189,7 @@ public class MainActivity extends Activity {
         appsPage.setOrientation(LinearLayout.VERTICAL);
         appsPage.setPadding(dp(12), dp(14), dp(12), dp(8));
         GradientDrawable appPageBackground = (GradientDrawable) uiSurfaceDrawable(22);
-        appPageBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        appPageBackground.setStroke(uiOutlineStroke(), ACCENT);
         appsPage.setBackground(appPageBackground);
         LinearLayout.LayoutParams pageParams = new LinearLayout.LayoutParams(pageWidth, -1);
 
@@ -1199,7 +1199,7 @@ public class MainActivity extends Activity {
         int searchColor = prefs.uiBackgroundColor();
         GradientDrawable searchBackground = round(Color.argb(uiBackgroundAlpha(),
             Color.red(searchColor), Color.green(searchColor), Color.blue(searchColor)), 14);
-        searchBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        searchBackground.setStroke(uiOutlineStroke(), ACCENT);
         searchRow.setBackground(searchBackground);
         TextView searchGlyph = label("⌕", 22, true, ACCENT);
         searchGlyph.setGravity(Gravity.CENTER);
@@ -1244,19 +1244,19 @@ public class MainActivity extends Activity {
         sort.setGravity(Gravity.CENTER);
         sort.setPadding(dp(12), dp(9), dp(12), dp(9));
         GradientDrawable sortBackground = (GradientDrawable) uiSurfaceDrawable(10);
-        sortBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        sortBackground.setStroke(uiOutlineStroke(), ACCENT);
         sort.setBackground(sortBackground);
         TextView change = label(isIndonesian() ? "▦  Tampilan" : "▦  View", 13, true, textColor);
         change.setGravity(Gravity.CENTER);
         change.setPadding(dp(12), dp(9), dp(12), dp(9));
         GradientDrawable viewBackground = (GradientDrawable) uiSurfaceDrawable(10);
-        viewBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        viewBackground.setStroke(uiOutlineStroke(), ACCENT);
         change.setBackground(viewBackground);
         TextView hidden = label("◉", 19, true, ACCENT);
         hidden.setGravity(Gravity.CENTER);
         hidden.setPadding(dp(14), dp(8), dp(14), dp(8));
         GradientDrawable hideBackground = (GradientDrawable) uiSurfaceDrawable(10);
-        hideBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        hideBackground.setStroke(uiOutlineStroke(), ACCENT);
         hidden.setBackground(hideBackground);
         LinearLayout.LayoutParams controlParams = new LinearLayout.LayoutParams(-2, -2);
         controlParams.leftMargin = dp(6);
@@ -1879,7 +1879,7 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(16), dp(18), dp(16));
         GradientDrawable outline = round(surface, 22);
-        outline.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        outline.setStroke(uiOutlineStroke(), ACCENT);
         panel.setBackground(outline);
         TextView title = label(isIndonesian() ? "Home" : "Home", 18, true, ACCENT);
         title.setPadding(0, 0, 0, dp(10));
@@ -1905,7 +1905,7 @@ public class MainActivity extends Activity {
         item.setGravity(Gravity.CENTER_VERTICAL);
         item.setPadding(dp(14), dp(13), dp(14), dp(13));
         GradientDrawable border = round(prefs.isDark() ? Color.rgb(43, 38, 34) : Color.WHITE, 14);
-        border.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        border.setStroke(uiOutlineStroke(), ACCENT);
         item.setBackground(border);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(6);
@@ -2161,7 +2161,7 @@ public class MainActivity extends Activity {
         int searchColor = prefs.uiBackgroundColor();
         GradientDrawable searchOutline = round(Color.argb(uiBackgroundAlpha(),
             Color.red(searchColor), Color.green(searchColor), Color.blue(searchColor)), 14);
-        searchOutline.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        searchOutline.setStroke(uiOutlineStroke(), ACCENT);
         searchPanel.setBackground(searchOutline);
         LinearLayout searchRow = new LinearLayout(this);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -2204,7 +2204,7 @@ public class MainActivity extends Activity {
             : "Hide apps: double tap to reveal, triple tap to hide all");
         for (TextView control : new TextView[]{layoutToggle, sortToggle, hiddenToggle}) {
             GradientDrawable controlBackground = (GradientDrawable) uiSurfaceDrawable(14);
-            controlBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+            controlBackground.setStroke(uiOutlineStroke(), ACCENT);
             control.setBackground(controlBackground);
         }
         controls.addView(layoutToggle);
@@ -2528,7 +2528,7 @@ public class MainActivity extends Activity {
         GradientDrawable marker = new GradientDrawable();
         marker.setShape(GradientDrawable.RECTANGLE);
         marker.setColor(Color.WHITE);
-        marker.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        marker.setStroke(uiOutlineStroke(), ACCENT);
         marker.setCornerRadius(dp(prefs.uiCornerShape() == 1 ? 0 : 4));
         handle.setBackground(marker);
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(dp(18), dp(18), gravity);
@@ -2900,7 +2900,7 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(14), dp(16), dp(14));
         GradientDrawable background = round(surface, 22);
-        background.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        background.setStroke(uiOutlineStroke(), ACCENT);
         panel.setBackground(background);
         TextView heading = label(title, 17, true, ACCENT);
         heading.setPadding(dp(4), 0, dp(4), dp(10));
@@ -2915,7 +2915,7 @@ public class MainActivity extends Activity {
                 uiBackgroundAlpha(),
                 Color.red(color), Color.green(color), Color.blue(color));
             GradientDrawable rowBackground = round(rowColor, 13);
-            rowBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+            rowBackground.setStroke(uiOutlineStroke(), ACCENT);
             row.setBackground(rowBackground);
             LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
             rowParams.topMargin = dp(5);
@@ -3065,7 +3065,7 @@ public class MainActivity extends Activity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(14), dp(12), dp(14), dp(12));
         GradientDrawable groupPanelBackground = (GradientDrawable) uiSurfaceDrawable(22);
-        groupPanelBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        groupPanelBackground.setStroke(uiOutlineStroke(), ACCENT);
         content.setBackground(groupPanelBackground);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -3407,7 +3407,7 @@ public class MainActivity extends Activity {
                     row.setGravity(Gravity.CENTER_VERTICAL);
                     row.setPadding(dp(9), dp(8), dp(8), dp(8));
                     GradientDrawable appSelectionBorder = round(surface, 13);
-                    appSelectionBorder.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+                    appSelectionBorder.setStroke(uiOutlineStroke(), ACCENT);
                     row.setBackground(appSelectionBorder);
                     ImageView icon = new ImageView(MainActivity.this);
                     row.addView(icon, new LinearLayout.LayoutParams(dp(42), dp(42)));
@@ -3827,7 +3827,7 @@ public class MainActivity extends Activity {
         solidRow.setGravity(Gravity.CENTER_VERTICAL);
         solidRow.setPadding(dp(14), dp(8), dp(12), dp(8));
         GradientDrawable solidBackground = round(prefs.isDark() ? Color.rgb(40,35,31) : Color.WHITE, 13);
-        solidBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        solidBackground.setStroke(uiOutlineStroke(), ACCENT);
         solidRow.setBackground(solidBackground);
         TextView solid = label(isIndonesian() ? "Warna Solid" : "Solid Color", 13, true, ink);
         solidRow.addView(solid, new LinearLayout.LayoutParams(0, dp(28), 1f));
@@ -3883,7 +3883,7 @@ public class MainActivity extends Activity {
         column.addView(label);
         FrameLayout frame = new FrameLayout(this);
         GradientDrawable border = round(prefs.isDark() ? Color.rgb(42,37,33) : Color.WHITE, 14);
-        border.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        border.setStroke(uiOutlineStroke(), ACCENT);
         frame.setBackground(border);
         frame.setPadding(dp(3), dp(3), dp(3), dp(3));
         int screenHeightDp = (int) (getResources().getDisplayMetrics().heightPixels
@@ -3909,7 +3909,7 @@ public class MainActivity extends Activity {
         action.setGravity(Gravity.CENTER);
         action.setPadding(dp(8), dp(8), dp(8), dp(8));
         GradientDrawable bg = round(prefs.isDark() ? Color.rgb(40,35,31) : Color.WHITE, 13);
-        bg.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        bg.setStroke(uiOutlineStroke(), ACCENT);
         action.setBackground(bg);
         return action;
     }
@@ -5087,7 +5087,7 @@ public class MainActivity extends Activity {
         int dockColor = prefs.uiBackgroundColor();
         GradientDrawable dockBackground = round(Color.argb(dockAlpha, Color.red(dockColor),
             Color.green(dockColor), Color.blue(dockColor)), 22);
-        dockBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        dockBackground.setStroke(uiOutlineStroke(), ACCENT);
         scroll.setBackground(dockBackground);
         scroll.setOnDragListener((target, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP
@@ -5227,7 +5227,7 @@ public class MainActivity extends Activity {
         int uiBg = prefs.uiBackgroundColor();
         GradientDrawable menuBg = round(Color.argb(uiBackgroundAlpha(),
             Color.red(uiBg), Color.green(uiBg), Color.blue(uiBg)), 18);
-        menuBg.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        menuBg.setStroke(uiOutlineStroke(), ACCENT);
         menu.setBackground(menuBg);
         menu.setContentDescription(isIndonesian()
             ? "Pengaturan. Ketuk tiga kali untuk menonaktifkan semua kunci."
@@ -5262,7 +5262,7 @@ public class MainActivity extends Activity {
         int uiBg = prefs.uiBackgroundColor();
         GradientDrawable commandBg = round(Color.argb(uiBackgroundAlpha(),
             Color.red(uiBg), Color.green(uiBg), Color.blue(uiBg)), 18);
-        commandBg.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        commandBg.setStroke(uiOutlineStroke(), ACCENT);
         command.setBackground(commandBg);
         command.setContentDescription(isIndonesian() ? "Command Center / Terminal" : "Command Center / Terminal");
         command.setOnClickListener(v -> {
@@ -6037,7 +6037,7 @@ public class MainActivity extends Activity {
         GradientDrawable cardBackground = round(surface, 14);
         boolean selected = builtIn ? selectedThemeBuiltIn
             : (!selectedThemeBuiltIn && directory != null && directory.equals(selectedThemeDirectory));
-        if (selected) cardBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        if (selected) cardBackground.setStroke(uiOutlineStroke(), ACCENT);
         card.setBackground(cardBackground);
         card.addView(preview, new LinearLayout.LayoutParams(-1, dp(116)));
         if (selected) {
@@ -7056,7 +7056,7 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(20), dp(18), dp(20), dp(16));
         GradientDrawable panelBackground = (GradientDrawable) uiSurfaceDrawable(20);
-        panelBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        panelBackground.setStroke(uiOutlineStroke(), ACCENT);
         panel.setBackground(panelBackground);
         TextView title = label(isIndonesian() ? "Launcher Default" : "Default Launcher", 19, true, ACCENT);
         panel.addView(title);
@@ -7228,62 +7228,6 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "▣", "Theme Manager", "",
             surface, ink, muted, () -> showThemeOrganizer());
         addSettingsSection(content, isIndonesian() ? "UKURAN & GAYA IKON" : "ICON SIZE & STYLE", surface, ink, muted);
-        TextView iconSizeLabel = label((isIndonesian() ? "Ukuran ikon " : "Icon Size ") + prefs.iconSizeDp() + " dp", 13, true, ink);
-        iconSizeLabel.setPadding(dp(4), dp(8), dp(4), 0);
-        content.addView(iconSizeLabel);
-        SeekBar iconSizeControl = new SeekBar(this);
-        tintSeekBar(iconSizeControl);
-        iconSizeControl.setMax(72);
-        iconSizeControl.setProgress(prefs.iconSizeDp() - 24);
-        iconSizeControl.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
-                iconSizeLabel.setText((isIndonesian() ? "Ukuran ikon " : "Icon Size ") + (value + 24) + " dp");
-            }
-            public void onStartTrackingTouch(SeekBar bar) {}
-            public void onStopTrackingTouch(SeekBar bar) {
-                prefs.setIconSizeDp(bar.getProgress() + 24);
-                render();
-                showSettings();
-            }
-        });
-        content.addView(iconSizeControl);
-        addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon Shape",
-            new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted,
-            () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); showSettings(); });
-        addSettingsSwitchRow(content, "◌", "Icon Border",
-            prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
-                prefs.setIconBorderEnabled(enabled);
-                showSettings();
-            });
-        TextView uiOutlineThicknessLabel = label(
-            (isIndonesian() ? "Ketebalan outline UI: " : "UI outline thickness: ")
-                + prefs.uiOutlineThicknessDp() + " dp", 13, true, ink);
-        uiOutlineThicknessLabel.setPadding(dp(4), dp(8), dp(4), 0);
-        content.addView(uiOutlineThicknessLabel);
-        SeekBar uiOutlineThickness = new SeekBar(this);
-        tintSeekBar(uiOutlineThickness);
-        uiOutlineThickness.setMax(7);
-        uiOutlineThickness.setProgress(prefs.uiOutlineThicknessDp() - 1);
-        uiOutlineThickness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
-                uiOutlineThicknessLabel.setText((isIndonesian() ? "Ketebalan outline UI: " : "UI outline thickness: ")
-                    + (value + 1) + " dp");
-            }
-            public void onStartTrackingTouch(SeekBar bar) {}
-            public void onStopTrackingTouch(SeekBar bar) {
-                prefs.setUiOutlineThicknessDp(bar.getProgress() + 1);
-                showSettings();
-            }
-        });
-        content.addView(uiOutlineThickness);
-        boolean groupStackEnabled = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
-            .getBoolean("group_stack_style", false);
-        addSettingsRow(content, "▣", "Group Stack Style",
-            groupStackEnabled ? "Stack" : "Grid", surface, ink, muted, () -> {
-                getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
-                    .putBoolean("group_stack_style", !groupStackEnabled).apply();
-                showSettings();
-            });
         LinearLayout appearancePreviews = new LinearLayout(this);
         appearancePreviews.setGravity(Gravity.CENTER_VERTICAL);
         appearancePreviews.setPadding(dp(8), dp(6), dp(8), dp(8));
@@ -7318,10 +7262,74 @@ public class MainActivity extends Activity {
         groupPreviewColumn.addView(groupPreviewLabel);
         appearancePreviews.addView(groupPreviewColumn, new LinearLayout.LayoutParams(0, -2, 1f));
         content.addView(appearancePreviews);
+        TextView iconSizeLabel = label((isIndonesian() ? "Ukuran ikon " : "Icon Size ") + prefs.iconSizeDp() + " dp", 13, true, ink);
+        iconSizeLabel.setPadding(dp(4), dp(8), dp(4), 0);
+        content.addView(iconSizeLabel);
+        SeekBar iconSizeControl = new SeekBar(this);
+        tintSeekBar(iconSizeControl);
+        iconSizeControl.setMax(72);
+        iconSizeControl.setProgress(prefs.iconSizeDp() - 24);
+        iconSizeControl.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                iconSizeLabel.setText((isIndonesian() ? "Ukuran ikon " : "Icon Size ") + (value + 24) + " dp");
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {
+                prefs.setIconSizeDp(bar.getProgress() + 24);
+                render();
+                showSettings();
+            }
+        });
+        content.addView(iconSizeControl);
+        addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon Shape",
+            new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted,
+            () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); showSettings(); });
+        addSettingsSwitchRow(content, "◌", "Icon Border",
+            prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
+                prefs.setIconBorderEnabled(enabled);
+                showSettings();
+            });
+        boolean groupStackEnabled = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getBoolean("group_stack_style", false);
+        addSettingsRow(content, "▣", "Group Stack Style",
+            groupStackEnabled ? "Stack" : "Grid", surface, ink, muted, () -> {
+                getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                    .putBoolean("group_stack_style", !groupStackEnabled).apply();
+                showSettings();
+            });
+
         addSettingsSection(content, "UI COLORS", surface, ink, muted);
         int accentPreview;
         try { accentPreview = Color.parseColor(prefs.uiColor()); }
         catch (Exception ignored) { accentPreview = ACCENT; }
+        addSettingsSwitchRow(content, "▣", "UI Outline",
+            prefs.uiOutlineEnabled(), surface, ink, muted, enabled -> {
+                prefs.setUiOutlineEnabled(enabled);
+                showSettings();
+            });
+        TextView uiOutlineThicknessLabel = label(
+            (isIndonesian() ? "Ketebalan Outline UI: " : "UI Outline Thickness: ")
+                + prefs.uiOutlineThicknessDp() + " dp", 13, true, ink);
+        uiOutlineThicknessLabel.setPadding(dp(4), dp(8), dp(4), 0);
+        content.addView(uiOutlineThicknessLabel);
+        SeekBar uiOutlineThickness = new SeekBar(this);
+        tintSeekBar(uiOutlineThickness);
+        uiOutlineThickness.setMax(7);
+        uiOutlineThickness.setProgress(prefs.uiOutlineThicknessDp() - 1);
+        uiOutlineThickness.setEnabled(prefs.uiOutlineEnabled());
+        uiOutlineThickness.setAlpha(prefs.uiOutlineEnabled() ? 1f : 0.45f);
+        uiOutlineThickness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                uiOutlineThicknessLabel.setText((isIndonesian() ? "Ketebalan Outline UI: " : "UI Outline Thickness: ")
+                    + (value + 1) + " dp");
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {
+                prefs.setUiOutlineThicknessDp(bar.getProgress() + 1);
+                showSettings();
+            }
+        });
+        content.addView(uiOutlineThickness);
         addSettingsRow(content, "▱", isIndonesian() ? "Bentuk sudut UI" : "UI Corner Shape",
             prefs.uiCornerShape() == 0 ? "Rounded" : "Square", surface, ink, muted, () -> {
                 prefs.setUiCornerShape(prefs.uiCornerShape() == 0 ? 1 : 0);
@@ -7545,7 +7553,7 @@ public class MainActivity extends Activity {
             card.setPadding(dp(8), dp(8), dp(8), dp(8));
             GradientDrawable cardBackground = round(selected
                 ? (prefs.isDark() ? Color.rgb(57, 43, 32) : Color.rgb(250, 241, 231)) : surface, 14);
-            cardBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), selected ? ACCENT : muted);
+            cardBackground.setStroke(uiOutlineStroke(), selected ? ACCENT : muted);
             card.setBackground(cardBackground);
             card.addView(new ModePreview(this, simple ? 0 : 1, prefs.isDark()),
                 new LinearLayout.LayoutParams(-1, dp(82)));
@@ -7689,7 +7697,7 @@ public class MainActivity extends Activity {
         row.addView(textColumn, textLp);
         View swatch = new View(this);
         GradientDrawable colorBox = round(color, 5);
-        colorBox.setStroke(dp(prefs.uiOutlineThicknessDp()), prefs.isDark() ? Color.WHITE : Color.DKGRAY);
+        colorBox.setStroke(uiOutlineStroke(), prefs.isDark() ? Color.WHITE : Color.DKGRAY);
         swatch.setBackground(colorBox);
         row.addView(swatch, new LinearLayout.LayoutParams(dp(28), dp(28)));
         TextView arrow = label("›", 24, false, muted);
@@ -7741,7 +7749,7 @@ public class MainActivity extends Activity {
         int uiBg = prefs.uiBackgroundColor();
         GradientDrawable background = round(Color.argb(uiBackgroundAlpha(),
             Color.red(uiBg), Color.green(uiBg), Color.blue(uiBg)), 18);
-        background.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        background.setStroke(uiOutlineStroke(), ACCENT);
         home.setBackground(background);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(46), dp(46),
             Gravity.RIGHT | Gravity.BOTTOM);
@@ -7991,7 +7999,7 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(14), dp(18), dp(14));
         GradientDrawable panelBg = round(surface, 22);
-        panelBg.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        panelBg.setStroke(uiOutlineStroke(), ACCENT);
         panel.setBackground(panelBg);
         TextView title = label(appLabel(app), 18, true, ACCENT);
         title.setPadding(dp(4), dp(2), dp(4), dp(10));
@@ -8004,7 +8012,7 @@ public class MainActivity extends Activity {
             GradientDrawable rowBg = round(Color.argb(
                 uiBackgroundAlpha(),
                 Color.red(dockColor), Color.green(dockColor), Color.blue(dockColor)), 13);
-            rowBg.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+            rowBg.setStroke(uiOutlineStroke(), ACCENT);
             row.setBackground(rowBg);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.topMargin = dp(5);
@@ -8204,7 +8212,7 @@ public class MainActivity extends Activity {
                     row.setGravity(Gravity.CENTER_VERTICAL);
                     row.setPadding(dp(8), dp(8), dp(6), dp(8));
                     GradientDrawable rowBg = round(prefs.isDark() ? Color.rgb(35, 31, 28) : Color.WHITE, 14);
-                    rowBg.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+                    rowBg.setStroke(uiOutlineStroke(), ACCENT);
                     row.setBackground(rowBg);
                     ImageView icon = new ImageView(MainActivity.this);
                     row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
@@ -8272,7 +8280,7 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(16), dp(18), dp(14));
         GradientDrawable panelBackground = round(surface, 20);
-        panelBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        panelBackground.setStroke(uiOutlineStroke(), ACCENT);
         panel.setBackground(panelBackground);
         TextView heading = label(title, 18, true, ACCENT);
         heading.setPadding(0, 0, 0, dp(10));
@@ -8538,7 +8546,7 @@ public class MainActivity extends Activity {
         filter.setGravity(Gravity.CENTER);
         filter.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable filterBg = round(prefs.isDark() ? Color.rgb(39, 34, 30) : Color.WHITE, 14);
-        filterBg.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        filterBg.setStroke(uiOutlineStroke(), ACCENT);
         filter.setBackground(filterBg);
         filter.setOnClickListener(v -> { showAllFreezerApps = !showAllFreezerApps; showFreezerLimits(); });
         root.addView(filter);
@@ -8583,7 +8591,7 @@ public class MainActivity extends Activity {
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(10), dp(8), dp(10), dp(8));
                 GradientDrawable rowBg = round(prefs.isDark() ? Color.rgb(35, 31, 28) : Color.WHITE, 14);
-                rowBg.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+                rowBg.setStroke(uiOutlineStroke(), ACCENT);
                 row.setBackground(rowBg);
                 ImageView icon = appIcon(app, 40);
                 row.addView(icon);
@@ -8772,6 +8780,10 @@ public class MainActivity extends Activity {
         v.setTextColor(color);
         if (bold) v.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return v;
+    }
+
+    private int uiOutlineStroke() {
+        return prefs != null && prefs.uiOutlineEnabled() ? dp(prefs.uiOutlineThicknessDp()) : 0;
     }
 
     private GradientDrawable round(int color, int radius) {
