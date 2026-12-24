@@ -6,6 +6,7 @@ on:
     branches:
       - feature/launcher-foundation
       - work/launcher-completion
+      - work/launcher-completion-staging
   pull_request:
     branches:
       - feature/launcher-foundation
