@@ -2506,7 +2506,7 @@ public class MainActivity extends Activity {
         GradientDrawable marker = new GradientDrawable();
         marker.setShape(GradientDrawable.RECTANGLE);
         marker.setColor(Color.WHITE);
-        marker.setStroke(dp(2), ACCENT);
+        marker.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         marker.setCornerRadius(dp(4));
         handle.setBackground(marker);
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(dp(18), dp(18), gravity);
@@ -6044,7 +6044,7 @@ public class MainActivity extends Activity {
         GradientDrawable cardBackground = round(surface, 14);
         boolean selected = builtIn ? selectedThemeBuiltIn
             : (!selectedThemeBuiltIn && directory != null && directory.equals(selectedThemeDirectory));
-        if (selected) cardBackground.setStroke(dp(2), ACCENT);
+        if (selected) cardBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
         card.setBackground(cardBackground);
         card.addView(preview, new LinearLayout.LayoutParams(-1, dp(116)));
         if (selected) {
@@ -7533,7 +7533,7 @@ public class MainActivity extends Activity {
             card.setPadding(dp(8), dp(8), dp(8), dp(8));
             GradientDrawable cardBackground = round(selected
                 ? (prefs.isDark() ? Color.rgb(57, 43, 32) : Color.rgb(250, 241, 231)) : surface, 14);
-            cardBackground.setStroke(dp(selected ? 2 : 1), selected ? ACCENT : muted);
+            cardBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), selected ? ACCENT : muted);
             card.setBackground(cardBackground);
             card.addView(new ModePreview(this, simple ? 0 : 1, prefs.isDark()),
                 new LinearLayout.LayoutParams(-1, dp(82)));
@@ -7677,7 +7677,7 @@ public class MainActivity extends Activity {
         row.addView(textColumn, textLp);
         View swatch = new View(this);
         GradientDrawable colorBox = round(color, 5);
-        colorBox.setStroke(dp(1), prefs.isDark() ? Color.WHITE : Color.DKGRAY);
+        colorBox.setStroke(dp(prefs.uiOutlineThicknessDp()), prefs.isDark() ? Color.WHITE : Color.DKGRAY);
         swatch.setBackground(colorBox);
         row.addView(swatch, new LinearLayout.LayoutParams(dp(28), dp(28)));
         TextView arrow = label("›", 24, false, muted);
