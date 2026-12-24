@@ -10,6 +10,7 @@
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
     </queries>
     <application android:allowBackup="true" android:label="QRierrM" android:theme="@style/AppTheme" android:usesCleartextTraffic="false" android:requestLegacyExternalStorage="true">
+        <activity android:name=".CommandTerminalActivity" android:exported="false" android:configChanges="keyboardHidden|orientation|screenSize" />
         <receiver
             android:name=".QRierrDeviceAdminReceiver"
             android:label="QRierrM Device Admin"
