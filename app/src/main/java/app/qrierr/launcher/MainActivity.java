@@ -6591,8 +6591,8 @@ public class MainActivity extends Activity {
         int ink = dark ? Color.WHITE : Color.rgb(38,33,29);
         int muted = dark ? Color.rgb(184,174,164) : Color.rgb(117,108,99);
         String[] names = isIndonesian()
-            ? new String[]{"Pencarian aplikasi","Hide: ketuk 2x","Hide: ketuk 3x","Pemulihan kunci: gear 3x","Urutkan & tampilan","Group aplikasi","Dock","Wallpaper & Dim","Warna & Icon Border","Custom Icon","Theme Organizer","App Lock","Freeze aplikasi","Backup Settings","Mode Simple & Complete","Widget & Workspace","Navigasi Home / Back"}
-            : new String[]{"App search","Hide: double tap","Hide: triple tap","Lock recovery: gear 3x","Sort & view","App groups","Dock","Wallpaper & dim","Colors & Icon Border","Custom Icon","Theme Organizer","App Lock","Freeze apps","Settings backup","Simple & Complete modes","Widgets & workspace","Home / Back navigation"};
+            ? new String[]{"Pencarian aplikasi","Hide: ketuk 2x","Hide: ketuk 3x","Pemulihan kunci: gear 3x","Urutkan & tampilan","Group aplikasi & Stack","Dock","Wallpaper Manager","UI Color & UI Background Color","Icon Manager","Theme Manager","App Lock","Freeze aplikasi","Backup Settings","Mode Simple & Complete","Widget & Workspace","Navigasi Home / Back"}
+            : new String[]{"App search","Hide: double tap","Hide: triple tap","Lock recovery: gear 3x","Sort & view","App groups & Stack","Dock","Wallpaper Manager","UI Color & UI Background Color","Icon Manager","Theme Manager","App Lock","Freeze apps","Settings backup","Simple & Complete modes","Widgets & workspace","Home / Back navigation"};
         String[] descriptions = isIndonesian()
             ? new String[]{
                 "Simple Mode: ketik nama aplikasi di kolom Search di bagian atas. Hasil langsung disaring; hapus teks untuk melihat seluruh aplikasi.",
@@ -6600,15 +6600,15 @@ public class MainActivity extends Activity {
                 "Ketuk ikon Hide tiga kali dengan cepat untuk menyembunyikan seluruh aplikasi sementara. Ketuk tiga kali lagi untuk memulihkannya; status Hide tiap aplikasi tidak diubah.",
                 "Ketuk roda gigi Settings di pojok kanan bawah tiga kali dengan cepat. App Lock, kunci per aplikasi, dan Settings Lock akan dinonaktifkan tanpa dialog autentikasi.",
                 "Gunakan Sort untuk memilih urutan aplikasi. Tombol View mengganti Grid dan List. Beberapa urutan berdasarkan aktivitas membutuhkan izin Usage Access Android.",
-                "Group dapat dibuat dan dikelola melalui opsi aplikasi. Ketuk Group untuk membuka isi aplikasi dalam tampilan grid. Simple Mode saat ini tidak memakai drag-and-drop.",
+                "Group dapat dibuat dan dikelola melalui opsi aplikasi. Ketuk Group untuk membuka aplikasi dalam tampilan grid. Atur Grid atau Stack di Icon Size & Style; preview ikon, border, dan Stack tersedia di sana. Simple Mode tidak memakai drag-and-drop.",
                 "Atur posisi Dock melalui Settings: Bottom, Top, Left, atau Right. Aplikasi dapat ditambahkan atau dihapus dari Dock melalui opsi aplikasi.",
-                "Pilih gambar, geser gambar di dalam bingkai ukuran layar, lalu Confirm. Atur Dim untuk menggelapkan wallpaper Home. Solid Color juga tersedia. Wallpaper landscape hanya tampil di Complete Mode.",
+                "Pilih gambar, geser gambar di dalam bingkai ukuran layar, lalu Confirm. Atur Dim untuk menggelapkan wallpaper Home. Solid Color juga tersedia. Wallpaper landscape bergerak mengikuti dua halaman Simple Mode dan workspace Complete Mode.",
                 "Icon Shape mengubah bentuk ikon. Icon Border mengaktifkan garis tepi. UI Color mengubah warna teks dan outline; UI Background Color mengubah latar seluruh komponen UI. Custom Border menerima gambar PNG.",
                 "Buka Custom Icon untuk melihat daftar aplikasi. Gunakan Change untuk memilih gambar ikon sendiri dan Clear untuk mengembalikan ikon asli. Berlaku di Simple dan Complete Mode.",
-                "Theme Organizer menyimpan tema bawaan dan tema buatan sendiri. Pilih kartu untuk menerapkan tema; gunakan Save, Export, atau Import untuk mengelola berkas .qrierrm.theme.",
+                "Theme Manager menyimpan tema bawaan dan tema buatan sendiri. Pilih kartu untuk menerapkan tema. Save menyimpan tema otomatis ke QRierr Documents/QRierrM/Themes; Import memasukkan berkas .qrierrm.theme.",
                 "App Lock mengunci aplikasi ketika dibuka melalui QRierrM. Penguncian ini adalah proteksi launcher, bukan pemblokiran sistem untuk semua launcher.",
                 "Freeze menggunakan Android DevicePolicyManager dan hanya dapat bekerja jika QRierrM diprovisikan sebagai Device Owner. Ini merupakan pembatasan keamanan Android.",
-                "Ekspor pengaturan ke QRierr Documents/QRierrM/Backup Settings. Berkas backup menyimpan pengaturan launcher dan dapat dipulihkan melalui Import Settings.",
+                "Pilih Internal Storage atau SD Card melalui Storage Location. Backup otomatis tersimpan di QRierr Documents/QRierrM/Backup Settings; tema tersimpan di QRierr Documents/QRierrM/Themes. Save dan Export tidak meminta lokasi folder lagi.",
                 "Simple Mode adalah tampilan launcher ringkas dengan Search, Sort, Grid/List. Complete Mode menyediakan workspace, halaman Home, widget, dan wallpaper landscape.",
                 "Di Complete Mode, tambahkan widget melalui opsi Home. Atur ukuran widget dari kontrol widget yang tersedia dan kelola aplikasi workspace.",
                 "Tombol Back Android dari halaman Settings bagian dalam kembali ke halaman Settings sebelumnya. Back dari Settings utama kembali ke Home launcher. Tombol Home sistem meninggalkan Settings; saat QRierrM dibuka kembali, halaman Home launcher ditampilkan."
@@ -6619,12 +6619,12 @@ public class MainActivity extends Activity {
                 "Quickly triple-tap Hide to temporarily hide all apps. Triple-tap again to restore them without changing each app's permanent hidden state.",
                 "Quickly triple-tap the Settings gear in the bottom-right corner. App Lock, per-app locks, and Settings Lock are disabled without an authentication dialog.",
                 "Use Sort to choose application ordering. View switches between Grid and List. Activity-based sorting may require Android Usage Access permission.",
-                "Create and manage groups through app options. Tap a Group to open its apps in a grid. Simple Mode no longer uses drag-and-drop.",
+                "Create and manage groups through app options. Tap a Group to open its apps in a grid. Choose Grid or Stack in Icon Size & Style; icon, border, and Stack previews are available there. Simple Mode does not use drag-and-drop.",
                 "Choose Bottom, Top, Left, or Right for Dock placement in Settings. Add or remove apps through their app options.",
                 "Choose an image, drag it inside the screen-sized frame, then Confirm. Dim darkens the Home wallpaper. Solid Color is also available. Landscape wallpaper spans the two Simple Mode pages and the Complete Mode workspace.",
                 "Icon Shape changes app icon geometry. Icon Border enables outlines. UI Color controls launcher text and outlines; UI Background Color controls shared UI surfaces. Custom Border accepts a PNG image.",
                 "Open Custom Icon to view installed apps. Use Change to choose a replacement image and Clear to restore the original icon. Works in Simple and Complete Mode.",
-                "Theme Organizer lists the built-in theme and user themes. Select a card to apply it; use Save, Export, or Import to manage .qrierrm.theme files.",
+                "Theme Manager lists the built-in theme and user themes. Select a card to apply it. Save automatically stores themes in QRierr Documents/QRierrM/Themes; Import loads .qrierrm.theme files.",
                 "App Lock protects apps when launched through QRierrM. It is launcher-level protection, not system-wide blocking across every launcher.",
                 "Freeze uses Android DevicePolicyManager and works only when QRierrM is provisioned as Device Owner. This is an Android security restriction.",
                 "Export settings automatically to QRierr Documents/QRierrM/Backup Settings. Themes are saved automatically to QRierr Documents/QRierrM/Themes. Choose Internal Storage or SD Card once in Storage Location; saving does not ask for a destination folder.",
