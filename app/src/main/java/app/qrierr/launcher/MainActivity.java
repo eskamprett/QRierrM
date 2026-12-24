@@ -4347,6 +4347,7 @@ public class MainActivity extends Activity {
             .setView(panel)
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
             .setPositiveButton(isIndonesian() ? "Konfirmasi" : "Confirm", null).create();
+        final boolean[] wallpaperConfirmed = {false};
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             final float offsetX = preview.positionOffsetX();
             final float offsetY = preview.positionOffsetY();
@@ -4379,7 +4380,6 @@ public class MainActivity extends Activity {
             if (wallpaperPickerFromSettings) showWallpaperSettings();
             wallpaperPickerFromSettings = false;
         }));
-        final boolean[] wallpaperConfirmed = {false};
         dialog.setOnDismissListener(d -> {
             if (!image.isRecycled()) image.recycle();
             if (!wallpaperConfirmed[0]) wallpaperPickerFromSettings = false;
