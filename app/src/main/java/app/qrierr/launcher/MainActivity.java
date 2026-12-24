@@ -387,8 +387,8 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
-                && intent.hasCategory(Intent.CATEGORY_HOME)
-                && (showingSettings || showingAppManager)) {
+                && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            searchField = null;
             settingsAuthenticated = false;
             showingSettings = false;
             showingAppManager = false;
@@ -1058,8 +1058,8 @@ public class MainActivity extends Activity {
 
         LinearLayout pages = new LinearLayout(this);
         pages.setOrientation(LinearLayout.HORIZONTAL);
-        pages.addView(appsPage, pageParams);
-        pages.addView(mainPage, pageParams);
+        pages.addView(appsPage, new LinearLayout.LayoutParams(pageWidth, -1));
+        pages.addView(mainPage, new LinearLayout.LayoutParams(pageWidth, -1));
         HorizontalScrollView pager = new HorizontalScrollView(this);
         pager.setHorizontalScrollBarEnabled(false);
         pager.setVerticalScrollBarEnabled(false);
