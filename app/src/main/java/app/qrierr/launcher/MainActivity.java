@@ -8513,7 +8513,8 @@ public class MainActivity extends Activity {
 
     private void bindShizukuFreezeService() {
         try {
-            if (!rikka.shizuku.Shizuku.pingBinder()) {
+            Object binderReady = invokeShizuku("pingBinder", new Class<?>[0]);
+            if (!Boolean.TRUE.equals(binderReady)) {
                 showShizukuSetupHelp();
                 return;
             }
