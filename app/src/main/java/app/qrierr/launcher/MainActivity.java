@@ -2901,9 +2901,10 @@ public class MainActivity extends Activity {
         content.setBackground(groupPanelBackground);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = label(folder, 18, true, Color.WHITE);
+        int groupInk = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
+        TextView title = label(folder, 18, true, groupInk);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        TextView options = label("⋮", 24, true, Color.WHITE);
+        TextView options = label("⋮", 24, true, ACCENT);
         options.setGravity(Gravity.CENTER);
         options.setContentDescription(isIndonesian() ? "Opsi Group" : "Group options");
         header.addView(options, new LinearLayout.LayoutParams(dp(42), dp(42)));
@@ -3363,10 +3364,7 @@ public class MainActivity extends Activity {
         if (sample != null) configureAppIcon(borderIcon, sample, Math.min(56, prefs.iconSizeDp()));
         borderFrame.addView(borderIcon, new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER));
         GradientDrawable borderOutline = round(Color.TRANSPARENT, 14);
-        int borderPreviewColor;
-        try { borderPreviewColor = Color.parseColor(prefs.iconBorderColor()); }
-        catch (Exception ignored) { borderPreviewColor = ACCENT; }
-        borderOutline.setStroke(dp(prefs.iconBorderEnabled() ? 3 : 1), borderPreviewColor);
+        borderOutline.setStroke(dp(prefs.iconBorderEnabled() ? 3 : 1), ACCENT);
         View borderOverlay = new View(this);
         borderOverlay.setBackground(borderOutline);
         borderFrame.addView(borderOverlay, new FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER));
@@ -6707,17 +6705,15 @@ public class MainActivity extends Activity {
 
     private void showAppControlsPositionPicker() {
         String[] labels = isIndonesian()
-            ? new String[]{"Bawah (sejajar area Dock dan Settings)", "Atas"}
-            : new String[]{"Bottom (near Dock and Settings)", "Top"};
+            ? new String[]{"Bawah", "Atas"}
+            : new String[]{"Bottom", "Top"};
         String[] values = new String[]{"bottom", "top"};
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Posisi Kontrol Aplikasi" : "App Controls Position")
-            .setSingleChoiceItems(labels, "top".equals(prefs.appControlsPosition()) ? 1 : 0,
-                (dialog, which) -> {
-                    prefs.setAppControlsPosition(values[which]);
-                    dialog.dismiss();
-                    render();
-                    showSettings();
-                }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+        showLauncherChoicePanel(isIndonesian() ? "Posisi Kontrol Aplikasi" : "App Controls Position",
+            labels, "top".equals(prefs.appControlsPosition()) ? 1 : 0, which -> {
+                prefs.setAppControlsPosition(values[which]);
+                render();
+                showSettings();
+            });
     }
 
     private void showDockPositionPicker() {
@@ -6725,17 +6721,12 @@ public class MainActivity extends Activity {
             ? new String[]{"Bawah", "Atas", "Kiri", "Kanan"}
             : new String[]{"Bottom", "Top", "Left", "Right"};
         String[] values = new String[]{"bottom", "top", "left", "right"};
-        new AlertDialog.Builder(this)
-            .setTitle(isIndonesian() ? "Posisi Dock" : "Dock Position")
-            .setSingleChoiceItems(labels, java.util.Arrays.asList(values).indexOf(prefs.dockPosition()),
-                (dialog, which) -> {
-                    prefs.setDockPosition(values[which]);
-                    dialog.dismiss();
-                    render();
-                    showSettings();
-                })
-            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
-            .show();
+        showLauncherChoicePanel(isIndonesian() ? "Posisi Dock" : "Dock Position",
+            labels, java.util.Arrays.asList(values).indexOf(prefs.dockPosition()), which -> {
+                prefs.setDockPosition(values[which]);
+                render();
+                showSettings();
+            });
     }
 
     private void showSettings() {
@@ -6898,10 +6889,7 @@ public class MainActivity extends Activity {
         if (previewApp != null) configureAppIcon(previewIcon, previewApp, previewSize);
         appPreviewFrame.addView(previewIcon, new FrameLayout.LayoutParams(dp(previewSize), dp(previewSize), Gravity.CENTER));
         GradientDrawable iconOutline = round(Color.TRANSPARENT, 13);
-        int outlineColor;
-        try { outlineColor = Color.parseColor(prefs.iconBorderColor()); }
-        catch (Exception ignored) { outlineColor = ACCENT; }
-        if (prefs.iconBorderEnabled()) iconOutline.setStroke(dp(2), outlineColor);
+        if (prefs.iconBorderEnabled()) iconOutline.setStroke(dp(2), ACCENT);
         View iconOutlineView = new View(this);
         iconOutlineView.setBackground(iconOutline);
         appPreviewFrame.addView(iconOutlineView, new FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER));
@@ -8231,10 +8219,7 @@ public class MainActivity extends Activity {
             border.setColor(Color.TRANSPARENT);
             if (shape == 1) border.setShape(GradientDrawable.OVAL);
             else border.setCornerRadius(radius);
-            int borderColor;
-            try { borderColor = Color.parseColor(prefs.iconBorderColor()); }
-            catch (IllegalArgumentException e) { borderColor = ACCENT; }
-            border.setStroke(dp(2), borderColor);
+            border.setStroke(dp(2), ACCENT);
             image.setBackground(border);
             image.setPadding(dp(3), dp(3), dp(3), dp(3));
         }
