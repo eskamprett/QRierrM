@@ -115,6 +115,7 @@ public class MainActivity extends Activity {
     private boolean showingHiddenSimpleApps;
     private boolean temporaryHideAll;
     private View appDockFrame;
+    private View simpleBottomBar;
     private View workspacePagerView;
     private ScrollView settingsScrollView;
     private long hiddenControlFirstTap;
@@ -743,6 +744,7 @@ public class MainActivity extends Activity {
 
     private void render() {
         simpleActionControls = null;
+        simpleBottomBar = null;
         try { ACCENT = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
         showingSettings = false;
         showingAppManager = false;
@@ -2772,7 +2774,7 @@ public class MainActivity extends Activity {
                 if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null) {
                     String packageName = event.getClipData().getItemAt(0).getText().toString();
                     if (!assignPackagesToFolder(folder, packageName)) return false;
-                    render();
+                    refreshVisibleAppsWithoutFlicker();
                     return true;
                 }
                 return true;
@@ -2966,7 +2968,8 @@ public class MainActivity extends Activity {
         showLauncherChoicePanel(isIndonesian() ? "Tambahkan ke Group" : "Add to Group",
             choices, -1, which -> {
                 if (which == 0) createFolderFor(app);
-                else if (assignPackagesToFolder(names.get(which - 1), app.activityInfo.packageName)) render();
+                else if (assignPackagesToFolder(names.get(which - 1), app.activityInfo.packageName))
+                    refreshVisibleAppsWithoutFlicker();
             }, anchor);
     }
 
@@ -2989,7 +2992,7 @@ public class MainActivity extends Activity {
                     }
                 }
                 if (!assignPackagesToFolder(name, app.activityInfo.packageName)) return;
-                render();
+                refreshVisibleAppsWithoutFlicker();
             }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
     }
 
@@ -3323,6 +3326,8 @@ public class MainActivity extends Activity {
         explanation.setPadding(dp(4), 0, dp(4), dp(10));
         root.addView(explanation);
         ListView list = new ListView(this);
+        list.setClipToPadding(false);
+        list.setPadding(dp(2), 0, dp(2), 0);
         list.setDivider(new ColorDrawable(Color.TRANSPARENT));
         list.setDividerHeight(dp(5));
         list.setCacheColorHint(Color.TRANSPARENT);
@@ -3347,7 +3352,9 @@ public class MainActivity extends Activity {
                     row = new LinearLayout(MainActivity.this);
                     row.setGravity(Gravity.CENTER_VERTICAL);
                     row.setPadding(dp(9), dp(8), dp(8), dp(8));
-                    row.setBackground(round(surface, 13));
+                    GradientDrawable appSelectionBorder = round(surface, 13);
+                    appSelectionBorder.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+                    row.setBackground(appSelectionBorder);
                     ImageView icon = new ImageView(MainActivity.this);
                     row.addView(icon, new LinearLayout.LayoutParams(dp(42), dp(42)));
                     TextView name = label("", 13, true, ink);
@@ -3888,7 +3895,6 @@ public class MainActivity extends Activity {
         final int generation = ++landscapeWallpaperGeneration;
         if (saved.equals(cachedLandscapeWallpaperUri) && cachedLandscapeWallpaperBitmap != null) {
             pages.setBackground(landscapeWallpaperBackground(cachedLandscapeWallpaperBitmap));
-            if (homeShell != null) homeShell.setBackground(landscapeWallpaperBackground(cachedLandscapeWallpaperBitmap));
             return;
         }
         wallpaperExecutor.execute(() -> {
@@ -3902,7 +3908,6 @@ public class MainActivity extends Activity {
                 if (isFinishing() || generation != landscapeWallpaperGeneration
                         || !saved.equals(prefs.landscapeWallpaperUri()) || decoded == null) return;
                 pages.setBackground(landscapeWallpaperBackground(decoded));
-                if (homeShell != null) homeShell.setBackground(landscapeWallpaperBackground(decoded));
             });
         });
     }
@@ -4033,6 +4038,7 @@ public class MainActivity extends Activity {
             "Crimson","Ivory","Silver"};
         android.widget.GridLayout grid = new android.widget.GridLayout(this);
         grid.setColumnCount(3);
+        grid.setBackground(uiSurfaceDrawable(14));
         grid.setPadding(dp(12), dp(12), dp(12), dp(12));
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Pilih warna" : "Choose a color")
             .setView(grid).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).create();
@@ -4044,7 +4050,7 @@ public class MainActivity extends Activity {
             TextView tile = label("", 12, true, Color.DKGRAY);
             tile.setBackground(round(color, 10));
             swatch.addView(tile, new LinearLayout.LayoutParams(dp(78), dp(38)));
-            TextView name = label(names[i], 11, false, prefs.isDark() ? Color.WHITE : Color.DKGRAY);
+            TextView name = label(names[i], 11, false, ACCENT);
             swatch.addView(name);
             android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
             lp.setMargins(dp(5), dp(5), dp(5), dp(5));
@@ -4055,7 +4061,7 @@ public class MainActivity extends Activity {
                 showWallpaperSettings();
             });
         }
-        TextView custom = wallpaperAction(isIndonesian() ? "Color wheel / HEX" : "Color wheel / HEX", foreground);
+        TextView custom = wallpaperAction(isIndonesian() ? "Color wheel / HEX" : "Color wheel / HEX", ACCENT);
         android.widget.GridLayout.LayoutParams customLp = new android.widget.GridLayout.LayoutParams();
         customLp.width = dp(260);
         customLp.height = dp(40);
@@ -4067,7 +4073,7 @@ public class MainActivity extends Activity {
         dialog.setCanceledOnTouchOutside(true);
         animateDialogEntrance(dialog);
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setBackgroundDrawable(round(prefs.uiBackgroundColor(), 14));
             dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(48), dp(330)), -2);
         }
     }
@@ -4076,6 +4082,7 @@ public class MainActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(14), dp(18), dp(10));
+        panel.setBackground(uiSurfaceDrawable(14));
         int initial = prefs.wallpaperSolidColor() == Color.TRANSPARENT ? ACCENT : prefs.wallpaperSolidColor();
         TextView preview = label("●", 34, true, initial);
         preview.setTextSize(56f);
@@ -4084,6 +4091,8 @@ public class MainActivity extends Activity {
         wheel.setColor(initial);
         EditText hex = new EditText(this);
         hex.setSingleLine(true);
+        hex.setTextColor(ACCENT);
+        hex.setHintTextColor(prefs.isDark() ? Color.LTGRAY : Color.GRAY);
         hex.setHint("#A47449");
         hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
         LinearLayout colorRow = new LinearLayout(this);
@@ -4112,7 +4121,7 @@ public class MainActivity extends Activity {
         colorRow.addView(buildColorPaletteColumn(wheel, preview, hex, selectedChip, initial),
             new LinearLayout.LayoutParams(dp(116), dp(230)));
         panel.addView(colorRow);
-        panel.addView(label(isIndonesian() ? "Terang / Gelap" : "Brightness", 12, true, foreground));
+        panel.addView(label(isIndonesian() ? "Terang / Gelap" : "Brightness", 12, true, ACCENT));
         panel.addView(brightness);
         panel.addView(hex);
         bindHexToWheel(hex, wheel, preview, selectedChip);
@@ -5082,6 +5091,9 @@ public class MainActivity extends Activity {
         if ("top".equals(position) || "left".equals(position)) homeShell.addView(dockFrame, 0, params);
         else homeShell.addView(dockFrame, params);
         if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+            if (simpleBottomBar != null && simpleBottomBar.getParent() instanceof ViewGroup) {
+                ((ViewGroup) simpleBottomBar.getParent()).removeView(simpleBottomBar);
+            }
             LinearLayout bottomBar = new LinearLayout(this);
             bottomBar.setGravity(Gravity.CENTER_VERTICAL);
             bottomBar.setPadding(dp(4), dp(5), dp(4), dp(28));
@@ -5095,9 +5107,30 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams bottomBarParams = new LinearLayout.LayoutParams(-1, -2);
             if (vertical) root.addView(bottomBar, bottomBarParams);
             else homeShell.addView(bottomBar, bottomBarParams);
+            simpleBottomBar = bottomBar;
         }
     }
 
+
+    private void refreshVisibleAppsWithoutFlicker() {
+        if (showingSettings || showingAppManager || homeShell == null) {
+            render();
+            return;
+        }
+        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+            filterSimpleApps();
+            if (appAdapter != null) appAdapter.notifyDataSetChanged();
+        } else if (workspaceGestureArea != null) {
+            if (workspacePagerView != null && workspacePagerView.getParent() instanceof ViewGroup) {
+                ((ViewGroup) workspacePagerView.getParent()).removeView(workspacePagerView);
+            }
+            renderWorkspacePages(workspaceGestureArea, foreground);
+        }
+        if (appDockFrame != null && appDockFrame.getParent() instanceof ViewGroup) {
+            ((ViewGroup) appDockFrame.getParent()).removeView(appDockFrame);
+        }
+        renderAppDock();
+    }
 
     private java.util.List<String> orderedDockApps() {
         java.util.Set<String> installed = prefs.dockApps();
@@ -7843,7 +7876,10 @@ public class MainActivity extends Activity {
         actions.add(prefs.isHidden(packageName)
             ? (isIndonesian() ? "Tampilkan" : "Unhide")
             : (isIndonesian() ? "Hide" : "Hide"));
-        handlers.add(() -> { prefs.setHidden(packageName, !prefs.isHidden(packageName)); render(); });
+        handlers.add(() -> {
+            prefs.setHidden(packageName, !prefs.isHidden(packageName));
+            refreshVisibleAppsWithoutFlicker();
+        });
         actions.add(isPackageFrozen(packageName)
             ? (isIndonesian() ? "Buka pembekuan" : "Unfreeze")
             : (isIndonesian() ? "Freeze" : "Freeze"));
