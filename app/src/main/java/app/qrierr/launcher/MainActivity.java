@@ -1226,10 +1226,13 @@ public class MainActivity extends Activity {
         String position = prefs == null ? "bottom" : prefs.dockPosition();
         if ("left".equals(position) || "right".equals(position)) {
             int dockIcon = prefs == null ? 56 : Math.min(prefs.iconSizeDp(), 56);
-            // Icon + dock padding + side margins. The root page is measured inside this remaining width.
-            sideDockReserve = dp(dockIcon + 44);
+            // Match the actual vertical Dock width (including folder tiles and inner padding),
+            // so the app page fills the remaining shell instead of leaving a dead gutter.
+            int dockExtra = prefs != null && !prefs.dockFolders().isEmpty() ? 42 : 30;
+            sideDockReserve = dp(dockIcon + dockExtra);
+            return Math.max(dp(160), screenWidth - sideDockReserve);
         }
-        return Math.max(dp(160), screenWidth - dp(36) - sideDockReserve);
+        return Math.max(dp(160), screenWidth - dp(36));
     }
 
     private void updateLandscapeWallpaperPan(int scrollX, int pageWidth) {
@@ -1318,7 +1321,8 @@ public class MainActivity extends Activity {
             return list;
         }
         int density = Math.max(1, (int) getResources().getDisplayMetrics().density);
-        int availableWidthDp = Math.max(160, (pageWidth - dp(24)) / density);
+        boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
+        int availableWidthDp = Math.max(160, (pageWidth - dp(sideDock ? 8 : 24)) / density);
         int columns = Math.max(1, availableWidthDp / 84);
         int cellWidthDp = Math.max(84, availableWidthDp / columns);
         int fittedIconDp = Math.max(20, Math.min(prefs.iconSizeDp(), Math.min(52, cellWidthDp - 16)));
@@ -1357,7 +1361,9 @@ public class MainActivity extends Activity {
 
         LinearLayout appsPage = new LinearLayout(this);
         appsPage.setOrientation(LinearLayout.VERTICAL);
-        appsPage.setPadding(dp(12), dp(14), dp(12), dp(8));
+        boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
+        int appPageHorizontalPadding = sideDock ? 4 : 12;
+        appsPage.setPadding(dp(appPageHorizontalPadding), dp(14), dp(appPageHorizontalPadding), dp(4));
         GradientDrawable appPageBackground = (GradientDrawable) uiSurfaceDrawable(22);
         appPageBackground.setStroke(uiOutlineStroke(), ACCENT);
         appsPage.setBackground(appPageBackground);
