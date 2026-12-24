@@ -699,8 +699,8 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(homeShell, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
-        screenRoot.setBackgroundColor(page);
-        getWindow().setBackgroundDrawable(new ColorDrawable(page));
+        screenRoot.setBackgroundColor(background);
+        getWindow().setBackgroundDrawable(new ColorDrawable(background));
         screenRoot.setAlpha(0f);
         screenRoot.animate().alpha(1f).setDuration(220).start();
         drawerOverlay = null;
@@ -2998,8 +2998,10 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setBackgroundColor(page);
+        getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(160).start();
+        screenRoot.animate().alpha(1f).setDuration(220).start();
         TextView header = label("‹      Icon Manager", 22, true, ink);
         header.setPadding(0, 0, 0, dp(10));
         header.setOnClickListener(v -> showSettings());
@@ -3116,8 +3118,10 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setBackgroundColor(page);
+        getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(160).start();
+        screenRoot.animate().alpha(1f).setDuration(220).start();
         TextView header = label("‹      " + (isIndonesian() ? "Ikon" : "Icons"), 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
@@ -3279,8 +3283,10 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setBackgroundColor(page);
+        getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(160).start();
+        screenRoot.animate().alpha(1f).setDuration(220).start();
         TextView header = label("‹      " + (isIndonesian() ? "Border ikon" : "Icon border"), 22, true, ink);
         header.setPadding(0, 0, 0, dp(18));
         header.setOnClickListener(v -> showSettings());
@@ -3300,7 +3306,7 @@ public class MainActivity extends Activity {
             prefs.iconBorderEnabled() ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"),
             page, ink, ink, () -> { prefs.setIconBorderEnabled(!prefs.iconBorderEnabled()); render(); showBorderSettings(); });
         addSettingsRow(root, "✎", isIndonesian() ? "Warna" : "Color",
-            prefs.iconBorderColor(), page, ink, ink, () -> chooseIconBorderColorFromSettings());
+            prefs.iconBorderColor(), page, ink, ink, () -> chooseIconBorderColor());
     }
 
     private void showWallpaperSettings() {
@@ -3317,8 +3323,10 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setBackgroundColor(page);
+        getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(160).start();
+        screenRoot.animate().alpha(1f).setDuration(220).start();
         TextView header = label("‹      Wallpaper Manager", 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
@@ -5227,8 +5235,10 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setBackgroundColor(page);
+        getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(160).start();
+        screenRoot.animate().alpha(1f).setDuration(220).start();
         TextView header = label("‹      Theme Manager", 22, true, ink);
         header.setPadding(0, 0, 0, dp(10));
         header.setOnClickListener(v -> showSettings());
@@ -6341,8 +6351,10 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setBackgroundColor(page);
+        getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(160).start();
+        screenRoot.animate().alpha(1f).setDuration(220).start();
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = label("‹", 34, false, ink);
@@ -6604,8 +6616,10 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setBackgroundColor(page);
+        getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(160).start();
+        screenRoot.animate().alpha(1f).setDuration(220).start();
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = label("‹", 32, false, ink);
@@ -7233,8 +7247,10 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setBackgroundColor(page);
+        getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(160).start();
+        screenRoot.animate().alpha(1f).setDuration(220).start();
         TextView header = label("‹      " + (isIndonesian() ? "Manajer aplikasi" : "App Manager"), 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
@@ -7533,8 +7549,10 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setBackgroundColor(page);
+        getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(160).start();
+        screenRoot.animate().alpha(1f).setDuration(220).start();
         TextView header = label("‹      Freezer", 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
