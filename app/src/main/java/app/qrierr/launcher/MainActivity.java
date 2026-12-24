@@ -2788,7 +2788,7 @@ public class MainActivity extends Activity {
             isIndonesian() ? "Ganti nama Group" : "Rename Group",
             isIndonesian() ? "Hapus folder dan keluarkan aplikasi" : "Delete folder and move apps out"
         };
-        new AlertDialog.Builder(this).setTitle(folder).setItems(actions, (d, which) -> {
+        showLauncherChoicePanel(folder, actions, -1, which -> {
             if (which == 0) {
                 if (!prefs.setFolderInDock(folder, !docked)) {
                     showMessage("Could not update Dock membership.");
@@ -2825,7 +2825,7 @@ public class MainActivity extends Activity {
                 }
                 render();
             }
-        }).show();
+        });;
     }
 
     private String uniqueFolderName(String base) {
@@ -5046,6 +5046,9 @@ public class MainActivity extends Activity {
             .putInt("dock_surface_opacity", 79)
             .putInt("search_surface_color", 0xFF070707)
             .putInt("search_surface_opacity", 79)
+            .putString("ui_color", "#A47449")
+            .putInt("ui_background_color", 0xFF070707)
+            .putInt("ui_background_opacity", 79)
             .putBoolean("group_stack_style", false)
             .putBoolean("icon_border_enabled", false)
             .putString("icon_border_color", "#A47449")
@@ -5459,8 +5462,7 @@ public class MainActivity extends Activity {
                     if (!outputDir.exists() && !outputDir.mkdirs()) throw new java.io.IOException("Cannot create export directory.");
                     pendingThemeExport = new File(outputDir, name.replaceAll("[^A-Za-z0-9._-]", "_") + ThemeArchive.EXTENSION);
                     ThemeArchive.exportTheme(pendingThemeExport, name, settings, mappings, media);
-                    if (getDocumentsTreeUri() == null) requestDocumentsRoot();
-                    else savePendingThemeToDocuments();
+                    savePendingThemeToMediaStore();
                 } catch (Exception error) {
                     pendingThemeExport = null;
                     showMessage("Could not export selected theme: " + error.getMessage());
@@ -5778,8 +5780,9 @@ public class MainActivity extends Activity {
         }
         String volumeName = selectedMediaStoreVolumeName();
         if (volumeName == null) {
-            if (getDocumentsTreeUri() != null) savePendingThemeToDocuments();
-            else requestDocumentsRootForStorage(selectedRemovableStorageUuid());
+            showMessage(isIndonesian()
+                ? "Penyimpanan yang dipilih tidak tersedia. Buka Storage Location dan pilih kembali."
+                : "The selected storage is unavailable. Open Storage Location and choose it again.");
             return;
         }
         android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(volumeName);
@@ -6066,13 +6069,10 @@ public class MainActivity extends Activity {
         }
         String volumeName = selectedMediaStoreVolumeName();
         if (volumeName == null) {
-            if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
-            else {
-                pendingSettingsBackup = false;
-                showMessage(isIndonesian()
-                    ? "Pilih Storage Location terlebih dahulu."
-                    : "Choose Storage Location first.");
-            }
+            pendingSettingsBackup = false;
+            showMessage(isIndonesian()
+                ? "Penyimpanan yang dipilih tidak tersedia. Buka Storage Location dan pilih kembali."
+                : "The selected storage is unavailable. Open Storage Location and choose it again.");
             return;
         }
         android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(volumeName);
@@ -6465,6 +6465,7 @@ public class MainActivity extends Activity {
         addSettingsSwitchRow(content, "◌", "Icon Border",
             prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
                 prefs.setIconBorderEnabled(enabled);
+                showSettings();
             });
         boolean groupStackEnabled = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
             .getBoolean("group_stack_style", false);
@@ -6597,7 +6598,7 @@ public class MainActivity extends Activity {
                 "Group dapat dibuat dan dikelola melalui opsi aplikasi. Ketuk Group untuk membuka isi aplikasi dalam tampilan grid. Simple Mode saat ini tidak memakai drag-and-drop.",
                 "Atur posisi Dock melalui Settings: Bottom, Top, Left, atau Right. Aplikasi dapat ditambahkan atau dihapus dari Dock melalui opsi aplikasi.",
                 "Pilih gambar, geser gambar di dalam bingkai ukuran layar, lalu Confirm. Atur Dim untuk menggelapkan wallpaper Home. Solid Color juga tersedia. Wallpaper landscape hanya tampil di Complete Mode.",
-                "Icon Shape mengubah bentuk ikon. Icon Border mengaktifkan garis tepi; Global Accent Color mengubah warna aksen launcher. Custom Border menerima gambar PNG.",
+                "Icon Shape mengubah bentuk ikon. Icon Border mengaktifkan garis tepi. UI Color mengubah warna teks dan outline; UI Background Color mengubah latar seluruh komponen UI. Custom Border menerima gambar PNG.",
                 "Buka Custom Icon untuk melihat daftar aplikasi. Gunakan Change untuk memilih gambar ikon sendiri dan Clear untuk mengembalikan ikon asli. Berlaku di Simple dan Complete Mode.",
                 "Theme Organizer menyimpan tema bawaan dan tema buatan sendiri. Pilih kartu untuk menerapkan tema; gunakan Save, Export, atau Import untuk mengelola berkas .qrierrm.theme.",
                 "App Lock mengunci aplikasi ketika dibuka melalui QRierrM. Penguncian ini adalah proteksi launcher, bukan pemblokiran sistem untuk semua launcher.",
@@ -6615,13 +6616,13 @@ public class MainActivity extends Activity {
                 "Use Sort to choose application ordering. View switches between Grid and List. Activity-based sorting may require Android Usage Access permission.",
                 "Create and manage groups through app options. Tap a Group to open its apps in a grid. Simple Mode no longer uses drag-and-drop.",
                 "Choose Bottom, Top, Left, or Right for Dock placement in Settings. Add or remove apps through their app options.",
-                "Choose an image, drag it inside the screen-sized frame, then Confirm. Dim darkens the Home wallpaper. Solid Color is also available. Landscape wallpaper appears only in Complete Mode.",
-                "Icon Shape changes app icon geometry. Icon Border enables outlines; Global Accent Color changes launcher accent colors. Custom Border accepts a PNG image.",
+                "Choose an image, drag it inside the screen-sized frame, then Confirm. Dim darkens the Home wallpaper. Solid Color is also available. Landscape wallpaper spans the two Simple Mode pages and the Complete Mode workspace.",
+                "Icon Shape changes app icon geometry. Icon Border enables outlines. UI Color controls launcher text and outlines; UI Background Color controls shared UI surfaces. Custom Border accepts a PNG image.",
                 "Open Custom Icon to view installed apps. Use Change to choose a replacement image and Clear to restore the original icon. Works in Simple and Complete Mode.",
                 "Theme Organizer lists the built-in theme and user themes. Select a card to apply it; use Save, Export, or Import to manage .qrierrm.theme files.",
                 "App Lock protects apps when launched through QRierrM. It is launcher-level protection, not system-wide blocking across every launcher.",
                 "Freeze uses Android DevicePolicyManager and works only when QRierrM is provisioned as Device Owner. This is an Android security restriction.",
-                "Export settings to QRierr Documents/QRierrM/Backup Settings. Backups include launcher preferences and can be restored with Import Settings.",
+                "Export settings automatically to QRierr Documents/QRierrM/Backup Settings. Themes are saved automatically to QRierr Documents/QRierrM/Themes. Choose Internal Storage or SD Card once in Storage Location; saving does not ask for a destination folder.",
                 "Simple Mode provides a compact launcher with Search, Sort, and Grid/List. Complete Mode adds the workspace, Home pages, widgets, and landscape wallpaper.",
                 "In Complete Mode, add widgets from Home options. Adjust widget size using the available widget controls and manage workspace apps.",
                 "Android Back from an inner Settings page returns to the Settings root. Back from the Settings root returns to launcher Home. The system Home key leaves Settings; when QRierrM is reopened, the launcher Home screen is shown."
@@ -7094,7 +7095,7 @@ public class MainActivity extends Activity {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(14), dp(11), dp(14), dp(11));
             GradientDrawable rowBg = round(Color.argb(
-                Math.min(235, prefs.dockSurfaceOpacity() * 255 / 100 + 65),
+                Math.min(235, prefs.uiBackgroundOpacity() * 255 / 100 + 65),
                 Color.red(dockColor), Color.green(dockColor), Color.blue(dockColor)), 13);
             rowBg.setStroke(dp(1), ACCENT);
             row.setBackground(rowBg);
