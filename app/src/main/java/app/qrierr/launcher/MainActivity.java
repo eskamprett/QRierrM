@@ -155,6 +155,7 @@ public class MainActivity extends Activity {
     private boolean settingsAuthenticated;
     private boolean launchedExternalApp;
     private boolean exitSettingsOnResume;
+    private boolean preserveSettingsOnNextResume;
     private int settingsScrollY;
     private FrameLayout workspaceGestureArea;
 
@@ -347,7 +348,7 @@ public class MainActivity extends Activity {
     @Override protected void onStop() { try { widgetHost.stopListening(); } catch (Exception ignored) {} super.onStop(); }
 
     @Override protected void onUserLeaveHint() {
-        if ((showingSettings || showingAppManager) && !launchedExternalApp) {
+        if ((showingSettings || showingAppManager) && !launchedExternalApp && !preserveSettingsOnNextResume) {
             exitSettingsOnResume = true;
         }
         super.onUserLeaveHint();
@@ -494,6 +495,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode == PICK_WALLPAPER_REQUEST) {
+            preserveSettingsOnNextResume = false;
             if (resultCode != RESULT_OK || data == null || data.getData() == null) {
                 pendingLockWallpaper = false;
                 pendingLandscapeWallpaper = false;
@@ -1577,6 +1579,7 @@ public class MainActivity extends Activity {
     }
 
     private void chooseWorkspaceWallpaper(boolean lockScreen) {
+        preserveSettingsOnNextResume = true;
         pendingLockWallpaper = lockScreen;
         pendingLandscapeWallpaper = false;
         wallpaperPickerFromSettings = showingSettings;
@@ -1596,6 +1599,7 @@ public class MainActivity extends Activity {
     }
 
     private void chooseLandscapeWallpaper() {
+        preserveSettingsOnNextResume = true;
         pendingLockWallpaper = false;
         pendingLandscapeWallpaper = true;
         wallpaperPickerFromSettings = true;
