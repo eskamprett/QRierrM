@@ -3743,7 +3743,8 @@ public class MainActivity extends Activity {
             wallpaperContent.addView(clearLandscape, clearLandscapeParams);
             clearLandscape.setOnClickListener(v -> {
                 prefs.setLandscapeWallpaperUri(null);
-                render();
+                cachedLandscapeWallpaperUri = null;
+                cachedLandscapeWallpaperBitmap = null;
                 showWallpaperSettings();
             });
 
