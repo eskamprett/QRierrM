@@ -2700,7 +2700,7 @@ public class MainActivity extends Activity {
     private void showLauncherChoicePanel(String title, String[] choices, int selected,
             ChoiceAction action, View anchor) {
         int color = prefs.uiBackgroundColor();
-        int alpha = Math.min(245, uiBackgroundAlpha() + 35);
+        int alpha = uiBackgroundAlpha();
         int surface = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
         LinearLayout panel = new LinearLayout(this);
@@ -2719,7 +2719,7 @@ public class MainActivity extends Activity {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(14), dp(11), dp(14), dp(11));
             int rowColor = selected == i ? ACCENT : Color.argb(
-                Math.min(235, uiBackgroundAlpha() + 65),
+                uiBackgroundAlpha(),
                 Color.red(color), Color.green(color), Color.blue(color));
             GradientDrawable rowBackground = round(rowColor, 13);
             rowBackground.setStroke(dp(1), ACCENT);
@@ -2823,7 +2823,9 @@ public class MainActivity extends Activity {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(14), dp(12), dp(14), dp(12));
-        content.setBackground(uiSurfaceDrawable(22));
+        GradientDrawable groupPanelBackground = (GradientDrawable) uiSurfaceDrawable(22);
+        groupPanelBackground.setStroke(dp(1), ACCENT);
+        content.setBackground(groupPanelBackground);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = label(folder, 18, true, Color.WHITE);
@@ -7321,7 +7323,7 @@ public class MainActivity extends Activity {
         handlers.add(() -> requestUninstall(app));
 
         int dockColor = prefs.uiBackgroundColor();
-        int surface = Color.argb(Math.min(245, uiBackgroundAlpha() + 35),
+        int surface = Color.argb(uiBackgroundAlpha(),
             Color.red(dockColor), Color.green(dockColor), Color.blue(dockColor));
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
         LinearLayout panel = new LinearLayout(this);
@@ -7339,7 +7341,7 @@ public class MainActivity extends Activity {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(14), dp(11), dp(14), dp(11));
             GradientDrawable rowBg = round(Color.argb(
-                Math.min(235, prefs.uiBackgroundOpacity() * 255 / 100 + 65),
+                uiBackgroundAlpha(),
                 Color.red(dockColor), Color.green(dockColor), Color.blue(dockColor)), 13);
             rowBg.setStroke(dp(1), ACCENT);
             row.setBackground(rowBg);
