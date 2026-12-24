@@ -6845,10 +6845,12 @@ public class MainActivity extends Activity {
         addModeSelector(content, surface, ink, muted);
         addSettingsRow(content, "▤", isIndonesian() ? "Posisi Dock" : "Dock Position",
             dockPositionLabel(prefs.dockPosition()), surface, ink, muted, () -> showDockPositionPicker());
-        addSettingsRow(content, "☷", isIndonesian() ? "Posisi Kontrol Aplikasi" : "App Controls Position",
-            "top".equals(prefs.appControlsPosition())
-                ? (isIndonesian() ? "Atas" : "Top") : (isIndonesian() ? "Bawah" : "Bottom"),
-            surface, ink, muted, () -> showAppControlsPositionPicker());
+        if (!LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+            addSettingsRow(content, "☷", isIndonesian() ? "Posisi Kontrol Aplikasi" : "App Controls Position",
+                "top".equals(prefs.appControlsPosition())
+                    ? (isIndonesian() ? "Atas" : "Top") : (isIndonesian() ? "Bawah" : "Bottom"),
+                surface, ink, muted, () -> showAppControlsPositionPicker());
+        }
         if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
             String transition = prefs.simplePageTransition();
             String transitionLabel = "fade".equals(transition) ? "Fade"
