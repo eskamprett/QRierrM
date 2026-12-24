@@ -3623,13 +3623,19 @@ public class MainActivity extends Activity {
         });
     }
 
+    private Drawable landscapeWallpaperBackground(android.graphics.Bitmap bitmap) {
+        ColorDrawable shade = new ColorDrawable(Color.BLACK);
+        shade.setAlpha(prefs.wallpaperDimOpacity() * 255 / 100);
+        return new LayerDrawable(new Drawable[]{new LandscapeWallpaperDrawable(bitmap), shade});
+    }
+
     private void requestLandscapeWallpaper(LinearLayout pages) {
         final String saved = prefs.landscapeWallpaperUri();
         if (saved == null) return;
         final int generation = ++landscapeWallpaperGeneration;
         if (saved.equals(cachedLandscapeWallpaperUri) && cachedLandscapeWallpaperBitmap != null) {
-            pages.setBackground(new LandscapeWallpaperDrawable(cachedLandscapeWallpaperBitmap));
-            if (homeShell != null) homeShell.setBackground(new LandscapeWallpaperDrawable(cachedLandscapeWallpaperBitmap));
+            pages.setBackground(landscapeWallpaperBackground(cachedLandscapeWallpaperBitmap));
+            if (homeShell != null) homeShell.setBackground(landscapeWallpaperBackground(cachedLandscapeWallpaperBitmap));
             return;
         }
         wallpaperExecutor.execute(() -> {
@@ -3642,8 +3648,8 @@ public class MainActivity extends Activity {
             gestureHandler.post(() -> {
                 if (isFinishing() || generation != landscapeWallpaperGeneration
                         || !saved.equals(prefs.landscapeWallpaperUri()) || decoded == null) return;
-                pages.setBackground(new LandscapeWallpaperDrawable(decoded));
-                if (homeShell != null) homeShell.setBackground(new LandscapeWallpaperDrawable(decoded));
+                pages.setBackground(landscapeWallpaperBackground(decoded));
+                if (homeShell != null) homeShell.setBackground(landscapeWallpaperBackground(decoded));
             });
         });
     }
@@ -4582,9 +4588,16 @@ public class MainActivity extends Activity {
                 }
                 if (decoded != null) {
                     targetRoot.setLayerType(useSoftwareLayer ? View.LAYER_TYPE_SOFTWARE : View.LAYER_TYPE_NONE, null);
-                    ColorDrawable shade = new ColorDrawable(Color.BLACK);
-                    shade.setAlpha(dimOpacity * 255 / 100);
-                    targetRoot.setBackground(new LayerDrawable(new Drawable[]{decoded, shade}));
+                    String landscapeUri = prefs.landscapeWallpaperUri();
+                    boolean landscapeAlreadyReady = landscapeUri != null
+                        && landscapeUri.equals(cachedLandscapeWallpaperUri)
+                        && cachedLandscapeWallpaperBitmap != null
+                        && !cachedLandscapeWallpaperBitmap.isRecycled();
+                    if (!landscapeAlreadyReady) {
+                        ColorDrawable shade = new ColorDrawable(Color.BLACK);
+                        shade.setAlpha(dimOpacity * 255 / 100);
+                        targetRoot.setBackground(new LayerDrawable(new Drawable[]{decoded, shade}));
+                    }
                 }
             });
         });
