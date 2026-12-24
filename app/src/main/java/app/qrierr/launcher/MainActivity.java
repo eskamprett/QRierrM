@@ -6550,7 +6550,7 @@ public class MainActivity extends Activity {
 
     private void writeSettingsBackup(File file) throws Exception {
         byte[] data = settingsSnapshot().toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.io.OutputStream output = new java.io.FileOutputStream(file)) {
+        try (java.io.FileOutputStream output = new java.io.FileOutputStream(file)) {
             output.write(data);
             output.flush();
             output.getFD().sync();
