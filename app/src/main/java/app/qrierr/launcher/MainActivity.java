@@ -4035,6 +4035,47 @@ public class MainActivity extends Activity {
         }
     }
 
+    private android.graphics.Bitmap decodeWallpaperCrop(android.net.Uri uri, int targetWidth,
+            int targetHeight, float offsetX, float offsetY) throws java.io.IOException {
+        android.graphics.BitmapRegionDecoder decoder = null;
+        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new java.io.IOException("Wallpaper stream is unavailable.");
+            decoder = android.graphics.BitmapRegionDecoder.newInstance(input, false);
+            if (decoder == null) throw new java.io.IOException("Unsupported wallpaper image.");
+            int sourceWidth = decoder.getWidth();
+            int sourceHeight = decoder.getHeight();
+            if (sourceWidth <= 0 || sourceHeight <= 0) throw new java.io.IOException("Invalid wallpaper dimensions.");
+            float targetAspect = targetWidth / (float)targetHeight;
+            int left = 0, top = 0, right = sourceWidth, bottom = sourceHeight;
+            float sourceAspect = sourceWidth / (float)sourceHeight;
+            if (sourceAspect > targetAspect) {
+                int cropWidth = Math.max(1, Math.min(sourceWidth, Math.round(sourceHeight * targetAspect)));
+                int overflow = sourceWidth - cropWidth;
+                left = Math.max(0, Math.min(overflow, Math.round(overflow / 2f + offsetX * overflow / 2f)));
+                right = left + cropWidth;
+            } else if (sourceAspect < targetAspect) {
+                int cropHeight = Math.max(1, Math.min(sourceHeight, Math.round(sourceWidth / targetAspect)));
+                int overflow = sourceHeight - cropHeight;
+                top = Math.max(0, Math.min(overflow, Math.round(overflow / 2f + offsetY * overflow / 2f)));
+                bottom = top + cropHeight;
+            }
+            android.graphics.Rect crop = new android.graphics.Rect(left, top, right, bottom);
+            int sample = 1;
+            while (crop.width() / (sample * 2) >= targetWidth
+                    && crop.height() / (sample * 2) >= targetHeight
+                    && sample <= (1 << 20)) sample *= 2;
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inSampleSize = sample;
+            options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+            options.inDither = true;
+            return decoder.decodeRegion(crop, options);
+        } catch (IllegalArgumentException unsupportedRegion) {
+            throw new java.io.IOException("This image format cannot be cropped safely.", unsupportedRegion);
+        } finally {
+            if (decoder != null) decoder.recycle();
+        }
+    }
+
     private void applyWallpaper() {
         if (root == null || showingSettings || showingAppManager) return;
         final LinearLayout targetRoot = homeShell != null ? homeShell : root;
@@ -4073,43 +4114,21 @@ public class MainActivity extends Activity {
                         image = new PictureDrawable(svg.renderToPicture());
                     }
                 } else {
-                    android.graphics.Bitmap bitmap = cachedWallpaperBitmapUri != null
-                        && cachedWallpaperBitmapUri.equals(saved) ? cachedWallpaperBitmap : null;
-                    if (bitmap == null || bitmap.isRecycled()) {
-                        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
-                        bounds.inJustDecodeBounds = true;
-                        try (java.io.InputStream probe = getContentResolver().openInputStream(uri)) {
-                            if (probe == null) throw new java.io.IOException("Wallpaper stream is unavailable.");
-                            android.graphics.BitmapFactory.decodeStream(probe, null, bounds);
-                        }
-                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
-                            throw new java.io.IOException("Unsupported wallpaper image.");
-                        int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
-                        int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
-                        float cropScale = Math.max(targetWidth / (float)bounds.outWidth,
-                            targetHeight / (float)bounds.outHeight);
-                        int requiredWidth = Math.min(bounds.outWidth, Math.max(1, (int)Math.ceil(targetWidth / cropScale)));
-                        int requiredHeight = Math.min(bounds.outHeight, Math.max(1, (int)Math.ceil(targetHeight / cropScale)));
-                        int sample = 1;
-                        while (bounds.outWidth / (sample * 2) >= requiredWidth
-                                && bounds.outHeight / (sample * 2) >= requiredHeight
-                                && sample <= (1 << 20)) sample *= 2;
-                        android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
-                        options.inSampleSize = sample;
-                        options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
-                        options.inDither = true;
-                        try (java.io.InputStream stream = getContentResolver().openInputStream(uri)) {
-                            if (stream == null) throw new java.io.IOException("Wallpaper stream is unavailable.");
-                            bitmap = android.graphics.BitmapFactory.decodeStream(stream, null, options);
-                        }
-                        if (bitmap == null) throw new java.io.IOException("Wallpaper decode failed.");
-                        cachedWallpaperBitmap = bitmap;
-                        cachedWallpaperBitmapUri = saved;
-                    }
                     android.content.SharedPreferences wallpaperPrefs = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
                     float horizontalOffset = wallpaperPrefs.getFloat("wallpaper_position_x", 0f);
                     float verticalOffset = wallpaperPrefs.getFloat("wallpaper_position_y", 0f);
-                    image = new CenterCropDrawable(bitmap, horizontalOffset, verticalOffset);
+                    int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
+                    int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+                    String cacheKey = saved + "|" + targetWidth + "x" + targetHeight
+                        + "|" + horizontalOffset + "|" + verticalOffset;
+                    android.graphics.Bitmap bitmap = cacheKey.equals(cachedWallpaperBitmapUri)
+                        && cachedWallpaperBitmap != null && !cachedWallpaperBitmap.isRecycled()
+                        ? cachedWallpaperBitmap : decodeWallpaperCrop(uri, targetWidth, targetHeight,
+                            horizontalOffset, verticalOffset);
+                    if (bitmap == null) throw new java.io.IOException("Wallpaper decode failed.");
+                    cachedWallpaperBitmap = bitmap;
+                    cachedWallpaperBitmapUri = cacheKey;
+                    image = new CenterCropDrawable(bitmap, 0f, 0f);
                 }
             } catch (Exception error) {
                 failure = error;
