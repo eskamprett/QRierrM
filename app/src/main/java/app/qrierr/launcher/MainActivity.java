@@ -3666,21 +3666,25 @@ public class MainActivity extends Activity {
     private static final class CenterCropDrawable extends Drawable {
         private final android.graphics.Bitmap bitmap;
         private final float horizontalOffset;
+        private final float verticalOffset;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        CenterCropDrawable(android.graphics.Bitmap bitmap, float horizontalOffset) {
+        CenterCropDrawable(android.graphics.Bitmap bitmap, float horizontalOffset, float verticalOffset) {
             this.bitmap = bitmap;
             this.horizontalOffset = Math.max(-1f, Math.min(1f, horizontalOffset));
+            this.verticalOffset = Math.max(-1f, Math.min(1f, verticalOffset));
         }
         @Override public void draw(Canvas canvas) {
             if (bitmap == null || bitmap.isRecycled()) return;
             android.graphics.Rect bounds = getBounds();
             if (bounds.isEmpty()) return;
-            float scale = bounds.height() / (float) bitmap.getHeight();
+            float scale = Math.max(bounds.width() / (float) bitmap.getWidth(),
+                bounds.height() / (float) bitmap.getHeight());
             float width = bitmap.getWidth() * scale;
             float height = bitmap.getHeight() * scale;
             float left = bounds.left + (bounds.width() - width) / 2f;
-            if (width > bounds.width()) left -= ((width - bounds.width()) / 2f) * horizontalOffset;
             float top = bounds.top + (bounds.height() - height) / 2f;
+            if (width > bounds.width()) left -= ((width - bounds.width()) / 2f) * horizontalOffset;
+            if (height > bounds.height()) top -= ((height - bounds.height()) / 2f) * verticalOffset;
             canvas.drawBitmap(bitmap, null, new RectF(left, top, left + width, top + height), paint);
         }
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
@@ -4054,9 +4058,10 @@ public class MainActivity extends Activity {
                         cachedWallpaperBitmap = bitmap;
                         cachedWallpaperBitmapUri = saved;
                     }
-                    float horizontalOffset = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
-                        .getFloat("wallpaper_position_x", 0f);
-                    image = new CenterCropDrawable(bitmap, horizontalOffset);
+                    android.content.SharedPreferences wallpaperPrefs = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+                    float horizontalOffset = wallpaperPrefs.getFloat("wallpaper_position_x", 0f);
+                    float verticalOffset = wallpaperPrefs.getFloat("wallpaper_position_y", 0f);
+                    image = new CenterCropDrawable(bitmap, horizontalOffset, verticalOffset);
                 }
             } catch (Exception error) {
                 failure = error;
