@@ -5646,7 +5646,9 @@ public class MainActivity extends Activity {
                 .getString("backup_storage", "internal");
             if ("sd".equals(storageChoice) && Build.VERSION.SDK_INT < 29) {
                 if (getDocumentsTreeUri() != null) savePendingThemeToDocuments();
-                else requestDocumentsRootForStorage(null);
+                else showMessage(isIndonesian()
+                    ? "Pilih Storage Location terlebih dahulu sebelum menyimpan tema."
+                    : "Choose Storage Location before saving a theme.");
             } else savePendingThemeToMediaStore();
         } catch (Exception e) {
             pendingThemeExport = null;
@@ -5996,10 +5998,6 @@ public class MainActivity extends Activity {
             .getString("backup_storage", "internal");
         String savedTree = getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).getString(DOCUMENTS_TREE_KEY, null);
         if ("auto".equals(selectedStorage)) {
-            if (hasRemovableBackupStorage()) {
-                showBackupStoragePicker();
-                return;
-            }
             getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
                 .putString("backup_storage", "internal").apply();
             selectedStorage = "internal";
