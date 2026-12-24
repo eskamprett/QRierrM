@@ -210,6 +210,11 @@ public class MainActivity extends Activity {
             searchField.setText("");
             searchField.clearFocus();
             searchField = null;
+            if (drawerOverlay != null && screenRoot != null) {
+                screenRoot.removeView(drawerOverlay);
+                drawerOverlay = null;
+                drawerSortToggle = null;
+            }
             return;
         }
         if (drawerOverlay != null && screenRoot != null) {
@@ -6359,7 +6364,8 @@ public class MainActivity extends Activity {
         root.addView(header);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(false);
-        scroll.setSmoothScrollingEnabled(false);
+        scroll.setSmoothScrollingEnabled(true);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         settingsScrollView = scroll;
         scroll.getViewTreeObserver().addOnScrollChangedListener(() -> settingsScrollY = scroll.getScrollY());
         LinearLayout content = new LinearLayout(this);
