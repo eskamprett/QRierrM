@@ -395,7 +395,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onUserLeaveHint() {
         if (searchField != null || !simpleSearchQuery.isEmpty() || !drawerSearchQuery.isEmpty()) {
-            clearSearchState(false);
+            clearSearchState(true);
         }
         if ((showingSettings || showingAppManager) && !launchedExternalApp && !preserveSettingsOnNextResume) {
             exitSettingsOnResume = false;
