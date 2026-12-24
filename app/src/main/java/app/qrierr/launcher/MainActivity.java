@@ -3501,8 +3501,8 @@ public class MainActivity extends Activity {
         addSettingsRow(root, "◌", isIndonesian() ? "Border warna" : "Color border",
             prefs.iconBorderEnabled() ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"),
             page, ink, ink, () -> { prefs.setIconBorderEnabled(!prefs.iconBorderEnabled()); render(); showBorderSettings(); });
-        addSettingsRow(root, "✎", isIndonesian() ? "Warna" : "Color",
-            prefs.iconBorderColor(), page, ink, ink, () -> chooseIconBorderColor());
+        addSettingsRow(root, "✎", "UI Color",
+            prefs.uiColor(), page, ink, ink, () -> chooseUiColorFromSettings());
     }
 
     private void showWallpaperSettings() {
