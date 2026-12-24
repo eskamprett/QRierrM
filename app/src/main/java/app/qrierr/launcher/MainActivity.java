@@ -8529,6 +8529,10 @@ public class MainActivity extends Activity {
     }
 
     private void openFreezeControls(ResolveInfo app) {
+        if (app == null || app.activityInfo == null) {
+            showMessage(isIndonesian() ? "Aplikasi tidak ditemukan." : "Application was not found.");
+            return;
+        }
         if (Build.VERSION.SDK_INT < 24) {
             showMessage("App suspension requires Android 7.0 or newer.");
             return;
@@ -8776,8 +8780,8 @@ public class MainActivity extends Activity {
             || policy.isProfileOwnerApp(getPackageName()));
         if (!managed) {
             TextView notice = label(isIndonesian()
-                ? "Pembekuan aplikasi memerlukan QRierrM sebagai Device Owner atau Profile Owner Android."
-                : "App suspension requires QRierrM to be an Android Device Owner or Profile Owner.", 12, false, ACCENT);
+                ? "Pilih Hubungkan Shizuku untuk metode sederhana, atau gunakan Device Owner/Profile Owner."
+                : "Choose Connect Shizuku for the simple method, or use Device Owner/Profile Owner.", 12, false, ACCENT);
             notice.setPadding(0, 0, 0, dp(12));
             root.addView(notice);
             TextView guide = label(isIndonesian() ? "Cara mengaktifkan Device Owner" : "How to enable Device Owner", 13, true, Color.WHITE);
@@ -8788,6 +8792,14 @@ public class MainActivity extends Activity {
             guideParams.bottomMargin = dp(10);
             root.addView(guide, guideParams);
             guide.setOnClickListener(v -> showDeviceOwnerProvisioningHelp());
+            TextView shizukuConnect = label(isIndonesian() ? "Hubungkan Shizuku" : "Connect Shizuku", 13, true, Color.WHITE);
+            shizukuConnect.setGravity(Gravity.CENTER);
+            shizukuConnect.setPadding(dp(12), dp(10), dp(12), dp(10));
+            shizukuConnect.setBackground(round(ACCENT, 12));
+            LinearLayout.LayoutParams shizukuParams = new LinearLayout.LayoutParams(-1, -2);
+            shizukuParams.bottomMargin = dp(10);
+            root.addView(shizukuConnect, shizukuParams);
+            shizukuConnect.setOnClickListener(v -> connectShizuku());
         }
         java.util.List<ResolveInfo> freezerApps = new java.util.ArrayList<>();
         for (ResolveInfo app : apps)
