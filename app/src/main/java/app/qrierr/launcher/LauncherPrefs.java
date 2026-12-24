@@ -66,7 +66,9 @@ final class LauncherPrefs {
         if (!"none".equals(value) && !"fade".equals(value) && !"slide".equals(value)) value = "zoom";
         prefs.edit().putString("popup_animation", value).apply();
     }
-    int uiBackgroundColor() { return prefs.getInt("ui_background_color", 0xFF070707); }
+    int uiBackgroundColor() {
+        return prefs.getInt("ui_background_color", isDark() ? 0xFF070707 : 0xFFEAE6E0);
+    }
     void setUiBackgroundColor(int color) { prefs.edit().putInt("ui_background_color", color).apply(); }
     int uiBackgroundOpacity() { return Math.max(0, Math.min(100, prefs.getInt("ui_background_opacity", 50))); }
     void setUiBackgroundOpacity(int value) { prefs.edit().putInt("ui_background_opacity", Math.max(0, Math.min(100, value))).apply(); }
