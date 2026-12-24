@@ -4901,6 +4901,8 @@ public class MainActivity extends Activity {
             requestDeviceCredential(4118, isIndonesian() ? "Buka Pengaturan QRierrM" : "Unlock QRierrM Settings");
             return;
         }
+        final int restoreSettingsScrollY = settingsScrollView != null
+            ? settingsScrollView.getScrollY() : settingsScrollY;
         settingsSubpage = "";
         boolean dark = prefs.isDark();
         int page = dark ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
@@ -4938,7 +4940,10 @@ public class MainActivity extends Activity {
         header.addView(titles, titleLp);
         root.addView(header);
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.setSmoothScrollingEnabled(false);
         settingsScrollView = scroll;
+        scroll.getViewTreeObserver().addOnScrollChangedListener(() -> settingsScrollY = scroll.getScrollY());
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(0, dp(14), 0, dp(12));
@@ -5066,11 +5071,7 @@ public class MainActivity extends Activity {
         content.addView(credits);
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        if (settingsScrollY > 0) {
-            int restoreY = settingsScrollY;
-            settingsScrollY = 0;
-            scroll.post(() -> scroll.scrollTo(0, restoreY));
-        }
+        scroll.post(() -> scroll.scrollTo(0, Math.max(0, restoreSettingsScrollY)));
     }
 
     private void showFeatureManual() {
