@@ -3863,100 +3863,84 @@ public class MainActivity extends Activity {
     }
 
     private void applyWallpaper() {
-        final String saved = prefs.wallpaperUri();
-        if (root == null) return;
-        final LinearLayout targetRoot = showingSettings ? root : (homeShell != null ? homeShell : root);
+        if (root == null || showingSettings || showingAppManager) return;
+        final LinearLayout targetRoot = homeShell != null ? homeShell : root;
         final int generation = ++wallpaperLoadGeneration;
+        final String saved = prefs.wallpaperUri();
         final int dimOpacity = prefs.wallpaperDimOpacity();
-        final int solid = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
-            .getInt("solid_wallpaper_color", Color.TRANSPARENT);
-
-        if (saved == null && solid != Color.TRANSPARENT) {
-            ColorDrawable base = new ColorDrawable(solid);
-            ColorDrawable shade = new ColorDrawable(Color.BLACK);
-            shade.setAlpha(dimOpacity * 255 / 100);
-            targetRoot.setBackground(new LayerDrawable(new Drawable[]{base, shade}));
-            targetRoot.setLayerType(View.LAYER_TYPE_NONE, null);
-            return;
-        }
-        if (saved == null && targetRoot.getBackground() instanceof LayerDrawable) {
-            LayerDrawable current = (LayerDrawable) targetRoot.getBackground();
-            if (current.getNumberOfLayers() > 1 && current.getDrawable(1) instanceof ColorDrawable) {
-                current.getDrawable(1).setAlpha(dimOpacity * 255 / 100);
-                targetRoot.invalidate();
-                return;
-            }
-        }
+        final int solid = prefs.wallpaperSolidColor();
 
         if (wallpaperLoadTask != null) wallpaperLoadTask.cancel(true);
-        // Keep the current surface responsive while the wallpaper is decoded off the UI thread.
-        if (saved != null) targetRoot.setBackgroundColor(background);
+        if (saved == null) {
+            if (solid != Color.TRANSPARENT) {
+                ColorDrawable base = new ColorDrawable(solid);
+                ColorDrawable shade = new ColorDrawable(Color.BLACK);
+                shade.setAlpha(dimOpacity * 255 / 100);
+                targetRoot.setLayerType(View.LAYER_TYPE_NONE, null);
+                targetRoot.setBackground(new LayerDrawable(new Drawable[]{base, shade}));
+            } else {
+                targetRoot.setBackgroundColor(background);
+            }
+            return;
+        }
 
+        // Keep the current wallpaper visible while the replacement is decoded off the UI thread.
         wallpaperLoadTask = wallpaperExecutor.submit(() -> {
             Drawable image = null;
             boolean svgImage = false;
             Exception failure = null;
             try {
-                if (saved == null) {
-                    if (solid == Color.TRANSPARENT) {
-                        image = android.app.WallpaperManager.getInstance(MainActivity.this).getDrawable();
-                    } else {
-                        image = new ColorDrawable(solid);
+                android.net.Uri uri = android.net.Uri.parse(saved);
+                svgImage = isSvgUri(uri);
+                if (svgImage) {
+                    try (java.io.InputStream stream = getContentResolver().openInputStream(uri)) {
+                        if (stream == null) throw new java.io.IOException("Wallpaper stream is unavailable.");
+                        SVG svg = SVG.getFromInputStream(stream);
+                        if (svg == null) throw new java.io.IOException("Invalid SVG wallpaper.");
+                        image = new PictureDrawable(svg.renderToPicture());
                     }
                 } else {
-                    android.net.Uri uri = android.net.Uri.parse(saved);
-                    svgImage = isSvgUri(uri);
-                    if (svgImage) {
+                    android.graphics.Bitmap bitmap = cachedWallpaperBitmapUri != null
+                        && cachedWallpaperBitmapUri.equals(saved) ? cachedWallpaperBitmap : null;
+                    if (bitmap == null || bitmap.isRecycled()) {
+                        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                        bounds.inJustDecodeBounds = true;
+                        try (java.io.InputStream probe = getContentResolver().openInputStream(uri)) {
+                            if (probe == null) throw new java.io.IOException("Wallpaper stream is unavailable.");
+                            android.graphics.BitmapFactory.decodeStream(probe, null, bounds);
+                        }
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
+                            throw new java.io.IOException("Unsupported wallpaper image.");
+                        int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
+                        int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+                        int sample = 1;
+                        while (bounds.outWidth / sample > targetWidth * 2
+                                || bounds.outHeight / sample > targetHeight * 2) sample *= 2;
+                        android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+                        options.inSampleSize = sample;
+                        options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+                        options.inDither = true;
                         try (java.io.InputStream stream = getContentResolver().openInputStream(uri)) {
                             if (stream == null) throw new java.io.IOException("Wallpaper stream is unavailable.");
-                            SVG svg = SVG.getFromInputStream(stream);
-                            if (svg == null) throw new java.io.IOException("Invalid SVG wallpaper.");
-                            image = new PictureDrawable(svg.renderToPicture());
+                            bitmap = android.graphics.BitmapFactory.decodeStream(stream, null, options);
                         }
-                    } else {
-                        android.graphics.Bitmap bitmap = cachedWallpaperBitmapUri != null
-                            && cachedWallpaperBitmapUri.equals(saved) ? cachedWallpaperBitmap : null;
-                        if (bitmap == null) {
-                            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
-                            bounds.inJustDecodeBounds = true;
-                            try (java.io.InputStream probe = getContentResolver().openInputStream(uri)) {
-                                if (probe == null) throw new java.io.IOException("Wallpaper stream is unavailable.");
-                                android.graphics.BitmapFactory.decodeStream(probe, null, bounds);
-                            }
-                            if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
-                                throw new java.io.IOException("Unsupported wallpaper image.");
-                            int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
-                            int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
-                            int sample = 1;
-                            while (bounds.outWidth / sample > targetWidth || bounds.outHeight / sample > targetHeight) {
-                                if (sample >= 32) break;
-                                sample *= 2;
-                            }
-                            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
-                            options.inSampleSize = sample;
-                            options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
-                            try (java.io.InputStream stream = getContentResolver().openInputStream(uri)) {
-                                if (stream == null) throw new java.io.IOException("Wallpaper stream is unavailable.");
-                                bitmap = android.graphics.BitmapFactory.decodeStream(stream, null, options);
-                            }
-                            if (bitmap == null) throw new java.io.IOException("Wallpaper decode failed.");
-                            cachedWallpaperBitmap = bitmap;
-                            cachedWallpaperBitmapUri = saved;
-                        }
-                        float horizontalOffset = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
-                            .getFloat("wallpaper_position_x", 0f);
-                        image = new CenterCropDrawable(bitmap, horizontalOffset);
+                        if (bitmap == null) throw new java.io.IOException("Wallpaper decode failed.");
+                        cachedWallpaperBitmap = bitmap;
+                        cachedWallpaperBitmapUri = saved;
                     }
+                    float horizontalOffset = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+                        .getFloat("wallpaper_position_x", 0f);
+                    image = new CenterCropDrawable(bitmap, horizontalOffset);
                 }
             } catch (Exception error) {
                 failure = error;
             }
-
             final Drawable decoded = image;
             final boolean useSoftwareLayer = svgImage;
             final Exception decodeFailure = failure;
             gestureHandler.post(() -> {
-                if (isFinishing() || generation != wallpaperLoadGeneration || root != targetRoot) return;
+                if (isFinishing() || generation != wallpaperLoadGeneration
+                        || homeShell != targetRoot || showingSettings || showingAppManager) return;
                 if (decodeFailure != null) {
                     android.util.Log.w("QRierrM", "Wallpaper could not be decoded.", decodeFailure);
                     targetRoot.setBackgroundColor(background);
