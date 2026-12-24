@@ -4832,6 +4832,11 @@ public class MainActivity extends Activity {
                 settings.put("wallpaperAsset", wallpaperPath);
             }
             ThemeArchive.exportTheme(pendingThemeExport, themeName, settings, iconMappings, media);
+            File library = new File(getFilesDir(), "themes");
+            if (!library.exists() && !library.mkdirs()) throw new java.io.IOException("Cannot create theme library.");
+            String localId = filename + "-" + Long.toHexString(System.nanoTime());
+            File localTheme = new File(library, localId);
+            ThemeArchive.importTheme(pendingThemeExport, localTheme);
             if (getDocumentsTreeUri() == null) requestDocumentsRoot();
             else savePendingThemeToDocuments();
         } catch (Exception e) {
@@ -4950,8 +4955,9 @@ public class MainActivity extends Activity {
             File destination = new File(rootThemes, "Imported-" + System.currentTimeMillis());
             org.json.JSONObject manifest = ThemeArchive.importTheme(temporary, destination);
             applyThemeDirectory(destination);
-            showMessage("Imported and applied theme: " + manifest.optString("name", "Unnamed"));
             render();
+            showThemeOrganizer();
+            showMessage("Imported and applied theme: " + manifest.optString("name", "Unnamed"));
         } catch (Exception e) {
             showMessage("Theme import rejected: " + e.getMessage());
         } finally {
@@ -5034,7 +5040,7 @@ public class MainActivity extends Activity {
                 androidx.documentfile.provider.DocumentFile.fromTreeUri(this, android.net.Uri.parse(savedTree));
             if (rootDirectory == null || !rootDirectory.canWrite()) throw new java.io.IOException("QRierr Documents folder is not writable.");
             androidx.documentfile.provider.DocumentFile appDirectory = ensureBackupDirectory(rootDirectory, "QRierrM");
-            androidx.documentfile.provider.DocumentFile backupDirectory = ensureBackupDirectory(appDirectory, "Setting Backups");
+            androidx.documentfile.provider.DocumentFile backupDirectory = ensureBackupDirectory(appDirectory, "Backup Settings");
             String filename = SettingsBackupNaming.fileName(java.util.Calendar.getInstance());
             androidx.documentfile.provider.DocumentFile destination = backupDirectory.findFile(filename);
             if (destination == null) destination = backupDirectory.createFile("application/json", filename);
@@ -5368,7 +5374,7 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "▣", isIndonesian() ? "Lokasi backup" : "Backup location",
             getDocumentsTreeUri() == null
                 ? (isIndonesian() ? "Pilih QRierr Documents (internal/SD card)" : "Choose QRierr Documents (internal/SD card)")
-                : "QRierr Documents/QRierrM/Setting Backups",
+                : "QRierr Documents/QRierrM/Backup Settings",
             surface, ink, muted, () -> requestDocumentsRoot());
         addSettingsRow(content, "⇧", isIndonesian() ? "Ekspor pengaturan" : "Export settings", "", surface, ink, muted, () -> startSettingsExport());
         addSettingsRow(content, "⇩", isIndonesian() ? "Impor pengaturan" : "Import settings", "", surface, ink, muted, () -> startSettingsImport());
