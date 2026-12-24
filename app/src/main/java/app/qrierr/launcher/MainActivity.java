@@ -1787,15 +1787,12 @@ public class MainActivity extends Activity {
     }
 
     private Intent wallpaperGalleryIntent() {
-        Intent pick;
-        if (Build.VERSION.SDK_INT >= 33) {
-            pick = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
-        } else {
-            pick = new Intent(Intent.ACTION_PICK);
-            pick.setDataAndType(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*");
-        }
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+        pick.setType("image/*");
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        return pick;
+        return Intent.createChooser(pick,
+            isIndonesian() ? "Pilih gambar dari Galeri" : "Choose image from Gallery");
     }
 
     private void chooseWorkspaceWallpaper(boolean lockScreen) {
@@ -4174,7 +4171,7 @@ public class MainActivity extends Activity {
             confirm.setText(isIndonesian() ? "Menerapkan..." : "Applying...");
             prefs.setWallpaperSolidColor(Color.TRANSPARENT);
             prefs.setWallpaperUri(uri.toString());
-            applySystemHomeWallpaper(uri);
+            applySystemHomeWallpaper(uri, offsetX, offsetY);
             getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
                 .putFloat("wallpaper_position_x", offsetX)
                 .putFloat("wallpaper_position_y", offsetY)
@@ -4306,6 +4303,30 @@ public class MainActivity extends Activity {
             return event.getActionMasked() == android.view.MotionEvent.ACTION_UP
                 || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL;
         }
+    }
+
+    private void applySystemHomeWallpaper(android.net.Uri uri, float offsetX, float offsetY) {
+        if (uri == null) return;
+        wallpaperExecutor.execute(() -> {
+            android.graphics.Bitmap bitmap = null;
+            try {
+                int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
+                int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+                bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY);
+                if (bitmap == null) throw new java.io.IOException("Positioned wallpaper could not be decoded.");
+                android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                if (Build.VERSION.SDK_INT >= 24)
+                    manager.setBitmap(bitmap, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
+                else manager.setBitmap(bitmap);
+            } catch (Exception error) {
+                android.util.Log.e("QRierrM", "Positioned system Home wallpaper could not be updated.", error);
+                gestureHandler.post(() -> showMessage(isIndonesian()
+                    ? "Wallpaper launcher tersimpan, tetapi wallpaper sistem gagal diperbarui: " + error.getMessage()
+                    : "Launcher wallpaper was saved, but the system wallpaper could not be updated: " + error.getMessage()));
+            } finally {
+                if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+            }
+        });
     }
 
     private void applySystemHomeWallpaper(android.net.Uri uri) {
@@ -7502,8 +7523,8 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
             .setTitle(isIndonesian() ? "Aktivasi Freeze" : "Enable App Freeze")
             .setMessage((isIndonesian()
-                ? "Android hanya mengizinkan aplikasi membekukan paket lain jika aplikasi tersebut menjadi Device Owner. Aktivasi biasanya harus dilakukan saat perangkat baru disiapkan atau setelah reset pabrik. Aktifkan USB debugging, hubungkan perangkat ke komputer dengan Android Platform Tools, lalu jalankan perintah berikut:"
-                : "Android only allows an app to suspend other packages when it is provisioned as Device Owner. Provisioning normally must happen during initial device setup or after a factory reset. Enable USB debugging, connect the device to a computer with Android Platform Tools, then run:")
+                ? "Android hanya mengizinkan Device Owner atau Profile Owner membekukan paket aplikasi. Perintah di bawah mengaktifkan Device Owner dan biasanya hanya dapat dilakukan saat perangkat baru disiapkan atau setelah reset pabrik. Aktifkan USB debugging, hubungkan perangkat ke komputer dengan Android Platform Tools, lalu jalankan perintah berikut:"
+                : "Android only allows a Device Owner or Profile Owner to suspend packages. The command below provisions Device Owner and normally works only during initial setup or after a factory reset. Enable USB debugging, connect the device to a computer with Android Platform Tools, then run:")
                 + "\n\n" + command
                 + "\n\n" + (isIndonesian()
                     ? "Perintah ini tidak dapat dijalankan oleh QRierrM sendiri dan dapat ditolak jika perangkat sudah disiapkan atau memiliki akun terdaftar."
@@ -7519,10 +7540,12 @@ public class MainActivity extends Activity {
         }
         android.app.admin.DevicePolicyManager policy =
             (android.app.admin.DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
-        if (policy == null || !policy.isDeviceOwnerApp(getPackageName())) {
+        boolean managedOwner = policy != null && (policy.isDeviceOwnerApp(getPackageName())
+            || policy.isProfileOwnerApp(getPackageName()));
+        if (!managedOwner) {
             showMessage(isIndonesian()
-                ? "Freezer memerlukan QRierrM diprovisikan sebagai Device Owner Android."
-                : "Freezer requires QRierrM to be provisioned as Android Device Owner.");
+                ? "Freeze sistem memerlukan QRierrM sebagai Device Owner atau Profile Owner Android. Tanpa hak ini Android tidak mengizinkan aplikasi lain disuspensi."
+                : "System Freeze requires QRierrM to be an Android Device Owner or Profile Owner. Android does not allow ordinary apps to suspend other packages.");
             return;
         }
         boolean frozen = isPackageFrozen(app.activityInfo.packageName);
@@ -7531,10 +7554,20 @@ public class MainActivity extends Activity {
                 new android.content.ComponentName(this, QRierrDeviceAdminReceiver.class),
                 new String[]{app.activityInfo.packageName}, !frozen);
             if (failed != null && failed.length > 0) {
-                showMessage("Android refused to change this app's suspended state.");
+                showMessage((isIndonesian() ? "Android menolak membekukan aplikasi: " :
+                    "Android refused to suspend: ") + android.text.TextUtils.join(", ", failed));
                 return;
             }
-            showMessage(frozen ? "App unfrozen." : "App frozen.");
+            boolean nowFrozen = isPackageFrozen(app.activityInfo.packageName);
+            if (nowFrozen == frozen) {
+                showMessage(isIndonesian()
+                    ? "Status Freeze tidak berubah. Android mungkin melindungi aplikasi sistem ini."
+                    : "Freeze state did not change. Android may protect this system package.");
+                return;
+            }
+            showMessage(frozen
+                ? (isIndonesian() ? "Aplikasi berhasil di-unfreeze." : "App unfrozen.")
+                : (isIndonesian() ? "Aplikasi berhasil di-freeze." : "App frozen."));
             showFreezerLimits();
         } catch (SecurityException e) {
             showMessage("Android denied package suspension. QRierrM must be device owner.");
@@ -7727,11 +7760,12 @@ public class MainActivity extends Activity {
         root.addView(filter);
         android.app.admin.DevicePolicyManager policy =
             (android.app.admin.DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
-        boolean managed = policy != null && policy.isDeviceOwnerApp(getPackageName());
+        boolean managed = policy != null && (policy.isDeviceOwnerApp(getPackageName())
+            || policy.isProfileOwnerApp(getPackageName()));
         if (!managed) {
             TextView notice = label(isIndonesian()
-                ? "Pembekuan aplikasi memerlukan QRierrM sebagai Device Owner Android."
-                : "App suspension requires QRierrM to be provisioned as Android Device Owner.", 12, false, ACCENT);
+                ? "Pembekuan aplikasi memerlukan QRierrM sebagai Device Owner atau Profile Owner Android."
+                : "App suspension requires QRierrM to be an Android Device Owner or Profile Owner.", 12, false, ACCENT);
             notice.setPadding(0, 0, 0, dp(12));
             root.addView(notice);
             TextView guide = label(isIndonesian() ? "Cara mengaktifkan Device Owner" : "How to enable Device Owner", 13, true, Color.WHITE);
