@@ -5114,16 +5114,22 @@ public class MainActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER);
         actions.setPadding(0, dp(8), 0, dp(2));
+        View spacer = new View(this);
         TextView save = label(isIndonesian() ? "Simpan" : "Save", 13, true, Color.WHITE);
         TextView importTheme = label("Import", 13, true, Color.WHITE);
         for (TextView button : new TextView[]{save, importTheme}) {
             button.setGravity(Gravity.CENTER);
             button.setBackground(round(ACCENT, 12));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1f);
-            lp.leftMargin = dp(4);
-            lp.rightMargin = dp(4);
-            actions.addView(button, lp);
         }
+        actions.addView(spacer, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        saveParams.leftMargin = dp(4);
+        saveParams.rightMargin = dp(4);
+        actions.addView(save, saveParams);
+        LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        importParams.leftMargin = dp(4);
+        importParams.rightMargin = dp(4);
+        actions.addView(importTheme, importParams);
         save.setOnClickListener(v -> promptThemeExportName());
         importTheme.setOnClickListener(v -> startThemeImportPicker());
         root.addView(actions);
