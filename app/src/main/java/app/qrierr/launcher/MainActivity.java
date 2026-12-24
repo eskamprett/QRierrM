@@ -732,6 +732,7 @@ public class MainActivity extends Activity {
     }
 
     private void render() {
+        simpleActionControls = null;
         try { ACCENT = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
         showingSettings = false;
         showingAppManager = false;
@@ -1263,7 +1264,6 @@ public class MainActivity extends Activity {
         pager.addView(pages, new HorizontalScrollView.LayoutParams(pageWidth * 2, -1));
         FrameLayout pagerFrame = new FrameLayout(this);
         pagerFrame.addView(pager, new FrameLayout.LayoutParams(-1, -1));
-        simpleActionControls = simpleActionControls; // controls are placed below the Dock after the page is built.
         root.addView(pagerFrame, new LinearLayout.LayoutParams(-1, 0, 1f));
         pager.post(() -> pager.scrollTo(simpleStartOnAppsPage ? pageWidth : 0, 0));
     }
@@ -6080,6 +6080,12 @@ public class MainActivity extends Activity {
 
     private void savePendingThemeToMediaStore() {
         if (pendingThemeExport == null || !pendingThemeExport.isFile()) return;
+        if (Build.VERSION.SDK_INT == 29) {
+            if (getDocumentsTreeUriForSelectedStorage() != null) savePendingThemeToDocuments();
+            else requestDocumentsRootForStorage("sd".equals(getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+                .getString("backup_storage", "internal")) ? selectedRemovableStorageUuid() : null);
+            return;
+        }
         if (!hasSharedStorageAccess()) {
             requestSharedStorageAccess();
             return;
@@ -6269,6 +6275,7 @@ public class MainActivity extends Activity {
 
     private boolean hasSharedStorageAccess() {
         if (Build.VERSION.SDK_INT >= 30) return android.os.Environment.isExternalStorageManager();
+        if (Build.VERSION.SDK_INT == 29) return true; // Android 10 requires one persistent SAF grant for a custom root folder.
         if (Build.VERSION.SDK_INT >= 23)
             return checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 == android.content.pm.PackageManager.PERMISSION_GRANTED;
@@ -6325,7 +6332,7 @@ public class MainActivity extends Activity {
     }
 
     private void ensureSharedStorageFolders() {
-        if (!hasSharedStorageAccess()) return;
+        if (!hasSharedStorageAccess() || Build.VERSION.SDK_INT == 29) return;
         try {
             File primary = getPrimaryQrierrDocumentsRoot();
             new File(new File(primary, "QRierrM"), "Backup Settings").mkdirs();
@@ -6396,6 +6403,12 @@ public class MainActivity extends Activity {
     }
 
     private void saveSettingsBackupToMediaStore() {
+        if (Build.VERSION.SDK_INT == 29) {
+            if (getDocumentsTreeUriForSelectedStorage() != null) saveSettingsBackupToDocuments();
+            else requestDocumentsRootForStorage("sd".equals(getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+                .getString("backup_storage", "internal")) ? selectedRemovableStorageUuid() : null);
+            return;
+        }
         if (!hasSharedStorageAccess()) {
             pendingSettingsBackup = true;
             requestSharedStorageAccess();
