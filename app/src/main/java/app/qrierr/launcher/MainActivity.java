@@ -213,6 +213,10 @@ public class MainActivity extends Activity {
             showModePicker(true); return;
         }
         render();
+        if (getIntent() != null && getIntent().getBooleanExtra("open_freezer", false)) {
+            getIntent().removeExtra("open_freezer");
+            showFreezerLimits();
+        }
         if (hasSharedStorageAccess()) ensureSharedStorageFolders();
         else requestSharedStorageAccess();
     }
@@ -428,6 +432,11 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (intent != null && intent.getBooleanExtra("open_freezer", false)) {
+            intent.removeExtra("open_freezer");
+            showFreezerLimits();
+            return;
+        }
         if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
                 && intent.hasCategory(Intent.CATEGORY_HOME)) {
             clearSearchState(true);
@@ -1167,8 +1176,10 @@ public class MainActivity extends Activity {
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
         searchRow.setPadding(dp(10), dp(2), dp(10), dp(2));
         int searchColor = prefs.uiBackgroundColor();
-        searchRow.setBackground(round(Color.argb(uiBackgroundAlpha(),
-            Color.red(searchColor), Color.green(searchColor), Color.blue(searchColor)), 14));
+        GradientDrawable searchBackground = round(Color.argb(uiBackgroundAlpha(),
+            Color.red(searchColor), Color.green(searchColor), Color.blue(searchColor)), 14);
+        searchBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        searchRow.setBackground(searchBackground);
         TextView searchGlyph = label("⌕", 22, true, ACCENT);
         searchGlyph.setGravity(Gravity.CENTER);
         searchRow.addView(searchGlyph, new LinearLayout.LayoutParams(dp(30), dp(42)));
@@ -7024,6 +7035,49 @@ public class MainActivity extends Activity {
             });
     }
 
+    private void showDefaultLauncherDialog() {
+        boolean active = isDefaultHomeLauncher();
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(76, 55, 39);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(20), dp(18), dp(20), dp(16));
+        GradientDrawable panelBackground = (GradientDrawable) uiSurfaceDrawable(20);
+        panelBackground.setStroke(dp(prefs.uiOutlineThicknessDp()), ACCENT);
+        panel.setBackground(panelBackground);
+        TextView title = label(isIndonesian() ? "Launcher Default" : "Default Launcher", 19, true, ACCENT);
+        panel.addView(title);
+        TextView status = label(active
+            ? (isIndonesian() ? "QRierrM sedang menjadi aplikasi Home default." :
+                "QRierrM is currently your default Home app.")
+            : (isIndonesian() ? "QRierrM belum menjadi aplikasi Home default." :
+                "QRierrM is not currently your default Home app."), 14, false, ink);
+        status.setPadding(0, dp(12), 0, dp(16));
+        panel.addView(status);
+        TextView action = label(active
+            ? (isIndonesian() ? "Buka Pengaturan Home Android" : "Open Android Home Settings")
+            : (isIndonesian() ? "Jadikan QRierrM Launcher Default" : "Set QRierrM as Default Launcher"),
+            14, true, Color.WHITE);
+        action.setGravity(Gravity.CENTER);
+        action.setPadding(dp(12), dp(12), dp(12), dp(12));
+        action.setBackground(round(ACCENT, 12));
+        panel.addView(action, new LinearLayout.LayoutParams(-1, -2));
+        AlertDialog dialog = new AlertDialog.Builder(this).setView(panel)
+            .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).create();
+        action.setOnClickListener(v -> {
+            dialog.dismiss();
+            if (active) openAndroidHomeSettings(); else requestDefaultLauncher();
+        });
+        dialog.show();
+        dialog.setCanceledOnTouchOutside(true);
+        animateDialogEntrance(dialog);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(round(prefs.uiBackgroundColor(), 18));
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(380)),
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ACCENT);
+    }
+
     private void showSettings() {
         try { ACCENT = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
         if (prefs.isSettingsLockEnabled() && !settingsAuthenticated) {
@@ -7109,16 +7163,7 @@ public class MainActivity extends Activity {
             isDefaultHomeLauncher()
                 ? (isIndonesian() ? "Aktif sebagai Home default" : "Currently active as default Home")
                 : (isIndonesian() ? "Belum menjadi Home default" : "Not currently the default Home app"),
-            surface, ink, muted, () -> {
-                if (isDefaultHomeLauncher()) {
-                    new AlertDialog.Builder(this)
-                        .setTitle(isIndonesian() ? "Launcher default aktif" : "Default launcher active")
-                        .setMessage(isIndonesian() ? "QRierrM sudah menjadi launcher default. Untuk menggantinya, pilih aplikasi Home lain melalui pengaturan Android." :
-                            "QRierrM is currently the default. To switch away, choose another Home app in Android settings.")
-                        .setPositiveButton(isIndonesian() ? "Pengaturan Android" : "Android settings", (d, w) -> openAndroidHomeSettings())
-                        .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).show();
-                } else requestDefaultLauncher();
-            });
+            surface, ink, muted, () -> showDefaultLauncherDialog());
         LinearLayout appearanceMode = new LinearLayout(this);
         appearanceMode.setOrientation(LinearLayout.HORIZONTAL);
         appearanceMode.setPadding(dp(5), dp(5), dp(5), dp(5));
@@ -7348,7 +7393,7 @@ public class MainActivity extends Activity {
                 "Simple Mode adalah tampilan launcher ringkas dengan Search, Sort, Grid/List. Complete Mode menyediakan workspace, halaman Home, widget, dan wallpaper landscape.",
                 "Di Complete Mode, tambahkan widget melalui opsi Home. Atur ukuran widget dari kontrol widget yang tersedia dan kelola aplikasi workspace.",
                 "Tombol Back Android dari halaman Settings bagian dalam kembali ke halaman Settings sebelumnya. Back dari Settings utama kembali ke Home launcher. Tombol Home sistem meninggalkan Settings; saat QRierrM dibuka kembali, halaman Home launcher ditampilkan.",
-                "Ketuk ikon 🤖 di bar bawah Simple atau Complete Mode untuk membuka terminal native. Gunakan help, pwd, ls, cd, history, clear, dan exit. Terminal berjalan dengan izin aplikasi QRierrM, bukan root; aplikasi interaktif yang membutuhkan TTY penuh tidak didukung."
+                "Ketuk ikon 🤖 di samping Settings untuk membuka Command Run. Ketik help untuk melihat perintah. Ketik freezer untuk membuka Freezer QRierrM, lalu pilih aplikasi yang ingin dibekukan; tindakan suspend memerlukan QRierrM sebagai Device Owner atau Profile Owner. Terminal juga mendukung pwd, ls, cd, history, clear, dan exit. Terminal berjalan dengan izin aplikasi QRierrM, bukan root; aplikasi interaktif yang membutuhkan TTY penuh tidak didukung."
             }
             : new String[]{
                 "Simple Mode: type an app name in the Search field at the top. Results filter immediately; clear the text to show all apps.",
@@ -7368,7 +7413,7 @@ public class MainActivity extends Activity {
                 "Simple Mode provides a compact launcher with Search, Sort, and Grid/List. Complete Mode adds the workspace, Home pages, widgets, and landscape wallpaper.",
                 "In Complete Mode, add widgets from Home options. Adjust widget size using the available widget controls and manage workspace apps.",
                 "Android Back from an inner Settings page returns to the Settings root. Back from the Settings root returns to launcher Home. The system Home key leaves Settings; when QRierrM is reopened, the launcher Home screen is shown.",
-                "Tap the 🤖 button in the bottom bar in Simple or Complete Mode to open the native terminal. Use help, pwd, ls, cd, history, clear, and exit. It runs with QRierrM app permissions, not root; full interactive TTY applications are not supported."
+                "Tap the 🤖 button beside Settings to open Command Run. Type help to list commands. Type freezer to open QRierrM Freezer, then choose the apps to suspend; suspension requires QRierrM to be a Device Owner or Profile Owner. The terminal also supports pwd, ls, cd, history, clear, and exit. It runs with QRierrM app permissions, not root; full interactive TTY applications are not supported."
             };
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
