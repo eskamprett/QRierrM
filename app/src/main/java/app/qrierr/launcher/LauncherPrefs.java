@@ -59,6 +59,14 @@ final class LauncherPrefs {
         else editor.putString("icon_border_image_uri", uri);
         return editor.commit();
     }
+    int dockSurfaceColor() { return prefs.getInt("dock_surface_color", 0xFF070707); }
+    void setDockSurfaceColor(int value) { prefs.edit().putInt("dock_surface_color", value).apply(); }
+    int dockSurfaceOpacity() { return Math.max(0, Math.min(100, prefs.getInt("dock_surface_opacity", 79))); }
+    void setDockSurfaceOpacity(int value) { prefs.edit().putInt("dock_surface_opacity", Math.max(0, Math.min(100, value))).apply(); }
+    int searchSurfaceColor() { return prefs.getInt("search_surface_color", 0xFF070707); }
+    void setSearchSurfaceColor(int value) { prefs.edit().putInt("search_surface_color", value).apply(); }
+    int searchSurfaceOpacity() { return Math.max(0, Math.min(100, prefs.getInt("search_surface_opacity", 79))); }
+    void setSearchSurfaceOpacity(int value) { prefs.edit().putInt("search_surface_opacity", Math.max(0, Math.min(100, value))).apply(); }
     String dockPosition() { return prefs.getString("dock_position", "bottom"); }
     void setDockPosition(String value) {
         if (!"top".equals(value) && !"left".equals(value) && !"right".equals(value)) value = "bottom";
