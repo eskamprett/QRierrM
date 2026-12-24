@@ -176,6 +176,7 @@ public class MainActivity extends Activity {
             return thread;
         });
     private FrameLayout workspaceGestureArea;
+    private LinearLayout simpleActionControls;
 
     @Override public void onCreate(Bundle state) {
         boolean darkTheme = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("dark", true);
@@ -1178,7 +1179,7 @@ public class MainActivity extends Activity {
         controls.addView(sort);
         controls.addView(change, controlParams);
         controls.addView(hidden, controlParams);
-        if ("top".equals(prefs.appControlsPosition())) appsPage.addView(controls);
+        simpleActionControls = controls;
 
         sort.setOnClickListener(v -> showSortDialog(sort));
         change.setOnClickListener(v -> {
@@ -1223,7 +1224,7 @@ public class MainActivity extends Activity {
             appList = grid;
         }
         appsPage.addView(appList, new LinearLayout.LayoutParams(-1, 0, 1f));
-        if ("bottom".equals(prefs.appControlsPosition())) appsPage.addView(controls);
+
 
         FrameLayout mainPage = new FrameLayout(this);
         mainPage.setLayoutParams(pageParams);
@@ -1262,12 +1263,7 @@ public class MainActivity extends Activity {
         pager.addView(pages, new HorizontalScrollView.LayoutParams(pageWidth * 2, -1));
         FrameLayout pagerFrame = new FrameLayout(this);
         pagerFrame.addView(pager, new FrameLayout.LayoutParams(-1, -1));
-        TextView settingsGear = createSettingsGearButton();
-        FrameLayout.LayoutParams gearParams = new FrameLayout.LayoutParams(dp(44), dp(44),
-            Gravity.RIGHT | Gravity.BOTTOM);
-        gearParams.rightMargin = dp(4);
-        gearParams.bottomMargin = dp(30);
-        pagerFrame.addView(settingsGear, gearParams);
+        simpleActionControls = simpleActionControls; // controls are placed below the Dock after the page is built.
         root.addView(pagerFrame, new LinearLayout.LayoutParams(-1, 0, 1f));
         pager.post(() -> pager.scrollTo(simpleStartOnAppsPage ? pageWidth : 0, 0));
     }
@@ -4902,6 +4898,18 @@ public class MainActivity extends Activity {
         }
         if ("top".equals(position) || "left".equals(position)) homeShell.addView(dockFrame, 0, params);
         else homeShell.addView(dockFrame, params);
+        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+            LinearLayout bottomBar = new LinearLayout(this);
+            bottomBar.setGravity(Gravity.CENTER_VERTICAL);
+            bottomBar.setPadding(dp(4), dp(5), dp(4), dp(28));
+            if (simpleActionControls != null) {
+                bottomBar.addView(simpleActionControls, new LinearLayout.LayoutParams(0, -2, 1f));
+            }
+            bottomBar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(44), dp(44)));
+            LinearLayout.LayoutParams bottomBarParams = new LinearLayout.LayoutParams(-1, -2);
+            if (vertical) root.addView(bottomBar, bottomBarParams);
+            else homeShell.addView(bottomBar, bottomBarParams);
+        }
     }
 
 
@@ -5015,14 +5023,13 @@ public class MainActivity extends Activity {
     }
 
     private void showActions() {
-        String[] actions = isIndonesian() ? new String[]{"Pengaturan", "Manajer Aplikasi", "PIN Kunci Aplikasi", "Bekukan aplikasi", "Ganti mode", "Pilih folder QRierr Documents", "Info launcher"} : new String[]{"Settings", "App Manager", "App Lock PIN", "Freeze app", "Change mode", "Choose QRierr Documents folder", "Launcher info"};
+        String[] actions = isIndonesian() ? new String[]{"Pengaturan", "Manajer Aplikasi", "PIN Kunci Aplikasi", "Bekukan aplikasi", "Ganti mode", "Info launcher"} : new String[]{"Settings", "App Manager", "App Lock PIN", "Freeze app", "Change mode", "Launcher info"};
         new AlertDialog.Builder(this).setTitle("QRierrM").setItems(actions, (d, which) -> {
             if (which == 0) showSettings();
             else if (which == 1) showAppManager();
             else if (which == 2) setOrChangePin();
             else if (which == 3) showFreezerLimits();
             else if (which == 4) showModePicker(false);
-            else if (which == 5) requestDocumentsRoot();
             else new AlertDialog.Builder(this).setMessage("QRierrM · Lightweight Android Launcher").setPositiveButton("OK", null).show();
         }).show();
     }
