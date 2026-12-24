@@ -7233,9 +7233,15 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(page);
         showingSettings = true;
         showingAppManager = false;
-        screenRoot = new FrameLayout(this);
+        FrameLayout settingsHost = screenRoot;
+        if (settingsHost == null || settingsHost.getParent() == null) {
+            settingsHost = new FrameLayout(this);
+        } else {
+            settingsHost.removeAllViews();
+        }
+        screenRoot = settingsHost;
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(screenRoot);
+        if (screenRoot.getParent() == null) setContentView(screenRoot);
         if (showingSettings || showingAppManager) addSettingsHomeButton();
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
