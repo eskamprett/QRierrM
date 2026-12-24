@@ -811,8 +811,8 @@ public class MainActivity extends Activity {
             : new String[]{"Name A–Z", "Name Z–A", "Recently opened", "Least recently opened", "Recently installed", "Oldest installed"};
         int selected = 0;
         for (int i = 0; i < keys.length; i++) if (keys[i].equals(prefs.sorting())) selected = i;
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Urutkan aplikasi" : "Sort applications")
-            .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+        showLauncherChoicePanel(isIndonesian() ? "Urutkan Aplikasi" : "Sort Applications",
+            labels, selected, which -> {
                 prefs.setSorting(keys[which]);
                 sortApps();
                 if (("recent".equals(keys[which]) || "least_recent".equals(keys[which])) && !hasUsageStatsAccess()) {
@@ -820,13 +820,15 @@ public class MainActivity extends Activity {
                         ? "Sort memakai riwayat QRierrM. Aktifkan Akses penggunaan aplikasi untuk riwayat sistem lengkap."
                         : "Sorting uses QRierrM launch history. Enable App usage access for full system-wide history.");
                 }
-                dialog.dismiss();
                 if (drawerOverlay != null) {
                     filterApps(drawerSearchQuery);
                     if (appAdapter != null) appAdapter.notifyDataSetChanged();
                     if (drawerSortToggle != null) drawerSortToggle.setText(sortDisplayLabel());
+                } else if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+                    filterSimpleApps();
+                    if (appAdapter != null) appAdapter.notifyDataSetChanged();
                 } else render();
-            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+            });
     }
 
     private void filterApps(String query) {
@@ -2585,17 +2587,65 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    private interface ChoiceAction { void onChoice(int index); }
+
+    private void showLauncherChoicePanel(String title, String[] choices, int selected, ChoiceAction action) {
+        int color = prefs.dockSurfaceColor();
+        int alpha = Math.min(245, prefs.dockSurfaceOpacity() * 255 / 100 + 35);
+        int surface = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(14), dp(16), dp(14));
+        GradientDrawable background = round(surface, 22);
+        background.setStroke(dp(1), ACCENT);
+        panel.setBackground(background);
+        TextView heading = label(title, 17, true, ACCENT);
+        heading.setPadding(dp(4), 0, dp(4), dp(10));
+        panel.addView(heading);
+        AlertDialog dialog = new AlertDialog.Builder(this).setView(panel).create();
+        for (int i = 0; i < choices.length; i++) {
+            final int index = i;
+            TextView row = label(choices[i], 14, true, selected == i ? Color.WHITE : ink);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(14), dp(11), dp(14), dp(11));
+            int rowColor = selected == i ? ACCENT : Color.argb(
+                Math.min(235, prefs.dockSurfaceOpacity() * 255 / 100 + 65),
+                Color.red(color), Color.green(color), Color.blue(color));
+            GradientDrawable rowBackground = round(rowColor, 13);
+            rowBackground.setStroke(dp(1), ACCENT);
+            row.setBackground(rowBackground);
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+            rowParams.topMargin = dp(5);
+            panel.addView(row, rowParams);
+            row.setOnClickListener(v -> {
+                dialog.dismiss();
+                action.onChoice(index);
+            });
+        }
+        dialog.setOnShowListener(d -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+                dialog.getWindow().setGravity(Gravity.BOTTOM);
+                dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+        });
+        dialog.show();
+        dialog.setCanceledOnTouchOutside(true);
+    }
+
     private void addToFolder(ResolveInfo app) {
         java.util.List<String> names = new ArrayList<>(prefs.folderNames());
         Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
         String[] choices = new String[names.size() + 1];
         choices[0] = isIndonesian() ? "＋ Buat folder baru" : "＋ Create new folder";
         for (int i = 0; i < names.size(); i++) choices[i + 1] = names.get(i);
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Tambahkan ke folder" : "Add to folder")
-            .setItems(choices, (d, which) -> {
+        showLauncherChoicePanel(isIndonesian() ? "Tambahkan ke Folder" : "Add to Folder",
+            choices, -1, which -> {
                 if (which == 0) createFolderFor(app);
                 else if (assignPackagesToFolder(names.get(which - 1), app.activityInfo.packageName)) render();
-            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+            });
     }
 
     private void createFolderFor(ResolveInfo app) {
@@ -6828,8 +6878,10 @@ public class MainActivity extends Activity {
         actions.add("Uninstall");
         handlers.add(() -> requestUninstall(app));
 
-        int surface = Color.argb(226, 7, 7, 7);
-        int ink = Color.WHITE;
+        int dockColor = prefs.dockSurfaceColor();
+        int surface = Color.argb(Math.min(245, prefs.dockSurfaceOpacity() * 255 / 100 + 35),
+            Color.red(dockColor), Color.green(dockColor), Color.blue(dockColor));
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(14), dp(18), dp(14));
@@ -6844,7 +6896,9 @@ public class MainActivity extends Activity {
             TextView row = label(actions.get(i), 15, true, ink);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(14), dp(11), dp(14), dp(11));
-            GradientDrawable rowBg = round(Color.argb(208, 17, 17, 17), 13);
+            GradientDrawable rowBg = round(Color.argb(
+                Math.min(235, prefs.dockSurfaceOpacity() * 255 / 100 + 65),
+                Color.red(dockColor), Color.green(dockColor), Color.blue(dockColor)), 13);
             rowBg.setStroke(dp(1), ACCENT);
             row.setBackground(rowBg);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
