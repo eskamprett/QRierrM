@@ -150,6 +150,7 @@ public class MainActivity extends Activity {
     private boolean showAllFreezerApps;
     private String drawerSearchQuery = "";
     private String simpleSearchQuery = "";
+    private boolean simpleStartOnAppsPage;
     private TextView drawerSortToggle;
     private int gearTapCount;
     private Runnable gearTapAction;
@@ -673,7 +674,7 @@ public class MainActivity extends Activity {
     }
 
     private void render() {
-        try { ACCENT = Color.parseColor(prefs.iconBorderColor()); } catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
+        try { ACCENT = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
         showingSettings = false;
         showingAppManager = false;
         boolean dark = prefs.isDark();
@@ -698,8 +699,10 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(homeShell, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        screenRoot.setBackgroundColor(page);
+        getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(0f);
-        screenRoot.animate().alpha(1f).setDuration(160).start();
+        screenRoot.animate().alpha(1f).setDuration(220).start();
         drawerOverlay = null;
         applyWallpaper();
 
@@ -971,8 +974,8 @@ public class MainActivity extends Activity {
         LinearLayout searchRow = new LinearLayout(this);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
         searchRow.setPadding(dp(10), dp(2), dp(10), dp(2));
-        int searchColor = prefs.searchSurfaceColor();
-        searchRow.setBackground(round(Color.argb(prefs.searchSurfaceOpacity() * 255 / 100,
+        int searchColor = prefs.uiBackgroundColor();
+        searchRow.setBackground(round(Color.argb(prefs.uiBackgroundOpacity() * 255 / 100,
             Color.red(searchColor), Color.green(searchColor), Color.blue(searchColor)), 14));
         TextView searchGlyph = label("⌕", 22, true, ACCENT);
         searchGlyph.setGravity(Gravity.CENTER);
@@ -1004,15 +1007,15 @@ public class MainActivity extends Activity {
         TextView sort = label(isIndonesian() ? "⇅  Urutkan" : "⇅  Sort", 13, true, textColor);
         sort.setGravity(Gravity.CENTER);
         sort.setPadding(dp(12), dp(9), dp(12), dp(9));
-        sort.setBackground(round(prefs.isDark() ? 0xCC070707 : 0x99FFFFFF, 18));
+        sort.setBackground(uiSurfaceDrawable(18));
         TextView change = label(isIndonesian() ? "▦  Tampilan" : "▦  View", 13, true, textColor);
         change.setGravity(Gravity.CENTER);
         change.setPadding(dp(12), dp(9), dp(12), dp(9));
-        change.setBackground(round(prefs.isDark() ? 0xCC070707 : 0x99FFFFFF, 18));
+        change.setBackground(uiSurfaceDrawable(18));
         TextView hidden = label("◉", 19, true, ACCENT);
         hidden.setGravity(Gravity.CENTER);
         hidden.setPadding(dp(14), dp(8), dp(14), dp(8));
-        hidden.setBackground(round(prefs.isDark() ? 0xCC070707 : 0x99FFFFFF, 18));
+        hidden.setBackground(uiSurfaceDrawable(18));
         LinearLayout.LayoutParams controlParams = new LinearLayout.LayoutParams(-2, -2);
         controlParams.leftMargin = dp(6);
         controls.addView(sort);
@@ -1086,8 +1089,9 @@ public class MainActivity extends Activity {
 
         LinearLayout pages = new LinearLayout(this);
         pages.setOrientation(LinearLayout.HORIZONTAL);
-        pages.addView(appsPage, new LinearLayout.LayoutParams(pageWidth, -1));
         pages.addView(mainPage, new LinearLayout.LayoutParams(pageWidth, -1));
+        pages.addView(appsPage, new LinearLayout.LayoutParams(pageWidth, -1));
+        if (prefs.landscapeWallpaperUri() != null) requestLandscapeWallpaper(pages);
         HorizontalScrollView pager = new HorizontalScrollView(this);
         pager.setHorizontalScrollBarEnabled(false);
         pager.setVerticalScrollBarEnabled(false);
@@ -1099,13 +1103,14 @@ public class MainActivity extends Activity {
             if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
                 view.postDelayed(() -> {
                     int target = pager.getScrollX() < pageWidth / 2 ? 0 : pageWidth;
+                    simpleStartOnAppsPage = target == pageWidth;
                     pager.smoothScrollTo(target, 0);
                 }, 35);
             }
             return false;
         });
         root.addView(pager, new LinearLayout.LayoutParams(-1, 0, 1f));
-        pager.post(() -> pager.scrollTo(pageWidth, 0));
+        pager.post(() -> pager.scrollTo(simpleStartOnAppsPage ? pageWidth : 0, 0));
     }
 
     private void filterSimpleApps() {
@@ -2605,8 +2610,8 @@ public class MainActivity extends Activity {
     private interface ChoiceAction { void onChoice(int index); }
 
     private void showLauncherChoicePanel(String title, String[] choices, int selected, ChoiceAction action) {
-        int color = prefs.dockSurfaceColor();
-        int alpha = Math.min(245, prefs.dockSurfaceOpacity() * 255 / 100 + 35);
+        int color = prefs.uiBackgroundColor();
+        int alpha = Math.min(245, prefs.uiBackgroundOpacity() * 255 / 100 + 35);
         int surface = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
         LinearLayout panel = new LinearLayout(this);
@@ -2625,7 +2630,7 @@ public class MainActivity extends Activity {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(14), dp(11), dp(14), dp(11));
             int rowColor = selected == i ? ACCENT : Color.argb(
-                Math.min(235, prefs.dockSurfaceOpacity() * 255 / 100 + 65),
+                Math.min(235, prefs.uiBackgroundOpacity() * 255 / 100 + 65),
                 Color.red(color), Color.green(color), Color.blue(color));
             GradientDrawable rowBackground = round(rowColor, 13);
             rowBackground.setStroke(dp(1), ACCENT);
@@ -4522,8 +4527,8 @@ public class MainActivity extends Activity {
             scrollView.addView(dock, new FrameLayout.LayoutParams(-2, -2));
             scroll = scrollView;
         }
-        int dockAlpha = prefs.dockSurfaceOpacity() * 255 / 100;
-        int dockColor = prefs.dockSurfaceColor();
+        int dockAlpha = prefs.uiBackgroundOpacity() * 255 / 100;
+        int dockColor = prefs.uiBackgroundColor();
         if (!prefs.isDark()) dockAlpha = Math.min(dockAlpha, 145);
         scroll.setBackground(round(Color.argb(dockAlpha, Color.red(dockColor),
             Color.green(dockColor), Color.blue(dockColor)), 22));
@@ -4624,7 +4629,9 @@ public class MainActivity extends Activity {
         TextView menu = label("⚙", 22, true, ACCENT);
         menu.setGravity(Gravity.CENTER);
         menu.setPadding(dp(10), dp(6), dp(10), dp(6));
-        GradientDrawable menuBg = round(prefs.isDark() ? Color.rgb(39,35,31) : Color.WHITE, 18);
+        int uiBg = prefs.uiBackgroundColor();
+        GradientDrawable menuBg = round(Color.argb(prefs.uiBackgroundOpacity() * 255 / 100,
+            Color.red(uiBg), Color.green(uiBg), Color.blue(uiBg)), 18);
         menuBg.setStroke(dp(1), ACCENT);
         menu.setBackground(menuBg);
         menu.setContentDescription(isIndonesian() ? "Pengaturan" : "Settings");
@@ -4829,6 +4836,11 @@ public class MainActivity extends Activity {
         int iconShape = Math.max(0, Math.min(2, settings.optInt("iconShape", prefs.iconShape())));
         boolean borderEnabled = settings.optBoolean("iconBorderEnabled", prefs.iconBorderEnabled());
         String borderColor = settings.optString("iconBorderColor", prefs.iconBorderColor());
+        String uiColor = settings.optString("uiColor", prefs.uiColor());
+        int uiBackgroundColor = settings.optInt("uiBackgroundColor", prefs.uiBackgroundColor());
+        int uiBackgroundOpacity = Math.max(0, Math.min(100,
+            settings.optInt("uiBackgroundOpacity", prefs.uiBackgroundOpacity())));
+        try { Color.parseColor(uiColor); } catch (Exception ignored) { uiColor = prefs.uiColor(); }
         try { Color.parseColor(borderColor); }
         catch (IllegalArgumentException invalidColor) { borderColor = prefs.iconBorderColor(); }
         String presentation = settings.optString("presentation", prefs.presentation());
@@ -4951,6 +4963,9 @@ public class MainActivity extends Activity {
                 .putInt("icon_shape", iconShape)
                 .putBoolean("icon_border_enabled", borderEnabled)
                 .putString("icon_border_color", borderColor)
+                .putString("ui_color", uiColor)
+                .putInt("ui_background_color", uiBackgroundColor)
+                .putInt("ui_background_opacity", uiBackgroundOpacity)
                 .putString("presentation", presentation)
                 .putString("sorting", sorting)
                 .putString("orientation", orientation)
@@ -5509,6 +5524,9 @@ public class MainActivity extends Activity {
             settings.put("iconShape", prefs.iconShape());
             settings.put("iconBorderEnabled", prefs.iconBorderEnabled());
             settings.put("iconBorderColor", prefs.iconBorderColor());
+            settings.put("uiColor", prefs.uiColor());
+            settings.put("uiBackgroundColor", prefs.uiBackgroundColor());
+            settings.put("uiBackgroundOpacity", prefs.uiBackgroundOpacity());
             settings.put("presentation", prefs.presentation());
             settings.put("sorting", prefs.sorting());
             settings.put("orientation", prefs.orientation());
@@ -5641,14 +5659,14 @@ public class MainActivity extends Activity {
         String storage = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
             .getString("backup_storage", "auto");
         if ("sd".equals(storage)) return isIndonesian()
-            ? "Kartu SD / QRierr Documents/QRierrM/QRierr Settings"
-            : "SD Card / QRierr Documents/QRierrM/QRierr Settings";
+            ? "Kartu SD / QRierr Documents/QRierrM/Backup Settings"
+            : "SD Card / QRierr Documents/QRierrM/Backup Settings";
         if ("auto".equals(storage) && hasRemovableBackupStorage()) return isIndonesian()
             ? "Pilih penyimpanan Internal atau Kartu SD"
             : "Choose Internal Storage or SD Card";
         return isIndonesian()
-            ? "Internal / QRierr Documents/QRierrM/QRierr Settings"
-            : "Internal / QRierr Documents/QRierrM/QRierr Settings";
+            ? "Internal / QRierr Documents/QRierrM/Backup Settings"
+            : "Internal / QRierr Documents/QRierrM/Backup Settings";
     }
 
     private void showBackupStoragePicker() {
@@ -5664,8 +5682,8 @@ public class MainActivity extends Activity {
             new AlertDialog.Builder(this)
                 .setTitle(isIndonesian() ? "Lokasi Backup" : "Backup Location")
                 .setMessage(isIndonesian()
-                    ? "Tidak ada kartu SD. Backup otomatis menggunakan penyimpanan internal pada QRierr Documents/QRierrM/QRierr Settings/."
-                    : "No SD card is available. Backups automatically use internal storage at QRierr Documents/QRierrM/QRierr Settings/.")
+                    ? "Tidak ada kartu SD. Backup otomatis menggunakan QRierr Documents/QRierrM/Backup Settings/."
+                    : "No SD card is available. Backups automatically use QRierr Documents/QRierrM/Backup Settings/.")
                 .setPositiveButton(isIndonesian() ? "Ekspor Sekarang" : "Export Now",
                     (dialog, which) -> startSettingsExport())
                 .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null)
@@ -6041,7 +6059,7 @@ public class MainActivity extends Activity {
         }
         android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(volumeName);
         String filename = SettingsBackupNaming.fileName(java.util.Calendar.getInstance());
-        String relativePath = "QRierr Documents/QRierrM/QRierr Settings/";
+        String relativePath = "QRierr Documents/QRierrM/Backup Settings/";
         android.net.Uri destination = null;
         try {
             String selection = android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
@@ -6086,7 +6104,7 @@ public class MainActivity extends Activity {
             if (selectedRoot == null || !selectedRoot.canWrite()) throw new java.io.IOException("Selected storage folder is not writable.");
             androidx.documentfile.provider.DocumentFile rootDirectory = ensureQrierrDocumentsFolder(selectedRoot);
             androidx.documentfile.provider.DocumentFile appDirectory = ensureBackupDirectory(rootDirectory, "QRierrM");
-            androidx.documentfile.provider.DocumentFile backupDirectory = ensureBackupDirectory(appDirectory, "QRierr Settings");
+            androidx.documentfile.provider.DocumentFile backupDirectory = ensureBackupDirectory(appDirectory, "Backup Settings");
             String filename = SettingsBackupNaming.fileName(java.util.Calendar.getInstance());
             androidx.documentfile.provider.DocumentFile destination = backupDirectory.findFile(filename);
             if (destination == null) destination = backupDirectory.createFile("application/json", filename);
@@ -6377,9 +6395,7 @@ public class MainActivity extends Activity {
         addModeSelector(content, surface, ink, muted);
         addSettingsRow(content, "▤", isIndonesian() ? "Posisi Dock" : "Dock Position",
             dockPositionLabel(prefs.dockPosition()), surface, ink, muted, () -> showDockPositionPicker());
-        addSettingsRow(content, "◧", isIndonesian() ? "Tampilan Dock & Search" : "Dock & Search Appearance",
-            isIndonesian() ? "Warna dan transparansi terpisah" : "Independent color and opacity",
-            surface, ink, muted, () -> showDockSearchAppearance());
+
         addSettingsRow(content, "⌂", isIndonesian() ? "Launcher default" : "Default Launcher",
             "",
             surface, ink, muted, () -> {
@@ -6441,12 +6457,15 @@ public class MainActivity extends Activity {
             prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
                 prefs.setIconBorderEnabled(enabled);
             });
-        addSettingsSection(content, isIndonesian() ? "WARNA AKSEN GLOBAL" : "GLOBAL ACCENT COLOR", surface, ink, muted);
+        addSettingsSection(content, "UI COLORS", surface, ink, muted);
         int accentPreview;
-        try { accentPreview = Color.parseColor(prefs.iconBorderColor()); }
+        try { accentPreview = Color.parseColor(prefs.uiColor()); }
         catch (Exception ignored) { accentPreview = ACCENT; }
-        addSettingsColorRow(content, "✎", isIndonesian() ? "Warna Aksen Global" : "Global Accent Color",
-            prefs.iconBorderColor(), accentPreview, surface, ink, muted, () -> chooseIconBorderColorFromSettings());
+        addSettingsColorRow(content, "✎", "UI Color", prefs.uiColor(), accentPreview,
+            surface, ink, muted, () -> chooseUiColorFromSettings());
+        addSettingsColorRow(content, "▧", "UI Background Color",
+            String.format(Locale.ROOT, "#%06X", 0xFFFFFF & prefs.uiBackgroundColor()),
+            prefs.uiBackgroundColor(), surface, ink, muted, () -> chooseUiBackgroundColorFromSettings());
         addSettingsRow(content, "▧", isIndonesian() ? "Border Kustom" : "Custom Border",
             prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Belum ada" : "Not set") : (isIndonesian() ? "PNG terpasang" : "PNG applied"),
             surface, ink, muted, () -> openBorderImagePicker());
@@ -6486,7 +6505,7 @@ public class MainActivity extends Activity {
             isIndonesian() ? "Gestur tersembunyi dan cara penggunaan" : "Hidden gestures and usage instructions",
             surface, ink, muted, () -> showFeatureManual());
         addSettingsSection(content, isIndonesian() ? "CADANGAN PENGATURAN" : "SETTINGS BACKUP", surface, ink, muted);
-        addSettingsRow(content, "▣", isIndonesian() ? "Lokasi backup" : "Backup Location",
+        addSettingsRow(content, "▣", isIndonesian() ? "Lokasi penyimpanan" : "Storage Location",
             backupLocationSummary(),
             surface, ink, muted, () -> showBackupStoragePicker());
         addSettingsRow(content, "⇧", isIndonesian() ? "Ekspor pengaturan" : "Export Settings", "", surface, ink, muted, () -> startSettingsExport());
@@ -6927,8 +6946,8 @@ public class MainActivity extends Activity {
         actions.add("Uninstall");
         handlers.add(() -> requestUninstall(app));
 
-        int dockColor = prefs.dockSurfaceColor();
-        int surface = Color.argb(Math.min(245, prefs.dockSurfaceOpacity() * 255 / 100 + 35),
+        int dockColor = prefs.uiBackgroundColor();
+        int surface = Color.argb(Math.min(245, prefs.uiBackgroundOpacity() * 255 / 100 + 35),
             Color.red(dockColor), Color.green(dockColor), Color.blue(dockColor));
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
         LinearLayout panel = new LinearLayout(this);
