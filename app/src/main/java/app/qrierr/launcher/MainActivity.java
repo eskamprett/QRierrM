@@ -610,7 +610,7 @@ public class MainActivity extends Activity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(24), dp(18), dp(12));
-        root.setBackgroundColor(background);
+        root.setBackgroundColor(Color.TRANSPARENT);
         LinearLayout.LayoutParams mainParams = sideDock
             ? new LinearLayout.LayoutParams(0, -1, 1f)
             : new LinearLayout.LayoutParams(-1, 0, 1f);
@@ -3865,7 +3865,7 @@ public class MainActivity extends Activity {
     private void applyWallpaper() {
         final String saved = prefs.wallpaperUri();
         if (root == null) return;
-        final LinearLayout targetRoot = root;
+        final LinearLayout targetRoot = homeShell != null ? homeShell : root;
         final int generation = ++wallpaperLoadGeneration;
         final int dimOpacity = prefs.wallpaperDimOpacity();
         final int solid = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
