@@ -3414,7 +3414,7 @@ public class MainActivity extends Activity {
         if (sample != null) configureAppIcon(borderIcon, sample, Math.min(56, prefs.iconSizeDp()));
         borderFrame.addView(borderIcon, new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER));
         GradientDrawable borderOutline = round(Color.TRANSPARENT, 14);
-        borderOutline.setStroke(dp(prefs.iconBorderEnabled() ? 3 : 1), ACCENT);
+        borderOutline.setStroke(dp(prefs.iconBorderEnabled() ? prefs.iconBorderThicknessDp() : 1), ACCENT);
         View borderOverlay = new View(this);
         borderOverlay.setBackground(borderOutline);
         borderFrame.addView(borderOverlay, new FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER));
@@ -3548,6 +3548,30 @@ public class MainActivity extends Activity {
         addSettingsRow(root, "◌", isIndonesian() ? "Border warna" : "Color border",
             prefs.iconBorderEnabled() ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"),
             page, ink, ink, () -> { prefs.setIconBorderEnabled(!prefs.iconBorderEnabled()); render(); showBorderSettings(); });
+        addSettingsRow(root, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape",
+            new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], page, ink, ink,
+            () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); render(); showBorderSettings(); });
+        TextView thicknessLabel = label((isIndonesian() ? "Ketebalan outline: " : "Outline thickness: ")
+            + prefs.iconBorderThicknessDp() + " dp", 14, true, ink);
+        thicknessLabel.setPadding(dp(4), dp(12), dp(4), 0);
+        root.addView(thicknessLabel);
+        SeekBar thickness = new SeekBar(this);
+        tintSeekBar(thickness);
+        thickness.setMax(7);
+        thickness.setProgress(prefs.iconBorderThicknessDp() - 1);
+        thickness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                thicknessLabel.setText((isIndonesian() ? "Ketebalan outline: " : "Outline thickness: ")
+                    + (value + 1) + " dp");
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {
+                prefs.setIconBorderThicknessDp(bar.getProgress() + 1);
+                render();
+                showBorderSettings();
+            }
+        });
+        root.addView(thickness);
         addSettingsRow(root, "✎", "UI Color",
             prefs.uiColor(), page, ink, ink, () -> chooseUiColorFromSettings());
     }
@@ -8390,7 +8414,7 @@ public class MainActivity extends Activity {
             border.setColor(Color.TRANSPARENT);
             if (shape == 1) border.setShape(GradientDrawable.OVAL);
             else border.setCornerRadius(radius);
-            border.setStroke(dp(2), ACCENT);
+            border.setStroke(dp(prefs.iconBorderThicknessDp()), ACCENT);
             image.setBackground(border);
             image.setPadding(dp(3), dp(3), dp(3), dp(3));
         }
