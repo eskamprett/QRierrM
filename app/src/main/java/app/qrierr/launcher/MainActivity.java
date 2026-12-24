@@ -3069,6 +3069,27 @@ public class MainActivity extends Activity {
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
 
+    private void populateGroupStylePreview(FrameLayout frame, boolean stack) {
+        frame.removeAllViews();
+        int previewCount = Math.min(4, apps.size());
+        for (int i = 0; i < previewCount; i++) {
+            ImageView mini = appIcon(apps.get(i), 25);
+            FrameLayout.LayoutParams params;
+            if (stack) {
+                params = new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER);
+                params.leftMargin = dp((i % 2) * 7 - 3);
+                params.topMargin = dp((i / 2) * 7 - 3);
+            } else {
+                int gravity = (i % 2 == 0 ? Gravity.LEFT : Gravity.RIGHT)
+                    | (i < 2 ? Gravity.TOP : Gravity.BOTTOM);
+                params = new FrameLayout.LayoutParams(dp(27), dp(27), gravity);
+                params.leftMargin = params.rightMargin = dp(8);
+                params.topMargin = params.bottomMargin = dp(8);
+            }
+            frame.addView(mini, params);
+        }
+    }
+
     private void showIconSettings() {
         settingsSubpage = "icons";
         showingSettings = true;
@@ -3153,23 +3174,7 @@ public class MainActivity extends Activity {
         groupColumn.setBackground(round(surface, 14));
         FrameLayout groupFrame = new FrameLayout(this);
         groupFrame.setBackground(round(prefs.isDark() ? Color.rgb(24,22,20) : Color.rgb(235,231,225), 12));
-        int previewCount = Math.min(4, apps.size());
-        for (int i = 0; i < previewCount; i++) {
-            ImageView mini = appIcon(apps.get(i), 25);
-            FrameLayout.LayoutParams miniParams;
-            if (stackGroupsState[0]) {
-                miniParams = new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER);
-                miniParams.leftMargin = dp((i % 2) * 7 - 3);
-                miniParams.topMargin = dp((i / 2) * 7 - 3);
-            } else {
-                int gravity = (i % 2 == 0 ? Gravity.LEFT : Gravity.RIGHT)
-                    | (i < 2 ? Gravity.TOP : Gravity.BOTTOM);
-                miniParams = new FrameLayout.LayoutParams(dp(27), dp(27), gravity);
-                miniParams.leftMargin = miniParams.rightMargin = dp(8);
-                miniParams.topMargin = miniParams.bottomMargin = dp(8);
-            }
-            groupFrame.addView(mini, miniParams);
-        }
+        populateGroupStylePreview(groupFrame, stackGroupsState[0]);
         groupColumn.addView(groupFrame, new LinearLayout.LayoutParams(dp(76), dp(76)));
         TextView groupCaption = label(isIndonesian() ? "Group Stack" : "Group Stack", 11, true, ink);
         groupCaption.setGravity(Gravity.CENTER);
@@ -3226,6 +3231,7 @@ public class MainActivity extends Activity {
             getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
                 .putBoolean("group_stack_style", stackGroupsState[0]).apply();
             groupValue.setText(stackGroupsState[0] ? "Stack" : "Grid");
+            populateGroupStylePreview(groupFrame, stackGroupsState[0]);
         });
         root.addView(iconScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
