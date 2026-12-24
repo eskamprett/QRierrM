@@ -1008,7 +1008,7 @@ public class MainActivity extends Activity {
         TextView searchGlyph = label("⌕", 22, true, ACCENT);
         searchGlyph.setGravity(Gravity.CENTER);
         searchRow.addView(searchGlyph, new LinearLayout.LayoutParams(dp(30), dp(42)));
-        EditText simpleSearch = new EditText(this);
+        EditText simpleSearch = new SearchEditText(this);
         searchField = simpleSearch;
         simpleSearch.setSingleLine(true);
         simpleSearch.setTextSize(14);
@@ -1256,6 +1256,23 @@ public class MainActivity extends Activity {
             }
             return true;
         });
+    }
+
+    private final class SearchEditText extends EditText {
+        SearchEditText(android.content.Context context) { super(context); }
+        @Override public boolean onKeyPreIme(int keyCode, android.view.KeyEvent event) {
+            if (keyCode == android.view.KeyEvent.KEYCODE_BACK
+                    && event.getAction() == android.view.KeyEvent.ACTION_UP
+                    && searchField == this) {
+                clearSearchState(true);
+                if (LauncherPrefs.SIMPLE.equals(prefs.mode()) && !showingSettings && !showingAppManager) {
+                    filterSimpleApps();
+                    if (appAdapter != null) appAdapter.notifyDataSetChanged();
+                }
+                return true;
+            }
+            return super.onKeyPreIme(keyCode, event);
+        }
     }
 
     private final class SimpleModeAdapter extends BaseAdapter {
@@ -1976,7 +1993,7 @@ public class MainActivity extends Activity {
         TextView searchIcon = label("🔍", 17, true, ACCENT);
         searchIcon.setGravity(Gravity.CENTER);
         searchRow.addView(searchIcon, new LinearLayout.LayoutParams(dp(34), dp(38)));
-        EditText search = new EditText(this);
+        EditText search = new SearchEditText(this);
         searchField = search;
         search.setSingleLine(true);
         search.setTextSize(14);
