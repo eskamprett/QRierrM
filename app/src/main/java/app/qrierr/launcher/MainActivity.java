@@ -5059,7 +5059,7 @@ public class MainActivity extends Activity {
     }
 
     private void applySolidWallpaperColor(int color) {
-        // Keep the launcher preview and the Android system Home wallpaper in sync.
+        // Keep the launcher preview and both Android system wallpaper surfaces in sync.
         applySystemSolidWallpaper(color);
         prefs.setWallpaperUri(null);
         prefs.setWallpaperSolidColor(color);
@@ -7734,7 +7734,7 @@ public class MainActivity extends Activity {
                 "Gunakan Sort untuk memilih urutan aplikasi. Tombol View mengganti Grid dan List. Beberapa urutan berdasarkan aktivitas membutuhkan izin Usage Access Android.",
                 "Group dapat dibuat dan dikelola melalui opsi aplikasi. Ketuk Group untuk membuka aplikasi dalam tampilan grid. Atur Grid atau Stack di Icon Size & Style; preview ikon, border, dan Stack tersedia di sana. Simple Mode tidak memakai drag-and-drop.",
                 "Atur posisi Dock melalui Settings: Bottom, Left, atau Right. Aplikasi dapat ditambahkan atau dihapus dari Dock melalui opsi aplikasi.",
-                "Pilih gambar, geser gambar di dalam bingkai ukuran layar, lalu Confirm. Atur Dim untuk menggelapkan wallpaper Home. Solid Color memakai pemilih warna yang mengikuti UI Color dan UI Background Color. Wallpaper landscape mengisi area dua halaman Home dan ikut bergeser saat layar digeser ke kanan.",
+                "Pilih gambar, geser gambar di dalam bingkai ukuran layar, lalu Confirm. Atur Dim untuk menggelapkan wallpaper Home. Solid Color menerapkan warna ke wallpaper sistem Home dan Lock Screen. Wallpaper lanskap mengisi area dua halaman Home, ikut bergeser saat layar digeser ke kanan, dan juga diterapkan sebagai wallpaper sistem Home.",
                 "Icon Shape mengubah bentuk ikon. Icon Border mengaktifkan border ikon. Tepat di bawahnya, UI Outline Thickness mengatur ketebalan seluruh outline UI (1–8 dp). UI Corner Shape di atas UI Color mengubah sudut seluruh panel antara Rounded dan Square. UI Color mengatur warna teks dan outline; UI Background Color mengatur latar komponen UI; Popup Animation mengatur animasi dialog. Custom Border menerima PNG.",
                 "Buka Custom Icon untuk melihat daftar aplikasi. Gunakan Change untuk memilih gambar ikon sendiri dan Clear untuk mengembalikan ikon asli. Berlaku di Simple dan Complete Mode.",
                 "Theme Manager menyimpan tema bawaan dan tema buatan sendiri. Pilih kartu untuk menerapkan tema. Save menyimpan tema otomatis ke QRierr Documents/QRierrM/Themes; Import memasukkan berkas .qrierrm.theme.",
@@ -7754,7 +7754,7 @@ public class MainActivity extends Activity {
                 "Use Sort to choose application ordering. View switches between Grid and List. Activity-based sorting may require Android Usage Access permission.",
                 "Create and manage groups through app options. Tap a Group to open its apps in a grid. Choose Grid or Stack in Icon Size & Style; icon, border, and Stack previews are available there. Simple Mode does not use drag-and-drop.",
                 "Choose Bottom, Left, or Right for Dock placement in Settings. Add or remove apps through their app options.",
-                "Choose an image, drag it inside the screen-sized frame, then Confirm. Dim darkens the Home wallpaper. Solid Color uses the UI Color and UI Background Color palette. Landscape wallpaper fills the two-page Home area and pans as you swipe right.",
+                "Choose an image, drag it inside the screen-sized frame, then Confirm. Dim darkens the Home wallpaper. Solid Color applies to both Android system Home and Lock Screen wallpapers. Landscape wallpaper fills the two-page Home area, pans as you swipe right, and is also applied as the Android system Home wallpaper.",
                 "Icon Shape changes app icon geometry. Icon Border enables icon borders. The UI Outline Thickness control directly below it adjusts all UI outlines (1–8 dp). UI Corner Shape above UI Color switches panels between Rounded and Square. UI Color controls text and outlines; UI Background Color controls UI surfaces; Popup Animation controls dialog motion. Custom Border accepts a PNG image.",
                 "Open Custom Icon to view installed apps. Use Change to choose a replacement image and Clear to restore the original icon. Works in Simple and Complete Mode.",
                 "Theme Manager lists the built-in theme and user themes. Select a card to apply it. Save automatically stores themes in QRierr Documents/QRierrM/Themes; Import loads .qrierrm.theme files.",
