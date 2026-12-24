@@ -363,9 +363,28 @@ public class MainActivity extends Activity {
 
     @Override protected void onUserLeaveHint() {
         if ((showingSettings || showingAppManager) && !launchedExternalApp && !preserveSettingsOnNextResume) {
-            exitSettingsOnResume = true;
+            exitSettingsOnResume = false;
+            settingsAuthenticated = false;
+            showingSettings = false;
+            showingAppManager = false;
+            settingsSubpage = "";
+            render();
         }
         super.onUserLeaveHint();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
+                && intent.hasCategory(Intent.CATEGORY_HOME)
+                && (showingSettings || showingAppManager)) {
+            settingsAuthenticated = false;
+            showingSettings = false;
+            showingAppManager = false;
+            settingsSubpage = "";
+            render();
+        }
     }
 
     @Override protected void onResume() {
