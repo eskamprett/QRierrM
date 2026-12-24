@@ -118,6 +118,7 @@ public class MainActivity extends Activity {
     private View simpleBottomBar;
     private View workspacePagerView;
     private ScrollView settingsScrollView;
+    private TextView customBorderStatusView;
     private long hiddenControlFirstTap;
     private int hiddenControlTapCount;
     private Runnable hiddenControlTapAction;
@@ -7070,6 +7071,7 @@ public class MainActivity extends Activity {
         final int restoreSettingsScrollY = settingsScrollView != null
             ? settingsScrollView.getScrollY() : settingsScrollY;
         settingsSubpage = "";
+        customBorderStatusView = null;
         boolean dark = prefs.isDark();
         background = dark ? Color.rgb(23,21,19) : Color.rgb(247,244,240);
         foreground = dark ? Color.WHITE : Color.rgb(35,31,27);
@@ -7300,7 +7302,7 @@ public class MainActivity extends Activity {
                         showSettings();
                     });
             });
-        addSettingsRow(content, "▧", isIndonesian() ? "Border Kustom" : "Custom Border",
+        customBorderStatusView = addSettingsRow(content, "▧", isIndonesian() ? "Border Kustom" : "Custom Border",
             prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Belum ada" : "Not set") : (isIndonesian() ? "PNG terpasang" : "PNG applied"),
             surface, ink, muted, () -> openBorderImagePicker());
         addSettingsRow(content, "×", isIndonesian() ? "Hapus Border Kustom" : "Clear Custom Border", "",
@@ -7308,6 +7310,8 @@ public class MainActivity extends Activity {
                 prefs.setIconBorderImageUri(null);
                 cachedBorderUri = null;
                 cachedBorderBitmap = null;
+                if (customBorderStatusView != null)
+                    customBorderStatusView.setText(isIndonesian() ? "Belum ada" : "Not set");
             });
         addSettingsSection(content, isIndonesian() ? "APLIKASI & KEAMANAN" : "APPS & SECURITY", surface, ink, muted);
         addSettingsRow(content, "◷", isIndonesian() ? "Akses penggunaan aplikasi" : "App Usage Access",
@@ -7711,7 +7715,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void addSettingsRow(LinearLayout parent, String icon, String title, String summary, int surface, int ink, int muted, Runnable action) {
+    private TextView addSettingsRow(LinearLayout parent, String icon, String title, String summary, int surface, int ink, int muted, Runnable action) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(14), dp(11), dp(12), dp(11));
@@ -7723,8 +7727,9 @@ public class MainActivity extends Activity {
         textColumn.setOrientation(LinearLayout.VERTICAL);
         TextView heading = label(title, 14, true, ink);
         textColumn.addView(heading);
+        TextView detail = null;
         if (summary != null && !summary.trim().isEmpty()) {
-            TextView detail = label(summary, 11, false, muted);
+            detail = label(summary, 11, false, muted);
             detail.setPadding(0, dp(2), 0, 0);
             textColumn.addView(detail);
         }
@@ -7741,6 +7746,7 @@ public class MainActivity extends Activity {
                 settingsScrollY = settingsScrollView.getScrollY();
             action.run();
         });
+        return detail;
     }
 
     private void chooseLanguageFromSettings() {
