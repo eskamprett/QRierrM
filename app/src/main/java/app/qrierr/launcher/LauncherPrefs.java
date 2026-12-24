@@ -73,6 +73,11 @@ final class LauncherPrefs {
     void setSearchSurfaceColor(int value) { prefs.edit().putInt("search_surface_color", value).apply(); }
     int searchSurfaceOpacity() { return Math.max(0, Math.min(100, prefs.getInt("search_surface_opacity", 79))); }
     void setSearchSurfaceOpacity(int value) { prefs.edit().putInt("search_surface_opacity", Math.max(0, Math.min(100, value))).apply(); }
+    String simplePageTransition() { return prefs.getString("simple_page_transition", "slide"); }
+    void setSimplePageTransition(String value) {
+        if (!"fade".equals(value) && !"zoom".equals(value) && !"none".equals(value)) value = "slide";
+        prefs.edit().putString("simple_page_transition", value).apply();
+    }
     String appControlsPosition() { return prefs.getString("app_controls_position", "bottom"); }
     void setAppControlsPosition(String value) {
         if (!"top".equals(value)) value = "bottom";
