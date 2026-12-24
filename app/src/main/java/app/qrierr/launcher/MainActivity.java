@@ -5205,38 +5205,85 @@ public class MainActivity extends Activity {
         return value == null ? null : android.net.Uri.parse(value);
     }
 
+    private boolean hasRemovableBackupStorage() {
+        if (Build.VERSION.SDK_INT < 24) return false;
+        android.os.storage.StorageManager storage =
+            (android.os.storage.StorageManager)getSystemService(STORAGE_SERVICE);
+        if (storage == null) return false;
+        for (android.os.storage.StorageVolume volume : storage.getStorageVolumes()) {
+            if (volume != null && volume.isRemovable() && volume.getUuid() != null
+                    && android.os.Environment.MEDIA_MOUNTED.equals(volume.getState())) return true;
+        }
+        return false;
+    }
+
+    private String backupLocationSummary() {
+        String storage = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getString("backup_storage", "internal");
+        if ("sd".equals(storage)) return isIndonesian()
+            ? "Kartu SD / QRierr Documents/QRierrM/Backup Settings"
+            : "SD Card / QRierr Documents/QRierrM/Backup Settings";
+        return isIndonesian()
+            ? "Internal / Documents/QRierr Documents/QRierrM/Backup Settings"
+            : "Internal / Documents/QRierr Documents/QRierrM/Backup Settings";
+    }
+
     private void showBackupStoragePicker() {
-        if (Build.VERSION.SDK_INT < 24) {
-            requestDocumentsRootForStorage(null);
+        android.content.SharedPreferences backupPrefs = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        if (!hasRemovableBackupStorage()) {
+            backupPrefs.edit().putString("backup_storage", "internal").apply();
+            if (Build.VERSION.SDK_INT < 29 && getDocumentsTreeUri() == null) {
+                requestDocumentsRootForStorage(null);
+                return;
+            }
+            new AlertDialog.Builder(this)
+                .setTitle(isIndonesian() ? "Lokasi Backup" : "Backup Location")
+                .setMessage(isIndonesian()
+                    ? "Backup otomatis menggunakan penyimpanan internal pada Documents/QRierr Documents/QRierrM/Backup Settings/."
+                    : "Backups use internal storage at Documents/QRierr Documents/QRierrM/Backup Settings/.")
+                .setPositiveButton(isIndonesian() ? "Ekspor Sekarang" : "Export Now",
+                    (dialog, which) -> startSettingsExport())
+                .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null)
+                .show();
             return;
         }
         android.os.storage.StorageManager storage =
             (android.os.storage.StorageManager)getSystemService(STORAGE_SERVICE);
-        java.util.List<android.os.storage.StorageVolume> volumes =
-            storage == null ? java.util.Collections.emptyList() : storage.getStorageVolumes();
         android.os.storage.StorageVolume removable = null;
-        for (android.os.storage.StorageVolume volume : volumes) {
-            if (volume != null && volume.isRemovable()
+        if (storage != null) for (android.os.storage.StorageVolume volume : storage.getStorageVolumes()) {
+            if (volume != null && volume.isRemovable() && volume.getUuid() != null
                     && android.os.Environment.MEDIA_MOUNTED.equals(volume.getState())) {
                 removable = volume;
                 break;
             }
         }
         if (removable == null) {
-            requestDocumentsRootForStorage(null);
+            backupPrefs.edit().putString("backup_storage", "internal").apply();
             return;
         }
         final android.os.storage.StorageVolume sd = removable;
         new AlertDialog.Builder(this)
             .setTitle(isIndonesian() ? "Lokasi Backup" : "Backup Location")
-            .setItems(new String[]{isIndonesian() ? "Penyimpanan Internal" : "Internal storage",
+            .setItems(new String[]{isIndonesian() ? "Penyimpanan Internal" : "Internal Storage",
                 isIndonesian() ? "Kartu SD" : "SD Card"}, (dialog, which) -> {
-                    if (which == 0) requestDocumentsRootForStorage(null);
-                    else requestDocumentsRootForStorage(sd.getUuid());
+                    if (which == 0) {
+                        backupPrefs.edit().putString("backup_storage", "internal").apply();
+                        if (Build.VERSION.SDK_INT < 29 && getDocumentsTreeUri() == null) {
+                            requestDocumentsRootForStorage(null);
+                        } else {
+                            showMessage(isIndonesian()
+                                ? "Lokasi backup diatur ke penyimpanan internal."
+                                : "Backup location set to internal storage.");
+                        }
+                    } else {
+                        backupPrefs.edit().putString("backup_storage", "sd").apply();
+                        requestDocumentsRootForStorage(sd.getUuid());
+                    }
                 })
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
             .show();
     }
+
 
     private void requestDocumentsRootForStorage(String volumeId) {
         preserveSettingsOnNextResume = showingSettings || showingAppManager;
@@ -5428,12 +5475,65 @@ public class MainActivity extends Activity {
     private void startSettingsExport() {
         preserveSettingsOnNextResume = showingSettings || showingAppManager;
         pendingSettingsBackup = true;
+        String selectedStorage = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getString("backup_storage", "internal");
         String savedTree = getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).getString(DOCUMENTS_TREE_KEY, null);
-        if (savedTree != null) {
-            saveSettingsBackupToDocuments();
+        if ("sd".equals(selectedStorage)) {
+            if (savedTree != null) saveSettingsBackupToDocuments();
+            else showBackupStoragePicker();
             return;
         }
-        showBackupStoragePicker();
+        if (Build.VERSION.SDK_INT >= 29) {
+            saveSettingsBackupToMediaStore();
+            return;
+        }
+        if (savedTree != null) saveSettingsBackupToDocuments();
+        else requestDocumentsRootForStorage(null);
+    }
+
+    private void saveSettingsBackupToMediaStore() {
+        if (Build.VERSION.SDK_INT < 29) {
+            if (getDocumentsTreeUri() != null) saveSettingsBackupToDocuments();
+            else requestDocumentsRootForStorage(null);
+            return;
+        }
+        android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(
+            android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        String filename = SettingsBackupNaming.fileName(java.util.Calendar.getInstance());
+        String relativePath = android.os.Environment.DIRECTORY_DOCUMENTS
+            + "/QRierr Documents/QRierrM/Backup Settings/";
+        android.net.Uri destination = null;
+        try {
+            String selection = android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
+                + android.provider.MediaStore.MediaColumns.RELATIVE_PATH + "=?";
+            String[] selectionArgs = new String[]{filename, relativePath};
+            try (android.database.Cursor cursor = getContentResolver().query(collection,
+                    new String[]{android.provider.MediaStore.MediaColumns._ID}, selection, selectionArgs, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    long id = cursor.getLong(0);
+                    android.net.Uri previous = android.content.ContentUris.withAppendedId(collection, id);
+                    getContentResolver().delete(previous, null, null);
+                }
+            }
+            android.content.ContentValues values = new android.content.ContentValues();
+            values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, filename);
+            values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json");
+            values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, relativePath);
+            values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+            destination = getContentResolver().insert(collection, values);
+            if (destination == null) throw new java.io.IOException("Cannot create the internal backup file.");
+            writeSettingsBackup(destination);
+            android.content.ContentValues publish = new android.content.ContentValues();
+            publish.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+            getContentResolver().update(destination, publish, null, null);
+            pendingSettingsBackup = false;
+            showMessage((isIndonesian() ? "Backup tersimpan di penyimpanan internal: " :
+                "Backup saved to internal storage: ") + filename);
+        } catch (Exception error) {
+            if (destination != null) try { getContentResolver().delete(destination, null, null); } catch (Exception ignored) { }
+            pendingSettingsBackup = false;
+            showMessage("Could not save settings backup: " + error.getMessage());
+        }
     }
 
     private void saveSettingsBackupToDocuments() {
@@ -5781,9 +5881,7 @@ public class MainActivity extends Activity {
             surface, ink, muted, () -> showFeatureManual());
         addSettingsSection(content, isIndonesian() ? "CADANGAN PENGATURAN" : "SETTINGS BACKUP", surface, ink, muted);
         addSettingsRow(content, "▣", isIndonesian() ? "Lokasi backup" : "Backup Location",
-            getDocumentsTreeUri() == null
-                ? (isIndonesian() ? "Pilih QRierr Documents (internal/SD card)" : "Choose QRierr Documents (internal/SD card)")
-                : "QRierr Documents/QRierrM/Backup Settings",
+            backupLocationSummary(),
             surface, ink, muted, () -> showBackupStoragePicker());
         addSettingsRow(content, "⇧", isIndonesian() ? "Ekspor pengaturan" : "Export Settings", "", surface, ink, muted, () -> startSettingsExport());
         addSettingsRow(content, "⇩", isIndonesian() ? "Impor pengaturan" : "Import Settings", "", surface, ink, muted, () -> startSettingsImport());
