@@ -203,8 +203,22 @@ public final class CommandTerminalActivity extends Activity {
         if ("HOME".equals(key)) { commandInput.setSelection(0); return; }
         if ("END".equals(key)) { commandInput.setSelection(commandInput.length()); return; }
         if ("←".equals(key) || "→".equals(key)) {
-            int p = commandInput.getSelectionStart();
-            int next = "←".equals(key) ? Math.max(0, p - 1) : Math.min(commandInput.length(), p + 1);
+            int p = Math.max(0, commandInput.getSelectionStart());
+            int next;
+            if (altArmed) {
+                altArmed = false;
+                if ("←".equals(key)) {
+                    next = p;
+                    while (next > 0 && Character.isWhitespace(commandInput.getText().charAt(next - 1))) next--;
+                    while (next > 0 && !Character.isWhitespace(commandInput.getText().charAt(next - 1))) next--;
+                } else {
+                    next = p;
+                    while (next < commandInput.length() && !Character.isWhitespace(commandInput.getText().charAt(next))) next++;
+                    while (next < commandInput.length() && Character.isWhitespace(commandInput.getText().charAt(next))) next++;
+                }
+            } else {
+                next = "←".equals(key) ? Math.max(0, p - 1) : Math.min(commandInput.length(), p + 1);
+            }
             commandInput.setSelection(next);
             return;
         }
