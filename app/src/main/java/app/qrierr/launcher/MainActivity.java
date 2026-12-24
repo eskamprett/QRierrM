@@ -204,17 +204,33 @@ public class MainActivity extends Activity {
         render();
     }
 
+    private void clearSearchState(boolean closeDrawer) {
+        EditText active = searchField;
+        if (active != null) {
+            try {
+                ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE))
+                    .hideSoftInputFromWindow(active.getWindowToken(), 0);
+                active.setText("");
+                active.clearFocus();
+            } catch (Exception ignored) { }
+        }
+        simpleSearchQuery = "";
+        drawerSearchQuery = "";
+        searchField = null;
+        if (closeDrawer && drawerOverlay != null && screenRoot != null) {
+            screenRoot.removeView(drawerOverlay);
+            drawerOverlay = null;
+            drawerSortToggle = null;
+        }
+    }
+
     @Override public void onBackPressed() {
-        if (searchField != null && searchField.hasFocus()) {
-            ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE))
-                .hideSoftInputFromWindow(searchField.getWindowToken(), 0);
-            searchField.setText("");
-            searchField.clearFocus();
-            searchField = null;
-            if (drawerOverlay != null && screenRoot != null) {
-                screenRoot.removeView(drawerOverlay);
-                drawerOverlay = null;
-                drawerSortToggle = null;
+        if (searchField != null && (searchField.hasFocus()
+                || searchField.length() > 0 || !simpleSearchQuery.isEmpty() || !drawerSearchQuery.isEmpty())) {
+            clearSearchState(true);
+            if (LauncherPrefs.SIMPLE.equals(prefs.mode()) && !showingSettings && !showingAppManager) {
+                filterSimpleApps();
+                if (appAdapter != null) appAdapter.notifyDataSetChanged();
             }
             return;
         }
@@ -378,6 +394,9 @@ public class MainActivity extends Activity {
     @Override protected void onStop() { try { widgetHost.stopListening(); } catch (Exception ignored) {} super.onStop(); }
 
     @Override protected void onUserLeaveHint() {
+        if (searchField != null || !simpleSearchQuery.isEmpty() || !drawerSearchQuery.isEmpty()) {
+            clearSearchState(false);
+        }
         if ((showingSettings || showingAppManager) && !launchedExternalApp && !preserveSettingsOnNextResume) {
             exitSettingsOnResume = false;
             settingsAuthenticated = false;
@@ -394,7 +413,7 @@ public class MainActivity extends Activity {
         setIntent(intent);
         if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
                 && intent.hasCategory(Intent.CATEGORY_HOME)) {
-            searchField = null;
+            clearSearchState(true);
             settingsAuthenticated = false;
             showingSettings = false;
             showingAppManager = false;
@@ -928,7 +947,7 @@ public class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         title.setMaxLines(1);
         tile.addView(title, new LinearLayout.LayoutParams(dp(sizeDp + 12), -2));
-        tile.setOnClickListener(v -> openFolder(folder));
+        tile.setOnClickListener(v -> openFolder(folder, tile));
         tile.setOnLongClickListener(v -> { showFolderActions(folder); return true; });
         tile.setOnDragListener((v, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
@@ -1073,7 +1092,7 @@ public class MainActivity extends Activity {
         clockPanel.setOrientation(LinearLayout.VERTICAL);
         clockPanel.setGravity(Gravity.CENTER);
         android.widget.TextClock clock = new android.widget.TextClock(this);
-        clock.setFormat12Hour("h:mm");
+        clock.setFormat12Hour("h:mm a");
         clock.setFormat24Hour("HH:mm");
         clock.setTextSize(64);
         clock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
@@ -1084,7 +1103,9 @@ public class MainActivity extends Activity {
         date.setAlpha(0.78f);
         clockPanel.addView(clock);
         clockPanel.addView(date);
-        FrameLayout.LayoutParams clockParams = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
+        FrameLayout.LayoutParams clockParams = new FrameLayout.LayoutParams(-1, -2,
+            Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        clockParams.topMargin = dp(72);
         mainPage.addView(clockPanel, clockParams);
 
         clock.setGravity(Gravity.CENTER);
@@ -1100,13 +1121,26 @@ public class MainActivity extends Activity {
         pager.setSmoothScrollingEnabled(true);
         pager.setOverScrollMode(View.OVER_SCROLL_NEVER);
         pager.addView(pages, new HorizontalScrollView.LayoutParams(pageWidth * 2, -1));
+        final float[] pageSwipeStart = new float[2];
+        final int[] pageScrollStart = new int[1];
         pager.setOnTouchListener((view, event) -> {
-            if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
-                view.postDelayed(() -> {
-                    int target = pager.getScrollX() < pageWidth / 2 ? 0 : pageWidth;
-                    simpleStartOnAppsPage = target == pageWidth;
-                    pager.smoothScrollTo(target, 0);
-                }, 35);
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                pageSwipeStart[0] = event.getX();
+                pageSwipeStart[1] = event.getY();
+                pageScrollStart[0] = pager.getScrollX();
+            } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                    || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                float dx = event.getX() - pageSwipeStart[0];
+                float dy = event.getY() - pageSwipeStart[1];
+                int threshold = Math.max(dp(52), (int)(pageWidth * 0.22f));
+                int target;
+                if (Math.abs(dx) >= threshold && Math.abs(dx) > Math.abs(dy) * 1.15f) {
+                    target = dx < 0 ? pageWidth : 0;
+                } else {
+                    target = pageScrollStart[0] < pageWidth / 2 ? 0 : pageWidth;
+                }
+                simpleStartOnAppsPage = target == pageWidth;
+                pager.post(() -> pager.smoothScrollTo(target, 0));
             }
             return false;
         });
@@ -1260,9 +1294,12 @@ public class MainActivity extends Activity {
             bindAppIcon(icon, app, iconSize);
             name.setText(appLabel(app));
             if (grid && cellHeight > 0) cell.setLayoutParams(new GridView.LayoutParams(-1, dp(cellHeight)));
+            boolean hiddenPreview = showingHiddenSimpleApps && prefs.isHidden(app.activityInfo.packageName);
+            icon.setAlpha(hiddenPreview ? 0.48f : 1f);
+            name.setAlpha(hiddenPreview ? 0.58f : 1f);
             cell.setOnClickListener(v -> launch(app));
             cell.setOnLongClickListener(v -> {
-                appOptions(app);
+                appOptions(app, cell);
                 return true;
             });
 
@@ -2647,7 +2684,7 @@ public class MainActivity extends Activity {
         dialog.setOnShowListener(d -> {
             if (dialog.getWindow() != null) {
                 dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-                dialog.getWindow().setGravity(Gravity.BOTTOM);
+                dialog.getWindow().setGravity(Gravity.CENTER);
                 dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440)),
                     ViewGroup.LayoutParams.WRAP_CONTENT);
             }
@@ -2660,9 +2697,9 @@ public class MainActivity extends Activity {
         java.util.List<String> names = new ArrayList<>(prefs.folderNames());
         Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
         String[] choices = new String[names.size() + 1];
-        choices[0] = isIndonesian() ? "＋ Buat folder baru" : "＋ Create new folder";
+        choices[0] = isIndonesian() ? "＋ Buat Group baru" : "＋ Create new Group";
         for (int i = 0; i < names.size(); i++) choices[i + 1] = names.get(i);
-        showLauncherChoicePanel(isIndonesian() ? "Tambahkan ke Folder" : "Add to Folder",
+        showLauncherChoicePanel(isIndonesian() ? "Tambahkan ke Group" : "Add to Group",
             choices, -1, which -> {
                 if (which == 0) createFolderFor(app);
                 else if (assignPackagesToFolder(names.get(which - 1), app.activityInfo.packageName)) render();
@@ -2673,7 +2710,7 @@ public class MainActivity extends Activity {
         EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setHint(isIndonesian() ? "Nama Group" : "Group name");
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Folder baru" : "New folder").setView(input)
+        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Group baru" : "New Group").setView(input)
             .setPositiveButton(isIndonesian() ? "Buat" : "Create", (d, w) -> {
                 String name = input.getText().toString().trim();
                 if (name.isEmpty()) { showMessage("Folder name cannot be empty."); return; }
@@ -2692,7 +2729,9 @@ public class MainActivity extends Activity {
             }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
     }
 
-    private void openFolder(String folder) {
+    private void openFolder(String folder) { openFolder(folder, null); }
+
+    private void openFolder(String folder, View anchor) {
         java.util.List<ResolveInfo> members = new ArrayList<>();
         for (String packageName : visiblePackagesInFolder(folder)) {
             ResolveInfo app = findApp(packageName);
@@ -2776,7 +2815,7 @@ public class MainActivity extends Activity {
             folderDialog.getWindow().setLayout(
                 Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(380)),
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-            folderDialog.getWindow().setGravity(Gravity.CENTER);
+            folderDialog.getWindow().setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         }
     }
 
@@ -7067,7 +7106,7 @@ public class MainActivity extends Activity {
         }
         actions.add(isIndonesian() ? "Tambahkan ke Dock" : "Add to Dock");
         handlers.add(() -> addToDock(packageName));
-        actions.add(isIndonesian() ? "Buat Group" : "Create Group");
+        actions.add(isIndonesian() ? "Tambahkan ke Group" : "Add to Group");
         handlers.add(() -> addToFolder(app));
         actions.add(prefs.isHidden(packageName)
             ? (isIndonesian() ? "Tampilkan" : "Unhide")
@@ -7121,9 +7160,10 @@ public class MainActivity extends Activity {
         appOptionsDialog.setOnShowListener(d -> {
             if (appOptionsDialog.getWindow() != null) {
                 appOptionsDialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-                appOptionsDialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(420)),
-                    Math.min(getResources().getDisplayMetrics().heightPixels - dp(80), dp(640)));
-                appOptionsDialog.getWindow().setGravity(Gravity.BOTTOM);
+                int panelWidth = Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(320));
+                appOptionsDialog.getWindow().setLayout(panelWidth,
+                    Math.min(getResources().getDisplayMetrics().heightPixels - dp(64), dp(620)));
+                appOptionsDialog.getWindow().setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
             }
         });
         appOptionsDialog.show();
@@ -7979,7 +8019,7 @@ public class MainActivity extends Activity {
             name.setAlpha(hiddenPreview ? 0.58f : 1f);
             name.setText(appLabel(app));
             cell.setOnClickListener(v -> launch(app));
-            cell.setOnLongClickListener(v -> { appOptions(app); return true; });
+            cell.setOnLongClickListener(v -> { appOptions(app, cell); return true; });
             cell.setOnDragListener((v, event) -> {
                 if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                         && event.getClipData().getItemCount() > 0) {
