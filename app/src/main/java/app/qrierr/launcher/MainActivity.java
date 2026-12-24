@@ -2912,9 +2912,24 @@ public class MainActivity extends Activity {
             }
         });
         dialog.show();
-        dialog.setCanceledOnTouchOutside(true);
+        enableOutsideTapDismiss(dialog);
         animateDialogEntrance(dialog);
         if (anchor != null) positionDialogNearAnchor(dialog, anchor);
+    }
+
+    private void enableOutsideTapDismiss(AlertDialog dialog) {
+        if (dialog == null) return;
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+        if (dialog.getWindow() == null) return;
+        dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);
+        dialog.getWindow().getDecorView().setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_OUTSIDE) {
+                dialog.dismiss();
+                return true;
+            }
+            return false;
+        });
     }
 
     private void animateDialogEntrance(AlertDialog dialog) {
@@ -3096,6 +3111,7 @@ public class MainActivity extends Activity {
         });
         folderDialog.setCanceledOnTouchOutside(true);
         folderDialog.show();
+        enableOutsideTapDismiss(folderDialog);
         animateDialogEntrance(folderDialog);
         if (folderDialog.getWindow() != null) {
             folderDialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -7995,7 +8011,7 @@ public class MainActivity extends Activity {
             }
         });
         appOptionsDialog.show();
-        appOptionsDialog.setCanceledOnTouchOutside(true);
+        enableOutsideTapDismiss(appOptionsDialog);
         animateDialogEntrance(appOptionsDialog);
         if (anchor != null) positionDialogBesideAnchor(appOptionsDialog, anchor);
     }
