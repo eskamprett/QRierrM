@@ -566,7 +566,6 @@ public class MainActivity extends Activity {
                     if (previous != null && !previous.equals(filename)) new File(directory, previous).delete();
                     pendingCustomIconPackage = null;
                     customIconCache.clear();
-                    appIconCache.clear();
                     render();
                     showCustomIconsScreen();
                 } catch (Exception e) {
@@ -2775,7 +2774,6 @@ public class MainActivity extends Activity {
             return;
         }
         customIconCache.clear();
-        appIconCache.clear();
         if (filename != null) {
             File directory = new File(getFilesDir(), "theme-icons");
             try {
@@ -2785,7 +2783,6 @@ public class MainActivity extends Activity {
                 android.util.Log.w("QRierrM", "Could not remove unused custom icon.", error);
             }
         }
-        appIconCache.clear();
         render();
         showCustomIconsScreen();
     }
@@ -6590,6 +6587,7 @@ public class MainActivity extends Activity {
         image.setImageDrawable(null);
         image.setBackground(null);
         image.setPadding(0, 0, 0, 0);
+        image.setLayerType(View.LAYER_TYPE_NONE, null);
         if (Build.VERSION.SDK_INT >= 21) image.setClipToOutline(false);
         String packageName = app.activityInfo.packageName;
         image.setTag(packageName);
