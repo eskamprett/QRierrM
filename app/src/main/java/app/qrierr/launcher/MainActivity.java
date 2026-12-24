@@ -6874,6 +6874,8 @@ public class MainActivity extends Activity {
             ? settingsScrollView.getScrollY() : settingsScrollY;
         settingsSubpage = "";
         boolean dark = prefs.isDark();
+        background = dark ? Color.rgb(23,21,19) : Color.rgb(247,244,240);
+        foreground = dark ? Color.WHITE : Color.rgb(35,31,27);
         int page = dark ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
         getWindow().setStatusBarColor(page);
         getWindow().setNavigationBarColor(page);
@@ -6943,7 +6945,9 @@ public class MainActivity extends Activity {
         }
 
         addSettingsRow(content, "⌂", isIndonesian() ? "Launcher default" : "Default Launcher",
-            "",
+            isDefaultHomeLauncher()
+                ? (isIndonesian() ? "Aktif sebagai Home default" : "Currently active as default Home")
+                : (isIndonesian() ? "Belum menjadi Home default" : "Not currently the default Home app"),
             surface, ink, muted, () -> {
                 if (isDefaultHomeLauncher()) {
                     new AlertDialog.Builder(this)
@@ -7120,8 +7124,8 @@ public class MainActivity extends Activity {
         int ink = dark ? Color.WHITE : Color.rgb(38,33,29);
         int muted = dark ? Color.rgb(184,174,164) : Color.rgb(117,108,99);
         String[] names = isIndonesian()
-            ? new String[]{"Pencarian aplikasi","Hide: ketuk 2x","Hide: ketuk 3x","Pemulihan kunci: gear 3x","Urutkan & tampilan","Group aplikasi & Stack","Dock","Wallpaper Manager","UI Color & UI Background Color","Icon Manager","Theme Manager","App Lock","Freeze aplikasi","Backup Settings","Mode Simple & Complete","Widget & Workspace","Navigasi Home / Back"}
-            : new String[]{"App search","Hide: double tap","Hide: triple tap","Lock recovery: gear 3x","Sort & view","App groups & Stack","Dock","Wallpaper Manager","UI Color & UI Background Color","Icon Manager","Theme Manager","App Lock","Freeze apps","Settings backup","Simple & Complete modes","Widgets & workspace","Home / Back navigation"};
+            ? new String[]{"Pencarian aplikasi","Hide: ketuk 2x","Hide: ketuk 3x","Pemulihan kunci: gear 3x","Urutkan & tampilan","Group aplikasi & Stack","Dock","Wallpaper Manager","UI Color & UI Background Color","Icon Manager","Theme Manager","App Lock","Freeze aplikasi","Backup Settings","Mode Simple & Complete","Widget & Workspace","Navigasi Home / Back","Command Center / Terminal"}
+            : new String[]{"App search","Hide: double tap","Hide: triple tap","Lock recovery: gear 3x","Sort & view","App groups & Stack","Dock","Wallpaper Manager","UI Color & UI Background Color","Icon Manager","Theme Manager","App Lock","Freeze apps","Settings backup","Simple & Complete modes","Widgets & workspace","Home / Back navigation","Command Center / Terminal"};
         String[] descriptions = isIndonesian()
             ? new String[]{
                 "Simple Mode: ketik nama aplikasi di kolom Search di bagian atas. Hasil langsung disaring; hapus teks untuk melihat seluruh aplikasi.",
@@ -7140,7 +7144,8 @@ public class MainActivity extends Activity {
                 "Pilih Internal Storage atau SD Card melalui Storage Location. Backup otomatis tersimpan di QRierr Documents/QRierrM/Backup Settings; tema tersimpan di QRierr Documents/QRierrM/Themes. Save dan Export tidak meminta lokasi folder lagi.",
                 "Simple Mode adalah tampilan launcher ringkas dengan Search, Sort, Grid/List. Complete Mode menyediakan workspace, halaman Home, widget, dan wallpaper landscape.",
                 "Di Complete Mode, tambahkan widget melalui opsi Home. Atur ukuran widget dari kontrol widget yang tersedia dan kelola aplikasi workspace.",
-                "Tombol Back Android dari halaman Settings bagian dalam kembali ke halaman Settings sebelumnya. Back dari Settings utama kembali ke Home launcher. Tombol Home sistem meninggalkan Settings; saat QRierrM dibuka kembali, halaman Home launcher ditampilkan."
+                "Tombol Back Android dari halaman Settings bagian dalam kembali ke halaman Settings sebelumnya. Back dari Settings utama kembali ke Home launcher. Tombol Home sistem meninggalkan Settings; saat QRierrM dibuka kembali, halaman Home launcher ditampilkan.",
+                "Ketuk ikon 🤖 di bar bawah Simple atau Complete Mode untuk membuka terminal native. Gunakan help, pwd, ls, cd, history, clear, dan exit. Terminal berjalan dengan izin aplikasi QRierrM, bukan root; aplikasi interaktif yang membutuhkan TTY penuh tidak didukung."
             }
             : new String[]{
                 "Simple Mode: type an app name in the Search field at the top. Results filter immediately; clear the text to show all apps.",
@@ -7159,7 +7164,8 @@ public class MainActivity extends Activity {
                 "Export settings automatically to QRierr Documents/QRierrM/Backup Settings. Themes are saved automatically to QRierr Documents/QRierrM/Themes. Choose Internal Storage or SD Card once in Storage Location; saving does not ask for a destination folder.",
                 "Simple Mode provides a compact launcher with Search, Sort, and Grid/List. Complete Mode adds the workspace, Home pages, widgets, and landscape wallpaper.",
                 "In Complete Mode, add widgets from Home options. Adjust widget size using the available widget controls and manage workspace apps.",
-                "Android Back from an inner Settings page returns to the Settings root. Back from the Settings root returns to launcher Home. The system Home key leaves Settings; when QRierrM is reopened, the launcher Home screen is shown."
+                "Android Back from an inner Settings page returns to the Settings root. Back from the Settings root returns to launcher Home. The system Home key leaves Settings; when QRierrM is reopened, the launcher Home screen is shown.",
+                "Tap the 🤖 button in the bottom bar in Simple or Complete Mode to open the native terminal. Use help, pwd, ls, cd, history, clear, and exit. It runs with QRierrM app permissions, not root; full interactive TTY applications are not supported."
             };
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
