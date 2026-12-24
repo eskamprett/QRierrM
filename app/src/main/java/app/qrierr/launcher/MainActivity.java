@@ -4938,6 +4938,10 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= 24)
                     manager.setBitmap(bitmap, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
                 else manager.setBitmap(bitmap);
+                gestureHandler.post(() -> {
+                    if (!isFinishing() && wallpaperHomePreview != null)
+                        bindWallpaperPreview(wallpaperHomePreview, false);
+                });
             } catch (Exception error) {
                 android.util.Log.e("QRierrM", "Positioned system Home wallpaper could not be updated.", error);
                 gestureHandler.post(() -> showMessage(isIndonesian()
@@ -4960,6 +4964,10 @@ public class MainActivity extends Activity {
                 if (bitmap == null) throw new java.io.IOException("Positioned lock wallpaper could not be decoded.");
                 android.app.WallpaperManager.getInstance(this).setBitmap(
                     bitmap, null, true, android.app.WallpaperManager.FLAG_LOCK);
+                gestureHandler.post(() -> {
+                    if (!isFinishing() && wallpaperLockPreview != null)
+                        bindWallpaperPreview(wallpaperLockPreview, true);
+                });
             } catch (Exception error) {
                 android.util.Log.e("QRierrM", "Positioned system Lock Screen wallpaper could not be updated.", error);
                 gestureHandler.post(() -> showMessage(isIndonesian()
@@ -5021,6 +5029,11 @@ public class MainActivity extends Activity {
                 } else {
                     manager.setBitmap(pixel);
                 }
+                gestureHandler.post(() -> {
+                    if (isFinishing()) return;
+                    if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
+                    if (wallpaperLockPreview != null) bindWallpaperPreview(wallpaperLockPreview, true);
+                });
             } catch (Exception error) {
                 android.util.Log.e("QRierrM", "Solid system wallpaper could not be updated.", error);
                 gestureHandler.post(() -> showMessage(isIndonesian()
