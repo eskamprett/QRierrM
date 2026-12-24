@@ -4177,6 +4177,15 @@ public class MainActivity extends Activity {
             settingsCommitted = true;
             if (wallpaperUri != null) applySystemHomeWallpaper(android.net.Uri.parse(wallpaperUri));
             else if (solidWallpaperColor != Color.TRANSPARENT) applySystemSolidWallpaper(solidWallpaperColor);
+            else wallpaperExecutor.execute(() -> {
+                try {
+                    android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                    if (Build.VERSION.SDK_INT >= 24) manager.clear(android.app.WallpaperManager.FLAG_SYSTEM);
+                    else manager.clear();
+                } catch (Exception error) {
+                    android.util.Log.w("QRierrM", "Could not clear system wallpaper while applying theme.", error);
+                }
+            });
         } finally {
             if (!settingsCommitted) {
                 for (File installed : installedAssets) if (installed.exists()) installed.delete();
@@ -4202,6 +4211,10 @@ public class MainActivity extends Activity {
             .putInt("icon_shape", 0)
             .putInt("icon_size_dp", 48)
             .putString("dock_position", "bottom")
+            .putInt("dock_surface_color", 0xFF070707)
+            .putInt("dock_surface_opacity", 79)
+            .putInt("search_surface_color", 0xFF070707)
+            .putInt("search_surface_opacity", 79)
             .putBoolean("group_stack_style", false)
             .putBoolean("icon_border_enabled", false)
             .putString("icon_border_color", "#A47449")
@@ -4223,6 +4236,14 @@ public class MainActivity extends Activity {
         }
         cachedWallpaperBitmapUri = null;
         cachedWallpaperBitmap = null;
+        try {
+            android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+            if (Build.VERSION.SDK_INT >= 24) manager.clear(android.app.WallpaperManager.FLAG_SYSTEM);
+            else manager.clear();
+        } catch (Exception error) {
+            android.util.Log.w("QRierrM", "Could not reset system wallpaper for the built-in theme.", error);
+        }
+        ACCENT = Color.rgb(164, 116, 73);
         render();
         showThemeOrganizer();
     }
