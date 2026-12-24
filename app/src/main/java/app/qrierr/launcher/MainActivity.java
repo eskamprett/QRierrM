@@ -4481,6 +4481,7 @@ public class MainActivity extends Activity {
         int dimOpacity = Math.max(0, Math.min(100, settings.optInt("wallpaperDimOpacity", prefs.wallpaperDimOpacity())));
         int solidWallpaperColor = settings.optInt("wallpaperSolidColor", Color.TRANSPARENT);
         String borderAssetPath = settings.optString("iconBorderAsset", "");
+        String landscapeAssetPath = settings.optString("landscapeWallpaperAsset", "");
 
         File themeRoot = directory.getCanonicalFile();
         File staging = new File(getFilesDir(), "theme-apply-" + System.currentTimeMillis());
@@ -4508,6 +4509,17 @@ public class MainActivity extends Activity {
             }
 
             String wallpaperAsset = settings.optString("wallpaperAsset", "");
+            String landscapeWallpaperUri = null;
+            if (!landscapeAssetPath.isEmpty()) {
+                File source = new File(directory, landscapeAssetPath).getCanonicalFile();
+                if (!source.getPath().startsWith(themeRoot.getPath() + File.separator) || !source.isFile())
+                    throw new java.io.IOException("Theme landscape wallpaper asset is missing or unsafe.");
+                String filename = "landscape-" + System.currentTimeMillis() + "-" + source.getName();
+                File staged = new File(stagedWallpaper, filename);
+                copyFile(source, staged);
+                stagedFiles.put("landscape:" + filename, staged);
+                landscapeWallpaperUri = android.net.Uri.fromFile(new File(wallpaperDirectory, filename)).toString();
+            }
             if (!wallpaperAsset.isEmpty()) {
                 File source = new File(directory, wallpaperAsset).getCanonicalFile();
                 if (!source.getPath().startsWith(themeRoot.getPath() + File.separator) || !source.isFile())
@@ -4573,6 +4585,8 @@ public class MainActivity extends Activity {
                 .putInt("wallpaper_solid_color", wallpaperUri == null ? solidWallpaperColor : Color.TRANSPARENT);
             if (installedBorderUri == null) launcherEditor.remove("icon_border_image_uri");
             else launcherEditor.putString("icon_border_image_uri", installedBorderUri);
+            if (landscapeWallpaperUri == null) launcherEditor.remove("landscape_wallpaper_uri");
+            else launcherEditor.putString("landscape_wallpaper_uri", landscapeWallpaperUri);
             if (wallpaperUri == null) launcherEditor.remove("wallpaper_uri");
             else launcherEditor.putString("wallpaper_uri", wallpaperUri);
             if (!launcherEditor.commit()) {
@@ -4611,6 +4625,8 @@ public class MainActivity extends Activity {
             .putString("sorting", "name")
             .putInt("wallpaper_dim_opacity", 0)
             .remove("wallpaper_uri")
+            .remove("landscape_wallpaper_uri")
+            .remove("icon_border_image_uri")
             .putInt("wallpaper_solid_color", Color.TRANSPARENT)
             .apply();
         getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit().clear().apply();
@@ -4929,6 +4945,26 @@ public class MainActivity extends Activity {
                 media.put(borderPath, borderAsset);
                 settings.put("iconBorderAsset", borderPath);
             }
+            if (prefs.landscapeWallpaperUri() != null) {
+                android.net.Uri landscape = android.net.Uri.parse(prefs.landscapeWallpaperUri());
+                String mime = getContentResolver().getType(landscape);
+                String extension = wallpaperExtension(mime, landscape.getLastPathSegment());
+                if (extension == null) throw new java.io.IOException("Unsupported landscape wallpaper format.");
+                File landscapeAsset = new File(directory, "landscape-wallpaper" + extension);
+                try (java.io.InputStream in = getContentResolver().openInputStream(landscape);
+                     java.io.OutputStream out = new java.io.FileOutputStream(landscapeAsset)) {
+                    if (in == null) throw new java.io.IOException("Cannot read landscape wallpaper.");
+                    byte[] buffer = new byte[8192]; int count; long total = 0;
+                    while ((count = in.read(buffer)) != -1) {
+                        total += count;
+                        if (total > 5L * 1024L * 1024L) throw new java.io.IOException("Landscape wallpaper exceeds 5 MB.");
+                        out.write(buffer, 0, count);
+                    }
+                }
+                String landscapePath = "media/" + landscapeAsset.getName();
+                media.put(landscapePath, landscapeAsset);
+                settings.put("landscapeWallpaperAsset", landscapePath);
+            }
             if (prefs.wallpaperUri() != null) {
                 android.net.Uri wallpaper = android.net.Uri.parse(prefs.wallpaperUri());
                 String mime = getContentResolver().getType(wallpaper);
@@ -5073,6 +5109,9 @@ public class MainActivity extends Activity {
             if (!rootThemes.exists() && !rootThemes.mkdirs()) throw new java.io.IOException("Cannot create theme storage.");
             File destination = new File(rootThemes, "Imported-" + System.currentTimeMillis());
             org.json.JSONObject manifest = ThemeArchive.importTheme(temporary, destination);
+            selectedThemeDirectory = destination;
+            selectedThemeName = manifest.optString("name", "Unnamed");
+            selectedThemeBuiltIn = false;
             applyThemeDirectory(destination);
             render();
             showThemeOrganizer();
