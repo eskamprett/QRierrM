@@ -1113,27 +1113,12 @@ public class MainActivity extends Activity {
             bindAppIcon(icon, app, iconSize);
             name.setText(appLabel(app));
             if (grid && cellHeight > 0) cell.setLayoutParams(new GridView.LayoutParams(-1, dp(cellHeight)));
-            installSimpleAppGesture(cell, app);
-            cell.setOnDragListener((view, event) -> {
-                if (event.getAction() == android.view.DragEvent.ACTION_DROP
-                        && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
-                    CharSequence raw = event.getClipData().getItemAt(0).getText();
-                    String sourcePackage = raw == null ? "" : raw.toString();
-                    String targetPackage = app.activityInfo.packageName;
-                    if (!sourcePackage.isEmpty() && !sourcePackage.equals(targetPackage)) {
-                        String targetFolder = prefs.folderFor(targetPackage);
-                        if (targetFolder.isEmpty()) {
-                            String groupName = uniqueFolderName(appLabel(app));
-                            assignPackagesToFolder(groupName, sourcePackage, targetPackage);
-                        } else {
-                            assignPackagesToFolder(targetFolder, sourcePackage);
-                        }
-                        render();
-                    }
-                    return true;
-                }
+            cell.setOnClickListener(v -> launch(app));
+            cell.setOnLongClickListener(v -> {
+                appOptions(app);
                 return true;
             });
+
             return cell;
         }
     }
