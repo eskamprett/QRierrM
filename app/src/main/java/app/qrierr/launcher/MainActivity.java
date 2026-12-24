@@ -4742,8 +4742,11 @@ public class MainActivity extends Activity {
                 try {
                     androidx.documentfile.provider.DocumentFile rootFolder =
                         androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree);
+                    androidx.documentfile.provider.DocumentFile qrierrDocuments =
+                        rootFolder == null ? null : ("QRierr Documents".equalsIgnoreCase(rootFolder.getName())
+                            ? rootFolder : rootFolder.findFile("QRierr Documents"));
                     androidx.documentfile.provider.DocumentFile appFolder =
-                        rootFolder == null ? null : rootFolder.findFile("QRierrM");
+                        qrierrDocuments == null ? null : qrierrDocuments.findFile("QRierrM");
                     androidx.documentfile.provider.DocumentFile themes =
                         appFolder == null ? null : appFolder.findFile("Themes");
                     if (themes != null && themes.isDirectory()) {
@@ -5322,9 +5325,10 @@ public class MainActivity extends Activity {
         try {
             android.net.Uri tree = getDocumentsTreeUri();
             if (tree == null) throw new java.io.IOException("Choose the QRierr Documents folder first.");
-            androidx.documentfile.provider.DocumentFile rootFolder =
+            androidx.documentfile.provider.DocumentFile selectedRoot =
                 androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree);
-            if (rootFolder == null || !rootFolder.canWrite()) throw new java.io.IOException("Selected folder is not writable.");
+            if (selectedRoot == null || !selectedRoot.canWrite()) throw new java.io.IOException("Selected folder is not writable.");
+            androidx.documentfile.provider.DocumentFile rootFolder = ensureQrierrDocumentsFolder(selectedRoot);
             androidx.documentfile.provider.DocumentFile appFolder = rootFolder.findFile("QRierrM");
             if (appFolder == null) appFolder = rootFolder.createDirectory("QRierrM");
             if (appFolder == null) throw new java.io.IOException("Cannot create QRierrM folder.");
@@ -5558,9 +5562,10 @@ public class MainActivity extends Activity {
         try {
             String savedTree = getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).getString(DOCUMENTS_TREE_KEY, null);
             if (savedTree == null) throw new java.io.IOException("QRierr Documents folder has not been selected.");
-            androidx.documentfile.provider.DocumentFile rootDirectory =
+            androidx.documentfile.provider.DocumentFile selectedRoot =
                 androidx.documentfile.provider.DocumentFile.fromTreeUri(this, android.net.Uri.parse(savedTree));
-            if (rootDirectory == null || !rootDirectory.canWrite()) throw new java.io.IOException("QRierr Documents folder is not writable.");
+            if (selectedRoot == null || !selectedRoot.canWrite()) throw new java.io.IOException("Selected storage folder is not writable.");
+            androidx.documentfile.provider.DocumentFile rootDirectory = ensureQrierrDocumentsFolder(selectedRoot);
             androidx.documentfile.provider.DocumentFile appDirectory = ensureBackupDirectory(rootDirectory, "QRierrM");
             androidx.documentfile.provider.DocumentFile backupDirectory = ensureBackupDirectory(appDirectory, "Backup Settings");
             String filename = SettingsBackupNaming.fileName(java.util.Calendar.getInstance());
@@ -5574,6 +5579,13 @@ public class MainActivity extends Activity {
             pendingSettingsBackup = false;
             showMessage("Could not save settings backup: " + e.getMessage());
         }
+    }
+
+    private androidx.documentfile.provider.DocumentFile ensureQrierrDocumentsFolder(
+            androidx.documentfile.provider.DocumentFile selectedRoot) throws java.io.IOException {
+        if (selectedRoot == null) throw new java.io.IOException("Storage root is unavailable.");
+        if ("QRierr Documents".equalsIgnoreCase(selectedRoot.getName())) return selectedRoot;
+        return ensureBackupDirectory(selectedRoot, "QRierr Documents");
     }
 
     private androidx.documentfile.provider.DocumentFile ensureBackupDirectory(
