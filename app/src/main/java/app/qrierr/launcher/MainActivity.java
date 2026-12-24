@@ -5428,6 +5428,50 @@ public class MainActivity extends Activity {
         showThemeOrganizer();
     }
 
+    private void syncSharedThemesAsync() {
+        if (!hasSharedStorageAccess() || themeSyncInProgress) return;
+        final File sharedThemes = getSelectedThemesDirectory();
+        themeSyncInProgress = true;
+        try {
+            themeExecutor.execute(() -> {
+                boolean importedAny = false;
+                try {
+                    if (!sharedThemes.isDirectory()) return;
+                    File library = new File(getFilesDir(), "themes");
+                    if (!library.exists() && !library.mkdirs())
+                        throw new java.io.IOException("Cannot create local theme library.");
+                    android.content.SharedPreferences synced = getSharedPreferences("qrierr_theme_sync", MODE_PRIVATE);
+                    File[] archives = sharedThemes.listFiles((dir, name) ->
+                        name != null && name.toLowerCase(Locale.ROOT).endsWith(ThemeArchive.EXTENSION));
+                    if (archives != null) for (File archive : archives) {
+                        if (!archive.isFile() || archive.length() > 20L * 1024L * 1024L) continue;
+                        String key = "file_" + Integer.toHexString(archive.getAbsolutePath().hashCode());
+                        String fingerprint = archive.length() + ":" + archive.lastModified();
+                        if (fingerprint.equals(synced.getString(key, ""))) continue;
+                        File destination = new File(library, "Shared-" + Integer.toHexString(archive.getAbsolutePath().hashCode()));
+                        try {
+                            ThemeArchive.importTheme(archive, destination);
+                            synced.edit().putString(key, fingerprint).apply();
+                            importedAny = true;
+                        } catch (Exception error) {
+                            android.util.Log.w("QRierrM", "Could not synchronize shared theme " + archive.getName(), error);
+                        }
+                    }
+                } catch (Exception error) {
+                    android.util.Log.w("QRierrM", "Shared theme synchronization failed.", error);
+                } finally {
+                    themeSyncInProgress = false;
+                }
+                if (importedAny) gestureHandler.post(() -> {
+                    if (!isFinishing() && showingSettings && "themes".equals(settingsSubpage))
+                        showThemeOrganizer();
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            themeSyncInProgress = false;
+        }
+    }
+
     private void syncMediaStoreThemesAsync() {
         if (Build.VERSION.SDK_INT < 29 || themeSyncInProgress) return;
         final String selectedVolume = selectedMediaStoreVolumeName();
@@ -5638,8 +5682,9 @@ public class MainActivity extends Activity {
         save.setOnClickListener(v -> promptThemeExportName());
         importTheme.setOnClickListener(v -> startThemeImportPicker());
         root.addView(actions);
-        syncExternalThemesAsync();
-        if (getDocumentsTreeUriForSelectedStorage() == null) syncMediaStoreThemesAsync();
+        if (Build.VERSION.SDK_INT >= 30 && hasSharedStorageAccess()) syncSharedThemesAsync();
+        else if (getDocumentsTreeUriForSelectedStorage() != null) syncExternalThemesAsync();
+        else syncMediaStoreThemesAsync();
     }
 
     private void addThemeCard(android.widget.GridLayout grid, String name, File directory,
