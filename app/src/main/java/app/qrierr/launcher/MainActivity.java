@@ -774,6 +774,7 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(homeShell, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        if (showingSettings || showingAppManager) addSettingsHomeButton();
         screenRoot.setBackgroundColor(background);
         getWindow().setBackgroundDrawable(new ColorDrawable(background));
         screenRoot.setAlpha(1f);
@@ -3282,6 +3283,7 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        if (showingSettings || showingAppManager) addSettingsHomeButton();
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(1f);
@@ -3401,6 +3403,7 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        if (showingSettings || showingAppManager) addSettingsHomeButton();
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(1f);
@@ -3562,6 +3565,7 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        if (showingSettings || showingAppManager) addSettingsHomeButton();
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(1f);
@@ -3625,6 +3629,7 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        if (showingSettings || showingAppManager) addSettingsHomeButton();
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(1f);
@@ -5803,6 +5808,7 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        if (showingSettings || showingAppManager) addSettingsHomeButton();
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(1f);
@@ -6989,6 +6995,7 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        if (showingSettings || showingAppManager) addSettingsHomeButton();
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(1f);
@@ -7270,6 +7277,7 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        if (showingSettings || showingAppManager) addSettingsHomeButton();
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(1f);
@@ -7536,6 +7544,34 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(7);
         parent.addView(row, lp);
+    }
+
+    private void addSettingsHomeButton() {
+        if (screenRoot == null) return;
+        TextView home = label("⌂", 22, true, ACCENT);
+        home.setGravity(Gravity.CENTER);
+        home.setContentDescription(isIndonesian() ? "Kembali ke Home launcher" : "Return to launcher Home");
+        int uiBg = prefs.uiBackgroundColor();
+        GradientDrawable background = round(Color.argb(uiBackgroundAlpha(),
+            Color.red(uiBg), Color.green(uiBg), Color.blue(uiBg)), 18);
+        background.setStroke(dp(1), ACCENT);
+        home.setBackground(background);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(46), dp(46),
+            Gravity.RIGHT | Gravity.BOTTOM);
+        params.rightMargin = dp(16);
+        params.bottomMargin = dp(28);
+        screenRoot.addView(home, params);
+        home.setOnClickListener(v -> {
+            settingsSubpage = "";
+            showingSettings = false;
+            showingAppManager = false;
+            settingsAuthenticated = false;
+            if (drawerOverlay != null) {
+                screenRoot.removeView(drawerOverlay);
+                drawerOverlay = null;
+            }
+            render();
+        });
     }
 
     private void addSettingsRow(LinearLayout parent, String icon, String title, String summary, int surface, int ink, int muted, Runnable action) {
@@ -7947,6 +7983,7 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        if (showingSettings || showingAppManager) addSettingsHomeButton();
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(1f);
@@ -8295,6 +8332,7 @@ public class MainActivity extends Activity {
         screenRoot = new FrameLayout(this);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(screenRoot);
+        if (showingSettings || showingAppManager) addSettingsHomeButton();
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(1f);
