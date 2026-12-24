@@ -507,21 +507,42 @@ public class MainActivity extends Activity {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 android.net.Uri uri = data.getData();
                 try {
-                    int flags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
-                    if (flags == 0) throw new SecurityException("No read permission.");
-                    getContentResolver().takePersistableUriPermission(uri, flags);
                     String mime = getContentResolver().getType(uri);
                     if (mime != null && !"image/png".equalsIgnoreCase(mime))
                         throw new java.io.IOException("Only PNG border images are supported.");
                     android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
                     bounds.inJustDecodeBounds = true;
                     try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                        if (input == null) throw new java.io.IOException("Cannot read selected border.");
                         android.graphics.BitmapFactory.decodeStream(input, null, bounds);
                     }
                     if (bounds.outWidth <= 0 || bounds.outHeight <= 0
                             || bounds.outWidth > 4096 || bounds.outHeight > 4096)
                         throw new java.io.IOException("Invalid PNG border image dimensions.");
-                    if (!prefs.setIconBorderImageUri(uri.toString())) throw new java.io.IOException("Could not save border.");
+                    File directory = new File(getFilesDir(), "theme-borders");
+                    if (!directory.exists() && !directory.mkdirs())
+                        throw new java.io.IOException("Cannot create custom border storage.");
+                    File target = new File(directory, "border-" + Long.toHexString(System.nanoTime()) + ".png");
+                    File temporary = new File(directory, target.getName() + ".tmp");
+                    try {
+                        try (java.io.InputStream input = getContentResolver().openInputStream(uri);
+                             java.io.OutputStream output = new java.io.FileOutputStream(temporary)) {
+                            if (input == null) throw new java.io.IOException("Cannot read selected border.");
+                            byte[] buffer = new byte[8192]; int count; long total = 0;
+                            while ((count = input.read(buffer)) != -1) {
+                                total += count;
+                                if (total > 5L * 1024L * 1024L)
+                                    throw new java.io.IOException("Custom border exceeds 5 MB.");
+                                output.write(buffer, 0, count);
+                            }
+                        }
+                        if (!temporary.renameTo(target))
+                            throw new java.io.IOException("Cannot save custom border.");
+                    } finally {
+                        if (temporary.exists()) temporary.delete();
+                    }
+                    if (!prefs.setIconBorderImageUri(android.net.Uri.fromFile(target).toString()))
+                        throw new java.io.IOException("Could not save border preference.");
                     cachedBorderUri = null; cachedBorderBitmap = null;
                     render();
                     showIconSettings();
@@ -4777,7 +4798,7 @@ public class MainActivity extends Activity {
             | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         if (Build.VERSION.SDK_INT >= 26) {
             try {
-                String documentId = volumeId == null ? "primary:Documents" : volumeId + ":";
+                String documentId = volumeId == null ? "primary:" : volumeId + ":";
                 android.net.Uri initial = android.provider.DocumentsContract.buildTreeDocumentUri(
                     "com.android.externalstorage.documents", documentId);
                 intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, initial);
@@ -5245,7 +5266,7 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(8), dp(16), dp(8));
         int[] colors = {0xFF070707,0xFF202020,0xFF3A302A,0xFF5A3828,0xFF315B3D,0xFF285A86,0xFF394A9A,0xFF72519A,0xFFFFFFFF};
-        String[] names = {"Black","Graphite","Charcoal","Brown","Forest","Ocean","Cobalt","Violet","White"};
+        String[] names = {"Black","Graphite","Charcoal","Brown","Forest","Ocean","Cobalt","Violet","White","Custom HEX"};
         addSurfaceControls(panel, true, ink, colors, names);
         addSurfaceControls(panel, false, ink, colors, names);
         new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Tampilan Dock & Search" : "Dock & Search Appearance")
@@ -5265,6 +5286,23 @@ public class MainActivity extends Activity {
         colorButton.setOnClickListener(v -> new AlertDialog.Builder(this)
             .setTitle(isIndonesian() ? "Pilih warna" : "Choose color")
             .setItems(names, (dialog, which) -> {
+                if (which == colors.length) {
+                    EditText hex = new EditText(this);
+                    hex.setSingleLine(true);
+                    hex.setHint("#RRGGBB");
+                    new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Warna HEX" : "HEX Color")
+                        .setView(hex).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+                        .setPositiveButton("Apply", (d, w) -> {
+                            try {
+                                int parsed = Color.parseColor(hex.getText().toString().trim());
+                                if (dock) prefs.setDockSurfaceColor(parsed); else prefs.setSearchSurfaceColor(parsed);
+                                swatch.setBackground(round(parsed, 10));
+                            } catch (Exception error) {
+                                showMessage(isIndonesian() ? "Kode warna tidak valid." : "Invalid color code.");
+                            }
+                        }).show();
+                    return;
+                }
                 if (dock) prefs.setDockSurfaceColor(colors[which]); else prefs.setSearchSurfaceColor(colors[which]);
                 swatch.setBackground(round(colors[which], 10));
             }).show());
