@@ -128,7 +128,7 @@ public class MainActivity extends Activity {
     private final android.content.BroadcastReceiver packageChangeReceiver = new android.content.BroadcastReceiver() {
         @Override public void onReceive(android.content.Context context, Intent intent) {
             appsLoaded = false;
-            appIconCache.clear();
+            appIconCache.evictAll();
             appLabelCache.clear();
             gestureHandler.removeCallbacks(refreshPackagesRunnable);
             gestureHandler.postDelayed(refreshPackagesRunnable, 450);
@@ -692,7 +692,7 @@ public class MainActivity extends Activity {
                     }
                     if (previous != null && !previous.equals(filename)) new File(directory, previous).delete();
                     pendingCustomIconPackage = null;
-                    customIconCache.clear();
+                    customIconCache.evictAll();
                     render();
                     showCustomIconsScreen();
                 } catch (Exception e) {
@@ -3198,7 +3198,7 @@ public class MainActivity extends Activity {
             showMessage(isIndonesian() ? "Ikon kustom tidak dapat dihapus." : "Could not clear the custom icon.");
             return;
         }
-        customIconCache.clear();
+        customIconCache.evictAll();
         if (filename != null) {
             File directory = new File(getFilesDir(), "theme-icons");
             try {
