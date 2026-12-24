@@ -1231,7 +1231,7 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams gearParams = new FrameLayout.LayoutParams(dp(44), dp(44),
             Gravity.RIGHT | Gravity.BOTTOM);
         gearParams.rightMargin = dp(4);
-        gearParams.bottomMargin = dp(4);
+        gearParams.bottomMargin = dp(30);
         pagerFrame.addView(settingsGear, gearParams);
         root.addView(pagerFrame, new LinearLayout.LayoutParams(-1, 0, 1f));
         pager.post(() -> pager.scrollTo(simpleStartOnAppsPage ? pageWidth : 0, 0));
@@ -4351,6 +4351,7 @@ public class MainActivity extends Activity {
             android.widget.Button confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             confirm.setEnabled(false);
             confirm.setText(isIndonesian() ? "Menerapkan..." : "Applying...");
+            wallpaperConfirmed[0] = true;
             if (landscape) {
                 prefs.setLandscapeWallpaperUri(uri.toString());
                 wallpaperPrefs.edit()
@@ -4376,7 +4377,11 @@ public class MainActivity extends Activity {
             if (wallpaperPickerFromSettings) showWallpaperSettings();
             wallpaperPickerFromSettings = false;
         }));
-        dialog.setOnDismissListener(d -> { if (!image.isRecycled()) image.recycle(); });
+        final boolean[] wallpaperConfirmed = {false};
+        dialog.setOnDismissListener(d -> {
+            if (!image.isRecycled()) image.recycle();
+            if (!wallpaperConfirmed[0]) wallpaperPickerFromSettings = false;
+        });
         dialog.show();
         if (dialog.getWindow() != null)
             dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440)),
@@ -4862,7 +4867,7 @@ public class MainActivity extends Activity {
             params.leftMargin = dp(2);
             params.rightMargin = dp(2);
             params.topMargin = dp(6);
-            params.bottomMargin = dp(2);
+            params.bottomMargin = "bottom".equals(position) ? dp(30) : dp(2);
         }
         if ("top".equals(position) || "left".equals(position)) homeShell.addView(dockFrame, 0, params);
         else homeShell.addView(dockFrame, params);
@@ -6695,12 +6700,11 @@ public class MainActivity extends Activity {
             : new String[]{"Slide", "Fade", "Zoom", "None"};
         String[] values = new String[]{"slide", "fade", "zoom", "none"};
         int selected = java.util.Arrays.asList(values).indexOf(prefs.simplePageTransition());
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Transisi Halaman Simple Mode" : "Simple Mode Page Transition")
-            .setSingleChoiceItems(labels, Math.max(0, selected), (dialog, which) -> {
+        showLauncherChoicePanel(isIndonesian() ? "Transisi Halaman Simple Mode" : "Simple Mode Page Transition",
+            labels, Math.max(0, selected), which -> {
                 prefs.setSimplePageTransition(values[which]);
-                dialog.dismiss();
                 showSettings();
-            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+            });
     }
 
     private void showAppControlsPositionPicker() {
