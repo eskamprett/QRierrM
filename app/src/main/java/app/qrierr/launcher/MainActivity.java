@@ -5372,8 +5372,10 @@ public class MainActivity extends Activity {
             Color.green(dockColor), Color.blue(dockColor)), 22);
         dockBackground.setStroke(uiOutlineStroke(), ACCENT);
         scroll.setBackground(new android.graphics.drawable.InsetDrawable(dockBackground, dp(1)));
-        scroll.setClipToPadding(false);
-        scroll.setClipChildren(false);
+        if (scroll instanceof ViewGroup) {
+            ((ViewGroup) scroll).setClipToPadding(false);
+            ((ViewGroup) scroll).setClipChildren(false);
+        }
         scroll.setPadding(dp(2), dp(2), dp(2), dp(2));
         scroll.setOnDragListener((target, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP
