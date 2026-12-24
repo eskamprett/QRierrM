@@ -6319,10 +6319,44 @@ public class MainActivity extends Activity {
             androidx.documentfile.provider.DocumentFile appDirectory = ensureBackupDirectory(rootDirectory, "QRierrM");
             androidx.documentfile.provider.DocumentFile backupDirectory = ensureBackupDirectory(appDirectory, "Backup Settings");
             String filename = SettingsBackupNaming.fileName(java.util.Calendar.getInstance());
-            androidx.documentfile.provider.DocumentFile destination = backupDirectory.findFile(filename);
-            if (destination == null) destination = backupDirectory.createFile("application/json", filename);
-            if (destination == null || !destination.isFile()) throw new java.io.IOException("Cannot create settings backup file.");
-            writeSettingsBackup(destination.getUri());
+            String temporaryName = filename + ".tmp";
+            String previousName = filename + ".previous";
+            androidx.documentfile.provider.DocumentFile staleTemporary = backupDirectory.findFile(temporaryName);
+            if (staleTemporary != null && !staleTemporary.delete())
+                throw new java.io.IOException("Cannot clear an incomplete temporary backup.");
+            androidx.documentfile.provider.DocumentFile stalePrevious = backupDirectory.findFile(previousName);
+            if (stalePrevious != null)
+                throw new java.io.IOException("A previous backup recovery file remains; preserve it before exporting again.");
+            androidx.documentfile.provider.DocumentFile temporary =
+                backupDirectory.createFile("application/json", temporaryName);
+            if (temporary == null) throw new java.io.IOException("Cannot create temporary settings backup.");
+            androidx.documentfile.provider.DocumentFile existing = backupDirectory.findFile(filename);
+            if (existing != null && existing.isDirectory()) {
+                temporary.delete();
+                throw new java.io.IOException("A folder already uses the settings backup filename.");
+            }
+            boolean promoted = false;
+            try {
+                writeSettingsBackup(temporary.getUri());
+                if (existing != null && !existing.renameTo(previousName))
+                    throw new java.io.IOException("Cannot preserve the previous settings backup.");
+                if (!temporary.renameTo(filename)) {
+                    if (existing != null) {
+                        androidx.documentfile.provider.DocumentFile backup = backupDirectory.findFile(previousName);
+                        if (backup == null || !backup.renameTo(filename))
+                            throw new java.io.IOException("Backup export failed and the previous backup could not be restored.");
+                    }
+                    throw new java.io.IOException("Cannot finalize the settings backup.");
+                }
+                promoted = true;
+                androidx.documentfile.provider.DocumentFile backup = backupDirectory.findFile(previousName);
+                if (backup != null) backup.delete();
+            } finally {
+                if (!promoted) {
+                    androidx.documentfile.provider.DocumentFile leftover = backupDirectory.findFile(temporaryName);
+                    if (leftover != null) leftover.delete();
+                }
+            }
             pendingSettingsBackup = false;
             showMessage((isIndonesian() ? "Backup pengaturan tersimpan: " : "Settings backup saved: ") + filename);
             if (showingSettings) showSettings();
