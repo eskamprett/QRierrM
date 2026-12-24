@@ -4165,6 +4165,8 @@ public class MainActivity extends Activity {
                 throw new java.io.IOException("Could not save theme settings; previous icon mappings were restored.");
             }
             settingsCommitted = true;
+            if (wallpaperUri != null) applySystemHomeWallpaper(android.net.Uri.parse(wallpaperUri));
+            else if (solidWallpaperColor != Color.TRANSPARENT) applySystemSolidWallpaper(solidWallpaperColor);
         } finally {
             if (!settingsCommitted) {
                 for (File installed : installedAssets) if (installed.exists()) installed.delete();
