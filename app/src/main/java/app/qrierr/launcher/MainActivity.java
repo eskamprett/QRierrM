@@ -4109,6 +4109,10 @@ public class MainActivity extends Activity {
             dialog.getWindow().setBackgroundDrawable(round(prefs.uiBackgroundColor(), 14));
             dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(48), dp(330)), -2);
         }
+        int titleId = getResources().getIdentifier("alertTitle", "id", "android");
+        TextView dialogTitle = titleId == 0 ? null : dialog.findViewById(titleId);
+        if (dialogTitle != null) dialogTitle.setTextColor(ACCENT);
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ACCENT);
     }
 
     private void showCustomWallpaperColorWheel(AlertDialog paletteDialog) {
@@ -4175,9 +4179,14 @@ public class MainActivity extends Activity {
         picker.setCanceledOnTouchOutside(true);
         animateDialogEntrance(picker);
         if (picker.getWindow() != null) {
-            picker.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            picker.getWindow().setBackgroundDrawable(round(prefs.uiBackgroundColor(), 14));
             picker.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(40), dp(360)), -2);
         }
+        int titleId = getResources().getIdentifier("alertTitle", "id", "android");
+        TextView pickerTitle = titleId == 0 ? null : picker.findViewById(titleId);
+        if (pickerTitle != null) pickerTitle.setTextColor(ACCENT);
+        picker.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ACCENT);
+        picker.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENT);
     }
 
     private void bindHexToWheel(EditText hex, ColorWheelView wheel, TextView preview, TextView selectedChip) {
