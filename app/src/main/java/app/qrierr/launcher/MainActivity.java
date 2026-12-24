@@ -998,6 +998,33 @@ public class MainActivity extends Activity {
         parent.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
     }
 
+    private void navigateSimplePage(HorizontalScrollView pager, int target) {
+        String transition = prefs.simplePageTransition();
+        pager.animate().cancel();
+        if ("none".equals(transition)) {
+            pager.setAlpha(1f);
+            pager.setScaleX(1f);
+            pager.setScaleY(1f);
+            pager.scrollTo(target, 0);
+        } else if ("fade".equals(transition)) {
+            pager.animate().alpha(0f).setDuration(110).withEndAction(() -> {
+                pager.scrollTo(target, 0);
+                pager.animate().alpha(1f).setDuration(170).start();
+            }).start();
+        } else if ("zoom".equals(transition)) {
+            pager.animate().alpha(0.35f).scaleX(0.94f).scaleY(0.94f)
+                .setDuration(110).withEndAction(() -> {
+                    pager.scrollTo(target, 0);
+                    pager.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start();
+                }).start();
+        } else {
+            pager.setAlpha(1f);
+            pager.setScaleX(1f);
+            pager.setScaleY(1f);
+            pager.smoothScrollTo(target, 0);
+        }
+    }
+
     private void renderSimple(int textColor, int pageColor) {
         simplePanel = null;
         filterSimpleApps();
@@ -1165,7 +1192,7 @@ public class MainActivity extends Activity {
                     target = pageScrollStart[0] < pageWidth / 2 ? 0 : pageWidth;
                 }
                 simpleStartOnAppsPage = target == pageWidth;
-                pager.post(() -> pager.smoothScrollTo(target, 0));
+                pager.post(() -> navigateSimplePage(pager, target));
             }
             return false;
         });
@@ -6598,6 +6625,20 @@ public class MainActivity extends Activity {
         panel.addView(slider);
     }
 
+    private void showSimplePageTransitionPicker() {
+        String[] labels = isIndonesian()
+            ? new String[]{"Geser", "Fade", "Zoom", "Tanpa Animasi"}
+            : new String[]{"Slide", "Fade", "Zoom", "None"};
+        String[] values = new String[]{"slide", "fade", "zoom", "none"};
+        int selected = java.util.Arrays.asList(values).indexOf(prefs.simplePageTransition());
+        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Transisi Halaman Simple Mode" : "Simple Mode Page Transition")
+            .setSingleChoiceItems(labels, Math.max(0, selected), (dialog, which) -> {
+                prefs.setSimplePageTransition(values[which]);
+                dialog.dismiss();
+                showSettings();
+            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+    }
+
     private void showAppControlsPositionPicker() {
         String[] labels = isIndonesian()
             ? new String[]{"Bawah (sejajar area Dock dan Settings)", "Atas"}
@@ -6698,6 +6739,15 @@ public class MainActivity extends Activity {
             "top".equals(prefs.appControlsPosition())
                 ? (isIndonesian() ? "Atas" : "Top") : (isIndonesian() ? "Bawah" : "Bottom"),
             surface, ink, muted, () -> showAppControlsPositionPicker());
+        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+            String transition = prefs.simplePageTransition();
+            String transitionLabel = "fade".equals(transition) ? "Fade"
+                : "zoom".equals(transition) ? "Zoom"
+                : "none".equals(transition) ? (isIndonesian() ? "Tanpa Animasi" : "None")
+                : (isIndonesian() ? "Geser" : "Slide");
+            addSettingsRow(content, "⇆", isIndonesian() ? "Transisi Halaman" : "Page Transition",
+                transitionLabel, surface, ink, muted, () -> showSimplePageTransitionPicker());
+        }
 
         addSettingsRow(content, "⌂", isIndonesian() ? "Launcher default" : "Default Launcher",
             "",
