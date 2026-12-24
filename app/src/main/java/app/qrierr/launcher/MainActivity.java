@@ -4086,9 +4086,14 @@ public class MainActivity extends Activity {
                             throw new java.io.IOException("Unsupported wallpaper image.");
                         int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
                         int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+                        float cropScale = Math.max(targetWidth / (float)bounds.outWidth,
+                            targetHeight / (float)bounds.outHeight);
+                        int requiredWidth = Math.min(bounds.outWidth, Math.max(1, (int)Math.ceil(targetWidth / cropScale)));
+                        int requiredHeight = Math.min(bounds.outHeight, Math.max(1, (int)Math.ceil(targetHeight / cropScale)));
                         int sample = 1;
-                        while (bounds.outWidth / sample > targetWidth * 2
-                                || bounds.outHeight / sample > targetHeight * 2) sample *= 2;
+                        while (bounds.outWidth / (sample * 2) >= requiredWidth
+                                && bounds.outHeight / (sample * 2) >= requiredHeight
+                                && sample <= (1 << 20)) sample *= 2;
                         android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
                         options.inSampleSize = sample;
                         options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
