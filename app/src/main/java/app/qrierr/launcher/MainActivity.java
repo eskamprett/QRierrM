@@ -5801,9 +5801,7 @@ public class MainActivity extends Activity {
                 .getString("backup_storage", "internal");
             if ("sd".equals(storageChoice) && Build.VERSION.SDK_INT < 29) {
                 if (getDocumentsTreeUri() != null) savePendingThemeToDocuments();
-                else showMessage(isIndonesian()
-                    ? "Pilih Storage Location terlebih dahulu sebelum menyimpan tema."
-                    : "Choose Storage Location before saving a theme.");
+                else requestDocumentsRootForStorage(selectedRemovableStorageUuid());
             } else savePendingThemeToMediaStore();
         } catch (Exception e) {
             pendingThemeExport = null;
@@ -5879,16 +5877,10 @@ public class MainActivity extends Activity {
                         } else if (showingSettings) showSettings();
                     } else {
                         backupPrefs.edit().putString("backup_storage", "sd").apply();
-                        if (Build.VERSION.SDK_INT < 29) {
+                        if (Build.VERSION.SDK_INT < 29 || selectedMediaStoreVolumeName() == null) {
                             requestDocumentsRootForStorage(sd.getUuid());
                         } else if (pendingSettingsBackup) {
-                            if (selectedMediaStoreVolumeName() != null) saveSettingsBackupToMediaStore();
-                            else {
-                                pendingSettingsBackup = false;
-                                showMessage(isIndonesian()
-                                    ? "Kartu SD tidak tersedia. Pilih Storage Location kembali."
-                                    : "SD card is unavailable. Re-select Storage Location.");
-                            }
+                            saveSettingsBackupToMediaStore();
                         } else if (showingSettings) showSettings();
                     }
                 })
@@ -5934,9 +5926,10 @@ public class MainActivity extends Activity {
         }
         String volumeName = selectedMediaStoreVolumeName();
         if (volumeName == null) {
-            showMessage(isIndonesian()
-                ? "Penyimpanan yang dipilih tidak tersedia. Buka Storage Location dan pilih kembali."
-                : "The selected storage is unavailable. Open Storage Location and choose it again.");
+            android.net.Uri tree = getDocumentsTreeUri();
+            if (tree != null) savePendingThemeToDocuments();
+            else requestDocumentsRootForStorage("sd".equals(getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+                .getString("backup_storage", "internal")) ? selectedRemovableStorageUuid() : null);
             return;
         }
         android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(volumeName);
@@ -5982,7 +5975,10 @@ public class MainActivity extends Activity {
         } catch (Exception error) {
             android.util.Log.e("QRierrM", "Theme export failed.", error);
             if (destination != null) try { getContentResolver().delete(destination, null, null); } catch (Exception ignored) {}
-            showMessage("Theme save failed: " + error.getMessage());
+            if (getDocumentsTreeUri() == null) {
+                requestDocumentsRootForStorage("sd".equals(getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+                    .getString("backup_storage", "internal")) ? selectedRemovableStorageUuid() : null);
+            } else showMessage("Theme save failed: " + error.getMessage());
         }
     }
 
@@ -6175,12 +6171,7 @@ public class MainActivity extends Activity {
             } else if (Build.VERSION.SDK_INT >= 29 && selectedMediaStoreVolumeName() != null)
                 saveSettingsBackupToMediaStore();
             else if (savedTree != null) saveSettingsBackupToDocuments();
-            else {
-                pendingSettingsBackup = false;
-                showMessage(isIndonesian()
-                    ? "Pilih Storage Location terlebih dahulu."
-                    : "Choose Storage Location first.");
-            }
+            else requestDocumentsRootForStorage(selectedRemovableStorageUuid());
             return;
         }
         if (Build.VERSION.SDK_INT >= 29) saveSettingsBackupToMediaStore();
@@ -6240,10 +6231,10 @@ public class MainActivity extends Activity {
         }
         String volumeName = selectedMediaStoreVolumeName();
         if (volumeName == null) {
-            pendingSettingsBackup = false;
-            showMessage(isIndonesian()
-                ? "Penyimpanan yang dipilih tidak tersedia. Buka Storage Location dan pilih kembali."
-                : "The selected storage is unavailable. Open Storage Location and choose it again.");
+            android.net.Uri tree = getDocumentsTreeUri();
+            if (tree != null) saveSettingsBackupToDocuments();
+            else requestDocumentsRootForStorage("sd".equals(getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+                .getString("backup_storage", "internal")) ? selectedRemovableStorageUuid() : null);
             return;
         }
         android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(volumeName);
@@ -6282,8 +6273,13 @@ public class MainActivity extends Activity {
         } catch (Exception error) {
             android.util.Log.e("QRierrM", "Settings backup export failed.", error);
             if (destination != null) try { getContentResolver().delete(destination, null, null); } catch (Exception ignored) { }
-            pendingSettingsBackup = false;
-            showMessage("Could not save settings backup: " + error.getMessage());
+            if (getDocumentsTreeUri() == null) {
+                requestDocumentsRootForStorage("sd".equals(getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+                    .getString("backup_storage", "internal")) ? selectedRemovableStorageUuid() : null);
+            } else {
+                pendingSettingsBackup = false;
+                showMessage("Could not save settings backup: " + error.getMessage());
+            }
         }
     }
 
