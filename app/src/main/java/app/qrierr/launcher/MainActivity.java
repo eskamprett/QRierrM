@@ -6437,6 +6437,21 @@ public class MainActivity extends Activity {
         catch (Exception ignored) { return false; }
     }
 
+    private void showDeviceOwnerProvisioningHelp() {
+        String command = "adb shell dpm set-device-owner app.qrierrapps.m/app.qrierr.launcher.QRierrDeviceAdminReceiver";
+        new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Aktivasi Freeze" : "Enable App Freeze")
+            .setMessage((isIndonesian()
+                ? "Android hanya mengizinkan aplikasi membekukan paket lain jika aplikasi tersebut menjadi Device Owner. Aktivasi biasanya harus dilakukan saat perangkat baru disiapkan atau setelah reset pabrik. Aktifkan USB debugging, hubungkan perangkat ke komputer dengan Android Platform Tools, lalu jalankan perintah berikut:"
+                : "Android only allows an app to suspend other packages when it is provisioned as Device Owner. Provisioning normally must happen during initial device setup or after a factory reset. Enable USB debugging, connect the device to a computer with Android Platform Tools, then run:")
+                + "\n\n" + command
+                + "\n\n" + (isIndonesian()
+                    ? "Perintah ini tidak dapat dijalankan oleh QRierrM sendiri dan dapat ditolak jika perangkat sudah disiapkan atau memiliki akun terdaftar."
+                    : "QRierrM cannot execute this command itself; Android may reject it if the device is already provisioned or has accounts configured."))
+            .setPositiveButton(isIndonesian() ? "Mengerti" : "Got it", null)
+            .show();
+    }
+
     private void openFreezeControls(ResolveInfo app) {
         if (Build.VERSION.SDK_INT < 24) {
             showMessage("App suspension requires Android 7.0 or newer.");
@@ -6659,6 +6674,14 @@ public class MainActivity extends Activity {
                 : "App suspension requires QRierrM to be provisioned as Android Device Owner.", 12, false, ACCENT);
             notice.setPadding(0, 0, 0, dp(12));
             root.addView(notice);
+            TextView guide = label(isIndonesian() ? "Cara mengaktifkan Device Owner" : "How to enable Device Owner", 13, true, Color.WHITE);
+            guide.setGravity(Gravity.CENTER);
+            guide.setPadding(dp(12), dp(10), dp(12), dp(10));
+            guide.setBackground(round(ACCENT, 12));
+            LinearLayout.LayoutParams guideParams = new LinearLayout.LayoutParams(-1, -2);
+            guideParams.bottomMargin = dp(10);
+            root.addView(guide, guideParams);
+            guide.setOnClickListener(v -> showDeviceOwnerProvisioningHelp());
         }
         java.util.List<ResolveInfo> freezerApps = new java.util.ArrayList<>();
         for (ResolveInfo app : apps)
