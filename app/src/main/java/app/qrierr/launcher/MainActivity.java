@@ -2021,6 +2021,11 @@ public class MainActivity extends Activity {
         hiddenToggle.setContentDescription(isIndonesian()
             ? "Sembunyikan aplikasi: dua ketukan untuk melihat, tiga ketukan untuk menyembunyikan semua"
             : "Hide apps: double tap to reveal, triple tap to hide all");
+        for (TextView control : new TextView[]{layoutToggle, sortToggle, hiddenToggle}) {
+            GradientDrawable controlBackground = (GradientDrawable) uiSurfaceDrawable(14);
+            controlBackground.setStroke(dp(1), ACCENT);
+            control.setBackground(controlBackground);
+        }
         controls.addView(layoutToggle);
         controls.addView(sortToggle);
         controls.addView(hiddenToggle);
@@ -2068,8 +2073,15 @@ public class MainActivity extends Activity {
             appList = grid;
         }
         listHost.addView(appList, new FrameLayout.LayoutParams(-1, -1));
-        if ("bottom".equals(prefs.appControlsPosition()))
+        if ("bottom".equals(prefs.appControlsPosition())) {
+            if (!LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+                Space spacer = new Space(this);
+                controls.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+                controls.addView(createSettingsGearButton(),
+                    new LinearLayout.LayoutParams(dp(44), dp(44)));
+            }
             drawer.addView(controls, new LinearLayout.LayoutParams(-1, -2));
+        }
         drawerSearchQuery = "";
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
