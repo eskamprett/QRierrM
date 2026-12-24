@@ -216,6 +216,8 @@ public class MainActivity extends Activity {
         if (getIntent() != null && getIntent().getBooleanExtra("open_freezer", false)) {
             getIntent().removeExtra("open_freezer");
             showFreezerLimits();
+        } else if (state != null && state.getBoolean("restore_settings_after_theme_change", false)) {
+            showSettings();
         }
         if (hasSharedStorageAccess()) ensureSharedStorageFolders();
         else requestSharedStorageAccess();
@@ -275,6 +277,8 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle outState) {
         outState.putInt("pending_widget_pick_id", pendingPickWidgetId);
         outState.putInt("configuring_widget_id", configuringWidgetId);
+        outState.putBoolean("restore_settings_after_theme_change",
+            showingSettings && settingsSubpage.isEmpty());
         super.onSaveInstanceState(outState);
     }
 
@@ -984,7 +988,7 @@ public class MainActivity extends Activity {
                 if (drawerOverlay != null) {
                     filterApps(drawerSearchQuery);
                     if (appAdapter != null) appAdapter.notifyDataSetChanged();
-                } else render();
+                } else refreshVisibleAppsWithoutFlicker();
             }
         };
         gestureHandler.postDelayed(hiddenControlTapAction, 450);
@@ -7177,8 +7181,18 @@ public class MainActivity extends Activity {
         lightMode.setBackground(round(prefs.isDark() ? Color.TRANSPARENT : ACCENT, 11));
         appearanceMode.addView(darkMode, new LinearLayout.LayoutParams(0, dp(42), 1f));
         appearanceMode.addView(lightMode, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        darkMode.setOnClickListener(v -> { if (!prefs.isDark()) { prefs.setDark(true); showSettings(); } });
-        lightMode.setOnClickListener(v -> { if (prefs.isDark()) { prefs.setDark(false); showSettings(); } });
+        darkMode.setOnClickListener(v -> {
+            if (!prefs.isDark()) {
+                prefs.setDark(true);
+                recreate();
+            }
+        });
+        lightMode.setOnClickListener(v -> {
+            if (prefs.isDark()) {
+                prefs.setDark(false);
+                recreate();
+            }
+        });
         LinearLayout.LayoutParams appearanceParams = new LinearLayout.LayoutParams(-1, -2);
         appearanceParams.bottomMargin = dp(8);
         content.addView(appearanceMode, appearanceParams);
