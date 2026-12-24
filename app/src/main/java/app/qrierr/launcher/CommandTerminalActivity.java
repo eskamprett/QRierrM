@@ -49,7 +49,7 @@ public final class CommandTerminalActivity extends Activity {
     private TextView pathLabel;
     private EditText commandInput;
     private ScrollView outputScroll;
-    private Process runningProcess;
+    private volatile Process runningProcess;
     private boolean ctrlArmed;
     private boolean altArmed;
     private boolean closed;
@@ -229,7 +229,7 @@ public final class CommandTerminalActivity extends Activity {
             commandInput.clearFocus();
             return;
         }
-        if ("TAB".equals(key)) { insertText("    "); return; }
+        if ("TAB".equals(key)) { completeInput(); return; }
         if (ctrlArmed) {
             ctrlArmed = false;
             if ("C".equalsIgnoreCase(key)) { cancelCommand(); return; }
@@ -247,6 +247,44 @@ public final class CommandTerminalActivity extends Activity {
         commandInput.getText().replace(Math.min(start, end), Math.max(start, end), value);
         commandInput.setSelection(Math.min(start, end) + value.length());
         commandInput.requestFocus();
+    }
+
+    private void completeInput() {
+        String value = commandInput.getText().toString();
+        int cursor = Math.max(0, commandInput.getSelectionStart());
+        int start = cursor;
+        while (start > 0 && !Character.isWhitespace(value.charAt(start - 1))) start--;
+        String token = value.substring(start, cursor);
+        int slash = token.lastIndexOf('/');
+        String directoryPart = slash >= 0 ? token.substring(0, slash + 1) : "";
+        String prefix = slash >= 0 ? token.substring(slash + 1) : token;
+        File directory = directoryPart.isEmpty() ? workingDirectory : new File(workingDirectory, directoryPart);
+        File[] candidates = directory.listFiles(file -> file.getName().startsWith(prefix));
+        if (candidates == null || candidates.length == 0) {
+            append("\n(no completion)\n");
+            return;
+        }
+        java.util.Arrays.sort(candidates, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+        String common = candidates[0].getName();
+        for (int i = 1; i < candidates.length; i++) {
+            String next = candidates[i].getName();
+            int n = 0;
+            while (n < common.length() && n < next.length()
+                    && Character.toLowerCase(common.charAt(n)) == Character.toLowerCase(next.charAt(n))) n++;
+            common = common.substring(0, n);
+        }
+        String completed = directoryPart + common;
+        if (candidates.length == 1 && candidates[0].isDirectory()) completed += "/";
+        else if (candidates.length == 1) completed += " ";
+        commandInput.getText().replace(start, cursor, completed);
+        commandInput.setSelection(start + completed.length());
+        if (candidates.length > 1) {
+            StringBuilder choices = new StringBuilder("\n");
+            for (File candidate : candidates) choices.append(candidate.getName())
+                    .append(candidate.isDirectory() ? "/" : "").append("   ");
+            choices.append("\n");
+            append(choices.toString());
+        }
     }
 
     private void deletePreviousWord() {
@@ -273,7 +311,7 @@ public final class CommandTerminalActivity extends Activity {
         historyIndex = history.size();
         persistHistory();
         append("\n" + workingDirectory.getAbsolutePath() + " $ " + command + "\n");
-        if ("clear".equals(command)) { output.setText(""); return; }
+        if ("clear".equals(command)) { output.setText(""); promptAgain(); return; }
         if ("exit".equals(command)) { finish(); return; }
         if ("help".equals(command)) {
             append("Built-ins: help, clear, pwd, cd [path], history, exit\n");
