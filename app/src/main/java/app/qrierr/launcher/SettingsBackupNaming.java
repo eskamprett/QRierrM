@@ -7,7 +7,7 @@ import java.util.Locale;
 
 /** Stable filename convention for QRierrM settings backups. */
 final class SettingsBackupNaming {
-    static final String EXTENSION = ".qrierrm.backup";
+    static final String EXTENSION = ".qrierrm.settings";
 
     private SettingsBackupNaming() {}
 
