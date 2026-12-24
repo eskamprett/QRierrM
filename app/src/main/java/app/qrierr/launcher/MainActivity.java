@@ -1177,13 +1177,13 @@ public class MainActivity extends Activity {
         final int[] pageScrollStart = new int[1];
         pager.setOnTouchListener((view, event) -> {
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
-                pageSwipeStart[0] = event.getX();
-                pageSwipeStart[1] = event.getY();
+                pageSwipeStart[0] = event.getRawX();
+                pageSwipeStart[1] = event.getRawY();
                 pageScrollStart[0] = pager.getScrollX();
             } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
                     || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
-                float dx = event.getX() - pageSwipeStart[0];
-                float dy = event.getY() - pageSwipeStart[1];
+                float dx = event.getRawX() - pageSwipeStart[0];
+                float dy = event.getRawY() - pageSwipeStart[1];
                 int threshold = Math.max(dp(52), (int)(pageWidth * 0.22f));
                 int target;
                 if (Math.abs(dx) >= threshold && Math.abs(dx) > Math.abs(dy) * 1.15f) {
