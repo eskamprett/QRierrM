@@ -102,9 +102,16 @@ final class LauncherPrefs {
         if (!"top".equals(value)) value = "bottom";
         prefs.edit().putString("app_controls_position", value).apply();
     }
-    String dockPosition() { return prefs.getString("dock_position", "bottom"); }
+    String dockPosition() {
+        String value = prefs.getString("dock_position", "bottom");
+        if (!"left".equals(value) && !"right".equals(value)) {
+            if (!"bottom".equals(value)) prefs.edit().putString("dock_position", "bottom").apply();
+            return "bottom";
+        }
+        return value;
+    }
     void setDockPosition(String value) {
-        if (!"top".equals(value) && !"left".equals(value) && !"right".equals(value)) value = "bottom";
+        if (!"left".equals(value) && !"right".equals(value)) value = "bottom";
         prefs.edit().putString("dock_position", value).apply();
     }
     Set<String> dockApps() { return new HashSet<>(prefs.getStringSet("dock_apps", new HashSet<>())); }
