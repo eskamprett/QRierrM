@@ -482,14 +482,25 @@ public final class CommandTerminalActivity extends Activity {
             + "freeze <package> — open the freezer for a package\n"
             + "shizuku — show Shizuku connection and setup guide\n\n"
             + "FREEZE SETUP\n"
-            + "1. Install and start Shizuku or Sui.\n"
-            + "2. Grant QRierrM permission in Shizuku.\n"
-            + "3. Open Freezer and select an app.\n"
-            + "4. Android may still deny suspension on some system builds.\n\n"
+            + "1. Install Shizuku and start its service. Android 11+: use Wireless debugging in Shizuku.\n"
+            + "2. Android 10 and below: connect a computer and run this in the computer's ADB terminal:\n"
+            + "adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh\n"
+            + "3. Grant QRierrM permission in Shizuku.\n"
+            + "4. Open Freezer, choose Manage All Apps, then select an app.\n"
+            + "5. Android may still deny suspension on some system builds.\n\n"
             + "The native terminal runs as QRierrM's app UID. Shizuku is an optional external service; it is not bundled.";
+        final String adbStartCommand = "adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh";
         new android.app.AlertDialog.Builder(this)
             .setTitle("Command Guide")
             .setMessage(guide)
+            .setNeutralButton("Copy ADB Start Command", (dialog, which) -> {
+                android.content.ClipboardManager clipboard =
+                    (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Shizuku start", adbStartCommand));
+                    android.widget.Toast.makeText(this, "ADB command copied", android.widget.Toast.LENGTH_SHORT).show();
+                }
+            })
             .setPositiveButton("OK", null)
             .show();
     }
