@@ -3415,9 +3415,9 @@ public class MainActivity extends Activity {
         groupColumn.setPadding(dp(5), dp(7), dp(5), dp(7));
         groupColumn.setBackground(round(surface, 14));
         FrameLayout groupFrame = new FrameLayout(this);
-        groupFrame.setBackground(round(prefs.isDark() ? Color.rgb(24,22,20) : Color.rgb(235,231,225), 12));
+        groupFrame.setBackgroundColor(Color.TRANSPARENT);
         populateGroupStylePreview(groupFrame, stackGroupsState[0]);
-        groupColumn.addView(groupFrame, new LinearLayout.LayoutParams(dp(72), dp(72)));
+        groupColumn.addView(groupFrame, new LinearLayout.LayoutParams(dp(76), dp(76)));
         TextView groupCaption = label(isIndonesian() ? "Group Stack" : "Group Stack", 11, true, ink);
         groupCaption.setGravity(Gravity.CENTER);
         groupColumn.addView(groupCaption);
@@ -3482,16 +3482,16 @@ public class MainActivity extends Activity {
         preview.removeAllViews();
         String[] marks = {"1", "2", "3", "4"};
         for (int i = 0; i < marks.length; i++) {
-            TextView mini = label(marks[i], 10, true, Color.WHITE);
+            TextView mini = label(marks[i], 11, true, Color.WHITE);
             mini.setGravity(Gravity.CENTER);
-            mini.setBackground(round(new int[]{ACCENT,0xFF7D6958,0xFF9A846E,0xFF66564A}[i], 5));
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(22), dp(22));
+            mini.setBackground(round(new int[]{ACCENT,0xFF7D6958,0xFF9A846E,0xFF66564A}[i], 7));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(32), dp(32));
             if (stack) {
-                lp.leftMargin = dp(5 + i * 5);
-                lp.topMargin = dp(5 + i * 4);
+                lp.leftMargin = dp(5 + i * 6);
+                lp.topMargin = dp(5 + i * 5);
             } else {
-                lp.leftMargin = dp(i % 2 == 0 ? 5 : 31);
-                lp.topMargin = dp(i < 2 ? 5 : 31);
+                lp.leftMargin = dp(i % 2 == 0 ? 4 : 40);
+                lp.topMargin = dp(i < 2 ? 4 : 40);
             }
             preview.addView(mini, lp);
         }
@@ -7777,19 +7777,56 @@ public class MainActivity extends Activity {
         catch (Exception ignored) { return false; }
     }
 
+    private void showLauncherInfoPanel(String title, String message, String actionLabel, Runnable action) {
+        int base = prefs.uiBackgroundColor();
+        int surface = Color.argb(uiBackgroundAlpha(), Color.red(base), Color.green(base), Color.blue(base));
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(16), dp(18), dp(14));
+        GradientDrawable panelBackground = round(surface, 20);
+        panelBackground.setStroke(dp(1), ACCENT);
+        panel.setBackground(panelBackground);
+        TextView heading = label(title, 18, true, ACCENT);
+        heading.setPadding(0, 0, 0, dp(10));
+        panel.addView(heading);
+        TextView body = label(message, 13, false, ink);
+        body.setLineSpacing(dp(3), 1f);
+        panel.addView(body);
+        TextView button = label(actionLabel, 14, true, Color.WHITE);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(14), dp(11), dp(14), dp(11));
+        button.setBackground(round(ACCENT, 12));
+        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-1, -2);
+        buttonParams.topMargin = dp(16);
+        panel.addView(button, buttonParams);
+        button.setOnClickListener(v -> {
+            dialog.dismiss();
+            if (action != null) action.run();
+        });
+        dialog.setContentView(panel);
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(440)),
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
     private void showDeviceOwnerProvisioningHelp() {
         String command = "adb shell dpm set-device-owner app.qrierrapps.m/app.qrierr.launcher.QRierrDeviceAdminReceiver";
-        new AlertDialog.Builder(this)
-            .setTitle(isIndonesian() ? "Aktivasi Freeze" : "Enable App Freeze")
-            .setMessage((isIndonesian()
-                ? "Android hanya mengizinkan Device Owner atau Profile Owner membekukan paket aplikasi. Perintah di bawah mengaktifkan Device Owner dan biasanya hanya dapat dilakukan saat perangkat baru disiapkan atau setelah reset pabrik. Aktifkan USB debugging, hubungkan perangkat ke komputer dengan Android Platform Tools, lalu jalankan perintah berikut:"
-                : "Android only allows a Device Owner or Profile Owner to suspend packages. The command below provisions Device Owner and normally works only during initial setup or after a factory reset. Enable USB debugging, connect the device to a computer with Android Platform Tools, then run:")
+        showLauncherInfoPanel(isIndonesian() ? "Aktivasi Freeze" : "Enable App Freeze",
+            (isIndonesian()
+                ? "Android hanya mengizinkan Device Owner atau Profile Owner membekukan aplikasi. Jalankan perintah berikut melalui Android Platform Tools setelah mengaktifkan USB debugging. Biasanya perangkat harus belum disiapkan atau di-reset pabrik:"
+                : "Android only allows a Device Owner or Profile Owner to suspend apps. Run this command using Android Platform Tools after enabling USB debugging. The device usually must be unprovisioned or factory-reset:")
                 + "\n\n" + command
                 + "\n\n" + (isIndonesian()
-                    ? "Perintah ini tidak dapat dijalankan oleh QRierrM sendiri dan dapat ditolak jika perangkat sudah disiapkan atau memiliki akun terdaftar."
-                    : "QRierrM cannot execute this command itself; Android may reject it if the device is already provisioned or has accounts configured."))
-            .setPositiveButton(isIndonesian() ? "Mengerti" : "Got it", null)
-            .show();
+                    ? "QRierrM tidak dapat menjalankan perintah ini sendiri."
+                    : "QRierrM cannot execute this command itself."),
+            isIndonesian() ? "Mengerti" : "Got it", null);
     }
 
     private void openFreezeControls(ResolveInfo app) {
@@ -7849,16 +7886,14 @@ public class MainActivity extends Activity {
     }
 
     private void requestLauncherUninstall() {
-        new AlertDialog.Builder(this)
-            .setTitle(isIndonesian() ? "Uninstall QRierrM?" : "Uninstall QRierrM?")
-            .setMessage(isIndonesian()
-                ? "Verifikasi PIN, pola, atau sandi keamanan perangkat akan diminta sebelum Android membuka konfirmasi uninstall."
-                : "Your device PIN, pattern or password will be verified before Android opens the uninstall confirmation.")
-            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
-            .setPositiveButton(isIndonesian() ? "Lanjutkan" : "Continue", (d, w) -> {
+        showLauncherInfoPanel("Uninstall QRierrM?",
+            isIndonesian()
+                ? "Android akan meminta konfirmasi untuk menghapus QRierrM."
+                : "Android will ask you to confirm removal of QRierrM.",
+            isIndonesian() ? "Lanjutkan" : "Continue", () -> {
                 pendingUninstallPackage = getPackageName();
                 requestDeviceCredential(4115, isIndonesian() ? "Verifikasi untuk uninstall QRierrM" : "Verify to uninstall QRierrM");
-            }).show();
+            });
     }
 
     private void requestUninstall(ResolveInfo app) {
@@ -7890,17 +7925,15 @@ public class MainActivity extends Activity {
     }
 
     private void openDeviceSecuritySettings() {
-        new AlertDialog.Builder(this)
-            .setTitle(isIndonesian() ? "Keamanan perangkat Android" : "Android device security")
-            .setMessage(isIndonesian()
-                ? "QRierrM menggunakan metode keamanan yang diatur di Android untuk App Lock dan kunci Settings. Pilih PIN, sandi, pola, atau biometrik di pengaturan perangkat."
-                : "QRierrM uses Android's configured security method for App Lock and Settings lock. Choose PIN, password, pattern or biometrics in device settings.")
-            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
-            .setPositiveButton(isIndonesian() ? "Buka pengaturan" : "Open settings", (d, w) -> {
+        showLauncherInfoPanel(isIndonesian() ? "Keamanan perangkat Android" : "Android device security",
+            isIndonesian()
+                ? "QRierrM menggunakan metode keamanan yang diatur di Android untuk App Lock dan kunci Settings. Atur PIN, sandi, pola, atau biometrik melalui pengaturan perangkat."
+                : "QRierrM uses Android's configured security method for App Lock and Settings lock. Configure a PIN, password, pattern or biometrics in Android Settings.",
+            isIndonesian() ? "Buka pengaturan" : "Open settings", () -> {
                 try { startActivity(new Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)); }
                 catch (Exception e) { showMessage(isIndonesian()
                     ? "Pengaturan keamanan Android tidak tersedia." : "Android security settings are unavailable."); }
-            }).show();
+            });
     }
 
     private boolean hasSecureDeviceCredential() {
