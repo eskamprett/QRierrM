@@ -6366,6 +6366,7 @@ public class MainActivity extends Activity {
                     if (root != null) return new File(root, "QRierr Documents");
                 } catch (Exception ignored) { }
             }
+            throw new IllegalStateException("The selected SD card is unavailable or not writable.");
         }
         return getPrimaryQrierrDocumentsRoot();
     }
