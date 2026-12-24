@@ -1585,7 +1585,7 @@ public class MainActivity extends Activity {
         wallpaperPickerFromSettings = showingSettings;
         Intent pick = wallpaperGalleryIntent();
         try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
-        catch (Exception e) { pendingLockWallpaper = false; showMessage("No image picker is available."); }
+        catch (Exception e) { preserveSettingsOnNextResume = false; pendingLockWallpaper = false; showMessage("No image picker is available."); }
     }
 
     private boolean isLandscapeWallpaperUri(android.net.Uri uri) {
@@ -1605,7 +1605,7 @@ public class MainActivity extends Activity {
         wallpaperPickerFromSettings = true;
         Intent pick = wallpaperGalleryIntent();
         try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
-        catch (Exception e) { pendingLandscapeWallpaper = false; showMessage("No image picker is available."); }
+        catch (Exception e) { preserveSettingsOnNextResume = false; pendingLandscapeWallpaper = false; showMessage("No image picker is available."); }
     }
 
     private void renderFull(int textColor, int pageColor) {
