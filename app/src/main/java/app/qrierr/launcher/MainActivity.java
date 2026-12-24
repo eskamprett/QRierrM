@@ -3416,8 +3416,7 @@ public class MainActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(14), dp(18), dp(10));
-        int initial = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
-            .getInt("solid_wallpaper_color", ACCENT);
+        int initial = prefs.wallpaperSolidColor() == Color.TRANSPARENT ? ACCENT : prefs.wallpaperSolidColor();
         TextView preview = label("●", 34, true, initial);
         preview.setTextSize(56f);
         preview.setGravity(Gravity.CENTER);
@@ -3957,23 +3956,35 @@ public class MainActivity extends Activity {
     }
 
     private void clearDeviceWallpaper(boolean lock) {
+        if (!lock) {
+            prefs.setWallpaperUri(null);
+            prefs.setWallpaperSolidColor(Color.TRANSPARENT);
+            prefs.setWallpaperDimOpacity(0);
+            getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                .remove("solid_wallpaper_color")
+                .remove("wallpaper_position_x")
+                .remove("wallpaper_position_y")
+                .apply();
+            cachedWallpaperBitmapUri = null;
+            if (cachedWallpaperBitmap != null && !cachedWallpaperBitmap.isRecycled()) cachedWallpaperBitmap.recycle();
+            cachedWallpaperBitmap = null;
+            render();
+            showWallpaperSettings();
+            showMessage(isIndonesian() ? "Wallpaper Home dihapus." : "Home wallpaper cleared.");
+            return;
+        }
         try {
-            android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
             if (Build.VERSION.SDK_INT >= 24) {
-                manager.clear(lock ? android.app.WallpaperManager.FLAG_LOCK : android.app.WallpaperManager.FLAG_SYSTEM);
+                android.app.WallpaperManager.getInstance(this)
+                    .clear(android.app.WallpaperManager.FLAG_LOCK);
             } else {
-                manager.clear();
-            }
-            if (!lock) {
-                prefs.setWallpaperUri(null);
-                getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit().remove("solid_wallpaper_color").apply();
-                prefs.setWallpaperDimOpacity(0);
-                applyWallpaper();
+                android.app.WallpaperManager.getInstance(this).clear();
             }
             showWallpaperSettings();
-            showMessage(isIndonesian() ? "Wallpaper diperbarui." : "Wallpaper updated.");
-        } catch (Exception e) {
-            showMessage(isIndonesian() ? "Wallpaper tidak dapat dihapus." : "Could not clear wallpaper.");
+            showMessage(isIndonesian() ? "Wallpaper layar kunci dihapus." : "Lock screen wallpaper cleared.");
+        } catch (Exception error) {
+            android.util.Log.w("QRierrM", "Could not clear lock-screen wallpaper.", error);
+            showMessage(isIndonesian() ? "Wallpaper layar kunci tidak dapat dihapus." : "Could not clear lock-screen wallpaper.");
         }
     }
 
