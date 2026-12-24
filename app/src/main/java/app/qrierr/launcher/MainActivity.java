@@ -4511,6 +4511,13 @@ public class MainActivity extends Activity {
         if (!"vertical".equals(orientation) && !"horizontal".equals(orientation)) orientation = prefs.orientation();
         int dimOpacity = Math.max(0, Math.min(100, settings.optInt("wallpaperDimOpacity", prefs.wallpaperDimOpacity())));
         int solidWallpaperColor = settings.optInt("wallpaperSolidColor", Color.TRANSPARENT);
+        int iconSizeDp = Math.max(24, Math.min(96, settings.optInt("iconSizeDp", prefs.iconSizeDp())));
+        String dockPosition = settings.optString("dockPosition", prefs.dockPosition());
+        if (!"bottom".equals(dockPosition) && !"top".equals(dockPosition)
+                && !"left".equals(dockPosition) && !"right".equals(dockPosition)) dockPosition = "bottom";
+        boolean groupStackStyle = settings.optBoolean("groupStackStyle", false);
+        float wallpaperPositionX = Math.max(-1f, Math.min(1f, (float)settings.optDouble("wallpaperPositionX", 0f)));
+        float wallpaperPositionY = Math.max(-1f, Math.min(1f, (float)settings.optDouble("wallpaperPositionY", 0f)));
         String borderAssetPath = settings.optString("iconBorderAsset", "");
         String landscapeAssetPath = settings.optString("landscapeWallpaperAsset", "");
 
@@ -4616,7 +4623,12 @@ public class MainActivity extends Activity {
                 .putString("sorting", sorting)
                 .putString("orientation", orientation)
 .putInt("wallpaper_dim_opacity", dimOpacity)
-                .putInt("wallpaper_solid_color", wallpaperUri == null ? solidWallpaperColor : Color.TRANSPARENT);
+                .putInt("wallpaper_solid_color", wallpaperUri == null ? solidWallpaperColor : Color.TRANSPARENT)
+                .putInt("icon_size_dp", iconSizeDp)
+                .putString("dock_position", dockPosition)
+                .putBoolean("group_stack_style", groupStackStyle)
+                .putFloat("wallpaper_position_x", wallpaperPositionX)
+                .putFloat("wallpaper_position_y", wallpaperPositionY);
             if (installedBorderUri == null) launcherEditor.remove("icon_border_image_uri");
             else launcherEditor.putString("icon_border_image_uri", installedBorderUri);
             if (landscapeWallpaperUri == null) launcherEditor.remove("landscape_wallpaper_uri");
@@ -4654,6 +4666,9 @@ public class MainActivity extends Activity {
         android.content.SharedPreferences.Editor launcher = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit();
         launcher.putBoolean("dark", true)
             .putInt("icon_shape", 0)
+            .putInt("icon_size_dp", 48)
+            .putString("dock_position", "bottom")
+            .putBoolean("group_stack_style", false)
             .putBoolean("icon_border_enabled", false)
             .putString("icon_border_color", "#A47449")
             .putString("presentation", "grid")
@@ -4662,6 +4677,8 @@ public class MainActivity extends Activity {
             .remove("wallpaper_uri")
             .remove("landscape_wallpaper_uri")
             .remove("icon_border_image_uri")
+            .putFloat("wallpaper_position_x", 0f)
+            .putFloat("wallpaper_position_y", 0f)
             .putInt("wallpaper_solid_color", Color.TRANSPARENT)
             .apply();
         getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit().clear().apply();
@@ -5042,6 +5059,12 @@ public class MainActivity extends Activity {
             settings.put("orientation", prefs.orientation());
             settings.put("wallpaperDimOpacity", prefs.wallpaperDimOpacity());
             settings.put("wallpaperSolidColor", prefs.wallpaperSolidColor());
+            settings.put("iconSizeDp", prefs.iconSizeDp());
+            settings.put("dockPosition", prefs.dockPosition());
+            settings.put("groupStackStyle", getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false));
+            android.content.SharedPreferences wallpaperPositionPrefs = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+            settings.put("wallpaperPositionX", wallpaperPositionPrefs.getFloat("wallpaper_position_x", 0f));
+            settings.put("wallpaperPositionY", wallpaperPositionPrefs.getFloat("wallpaper_position_y", 0f));
             File directory = new File(getCacheDir(), "theme-export");
             if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create export directory.");
             String filename = themeName.replaceAll("[^A-Za-z0-9._-]", "_");
@@ -5677,7 +5700,7 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "▧", isIndonesian() ? "Border Kustom" : "Custom Border",
             prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Belum ada" : "Not set") : (isIndonesian() ? "PNG terpasang" : "PNG applied"),
             surface, ink, muted, () -> openBorderImagePicker());
-        addSettingsRow(content, "×", isIndonesian() ? "Hapus border PNG" : "Remove Custom Border", "",
+        addSettingsRow(content, "×", isIndonesian() ? "Hapus Border Kustom" : "Remove Custom Border", "",
             surface, ink, muted, () -> {
                 prefs.setIconBorderImageUri(null);
                 cachedBorderUri = null;
@@ -5710,7 +5733,7 @@ public class MainActivity extends Activity {
             });
         addSettingsRow(content, "Ⅱ", "Freezer", "", surface, ink, muted, () -> showFreezerLimits());
         addSettingsSection(content, isIndonesian() ? "PANDUAN" : "GUIDE", surface, ink, muted);
-        addSettingsRow(content, "☷", isIndonesian() ? "Manual fitur QRierrM" : "QRierrM feature manual",
+        addSettingsRow(content, "☷", isIndonesian() ? "Manual Fitur QRierrM" : "QRierrM Feature Manual",
             isIndonesian() ? "Gestur tersembunyi dan cara penggunaan" : "Hidden gestures and usage instructions",
             surface, ink, muted, () -> showFeatureManual());
         addSettingsSection(content, isIndonesian() ? "CADANGAN PENGATURAN" : "SETTINGS BACKUP", surface, ink, muted);
