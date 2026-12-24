@@ -4558,8 +4558,11 @@ public class MainActivity extends Activity {
                 installedBorderUri = android.net.Uri.fromFile(installedBorder).toString();
             }
             for (java.util.Map.Entry<String, File> item : stagedFiles.entrySet()) {
-                String filename = item.getKey().startsWith("icon:") ? item.getKey().substring(5) : item.getKey();
-                File destination = item.getKey().startsWith("icon:")
+                boolean iconAsset = item.getKey().startsWith("icon:");
+                boolean landscapeAsset = item.getKey().startsWith("landscape:");
+                String filename = iconAsset ? item.getKey().substring(5)
+                    : landscapeAsset ? item.getKey().substring(10) : item.getKey();
+                File destination = iconAsset
                     ? new File(iconDirectory, filename) : new File(wallpaperDirectory, filename);
                 copyFile(item.getValue(), destination);
                 installedAssets.add(destination);
