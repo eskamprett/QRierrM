@@ -1054,10 +1054,14 @@ public class MainActivity extends Activity {
                 pager.animate().alpha(1f).setDuration(170).start();
             }).start();
         } else if ("zoom".equals(transition)) {
-            pager.animate().alpha(0.35f).scaleX(0.94f).scaleY(0.94f)
-                .setDuration(110).withEndAction(() -> {
+            pager.setPivotX(pager.getWidth() / 2f);
+            pager.setPivotY(pager.getHeight() / 2f);
+            pager.animate().alpha(0.12f).scaleX(0.86f).scaleY(0.86f)
+                .setDuration(170).withEndAction(() -> {
                     pager.scrollTo(target, 0);
-                    pager.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start();
+                    pager.setScaleX(1.12f);
+                    pager.setScaleY(1.12f);
+                    pager.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(230).start();
                 }).start();
         } else {
             pager.setAlpha(1f);
@@ -4532,7 +4536,10 @@ public class MainActivity extends Activity {
         if (dialog.getWindow() != null) {
             if (landscape) {
                 dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
-                    Math.min(getResources().getDisplayMetrics().heightPixels - dp(48), dp(720)));
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+                dialog.getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
             } else {
                 dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440)),
                     ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -7130,7 +7137,7 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "▧", isIndonesian() ? "Border Kustom" : "Custom Border",
             prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Belum ada" : "Not set") : (isIndonesian() ? "PNG terpasang" : "PNG applied"),
             surface, ink, muted, () -> openBorderImagePicker());
-        addSettingsRow(content, "×", isIndonesian() ? "Hapus Border Kustom" : "Remove Custom Border", "",
+        addSettingsRow(content, "×", isIndonesian() ? "Hapus Border Kustom" : "Clear Custom Border", "",
             surface, ink, muted, () -> {
                 prefs.setIconBorderImageUri(null);
                 cachedBorderUri = null;
@@ -8343,7 +8350,11 @@ public class MainActivity extends Activity {
     }
 
     private void showMessage(String message) {
-        new AlertDialog.Builder(this).setMessage(message).setPositiveButton("OK", null).show();
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setMessage(message).setPositiveButton("OK", null).create();
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+        animateDialogEntrance(dialog);
     }
 
     private boolean isSvgUri(android.net.Uri uri) {
