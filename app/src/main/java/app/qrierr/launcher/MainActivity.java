@@ -157,6 +157,9 @@ public class MainActivity extends Activity {
     private boolean exitSettingsOnResume;
     private boolean preserveSettingsOnNextResume;
     private int settingsScrollY;
+    private File selectedThemeDirectory;
+    private String selectedThemeName = "QRierrM Default";
+    private boolean selectedThemeBuiltIn = true;
     private FrameLayout workspaceGestureArea;
 
     @Override public void onCreate(Bundle state) {
@@ -4640,7 +4643,7 @@ public class MainActivity extends Activity {
             lp.rightMargin = dp(4);
             actions.addView(button, lp);
         }
-        export.setOnClickListener(v -> promptThemeExportName());
+        export.setOnClickListener(v -> exportSelectedTheme());
         save.setOnClickListener(v -> promptThemeExportName());
         importTheme.setOnClickListener(v -> startThemeImportPicker());
         root.addView(actions);
@@ -4693,6 +4696,11 @@ public class MainActivity extends Activity {
                     showThemeOrganizer();
                 }).show());
         }
+        GradientDrawable cardBackground = round(surface, 14);
+        boolean selected = builtIn ? selectedThemeBuiltIn
+            : (!selectedThemeBuiltIn && directory != null && directory.equals(selectedThemeDirectory));
+        if (selected) cardBackground.setStroke(dp(2), ACCENT);
+        card.setBackground(cardBackground);
         card.addView(preview, new LinearLayout.LayoutParams(-1, dp(116)));
         TextView title = label(name, 12, true, ink);
         title.setGravity(Gravity.CENTER);
@@ -4705,6 +4713,9 @@ public class MainActivity extends Activity {
         lp.setMargins(dp(4), dp(4), dp(4), dp(4));
         grid.addView(card, lp);
         card.setOnClickListener(v -> {
+            selectedThemeDirectory = directory;
+            selectedThemeName = name;
+            selectedThemeBuiltIn = builtIn;
             try {
                 if (builtIn) resetBuiltInTheme();
                 else {
@@ -4717,6 +4728,51 @@ public class MainActivity extends Activity {
                 showMessage("Could not apply theme: " + error.getMessage());
             }
         });
+    }
+
+    private void exportSelectedTheme() {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(selectedThemeName == null ? "QRierrM Theme" : selectedThemeName);
+        input.setHint(isIndonesian() ? "Nama file tema" : "Theme file name");
+        new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Ekspor tema terpilih" : "Export selected theme")
+            .setView(input)
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Ekspor" : "Export", (d, w) -> {
+                String name = input.getText().toString().trim();
+                if (name.isEmpty() || name.length() > 48) {
+                    showMessage("Theme name must contain 1–48 characters.");
+                    return;
+                }
+                if (selectedThemeBuiltIn || selectedThemeDirectory == null) {
+                    exportCurrentTheme(name);
+                    return;
+                }
+                try {
+                    org.json.JSONObject manifest = ThemeArchive.readManifest(selectedThemeDirectory);
+                    org.json.JSONObject settings = manifest.getJSONObject("settings");
+                    org.json.JSONObject mappings = manifest.getJSONObject("iconMappings");
+                    org.json.JSONArray assets = manifest.getJSONArray("assets");
+                    java.util.Map<String, File> media = new java.util.HashMap<>();
+                    for (int i = 0; i < assets.length(); i++) {
+                        String relative = assets.getString(i);
+                        File asset = new File(selectedThemeDirectory, relative).getCanonicalFile();
+                        if (!asset.getPath().startsWith(selectedThemeDirectory.getCanonicalPath() + File.separator)
+                                || !asset.isFile()) throw new java.io.IOException("Theme asset is missing or unsafe.");
+                        media.put(relative, asset);
+                    }
+                    File outputDir = new File(getCacheDir(), "theme-export");
+                    if (!outputDir.exists() && !outputDir.mkdirs()) throw new java.io.IOException("Cannot create export directory.");
+                    pendingThemeExport = new File(outputDir, name.replaceAll("[^A-Za-z0-9._-]", "_") + ThemeArchive.EXTENSION);
+                    ThemeArchive.exportTheme(pendingThemeExport, name, settings, mappings, media);
+                    if (getDocumentsTreeUri() == null) requestDocumentsRoot();
+                    else savePendingThemeToDocuments();
+                } catch (Exception error) {
+                    pendingThemeExport = null;
+                    showMessage("Could not export selected theme: " + error.getMessage());
+                }
+            }).show();
     }
 
     private void showThemeIconEditor() {
