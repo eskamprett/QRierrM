@@ -4579,7 +4579,10 @@ public class MainActivity extends Activity {
             float height = bitmap.getHeight() * scale;
             float overflowX = Math.max(0f, width - bounds.width());
             float overflowY = Math.max(0f, height - bounds.height());
-            float left = bounds.left - overflowX * panFraction - overflowX * offsetX * 0.25f;
+            // One page swipe must move exactly one screen-width through the panorama.
+            // Using all overflow here skips image content when the source is wider than 2 pages.
+            float pageTravel = Math.min(overflowX, (float) bounds.width());
+            float left = bounds.left - pageTravel * panFraction - overflowX * offsetX * 0.25f;
             float top = bounds.top + (bounds.height() - height) / 2f - overflowY * offsetY * 0.5f;
             canvas.save();
             canvas.clipRect(bounds);
