@@ -5731,7 +5731,7 @@ public class MainActivity extends Activity {
         try {
             File font = new File(path);
             if (font.isFile() && font.length() > 0L && font.length() <= 20L * 1024L * 1024L)
-                customLauncherTypeface = Typeface.createFromFile(font);
+                customLauncherTypeface = Typeface.createFromFile(font.getAbsolutePath());
         } catch (Exception error) {
             android.util.Log.w("QRierrM", "Could not load custom launcher font.", error);
             customLauncherTypeface = null;
@@ -5793,12 +5793,12 @@ public class MainActivity extends Activity {
                             output.write(buffer, 0, count);
                         }
                     }
-                    Typeface.createFromFile(temporary);
+                    Typeface.createFromFile(temporary.getAbsolutePath());
                     if (target.exists() && !target.delete())
                         throw new java.io.IOException("Cannot replace the previous font.");
                     if (!temporary.renameTo(target))
                         throw new java.io.IOException("Cannot save the selected font.");
-                    loaded = Typeface.createFromFile(target);
+                    loaded = Typeface.createFromFile(target.getAbsolutePath());
                     if (!prefs.setCustomFontPath(target.getAbsolutePath()))
                         throw new java.io.IOException("Could not save font settings.");
                 } catch (Exception error) {
