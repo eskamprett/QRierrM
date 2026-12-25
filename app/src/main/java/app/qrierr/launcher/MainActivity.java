@@ -2106,6 +2106,13 @@ public class MainActivity extends Activity {
         // Start with one empty workspace page and grow it as apps are dropped.
         int pageCount = homePageCount();
         for (ResolveInfo app : pinned) pageCount = Math.max(pageCount, homePageFor(app.activityInfo.packageName) + 1);
+        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        java.util.Set<String> savedWidgetIds = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
+        if (savedWidgetIds != null) for (String widgetId : savedWidgetIds) {
+            try { pageCount = Math.max(pageCount, widgetPrefs.getInt("page_" + Integer.parseInt(widgetId), 0) + 1); }
+            catch (RuntimeException ignored) { }
+        }
+        pageCount = Math.min(WorkspaceLayout.MAX_PAGES, pageCount);
         final int workspacePageCount = pageCount;
         for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
             final int targetPage = pageIndex;
@@ -3264,6 +3271,12 @@ public class MainActivity extends Activity {
         applyWidgetFrameSize(view, widthProgress, heightProgress);
     }
 
+    private java.util.Set<String> widgetPrefsIds() {
+        java.util.Set<String> ids = getSharedPreferences("qrierr_widgets", MODE_PRIVATE)
+            .getStringSet("ids", new java.util.HashSet<>());
+        return ids == null ? new java.util.HashSet<>() : new java.util.HashSet<>(ids);
+    }
+
     private void addWidgetFrameToContainer(FrameLayout frame, int id) {
         if (widgetContainer == null || frame == null) return;
         int wp = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getInt("width_" + id, 75);
@@ -3276,13 +3289,17 @@ public class MainActivity extends Activity {
             int columns = workspaceGridColumns();
             int rows = workspaceGridRows();
             android.content.SharedPreferences store = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
-            int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, store.getInt("page_" + id, 0)));
-            int column = Math.max(0, Math.min(columns - 1, store.getInt("column_" + id, 0)));
-            int row = Math.max(0, Math.min(rows - 1, store.getInt("row_" + id, 0)));
+            java.util.List<String> order = orderedWidgetIds(widgetPrefsIds());
+            int defaultIndex = Math.max(0, order.indexOf(String.valueOf(id)));
+            int capacity = columns * rows;
+            int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
+                store.getInt("page_" + id, defaultIndex / capacity)));
+            int column = Math.max(0, Math.min(columns - 1, store.getInt("column_" + id, defaultIndex % columns)));
+            int row = Math.max(0, Math.min(rows - 1, store.getInt("row_" + id, (defaultIndex % capacity) / columns)));
             int cellWidth = Math.max(dp(1), pageWidth / columns);
-            int cellHeight = Math.max(dp(1), Math.max(dp(52),
-                (int)(getResources().getDisplayMetrics().heightPixels
-                    / getResources().getDisplayMetrics().density - 320) / rows) * (int)getResources().getDisplayMetrics().density);
+            int cellHeightDp = Math.max(52, (int)(getResources().getDisplayMetrics().heightPixels
+                / getResources().getDisplayMetrics().density - 320) / rows);
+            int cellHeight = dp(cellHeightDp);
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height);
             params.leftMargin = page * pageWidth + column * cellWidth;
             params.topMargin = row * cellHeight;
@@ -3348,9 +3365,8 @@ public class MainActivity extends Activity {
         view.setMinimumHeight(height);
         ViewGroup.LayoutParams current = view.getLayoutParams();
         if (current == null || current.width != width || current.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT);
-            params.gravity = Gravity.CENTER_HORIZONTAL;
-            params.bottomMargin = dp(8);
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.gravity = Gravity.CENTER;
             view.setLayoutParams(params);
         }
         view.requestLayout();
