@@ -8020,6 +8020,8 @@ public class MainActivity extends Activity {
         addSettingsColorRow(content, "▧", "UI Background Color",
             String.format(Locale.ROOT, "#%06X", 0xFFFFFF & prefs.uiBackgroundColor()),
             prefs.uiBackgroundColor(), surface, ink, muted, () -> chooseUiBackgroundColorFromSettings());
+        addSettingsRow(content, "◐", isIndonesian() ? "Transparansi UI" : "UI Transparency",
+            prefs.uiBackgroundOpacity() + "%", surface, ink, muted, () -> showUiTransparencyPicker());
         addSettingsRow(content, "◌", isIndonesian() ? "Animasi Popup UI" : "UI Popup Animation",
             prefs.popupAnimation().equals("none") ? "None"
                 : prefs.popupAnimation().equals("fade") ? "Fade"
@@ -8297,6 +8299,42 @@ public class MainActivity extends Activity {
         int color = prefs.uiBackgroundColor();
         int alpha = uiBackgroundAlpha();
         return round(Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color)), radiusDp);
+    }
+
+
+    private void showUiTransparencyPicker() {
+        int initial = prefs.uiBackgroundOpacity();
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(14), dp(18), dp(12));
+        TextView value = label((isIndonesian() ? "Transparansi UI: " : "UI Transparency: ")
+            + initial + "%", 14, true, prefs.isDark() ? Color.WHITE : Color.DKGRAY);
+        panel.addView(value);
+        SeekBar slider = new SeekBar(this);
+        tintSeekBar(slider);
+        slider.setMax(100);
+        slider.setProgress(initial);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                value.setText((isIndonesian() ? "Transparansi UI: " : "UI Transparency: ")
+                    + progress + "%");
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {
+                prefs.setUiBackgroundOpacity(bar.getProgress());
+            }
+        });
+        panel.addView(slider);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Transparansi Semua UI" : "Global UI Transparency")
+            .setView(panel)
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", (d, which) -> {
+                prefs.setUiBackgroundOpacity(slider.getProgress());
+                showSettings();
+            }).create();
+        dialog.show();
+        animateDialogEntrance(dialog);
     }
 
     private void chooseUiBackgroundColorFromSettings() {
