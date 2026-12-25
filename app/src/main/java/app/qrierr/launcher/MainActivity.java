@@ -3923,6 +3923,7 @@ public class MainActivity extends Activity {
                 getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
                     .remove("landscape_wallpaper_position_x")
                     .remove("landscape_wallpaper_position_y")
+                    .remove("landscape_wallpaper_zoom")
                     .apply();
                 landscapeWallpaperGeneration++;
                 cachedLandscapeWallpaperUri = null;
@@ -5189,6 +5190,7 @@ public class MainActivity extends Activity {
             .remove("solid_wallpaper_color")
             .remove("wallpaper_position_x")
             .remove("wallpaper_position_y")
+            .remove("wallpaper_zoom")
             .apply();
         cachedWallpaperBitmapUri = null;
         cachedWallpaperBitmap = null;
@@ -5200,6 +5202,11 @@ public class MainActivity extends Activity {
         // Clear/apply system wallpaper off the UI thread. Keep Wallpaper Manager visible
         // and do not show a transient confirmation dialog or navigate away from this page.
         if (lock) {
+            getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                .remove("lock_wallpaper_position_x")
+                .remove("lock_wallpaper_position_y")
+                .remove("lock_wallpaper_zoom")
+                .apply();
             clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_LOCK);
             return;
         }
@@ -5219,6 +5226,7 @@ public class MainActivity extends Activity {
             .remove("solid_wallpaper_color")
             .remove("wallpaper_position_x")
             .remove("wallpaper_position_y")
+            .remove("wallpaper_zoom")
             .apply();
         cachedWallpaperBitmapUri = null;
         cachedWallpaperBitmap = null;
@@ -5525,7 +5533,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams commandParams = new LinearLayout.LayoutParams(dp(44), dp(44));
             commandParams.rightMargin = dp(8);
             bottomBar.addView(createCommandTerminalButton(), commandParams);
-            bottomBar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(44), dp(44)));
+            bottomBar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(54), dp(54)));
             LinearLayout.LayoutParams bottomBarParams = new LinearLayout.LayoutParams(-1, -2);
             if (vertical) root.addView(bottomBar, bottomBarParams);
             else homeShell.addView(bottomBar, bottomBarParams);
@@ -5789,7 +5797,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams commandParams = new LinearLayout.LayoutParams(dp(44), dp(44));
         commandParams.rightMargin = dp(8);
         bar.addView(createCommandTerminalButton(), commandParams);
-        bar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        bar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(54), dp(54)));
         boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
         if (homeShell != null && !sideDock)
             homeShell.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
