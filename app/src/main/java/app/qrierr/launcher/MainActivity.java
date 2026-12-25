@@ -5176,6 +5176,7 @@ public class MainActivity extends Activity {
                     : "Launcher wallpaper was saved, but the system wallpaper could not be updated: " + error.getMessage()));
             } finally {
                 if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+                gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
             }
         });
     }
@@ -5216,6 +5217,7 @@ public class MainActivity extends Activity {
                     : "Landscape wallpaper was saved, but the system wallpaper could not be updated."));
             } finally {
                 if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+                gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
             }
         });
     }
@@ -5246,6 +5248,7 @@ public class MainActivity extends Activity {
                     : "Wallpaper was saved, but the system Lock Screen wallpaper could not be updated."));
             } finally {
                 if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+                gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
             }
         });
     }
@@ -5264,6 +5267,8 @@ public class MainActivity extends Activity {
                 });
             } catch (Exception error) {
                 android.util.Log.w("QRierrM", "System wallpaper clear failed.", error);
+            } finally {
+                gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
             }
         });
     }
@@ -5324,6 +5329,7 @@ public class MainActivity extends Activity {
                     : "Color saved, but the system wallpaper could not be updated."));
             } finally {
                 pixel.recycle();
+                gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
             }
         });
     }
