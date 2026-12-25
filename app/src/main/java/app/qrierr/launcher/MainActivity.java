@@ -599,36 +599,49 @@ public class MainActivity extends Activity {
             String packageName = pendingLaunchPackage;
             pendingLaunchPackage = null;
             ResolveInfo target = packageName == null ? null : findApp(packageName);
-            if (resultCode == RESULT_OK && target != null) launchUnlocked(target);
-            else if (resultCode != RESULT_OK) showMessage(isIndonesian()
-                ? "Verifikasi perangkat dibatalkan." : "Device verification was cancelled.");
+            if (resultCode == RESULT_OK && target != null) {
+                prefs.resetFailedLockAttempts();
+                launchUnlocked(target);
+            } else if (resultCode != RESULT_OK) {
+                registerLockFailure();
+                showLockFailureDialog();
+            }
             return;
         }
         if (requestCode == 4117) {
             String packageName = pendingUnlockPackage;
             pendingUnlockPackage = null;
             if (resultCode == RESULT_OK && packageName != null && prefs.setAppLocked(packageName, false)) {
+                prefs.resetFailedLockAttempts();
                 showMessage(isIndonesian() ? "Kunci aplikasi dinonaktifkan." : "App Lock disabled.");
                 showAppManager();
-            } else if (resultCode != RESULT_OK) showMessage(isIndonesian()
-                ? "Verifikasi perangkat dibatalkan." : "Device verification was cancelled.");
+            } else if (resultCode != RESULT_OK) {
+                registerLockFailure();
+                showLockFailureDialog();
+            }
             return;
         }
         if (requestCode == 4118) {
             if (resultCode == RESULT_OK) {
+                prefs.resetFailedLockAttempts();
                 settingsAuthenticated = true;
                 showSettings();
-            } else showMessage(isIndonesian()
-                ? "Verifikasi diperlukan untuk membuka Pengaturan." : "Verification is required to open Settings.");
+            } else {
+                registerLockFailure();
+                showLockFailureDialog();
+            }
             return;
         }
         if (requestCode == 4119) {
             if (resultCode == RESULT_OK) {
+                prefs.resetFailedLockAttempts();
                 prefs.setSettingsLockEnabled(false);
                 settingsAuthenticated = true;
                 showSettings();
-            } else showMessage(isIndonesian()
-                ? "Kunci Pengaturan tetap aktif." : "Settings lock remains enabled.");
+            } else {
+                registerLockFailure();
+                showLockFailureDialog();
+            }
             return;
         }
         if (requestCode == PICK_DOCUMENTS_ROOT_REQUEST) {
@@ -8228,6 +8241,10 @@ public class MainActivity extends Activity {
                 prefs.setSettingsLockEnabled(enabled);
                 settingsAuthenticated = enabled;
             });
+        addSettingsSwitchRow(content, "🚨", isIndonesian() ? "Sirine Saat Gagal Membuka Kunci" : "Lock Failure Siren",
+            prefs.lockSirenEnabled(), surface, ink, muted, prefs::setLockSirenEnabled);
+        addSettingsRow(content, "🔊", isIndonesian() ? "Jumlah Kegagalan Sirine" : "Siren Failure Threshold",
+            prefs.lockSirenThreshold() + " / 3", surface, ink, muted, () -> showLockSirenThresholdPicker());
         addSettingsRow(content, "Ⅱ", "Freezer", "", surface, ink, muted, () -> showFreezerLimits());
         addSettingsSection(content, isIndonesian() ? "PANDUAN" : "GUIDE", surface, ink, muted);
         addSettingsRow(content, "☷", isIndonesian() ? "Manual Fitur QRierrM" : "QRierrM Feature Manual",
@@ -9638,6 +9655,59 @@ public class MainActivity extends Activity {
         return keyguard != null && keyguard.isKeyguardSecure();
     }
 
+    private void showLockSirenThresholdPicker() {
+        String[] labels = isIndonesian()
+            ? new String[]{"1 Kali", "2 Kali", "3 Kali"}
+            : new String[]{"1 Attempt", "2 Attempts", "3 Attempts"};
+        showLauncherChoicePanel(isIndonesian() ? "Batas Kegagalan Sirine" : "Siren Failure Threshold",
+            labels, prefs.lockSirenThreshold() - 1, which -> {
+                prefs.setLockSirenThreshold(which + 1);
+                showSettings();
+            });
+    }
+
+    private void playLockFailureSirenIfNeeded() {
+        if (!prefs.lockSirenEnabled()) return;
+        android.media.ToneGenerator alarm = null;
+        try {
+            alarm = new android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 100);
+            alarm.startTone(android.media.ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 5500);
+            final android.media.ToneGenerator active = alarm;
+            gestureHandler.postDelayed(active::release, 6000L);
+        } catch (Exception error) {
+            if (alarm != null) try { alarm.release(); } catch (Exception ignored) { }
+            android.util.Log.w("QRierrM", "Could not play lock failure alert.", error);
+        }
+    }
+
+    private void registerLockFailure() {
+        int attempts = prefs.registerFailedLockAttempt();
+        if (attempts >= prefs.lockSirenThreshold()) {
+            prefs.resetFailedLockAttempts();
+            playLockFailureSirenIfNeeded();
+        }
+    }
+
+    private void showLockFailureDialog() {
+        int bg = prefs.uiBackgroundColor();
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(20), dp(18), dp(20), dp(16));
+        GradientDrawable panelBg = round(bg, 20);
+        panelBg.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(panelBg);
+        TextView title = label("Error", 22, true, ACCENT);
+        panel.addView(title);
+        String warning = isIndonesian()
+            ? "Mau ngapain kau? Peringatan! Ada yang mencoba membuka area terkunci."
+            : "What are you trying to do? Warning! Someone is attempting to access a locked area.";
+        TextView message = label(warning, 15, false, prefs.isDark() ? Color.WHITE : Color.rgb(45, 38, 32));
+        message.setPadding(0, dp(10), 0, 0);
+        panel.addView(message);
+        new AnimatedAlertDialogBuilder().setView(panel)
+            .setPositiveButton(isIndonesian() ? "Tutup" : "Close", null).show();
+    }
+
     private void requestDeviceCredential(int requestCode, String title) {
         if (!hasSecureDeviceCredential()) {
             showMessage(isIndonesian()
@@ -9662,7 +9732,11 @@ public class MainActivity extends Activity {
                     new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
                         @Override public void onAuthenticationSucceeded(
                                 android.hardware.biometrics.BiometricPrompt.AuthenticationResult result) {
+                            prefs.resetFailedLockAttempts();
                             onActivityResult(requestCode, RESULT_OK, null);
+                        }
+                        @Override public void onAuthenticationFailed() {
+                            registerLockFailure();
                         }
                         @Override public void onAuthenticationError(int errorCode, CharSequence errString) {
                             if (errorCode == 5 || errorCode == 10) {
