@@ -8481,6 +8481,88 @@ public class MainActivity extends Activity {
         showSettings();
     }
 
+    private void showWorkspaceGridSettings() {
+        int surfaceColor = prefs.uiBackgroundColor();
+        int alpha = uiBackgroundAlpha();
+        int panelColor = Color.argb(alpha, Color.red(surfaceColor), Color.green(surfaceColor), Color.blue(surfaceColor));
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36, 32, 28);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(16), dp(18), dp(14));
+        GradientDrawable panelBackground = round(panelColor, 18);
+        panelBackground.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(panelBackground);
+        TextView heading = label(isIndonesian() ? "Ukuran Grid Home Screen" : "Home Screen Grid Size", 18, true, ACCENT);
+        panel.addView(heading);
+        TextView hint = label(isIndonesian()
+            ? "Atur jumlah kolom dan baris. Aplikasi akan disusun ulang agar tidak keluar dari grid."
+            : "Choose the number of columns and rows. Apps will be rearranged to fit the grid.", 12, false, ink);
+        hint.setPadding(0, dp(6), 0, dp(12));
+        panel.addView(hint);
+        LinearLayout pickers = new LinearLayout(this);
+        pickers.setGravity(Gravity.CENTER);
+        NumberPicker columns = new NumberPicker(this);
+        columns.setMinValue(2); columns.setMaxValue(8); columns.setValue(workspaceGridColumns());
+        NumberPicker rows = new NumberPicker(this);
+        rows.setMinValue(2); rows.setMaxValue(10); rows.setValue(workspaceGridRows());
+        TextView multiply = label("×", 22, true, ACCENT);
+        multiply.setGravity(Gravity.CENTER);
+        pickers.addView(columns, new LinearLayout.LayoutParams(dp(92), dp(132)));
+        pickers.addView(multiply, new LinearLayout.LayoutParams(dp(34), dp(132)));
+        pickers.addView(rows, new LinearLayout.LayoutParams(dp(92), dp(132)));
+        panel.addView(pickers);
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        TextView cancel = label(isIndonesian() ? "Batal" : "Cancel", 13, true, ink);
+        cancel.setPadding(dp(16), dp(10), dp(16), dp(10));
+        TextView save = label(isIndonesian() ? "Terapkan" : "Apply", 13, true, Color.WHITE);
+        save.setGravity(Gravity.CENTER);
+        save.setPadding(dp(18), dp(10), dp(18), dp(10));
+        save.setBackground(round(ACCENT, 10));
+        buttons.addView(cancel);
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(-2, -2);
+        saveParams.leftMargin = dp(8);
+        buttons.addView(save, saveParams);
+        LinearLayout.LayoutParams buttonsParams = new LinearLayout.LayoutParams(-1, -2);
+        buttonsParams.topMargin = dp(10);
+        panel.addView(buttons, buttonsParams);
+        AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        save.setOnClickListener(v -> {
+            int cols = columns.getValue();
+            int rowCount = rows.getValue();
+            java.util.List<String> order = orderedHomePackages();
+            android.content.SharedPreferences.Editor edit = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+                .putInt("grid_columns", cols).putInt("grid_rows", rowCount);
+            int capacity = cols * rowCount;
+            for (int i = 0; i < order.size(); i++) {
+                String packageName = order.get(i);
+                edit.putInt("home_page_" + packageName, i / capacity)
+                    .putInt("home_slot_" + packageName, i % capacity);
+            }
+            int pages = Math.max(1, (order.size() + capacity - 1) / capacity);
+            edit.putInt("home_page_count", Math.min(WorkspaceLayout.MAX_PAGES, pages))
+                .putInt("home_current_page", 0);
+            if (!edit.commit()) {
+                showMessage(isIndonesian() ? "Ukuran grid gagal disimpan." : "Grid size could not be saved.");
+                return;
+            }
+            dialog.dismiss();
+            settingsScrollY = settingsScrollView == null ? 0 : settingsScrollView.getScrollY();
+            showSettings();
+        });
+        dialog.setOnShowListener(d -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(360)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+        });
+        dialog.show();
+        enableOutsideTapDismiss(dialog);
+        animateDialogEntrance(dialog);
+    }
+
     private void showSettings() {
         if (wallpaperManagerProtectionRelease != null)
             gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
@@ -8610,6 +8692,9 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams appearanceParams = new LinearLayout.LayoutParams(-1, -2);
         appearanceParams.bottomMargin = dp(8);
         content.addView(appearanceMode, appearanceParams);
+        addSettingsRow(content, "▦", isIndonesian() ? "Grid Layar Home" : "Home Screen Grid",
+            workspaceGridColumns() + " × " + workspaceGridRows(), surface, ink, muted,
+            () -> showWorkspaceGridSettings());
         addSettingsRow(content, "▧", isIndonesian() ? "Pengelola Wallpaper" : "Wallpaper Manager",
             "", surface, ink, muted, () -> showWallpaperSettings());
         addSettingsRow(content, "✦", "Icon Manager", "",
