@@ -1615,8 +1615,9 @@ public class MainActivity extends Activity {
         clockPanel.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
         clock.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
         date.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
-        widgetContainer = new LinearLayout(this);
-        widgetContainer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout simpleWidgetContainer = new LinearLayout(this);
+        simpleWidgetContainer.setOrientation(LinearLayout.VERTICAL);
+        widgetContainer = simpleWidgetContainer;
         ScrollView simpleWidgetScroll = new ScrollView(this);
         simpleWidgetScroll.setFillViewport(false);
         simpleWidgetScroll.setVerticalScrollBarEnabled(false);
@@ -3001,11 +3002,6 @@ public class MainActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         frame.addView(widget, widgetParams);
         frame.setBackground(round(Color.TRANSPARENT, 12));
-        int wp = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getInt("width_" + id, 75);
-        int hp = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getInt("height_" + id, 60);
-        int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
-        int width = Math.max(dp(140), Math.min(available, available * (35 + wp * 65 / 100) / 100));
-        int height = dp(100 + hp * 3);
         frame.setClipChildren(false);
         frame.setClipToPadding(false);
         frame.setOnLongClickListener(v -> startWidgetDrag(frame, id));
