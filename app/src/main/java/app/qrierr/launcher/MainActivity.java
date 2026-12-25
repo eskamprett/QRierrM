@@ -1732,7 +1732,7 @@ public class MainActivity extends Activity {
                     longPress[0] = () -> {
                         if (!dragging[0] && view.isAttachedToWindow()) {
                             longPressed[0] = true;
-                            appOptions(app);
+                            appOptions(app, view);
                         }
                     };
                     gestureHandler.postDelayed(longPress[0],
@@ -2127,7 +2127,7 @@ public class MainActivity extends Activity {
                                 else if (which == 1) moveHomePackage(app.activityInfo.packageName, -1);
                                 else if (which == 2) moveHomePackage(app.activityInfo.packageName, 1);
                                 else if (which == 3) removePackageFromHome(app.activityInfo.packageName);
-                                else appOptions(app);
+                                else appOptions(app, cell);
                             }).show();
                         return true;
                     });
@@ -3606,7 +3606,7 @@ public class MainActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         int groupInk = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
-        TextView title = label(folder, 18, true, groupInk);
+        TextView title = label(folder, 18, true, ACCENT);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(42), 1f));
         TextView options = label("⋮", 24, true, ACCENT);
         options.setGravity(Gravity.CENTER);
@@ -3844,7 +3844,7 @@ public class MainActivity extends Activity {
                             parent.performLongClick();
                         }
                     } else {
-                        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) appOptions(app);
+                        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) appOptions(app, view);
                         else launch(app);
                     }
                 }
@@ -5946,7 +5946,7 @@ public class MainActivity extends Activity {
                 new AnimatedAlertDialogBuilder().setTitle(appLabel(app))
                     .setItems(new String[]{isIndonesian() ? "Hapus dari Dock" : "Remove from Dock",
                         isIndonesian() ? "Opsi aplikasi" : "App options"}, (dialog, which) -> {
-                        if (which == 0) removeFromDock(packageName); else appOptions(app);
+                        if (which == 0) removeFromDock(packageName); else appOptions(app, icon);
                     }).show();
                 return true;
             });
