@@ -4227,14 +4227,13 @@ public class MainActivity extends Activity {
             android.graphics.BitmapFactory.decodeStream(input, null, bounds);
         }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
-        int sample = 1;
-        while (bounds.outWidth / sample > 1200 || bounds.outHeight / sample > 1200) sample *= 2;
-        android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
-        options.inSampleSize = sample;
-        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
-            android.graphics.Bitmap bitmap = input == null ? null : android.graphics.BitmapFactory.decodeStream(input, null, options);
-            return bitmap == null ? null : new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
-        }
+        android.content.SharedPreferences wp = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
+        int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+        android.graphics.Bitmap bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight,
+            wp.getFloat("wallpaper_position_x", 0f), wp.getFloat("wallpaper_position_y", 0f),
+            wp.getFloat("wallpaper_zoom", 1f));
+        return bitmap == null ? null : new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
     }
 
     private Drawable decodeLockWallpaperPreview() throws Exception {
@@ -5083,7 +5082,9 @@ public class MainActivity extends Activity {
         wallpaperExecutor.execute(() -> {
             android.graphics.Bitmap bitmap = null;
             try {
-                int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels * 2);
+                // Android system wallpaper is one device screen. QRierrM performs the
+                // two-page panorama itself with the original Landscape bitmap.
+                int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
                 int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
                 bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY, zoom);
                 if (bitmap == null) throw new java.io.IOException("Panoramic system wallpaper could not be decoded.");
