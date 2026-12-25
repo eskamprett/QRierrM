@@ -3581,35 +3581,138 @@ public class MainActivity extends Activity {
         String[] choices = new String[names.size() + 1];
         choices[0] = isIndonesian() ? "＋ Buat Group baru" : "＋ Create new Group";
         for (int i = 0; i < names.size(); i++) choices[i + 1] = names.get(i);
-        showLauncherChoicePanel(isIndonesian() ? "Tambahkan ke Group" : "Add to Group",
-            choices, -1, which -> {
-                if (which == 0) createFolderFor(app);
-                else if (assignPackagesToFolder(names.get(which - 1), app.activityInfo.packageName))
+        showAddToFolderPanel(app, names, anchor);
+    }
+
+    private void showAddToFolderPanel(ResolveInfo app, java.util.List<String> names, View anchor) {
+        int background = prefs.uiBackgroundColor();
+        int alpha = uiBackgroundAlpha();
+        int surface = Color.argb(alpha, Color.red(background), Color.green(background), Color.blue(background));
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36, 32, 28);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(14), dp(16), dp(14));
+        GradientDrawable panelBackground = round(surface, 18);
+        panelBackground.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(panelBackground);
+        TextView title = label(isIndonesian() ? "Tambahkan ke Group" : "Add to Group", 17, true, ACCENT);
+        title.setPadding(dp(4), 0, dp(4), dp(10));
+        panel.addView(title);
+        AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
+        LinearLayout create = new LinearLayout(this);
+        create.setGravity(Gravity.CENTER_VERTICAL);
+        create.setPadding(dp(10), dp(8), dp(10), dp(8));
+        create.setBackground(round(Color.argb(alpha, Color.red(background), Color.green(background), Color.blue(background)), 12));
+        TextView plus = label("＋", 25, true, ACCENT);
+        plus.setGravity(Gravity.CENTER);
+        create.addView(plus, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        TextView createName = label(isIndonesian() ? "Buat Group Baru" : "Create New Group", 14, true, ink);
+        LinearLayout.LayoutParams createNameParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        createNameParams.leftMargin = dp(10);
+        create.addView(createName, createNameParams);
+        panel.addView(create);
+        create.setOnClickListener(v -> { dialog.dismiss(); createFolderFor(app); });
+        for (String folder : names) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(10), dp(7), dp(10), dp(7));
+            row.setBackground(round(Color.argb(alpha, Color.red(background), Color.green(background), Color.blue(background)), 12));
+            FrameLayout icon = createFolderIconPreview(folder, 38);
+            row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
+            TextView name = label(folder, 14, true, ink);
+            LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
+            nameParams.leftMargin = dp(12);
+            row.addView(name, nameParams);
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+            rowParams.topMargin = dp(6);
+            panel.addView(row, rowParams);
+            row.setOnClickListener(v -> {
+                dialog.dismiss();
+                if (assignPackagesToFolder(folder, app.activityInfo.packageName))
                     refreshVisibleAppsWithoutFlicker();
-            }, anchor);
+            });
+        }
+        dialog.setOnShowListener(d -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(380)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+                dialog.getWindow().setGravity(Gravity.CENTER);
+            }
+        });
+        dialog.show();
+        enableOutsideTapDismiss(dialog);
+        animateDialogEntrance(dialog);
+        if (anchor != null) positionDialogBesideAnchor(dialog, anchor);
     }
 
     private void createFolderFor(ResolveInfo app) {
+        int background = prefs.uiBackgroundColor();
+        int alpha = uiBackgroundAlpha();
+        int surface = Color.argb(alpha, Color.red(background), Color.green(background), Color.blue(background));
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36, 32, 28);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(16), dp(18), dp(14));
+        GradientDrawable panelBackground = round(surface, 18);
+        panelBackground.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(panelBackground);
+        TextView heading = label(isIndonesian() ? "Group Baru" : "New Group", 18, true, ACCENT);
+        heading.setPadding(0, 0, 0, dp(10));
+        panel.addView(heading);
         EditText input = new EditText(this);
         input.setSingleLine(true);
-        input.setHint(isIndonesian() ? "Nama Group" : "Group name");
-        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Group baru" : "New Group").setView(input)
-            .setPositiveButton(isIndonesian() ? "Buat" : "Create", (d, w) -> {
-                String name = input.getText().toString().trim();
-                if (name.isEmpty()) { showMessage(isIndonesian() ? "Nama Group tidak boleh kosong." : "Group name cannot be empty."); return; }
-                if (name.length() > 32 || name.contains("/") || name.contains("\\")) {
-                    showMessage(isIndonesian() ? "Nama Group harus 1–32 karakter dan tidak boleh memakai garis miring." : "Group names must be 1–32 characters and cannot contain slashes.");
+        input.setTextColor(ink);
+        input.setHintTextColor(prefs.isDark() ? Color.LTGRAY : Color.GRAY);
+        input.setHint(isIndonesian() ? "Nama Group" : "Group Name");
+        input.setPadding(dp(12), dp(10), dp(12), dp(10));
+        input.setBackground(round(prefs.isDark() ? Color.rgb(48, 42, 36) : Color.WHITE, 12));
+        panel.addView(input, new LinearLayout.LayoutParams(-1, dp(48)));
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        TextView cancel = label(isIndonesian() ? "Batal" : "Cancel", 13, true, ink);
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setPadding(dp(16), dp(10), dp(16), dp(10));
+        TextView create = label(isIndonesian() ? "Buat" : "Create", 13, true, Color.WHITE);
+        create.setGravity(Gravity.CENTER);
+        create.setPadding(dp(18), dp(10), dp(18), dp(10));
+        create.setBackground(round(ACCENT, 10));
+        LinearLayout.LayoutParams createParams = new LinearLayout.LayoutParams(-2, -2);
+        createParams.leftMargin = dp(8);
+        buttons.addView(cancel);
+        buttons.addView(create, createParams);
+        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-1, -2);
+        buttonParams.topMargin = dp(12);
+        panel.addView(buttons, buttonParams);
+        AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        create.setOnClickListener(v -> {
+            String name = input.getText().toString().trim();
+            if (name.isEmpty()) { showMessage(isIndonesian() ? "Nama Group tidak boleh kosong." : "Group name cannot be empty."); return; }
+            if (name.length() > 32 || name.contains("/") || name.contains("\\")) {
+                showMessage(isIndonesian() ? "Nama Group harus 1–32 karakter dan tidak boleh memakai garis miring." : "Group names must be 1–32 characters and cannot contain slashes.");
+                return;
+            }
+            for (String existing : prefs.folderNames()) {
+                if (existing.equalsIgnoreCase(name)) {
+                    showMessage(isIndonesian() ? "Nama Group tersebut sudah digunakan." : "A Group with that name already exists.");
                     return;
                 }
-                for (String existing : prefs.folderNames()) {
-                    if (existing.equalsIgnoreCase(name)) {
-                        showMessage(isIndonesian() ? "Nama Group tersebut sudah digunakan." : "A Group with that name already exists.");
-                        return;
-                    }
-                }
-                if (!assignPackagesToFolder(name, app.activityInfo.packageName)) return;
-                refreshVisibleAppsWithoutFlicker();
-            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+            }
+            dialog.dismiss();
+            if (!assignPackagesToFolder(name, app.activityInfo.packageName)) return;
+            refreshVisibleAppsWithoutFlicker();
+        });
+        dialog.setOnShowListener(d -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(380)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+        });
+        dialog.show();
+        enableOutsideTapDismiss(dialog);
+        animateDialogEntrance(dialog);
     }
 
     private void openFolder(String folder) { openFolder(folder, null); }
