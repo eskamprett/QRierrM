@@ -1178,6 +1178,12 @@ public class MainActivity extends Activity {
             simplePageTransitionAnimator = null;
         }
         pager.animate().cancel();
+        pager.setAlpha(1f);
+        pager.setScaleX(1f);
+        pager.setScaleY(1f);
+        pager.setTranslationX(0f);
+        pager.setTranslationY(0f);
+        pager.setLayerType(View.LAYER_TYPE_NONE, null);
         int start = pager.getScrollX();
         if (start == target) {
             pager.scrollTo(target, 0);
@@ -1191,6 +1197,7 @@ public class MainActivity extends Activity {
             pager.setScaleY(1f);
             pager.setTranslationX(0f);
             pager.setTranslationY(0f);
+            pager.setLayerType(View.LAYER_TYPE_NONE, null);
             pager.scrollTo(target, 0);
             updateLandscapeWallpaperPan(target, Math.max(1, pager.getWidth()));
             return;
@@ -3970,7 +3977,7 @@ public class MainActivity extends Activity {
             }
         }
 
-        TextView dimLabel = label((isIndonesian() ? "Dim wallpaper: " : "Dim wallpaper: ") + prefs.wallpaperDimOpacity() + "%", 14, true, ink);
+        TextView dimLabel = label(titleCaseMenuLabel("Dim Wallpaper: ") + prefs.wallpaperDimOpacity() + "%", 14, true, ink);
         dimLabel.setPadding(dp(4), dp(12), dp(4), 0);
         wallpaperContent.addView(dimLabel);
         SeekBar dim = new SeekBar(this);
@@ -3979,7 +3986,7 @@ public class MainActivity extends Activity {
         dim.setProgress(prefs.wallpaperDimOpacity());
         dim.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
-                dimLabel.setText("Dim wallpaper: " + value + "%");
+                dimLabel.setText(titleCaseMenuLabel("Dim Wallpaper: ") + value + "%");
                 int solid = prefs.wallpaperSolidColor();
                 try {
                     if (solid != Color.TRANSPARENT) {
@@ -4082,7 +4089,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView wallpaperAction(String text, int ink) {
-        TextView action = label(text, 13, true, ink);
+        TextView action = label(titleCaseMenuLabel(text), 13, true, ink);
         action.setGravity(Gravity.CENTER);
         action.setPadding(dp(8), dp(8), dp(8), dp(8));
         GradientDrawable bg = round(prefs.isDark() ? Color.rgb(40,35,31) : Color.WHITE, 13);
@@ -7743,7 +7750,6 @@ public class MainActivity extends Activity {
                 showLauncherChoicePanel(isIndonesian() ? "Animasi Popup UI" : "UI Popup Animation",
                     labels, Math.max(0, selected), which -> {
                         prefs.setPopupAnimation(values[which]);
-                        showSettings();
                     });
             });
         customBorderStatusView = addSettingsRow(content, "▧", isIndonesian() ? "Border Kustom" : "Custom Border",
