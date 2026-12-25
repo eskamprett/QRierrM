@@ -2223,7 +2223,7 @@ public class MainActivity extends Activity {
                 if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                         && event.getClipData().getItemCount() > 0) {
                     CharSequence value = event.getClipData().getItemAt(0).getText();
-                    if (value != null) moveHomePackageToSlot(value.toString(), targetPage, 19);
+                    if (value != null) moveHomePackageToSlot(value.toString(), targetPage, workspaceGridCapacity() - 1);
                     return true;
                 }
                 return true;
@@ -3331,7 +3331,7 @@ public class MainActivity extends Activity {
             int columns = workspaceGridColumns();
             int rows = workspaceGridRows();
             int cellWidth = Math.max(1, pageWidth / columns);
-            int cellHeight = Math.max(dp(52),
+            int cellHeightDp = Math.max(52,
                 (int)(getResources().getDisplayMetrics().heightPixels
                     / getResources().getDisplayMetrics().density - 320) / rows);
             int maxX = Math.max(0, widgetContainer.getWidth() - frame.getWidth());
@@ -3341,7 +3341,7 @@ public class MainActivity extends Activity {
             int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, left / pageWidth));
             int localX = left - page * pageWidth;
             int column = Math.max(0, Math.min(columns - 1, localX / cellWidth));
-            int row = Math.max(0, Math.min(rows - 1, top / dp(cellHeight)));
+            int row = Math.max(0, Math.min(rows - 1, top / dp(cellHeightDp)));
             android.content.SharedPreferences store = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
             if (!store.edit().putInt("page_" + id, page).putInt("column_" + id, column)
                     .putInt("row_" + id, row).commit()) {
@@ -3350,7 +3350,7 @@ public class MainActivity extends Activity {
             }
             FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) frame.getLayoutParams();
             params.leftMargin = page * pageWidth + column * cellWidth;
-            params.topMargin = row * dp(cellHeight);
+            params.topMargin = row * dp(cellHeightDp);
             frame.setLayoutParams(params);
             return true;
         }
