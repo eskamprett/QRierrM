@@ -1464,7 +1464,10 @@ public class MainActivity extends Activity {
         clockPanel.setOrientation(LinearLayout.VERTICAL);
         clockPanel.setGravity(Gravity.CENTER);
         android.widget.TextClock clock = new android.widget.TextClock(this);
-        clock.setFormat12Hour("h:mm a");
+        android.text.SpannableString clock12 = new android.text.SpannableString("h:mm a");
+        clock12.setSpan(new android.text.style.RelativeSizeSpan(0.55f), 5, 6,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        clock.setFormat12Hour(clock12);
         clock.setFormat24Hour("HH:mm");
         clock.setTextSize(64);
         clock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
@@ -3694,12 +3697,7 @@ public class MainActivity extends Activity {
         FrameLayout borderFrame = new FrameLayout(this);
         ImageView borderIcon = new ImageView(this);
         if (sample != null) configureAppIcon(borderIcon, sample, Math.min(56, prefs.iconSizeDp()));
-        borderFrame.addView(borderIcon, new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER));
-        GradientDrawable borderOutline = round(Color.TRANSPARENT, 14);
-        borderOutline.setStroke(dp(prefs.iconBorderEnabled() ? prefs.iconBorderThicknessDp() : 1), ACCENT);
-        View borderOverlay = new View(this);
-        borderOverlay.setBackground(borderOutline);
-        borderFrame.addView(borderOverlay, new FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER));
+        borderFrame.addView(borderIcon, new FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER));
         borderColumn.addView(borderFrame, new LinearLayout.LayoutParams(dp(76), dp(76)));
         TextView borderCaption = label(isIndonesian() ? "Border Ikon" : "Icon Border", 11, true, ink);
         borderCaption.setGravity(Gravity.CENTER);
@@ -3948,6 +3946,10 @@ public class MainActivity extends Activity {
                 } else {
                     clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_SYSTEM);
                 }
+                showingSettings = true;
+                showingAppManager = false;
+                settingsSubpage = "wallpaper";
+                showWallpaperSettings();
             });
 
             }
@@ -4739,7 +4741,10 @@ public class MainActivity extends Activity {
         float savedOffsetY = wallpaperPrefs.getFloat(offsetYKey, 0f);
         // Home, Lock Screen and Landscape all use the same one-device-screen editing frame.
         // Landscape movement across the second Home page is handled by the wallpaper drawable.
+        float savedZoom = wallpaperPrefs.getFloat(landscape ? "landscape_wallpaper_zoom"
+            : lockScreen ? "lock_wallpaper_zoom" : "wallpaper_zoom", 1f);
         WallpaperPositionPreview preview = new WallpaperPositionPreview(this, image, savedOffsetX, savedOffsetY, 1f);
+        preview.setZoomFactor(savedZoom);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(12), dp(16), dp(8));
@@ -4824,7 +4829,7 @@ public class MainActivity extends Activity {
                 cachedWallpaperBitmap = null;
             }
             dialog.dismiss();
-            boolean returnToWallpaperManager = wallpaperPickerFromSettings;
+            boolean returnToWallpaperManager = wallpaperPickerFromSettings || "wallpaper".equals(settingsSubpage);
             wallpaperPickerFromSettings = false;
             if (returnToWallpaperManager) {
                 showingSettings = true;
@@ -4935,7 +4940,10 @@ public class MainActivity extends Activity {
                 });
         }
         void zoomBy(float factor) {
-            zoom = Math.max(1f, Math.min(4f, zoom * factor));
+            setZoomFactor(zoom * factor);
+        }
+        void setZoomFactor(float value) {
+            zoom = Math.max(1f, Math.min(4f, value));
             invalidate();
         }
         float positionOffsetX() { return offsetX; }
@@ -5220,6 +5228,7 @@ public class MainActivity extends Activity {
                 .remove("lock_wallpaper_zoom")
                 .apply();
             clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_LOCK);
+            if (showingSettings && "wallpaper".equals(settingsSubpage)) showWallpaperSettings();
             return;
         }
         String landscapeUri = prefs.landscapeWallpaperUri();
@@ -5244,6 +5253,7 @@ public class MainActivity extends Activity {
         cachedWallpaperBitmapUri = null;
         cachedWallpaperBitmap = null;
         if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
+        if (showingSettings && "wallpaper".equals(settingsSubpage)) showWallpaperSettings();
     }
 
     private android.graphics.Bitmap decodeWallpaperCrop(android.net.Uri uri, int targetWidth,
@@ -5261,22 +5271,29 @@ public class MainActivity extends Activity {
             int sourceWidth = decoder.getWidth();
             int sourceHeight = decoder.getHeight();
             if (sourceWidth <= 0 || sourceHeight <= 0) throw new java.io.IOException("Invalid wallpaper dimensions.");
+            // Zoom must crop the same screen aspect ratio at a smaller source rectangle.
+            // Dividing only one crop dimension changes the aspect ratio and makes Android
+            // re-fit/crop the result a second time, which discarded the editor's zoom.
             float targetAspect = targetWidth / (float)targetHeight;
-            float cropAspect = targetAspect / Math.max(1f, Math.min(4f, zoom));
-            int left = 0, top = 0, right = sourceWidth, bottom = sourceHeight;
+            float zoomFactor = Math.max(1f, Math.min(4f, zoom));
             float sourceAspect = sourceWidth / (float)sourceHeight;
-            if (sourceAspect > cropAspect) {
-                int cropWidth = Math.max(1, Math.min(sourceWidth, Math.round(sourceHeight * cropAspect)));
-                int overflow = sourceWidth - cropWidth;
-                left = Math.max(0, Math.min(overflow, Math.round(overflow / 2f + offsetX * overflow / 2f)));
-                right = left + cropWidth;
-            } else if (sourceAspect < cropAspect) {
-                int cropHeight = Math.max(1, Math.min(sourceHeight, Math.round(sourceWidth / cropAspect)));
-                int overflow = sourceHeight - cropHeight;
-                top = Math.max(0, Math.min(overflow, Math.round(overflow / 2f + offsetY * overflow / 2f)));
-                bottom = top + cropHeight;
+            int cropWidth;
+            int cropHeight;
+            if (sourceAspect > targetAspect) {
+                cropHeight = Math.max(1, Math.round(sourceHeight / zoomFactor));
+                cropWidth = Math.max(1, Math.min(sourceWidth, Math.round(cropHeight * targetAspect)));
+            } else {
+                cropWidth = Math.max(1, Math.round(sourceWidth / zoomFactor));
+                cropHeight = Math.max(1, Math.min(sourceHeight, Math.round(cropWidth / targetAspect)));
             }
-            android.graphics.Rect crop = new android.graphics.Rect(left, top, right, bottom);
+            int overflowX = Math.max(0, sourceWidth - cropWidth);
+            int overflowY = Math.max(0, sourceHeight - cropHeight);
+            int left = Math.max(0, Math.min(overflowX,
+                Math.round(overflowX * (0.5f + 0.5f * Math.max(-1f, Math.min(1f, offsetX))))));
+            int top = Math.max(0, Math.min(overflowY,
+                Math.round(overflowY * (0.5f + 0.5f * Math.max(-1f, Math.min(1f, offsetY))))));
+            android.graphics.Rect crop = new android.graphics.Rect(left, top,
+                left + cropWidth, top + cropHeight);
             int sample = 1;
             while (crop.width() / (sample * 2) >= targetWidth
                     && crop.height() / (sample * 2) >= targetHeight
@@ -5285,7 +5302,19 @@ public class MainActivity extends Activity {
             options.inSampleSize = sample;
             options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
             options.inDither = true;
-            return decoder.decodeRegion(crop, options);
+            android.graphics.Bitmap decoded = decoder.decodeRegion(crop, options);
+            if (decoded == null) return null;
+            // Deliver a bitmap with the exact requested system-wallpaper aspect ratio.
+            // This prevents WallpaperManager from applying a second center crop.
+            if (decoded.getWidth() == targetWidth && decoded.getHeight() == targetHeight) return decoded;
+            android.graphics.Bitmap fitted = android.graphics.Bitmap.createBitmap(
+                targetWidth, targetHeight, android.graphics.Bitmap.Config.ARGB_8888);
+            Canvas fittedCanvas = new Canvas(fitted);
+            Paint fittedPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            fittedCanvas.drawBitmap(decoded, null,
+                new RectF(0f, 0f, targetWidth, targetHeight), fittedPaint);
+            decoded.recycle();
+            return fitted;
         } catch (IllegalArgumentException unsupportedRegion) {
             throw new java.io.IOException("This image format cannot be cropped safely.", unsupportedRegion);
         } finally {
@@ -9617,7 +9646,14 @@ public class MainActivity extends Activity {
             image.setBackground(new android.graphics.drawable.InsetDrawable(border, dp(1)));
             image.setPadding(dp(4), dp(4), dp(4), dp(4));
         }
-        image.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
+        // Preserve the parent's LayoutParams subtype (FrameLayout, GridView, etc.).
+        // Replacing it with LinearLayout.LayoutParams crashes preview cells when Icon Shape changes.
+        ViewGroup.LayoutParams currentParams = image.getLayoutParams();
+        if (currentParams != null) {
+            currentParams.width = dp(sizeDp);
+            currentParams.height = dp(sizeDp);
+            image.setLayoutParams(currentParams);
+        }
     }
 
     private String modeName() {
