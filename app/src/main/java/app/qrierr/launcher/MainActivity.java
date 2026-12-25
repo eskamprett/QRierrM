@@ -3531,15 +3531,16 @@ public class MainActivity extends Activity {
 
     private void attachSettingsPage(int pageColor) {
         FrameLayout settingsHost = screenRoot;
-        if (settingsHost == null || settingsHost.getParent() == null) {
+        if (settingsHost == null || settingsHost.getParent() == null)
             settingsHost = new FrameLayout(this);
-        } else {
-            settingsHost.removeAllViews();
-        }
+        ArrayList<View> previousChildren = new ArrayList<>();
+        for (int i = 0; i < settingsHost.getChildCount(); i++)
+            previousChildren.add(settingsHost.getChildAt(i));
         screenRoot = settingsHost;
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         if (screenRoot.getParent() == null) setContentView(screenRoot);
         if (showingSettings || showingAppManager) addSettingsHomeButton();
+        for (View previous : previousChildren) screenRoot.removeView(previous);
         screenRoot.setBackgroundColor(pageColor);
         getWindow().setBackgroundDrawable(new ColorDrawable(pageColor));
         screenRoot.setAlpha(1f);
@@ -7540,15 +7541,16 @@ public class MainActivity extends Activity {
         showingSettings = true;
         showingAppManager = false;
         FrameLayout settingsHost = screenRoot;
-        if (settingsHost == null || settingsHost.getParent() == null) {
+        if (settingsHost == null || settingsHost.getParent() == null)
             settingsHost = new FrameLayout(this);
-        } else {
-            settingsHost.removeAllViews();
-        }
+        ArrayList<View> previousChildren = new ArrayList<>();
+        for (int i = 0; i < settingsHost.getChildCount(); i++)
+            previousChildren.add(settingsHost.getChildAt(i));
         screenRoot = settingsHost;
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         if (screenRoot.getParent() == null) setContentView(screenRoot);
         if (showingSettings || showingAppManager) addSettingsHomeButton();
+        for (View previous : previousChildren) screenRoot.removeView(previous);
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(1f);
