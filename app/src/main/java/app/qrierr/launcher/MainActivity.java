@@ -4132,12 +4132,14 @@ public class MainActivity extends Activity {
             int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels * 2);
             int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
             int sample = 1;
-            while (bounds.outWidth / (sample * 2) >= targetWidth
-                    && bounds.outHeight / (sample * 2) >= targetHeight
+            // Bound decoded memory by the virtual two-page viewport. The old AND
+            // condition left portrait panoramas at tens of megapixels and could OOM.
+            while ((bounds.outWidth / (sample * 2) > targetWidth
+                    || bounds.outHeight / (sample * 2) > targetHeight)
                     && sample <= (1 << 20)) sample *= 2;
             android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
             options.inSampleSize = sample;
-            options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+            options.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565;
             try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(saved))) {
                 return input == null ? null : android.graphics.BitmapFactory.decodeStream(input, null, options);
             }
