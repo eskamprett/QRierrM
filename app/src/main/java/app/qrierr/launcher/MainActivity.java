@@ -864,8 +864,18 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         int leftRootInset = "left".equals(dockPosition) ? sideDockWidthDp() + 8 : 18;
         int rightRootInset = "right".equals(dockPosition) ? sideDockWidthDp() + 8 : 18;
-        int bottomRootInset = 2;
-        root.setPadding(dp(leftRootInset), dp(48), dp(rightRootInset), dp(bottomRootInset));
+        int navigationInsetPx = 0;
+        if (Build.VERSION.SDK_INT >= 23) {
+            android.view.WindowInsets rootInsets = getWindow().getDecorView().getRootWindowInsets();
+            if (rootInsets != null) navigationInsetPx = rootInsets.getSystemWindowInsetBottom();
+        }
+        if (navigationInsetPx == 0) {
+            int navigationResource = getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+            if (navigationResource > 0)
+                navigationInsetPx = getResources().getDimensionPixelSize(navigationResource);
+        }
+        int bottomRootInsetPx = dp(2) + navigationInsetPx;
+        root.setPadding(dp(leftRootInset), dp(48), dp(rightRootInset), bottomRootInsetPx);
         root.setBackgroundColor(Color.TRANSPARENT);
         LinearLayout.LayoutParams mainParams = new LinearLayout.LayoutParams(-1, 0, 1f);
         homeShell.addView(root, mainParams);
