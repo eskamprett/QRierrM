@@ -2223,7 +2223,17 @@ public class MainActivity extends Activity {
             pages.addView(page, new LinearLayout.LayoutParams(pageWidth, -1));
         }
         requestLandscapeWallpaper(pages);
-        pager.addView(pages);
+        FrameLayout workspaceCanvas = new FrameLayout(this);
+        workspaceCanvas.setClipChildren(false);
+        workspaceCanvas.setClipToPadding(false);
+        workspaceCanvas.addView(pages, new FrameLayout.LayoutParams(pageWidth * pageCount, -1));
+        FrameLayout widgetLayer = new FrameLayout(this);
+        widgetLayer.setClipChildren(false);
+        widgetLayer.setClipToPadding(false);
+        widgetContainer = widgetLayer;
+        widgetLayer.setOnDragListener((target, event) -> handleWidgetCanvasDrag(target, event, pageWidth));
+        workspaceCanvas.addView(widgetLayer, new FrameLayout.LayoutParams(pageWidth * pageCount, -1));
+        pager.addView(workspaceCanvas, new HorizontalScrollView.LayoutParams(pageWidth * pageCount, -1));
         workspacePagerView = pager;
         pager.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
         int currentPage = Math.max(0, Math.min(pageCount - 1,
@@ -2507,16 +2517,6 @@ public class MainActivity extends Activity {
         addWidget.setBackground(round(pageColor == Color.rgb(247,244,240) ? Color.rgb(235,229,221) : Color.rgb(42,38,34), 12));
         addWidget.setOnClickListener(v -> pickAndroidWidget());
         root.addView(addWidget, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
-        widgetContainer = new LinearLayout(this);
-        widgetContainer.setOrientation(LinearLayout.VERTICAL);
-        ScrollView widgetScroll = new ScrollView(this);
-        widgetScroll.setFillViewport(false);
-        widgetScroll.addView(widgetContainer, new FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams widgetParams = new LinearLayout.LayoutParams(-1, dp(220));
-        widgetParams.topMargin = dp(8);
-        root.addView(widgetScroll, widgetParams);
-        restoreAndroidWidgets();
-
         // Complete and Extended modes keep the home surface separate from the app drawer.
         // The drawer is opened by an upward gesture on the available workspace surface.
         workspaceGestureArea = new FrameLayout(this);
@@ -2528,6 +2528,7 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams handleParams = new FrameLayout.LayoutParams(-1, dp(28), Gravity.BOTTOM);
         workspaceGestureArea.addView(drawerHandle, handleParams);
         renderWorkspacePages(workspaceGestureArea, textColor);
+        restoreAndroidWidgets();
         workspaceGestureArea.setOnDragListener((view, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null) {
                 String packageName = event.getClipData().getItemAt(0).getText().toString();
@@ -2978,9 +2979,7 @@ public class MainActivity extends Activity {
                 showMessage("Could not save widget placement. The widget was not added.");
                 return;
             }
-            widgetContainer.addView(createWidgetFrame(view, id), new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
-            if (widgetContainer.getParent() instanceof ScrollView)
-                ((ScrollView) widgetContainer.getParent()).setVisibility(View.VISIBLE);
+            addWidgetFrameToContainer(createWidgetFrame(view, id), id);
         } catch (Exception error) {
             try { widgetHost.deleteAppWidgetId(id); } catch (Exception ignored) {}
             android.util.Log.e("QRierrM", "Could not add Android widget " + id, error);
@@ -3000,20 +2999,17 @@ public class MainActivity extends Activity {
         int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
         int width = Math.max(dp(140), Math.min(available, available * (35 + wp * 65 / 100) / 100));
         int height = dp(100 + hp * 3);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, height);
-        params.gravity = Gravity.CENTER_HORIZONTAL;
-        params.bottomMargin = dp(8);
-        frame.setLayoutParams(params);
         frame.setClipChildren(false);
         frame.setClipToPadding(false);
-        frame.setOnLongClickListener(v -> {
-            beginWidgetResize(frame, id);
-            return true;
-        });
-        widget.setOnLongClickListener(v -> {
-            beginWidgetResize(frame, id);
-            return true;
-        });
+        frame.setOnLongClickListener(v -> startWidgetDrag(frame, id));
+        widget.setOnLongClickListener(v -> startWidgetDrag(frame, id));
+        TextView resizeHandle = label("↘", 18, true, Color.WHITE);
+        resizeHandle.setGravity(Gravity.CENTER);
+        resizeHandle.setBackground(round(ACCENT, 8));
+        FrameLayout.LayoutParams handleParams = new FrameLayout.LayoutParams(dp(30), dp(30),
+            Gravity.RIGHT | Gravity.BOTTOM);
+        frame.addView(resizeHandle, handleParams);
+        resizeHandle.setOnClickListener(v -> beginWidgetResize(frame, id));
         return frame;
     }
 
@@ -3268,6 +3264,83 @@ public class MainActivity extends Activity {
         applyWidgetFrameSize(view, widthProgress, heightProgress);
     }
 
+    private void addWidgetFrameToContainer(FrameLayout frame, int id) {
+        if (widgetContainer == null || frame == null) return;
+        int wp = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getInt("width_" + id, 75);
+        int hp = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getInt("height_" + id, 60);
+        int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
+        int width = Math.max(dp(140), Math.min(available, available * (35 + wp * 65 / 100) / 100));
+        int height = dp(100 + hp * 3);
+        if (widgetContainer instanceof FrameLayout) {
+            int pageWidth = launcherPageWidthPx();
+            int columns = workspaceGridColumns();
+            int rows = workspaceGridRows();
+            android.content.SharedPreferences store = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+            int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, store.getInt("page_" + id, 0)));
+            int column = Math.max(0, Math.min(columns - 1, store.getInt("column_" + id, 0)));
+            int row = Math.max(0, Math.min(rows - 1, store.getInt("row_" + id, 0)));
+            int cellWidth = Math.max(dp(1), pageWidth / columns);
+            int cellHeight = Math.max(dp(1), Math.max(dp(52),
+                (int)(getResources().getDisplayMetrics().heightPixels
+                    / getResources().getDisplayMetrics().density - 320) / rows) * (int)getResources().getDisplayMetrics().density);
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height);
+            params.leftMargin = page * pageWidth + column * cellWidth;
+            params.topMargin = row * cellHeight;
+            widgetContainer.addView(frame, params);
+        } else if (widgetContainer instanceof LinearLayout) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, height);
+            params.gravity = Gravity.CENTER_HORIZONTAL;
+            params.bottomMargin = dp(8);
+            widgetContainer.addView(frame, params);
+        }
+    }
+
+    private boolean startWidgetDrag(FrameLayout frame, int id) {
+        android.content.ClipData data = android.content.ClipData.newPlainText("qrierr-widget", String.valueOf(id));
+        View.DragShadowBuilder shadow = new View.DragShadowBuilder(frame);
+        if (Build.VERSION.SDK_INT >= 24) return frame.startDragAndDrop(data, shadow, null, 0);
+        return frame.startDrag(data, shadow, null, 0);
+    }
+
+    private boolean handleWidgetCanvasDrag(View target, android.view.DragEvent event, int pageWidth) {
+        if (event.getAction() == android.view.DragEvent.ACTION_DROP
+                && event.getClipData() != null && event.getClipData().getItemCount() > 0
+                && "qrierr-widget".contentEquals(event.getClipDescription().getLabel())) {
+            int id;
+            try { id = Integer.parseInt(event.getClipData().getItemAt(0).getText().toString()); }
+            catch (Exception error) { return false; }
+            View frameView = widgetContainer == null ? null : widgetContainer.findViewWithTag("qrierr_widget_" + id);
+            if (!(frameView instanceof FrameLayout)) return false;
+            FrameLayout frame = (FrameLayout) frameView;
+            int columns = workspaceGridColumns();
+            int rows = workspaceGridRows();
+            int cellWidth = Math.max(1, pageWidth / columns);
+            int cellHeight = Math.max(dp(52),
+                (int)(getResources().getDisplayMetrics().heightPixels
+                    / getResources().getDisplayMetrics().density - 320) / rows);
+            int maxX = Math.max(0, widgetContainer.getWidth() - frame.getWidth());
+            int maxY = Math.max(0, widgetContainer.getHeight() - frame.getHeight());
+            int left = Math.max(0, Math.min(maxX, Math.round(event.getX() - frame.getWidth() / 2f)));
+            int top = Math.max(0, Math.min(maxY, Math.round(event.getY() - frame.getHeight() / 2f)));
+            int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, left / pageWidth));
+            int localX = left - page * pageWidth;
+            int column = Math.max(0, Math.min(columns - 1, localX / cellWidth));
+            int row = Math.max(0, Math.min(rows - 1, top / dp(cellHeight)));
+            android.content.SharedPreferences store = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+            if (!store.edit().putInt("page_" + id, page).putInt("column_" + id, column)
+                    .putInt("row_" + id, row).commit()) {
+                showMessage(isIndonesian() ? "Posisi widget gagal disimpan." : "Widget position could not be saved.");
+                return false;
+            }
+            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) frame.getLayoutParams();
+            params.leftMargin = page * pageWidth + column * cellWidth;
+            params.topMargin = row * dp(cellHeight);
+            frame.setLayoutParams(params);
+            return true;
+        }
+        return true;
+    }
+
     private void applyWidgetFrameSize(AppWidgetHostView view, int widthProgress, int heightProgress) {
         int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
         int width = Math.max(dp(140), Math.min(available, available * (35 + widthProgress * 65 / 100) / 100));
@@ -3318,9 +3391,7 @@ public class MainActivity extends Activity {
                 if (view == null) throw new IllegalStateException("Widget host returned no view.");
                 view.setAppWidget(id, info);
                 applyStoredWidgetSize(view, id);
-                widgetContainer.addView(createWidgetFrame(view, id), new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
-                if (widgetContainer.getParent() instanceof ScrollView)
-                    ((ScrollView) widgetContainer.getParent()).setVisibility(View.VISIBLE);
+                addWidgetFrameToContainer(createWidgetFrame(view, id), id);
             } catch (Exception error) {
                 // Retain valid IDs when host creation fails so a later activity start can retry.
                 android.util.Log.w("QRierrM", "Unable to restore widget " + value + "; it will be retried.", error);
@@ -6319,6 +6390,7 @@ public class MainActivity extends Activity {
                 workspaceGestureArea.addView(handle,
                     new FrameLayout.LayoutParams(-1, dp(28), Gravity.BOTTOM));
                 renderWorkspacePages(workspaceGestureArea, foreground);
+                restoreAndroidWidgets();
                 handle.setOnClickListener(v -> showAppDrawer(foreground));
             }
             if (appDockFrame != null && appDockFrame.getParent() instanceof ViewGroup)
