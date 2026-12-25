@@ -5089,46 +5089,32 @@ public class MainActivity extends Activity {
     }
 
     private void clearDeviceWallpaper(boolean lock) {
-        if (!lock) {
-            try {
-                if (prefs.landscapeWallpaperUri() != null) {
-                    android.content.SharedPreferences wp = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
-                    applySystemHomeWallpaper(android.net.Uri.parse(prefs.landscapeWallpaperUri()),
-                        wp.getFloat("landscape_wallpaper_position_x", 0f),
-                        wp.getFloat("landscape_wallpaper_position_y", 0f), true);
-                } else {
-                    android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
-                    if (Build.VERSION.SDK_INT >= 24) manager.clear(android.app.WallpaperManager.FLAG_SYSTEM);
-                    else manager.clear();
-                }
-            } catch (Exception error) {
-                android.util.Log.w("QRierrM", "Could not clear system Home wallpaper.", error);
-                return;
-            }
-            prefs.setWallpaperUri(null);
-            prefs.setWallpaperSolidColor(Color.TRANSPARENT);
-            prefs.setWallpaperDimOpacity(0);
-            getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
-                .remove("solid_wallpaper_color")
-                .remove("wallpaper_position_x")
-                .remove("wallpaper_position_y")
-                .apply();
-            cachedWallpaperBitmapUri = null;
-            cachedWallpaperBitmap = null;
-            if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
+        // Clear/apply system wallpaper off the UI thread. Keep Wallpaper Manager visible
+        // and do not show a transient confirmation dialog or navigate away from this page.
+        if (lock) {
+            clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_LOCK);
             return;
         }
-        try {
-            if (Build.VERSION.SDK_INT >= 24) {
-                android.app.WallpaperManager.getInstance(this)
-                    .clear(android.app.WallpaperManager.FLAG_LOCK);
-            } else {
-                android.app.WallpaperManager.getInstance(this).clear();
-            }
-            if (wallpaperLockPreview != null) bindWallpaperPreview(wallpaperLockPreview, true);
-        } catch (Exception error) {
-            android.util.Log.w("QRierrM", "Could not clear lock-screen wallpaper.", error);
+        String landscapeUri = prefs.landscapeWallpaperUri();
+        if (landscapeUri != null && !landscapeUri.isEmpty()) {
+            android.content.SharedPreferences wp = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+            applySystemHomeWallpaper(android.net.Uri.parse(landscapeUri),
+                wp.getFloat("landscape_wallpaper_position_x", 0f),
+                wp.getFloat("landscape_wallpaper_position_y", 0f), true);
+        } else {
+            clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_SYSTEM);
         }
+        prefs.setWallpaperUri(null);
+        prefs.setWallpaperSolidColor(Color.TRANSPARENT);
+        prefs.setWallpaperDimOpacity(0);
+        getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+            .remove("solid_wallpaper_color")
+            .remove("wallpaper_position_x")
+            .remove("wallpaper_position_y")
+            .apply();
+        cachedWallpaperBitmapUri = null;
+        cachedWallpaperBitmap = null;
+        if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
     }
 
     private android.graphics.Bitmap decodeWallpaperCrop(android.net.Uri uri, int targetWidth,
