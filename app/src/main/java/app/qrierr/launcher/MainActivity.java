@@ -662,47 +662,7 @@ public class MainActivity extends Activity {
         if (requestCode == PICK_BORDER_IMAGE_REQUEST) {
             preserveSettingsOnNextResume = false;
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                android.net.Uri uri = data.getData();
-                try {
-                    String mime = getContentResolver().getType(uri);
-                    if (mime != null && !"image/png".equalsIgnoreCase(mime))
-                        throw new java.io.IOException("Only PNG border images are supported.");
-                    android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
-                    bounds.inJustDecodeBounds = true;
-                    try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
-                        if (input == null) throw new java.io.IOException("Cannot read selected border.");
-                        android.graphics.BitmapFactory.decodeStream(input, null, bounds);
-                    }
-                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0
-                            || bounds.outWidth > 4096 || bounds.outHeight > 4096)
-                        throw new java.io.IOException("Invalid PNG border image dimensions.");
-                    File directory = new File(getFilesDir(), "theme-borders");
-                    if (!directory.exists() && !directory.mkdirs())
-                        throw new java.io.IOException("Cannot create custom border storage.");
-                    File target = new File(directory, "border-" + Long.toHexString(System.nanoTime()) + ".png");
-                    File temporary = new File(directory, target.getName() + ".tmp");
-                    try {
-                        try (java.io.InputStream input = getContentResolver().openInputStream(uri);
-                             java.io.OutputStream output = new java.io.FileOutputStream(temporary)) {
-                            if (input == null) throw new java.io.IOException("Cannot read selected border.");
-                            byte[] buffer = new byte[8192]; int count; long total = 0;
-                            while ((count = input.read(buffer)) != -1) {
-                                total += count;
-                                if (total > 5L * 1024L * 1024L)
-                                    throw new java.io.IOException("Custom border exceeds 5 MB.");
-                                output.write(buffer, 0, count);
-                            }
-                        }
-                        if (!temporary.renameTo(target))
-                            throw new java.io.IOException("Cannot save custom border.");
-                    } finally {
-                        if (temporary.exists()) temporary.delete();
-                    }
-                    if (!prefs.setIconBorderImageUri(android.net.Uri.fromFile(target).toString()))
-                        throw new java.io.IOException("Could not save border preference.");
-                    cachedBorderUri = null; cachedBorderBitmap = null;
-                    showIconSettings();
-                } catch (Exception e) { showMessage("Could not import PNG border: " + e.getMessage()); }
+                importCustomBorderImage(data.getData());
             }
             return;
         }
@@ -5668,12 +5628,87 @@ public class MainActivity extends Activity {
 
     private void openBorderImagePicker() {
         preserveSettingsOnNextResume = showingSettings || showingAppManager;
-        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.setType("image/png");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        startActivityForResult(Intent.createChooser(intent,
-            isIndonesian() ? "Pilih border dari Galeri" : "Choose border from Gallery"), PICK_BORDER_IMAGE_REQUEST);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try {
+            startActivityForResult(Intent.createChooser(intent,
+                isIndonesian() ? "Pilih border PNG dari Galeri" : "Choose PNG border from Gallery"), PICK_BORDER_IMAGE_REQUEST);
+        } catch (Exception error) {
+            preserveSettingsOnNextResume = false;
+            showMessage(isIndonesian() ? "Galeri tidak tersedia." : "No image picker is available.");
+        }
+    }
+
+    private void importCustomBorderImage(android.net.Uri uri) {
+        try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+        catch (Exception ignored) { }
+        try {
+            iconExecutor.execute(() -> {
+                File temporary = null;
+                File target = null;
+                String failure = null;
+                try {
+                    String mime = getContentResolver().getType(uri);
+                    if (mime != null && !"image/png".equalsIgnoreCase(mime))
+                        throw new java.io.IOException("Only PNG border images are supported.");
+                    android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                    bounds.inJustDecodeBounds = true;
+                    try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                        if (input == null) throw new java.io.IOException("Cannot read selected border.");
+                        android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+                    }
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0
+                            || bounds.outWidth > 4096 || bounds.outHeight > 4096)
+                        throw new java.io.IOException("Invalid PNG border dimensions (maximum 4096 × 4096).");
+                    File directory = new File(getFilesDir(), "theme-borders");
+                    if (!directory.exists() && !directory.mkdirs())
+                        throw new java.io.IOException("Cannot create custom border storage.");
+                    target = new File(directory, "border-" + Long.toHexString(System.nanoTime()) + ".png");
+                    temporary = new File(directory, target.getName() + ".tmp");
+                    try (java.io.InputStream input = getContentResolver().openInputStream(uri);
+                         java.io.OutputStream output = new java.io.FileOutputStream(temporary)) {
+                        if (input == null) throw new java.io.IOException("Cannot read selected border.");
+                        byte[] buffer = new byte[8192];
+                        int count;
+                        long total = 0;
+                        while ((count = input.read(buffer)) != -1) {
+                            total += count;
+                            if (total > 5L * 1024L * 1024L)
+                                throw new java.io.IOException("Custom border exceeds 5 MB.");
+                            output.write(buffer, 0, count);
+                        }
+                    }
+                    if (!temporary.renameTo(target))
+                        throw new java.io.IOException("Cannot save custom border.");
+                    if (!prefs.setIconBorderImageUri(android.net.Uri.fromFile(target).toString()))
+                        throw new java.io.IOException("Could not save border preference.");
+                } catch (Exception error) {
+                    failure = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+                    if (temporary != null && temporary.exists()) temporary.delete();
+                    if (target != null && target.exists()) target.delete();
+                    android.util.Log.e("QRierrM", "Custom border import failed.", error);
+                }
+                final String errorText = failure;
+                gestureHandler.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (errorText != null) {
+                        showMessage((isIndonesian() ? "Gagal mengimpor border PNG: " : "Could not import PNG border: ") + errorText);
+                        return;
+                    }
+                    cachedBorderUri = null;
+                    if (cachedBorderBitmap != null && !cachedBorderBitmap.isRecycled()) cachedBorderBitmap.recycle();
+                    cachedBorderBitmap = null;
+                    pendingBorderBitmapLoads.clear();
+                    showingSettings = true;
+                    showingAppManager = false;
+                    showSettings();
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException error) {
+            showMessage(isIndonesian() ? "Layanan impor border sedang sibuk." : "Border import is busy.");
+        }
     }
 
     private TextView createSettingsGearButton() {
