@@ -8478,14 +8478,29 @@ public class MainActivity extends Activity {
         animateDialogEntrance(dialog);
     }
 
+    private int colorAtUiBrightness(int color, int brightness) {
+        float factor = Math.max(0, Math.min(200, brightness)) / 100f;
+        return Color.rgb(
+            Math.min(255, Math.round(Color.red(color) * factor)),
+            Math.min(255, Math.round(Color.green(color) * factor)),
+            Math.min(255, Math.round(Color.blue(color) * factor)));
+    }
+
     private void chooseUiBackgroundColorFromSettings() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(12), dp(16), dp(10));
-        int initial = prefs.uiBackgroundColor();
+        int initial = prefs.uiBackgroundBaseColor();
+        final int[] selectedColor = {initial};
+        SeekBar brightness = new SeekBar(this);
+        tintSeekBar(brightness);
+        brightness.setMax(200);
+        brightness.setProgress(prefs.uiBackgroundBrightness());
+        TextView brightnessLabel = label((isIndonesian() ? "Kecerahan: " : "Brightness: ")
+            + brightness.getProgress() + "%", 12, true, foreground);
         TextView preview = label("UI", 20, true, Color.WHITE);
         preview.setGravity(Gravity.CENTER);
-        preview.setBackground(round(initial, 12));
+        preview.setBackground(round(colorAtUiBrightness(initial, brightness.getProgress()), 12));
         ColorWheelView wheel = new ColorWheelView(this);
         wheel.setColor(initial);
         EditText hex = new EditText(this);
@@ -8493,48 +8508,48 @@ public class MainActivity extends Activity {
         hex.setHint("#070707");
         hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
         TextView chip = label(" ", 10, true, Color.WHITE);
-        chip.setBackground(round(initial, 8));
+        chip.setBackground(round(colorAtUiBrightness(initial, brightness.getProgress()), 8));
         chip.setGravity(Gravity.CENTER);
+        Runnable refreshPreview = () -> {
+            int shown = colorAtUiBrightness(selectedColor[0], brightness.getProgress());
+            preview.setBackground(round(shown, 12));
+            chip.setBackground(round(shown, 8));
+        };
         wheel.setOnColorChanged(color -> {
-            preview.setBackground(round(color, 12));
+            selectedColor[0] = color;
             hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
-            chip.setBackground(round(color, 8));
+            refreshPreview.run();
+        });
+        brightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                brightnessLabel.setText((isIndonesian() ? "Kecerahan: " : "Brightness: ") + value + "%");
+                refreshPreview.run();
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
         });
         LinearLayout colors = new LinearLayout(this);
         colors.setOrientation(LinearLayout.HORIZONTAL);
         colors.addView(wheel, new LinearLayout.LayoutParams(0, dp(220), 1f));
         colors.addView(buildColorPaletteColumn(wheel, preview, hex, chip, initial),
             new LinearLayout.LayoutParams(dp(116), dp(220)));
-        SeekBar opacity = new SeekBar(this);
-        tintSeekBar(opacity);
-        opacity.setMax(100);
-        opacity.setProgress(prefs.uiBackgroundOpacity());
-        TextView opacityLabel = label((isIndonesian() ? "Transparansi: " : "Opacity: ")
-            + opacity.getProgress() + "%", 12, true, foreground);
-        opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
-                opacityLabel.setText((isIndonesian() ? "Transparansi: " : "Opacity: ") + value + "%");
-            }
-            public void onStartTrackingTouch(SeekBar bar) {}
-            public void onStopTrackingTouch(SeekBar bar) {}
-        });
         panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(54)));
         panel.addView(colors);
-        panel.addView(opacityLabel);
-        panel.addView(opacity);
+        panel.addView(brightnessLabel);
+        panel.addView(brightness);
         panel.addView(hex);
         bindHexToWheel(hex, wheel, preview, chip);
         AlertDialog dialog = new AnimatedAlertDialogBuilder()
-            .setTitle("UI Background Color")
+            .setTitle(isIndonesian() ? "Warna Background UI" : "UI Background Color")
             .setView(panel)
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
             .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
-                int color = Color.parseColor(hex.getText().toString().trim());
-                rememberRecentColor(color);
-                prefs.setUiBackgroundColor(color);
-                prefs.setUiBackgroundOpacity(opacity.getProgress());
+                selectedColor[0] = Color.parseColor(hex.getText().toString().trim());
+                rememberRecentColor(selectedColor[0]);
+                prefs.setUiBackgroundColor(selectedColor[0]);
+                prefs.setUiBackgroundBrightness(brightness.getProgress());
                 dialog.dismiss();
                 showSettings();
             } catch (Exception error) {
