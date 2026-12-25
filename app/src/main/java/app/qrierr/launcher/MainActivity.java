@@ -3509,9 +3509,12 @@ public class MainActivity extends Activity {
         getWindow().setBackgroundDrawable(new ColorDrawable(pageColor));
         screenRoot.setAlpha(1f);
         if (!previousChildren.isEmpty()) {
-            root.post(() -> root.animate().alpha(1f).setDuration(130L)
+            final View pageView = root;
+            pageView.post(() -> pageView.animate().alpha(1f).setDuration(130L)
                 .withEndAction(() -> {
-                    for (View previous : previousChildren) screenRoot.removeView(previous);
+                    for (View previous : previousChildren) {
+                        if (previous.getParent() == screenRoot) screenRoot.removeView(previous);
+                    }
                 }).start());
         }
     }
@@ -7946,9 +7949,12 @@ public class MainActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         scroll.post(() -> scroll.scrollTo(0, Math.max(0, restoreSettingsScrollY)));
         if (!previousChildren.isEmpty()) {
-            root.post(() -> root.animate().alpha(1f).setDuration(130L)
+            final View pageView = root;
+            pageView.post(() -> pageView.animate().alpha(1f).setDuration(130L)
                 .withEndAction(() -> {
-                    for (View previous : previousChildren) screenRoot.removeView(previous);
+                    for (View previous : previousChildren) {
+                        if (previous.getParent() == screenRoot) screenRoot.removeView(previous);
+                    }
                 }).start());
         }
     }
