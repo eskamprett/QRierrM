@@ -573,15 +573,13 @@ public class MainActivity extends Activity {
     }
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
-        if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN
-                && appOptionsDialog != null && appOptionsDialog.isShowing()
-                && appOptionsDialog.getWindow() != null) {
-            android.graphics.Rect dialogBounds = new android.graphics.Rect();
-            appOptionsDialog.getWindow().getDecorView().getGlobalVisibleRect(dialogBounds);
+        if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
             int touchX = Math.round(event.getRawX());
             int touchY = Math.round(event.getRawY());
-            if (!dialogBounds.contains(touchX, touchY)) {
-                appOptionsDialog.dismiss();
+            if (isTouchOutsideDialog(appOptionsDialog, touchX, touchY)
+                    || isTouchOutsideDialog(folderDialog, touchX, touchY)) {
+                if (appOptionsDialog != null && appOptionsDialog.isShowing()) appOptionsDialog.dismiss();
+                if (folderDialog != null && folderDialog.isShowing()) folderDialog.dismiss();
                 return true;
             }
         }
@@ -589,6 +587,13 @@ public class MainActivity extends Activity {
         // A delayed HOME intent from the picker/system wallpaper operation can arrive
         // after the first touch; releasing here would send the user back to Home again.
         return super.dispatchTouchEvent(event);
+    }
+
+    private boolean isTouchOutsideDialog(AlertDialog dialog, int x, int y) {
+        if (dialog == null || !dialog.isShowing() || dialog.getWindow() == null) return false;
+        android.graphics.Rect bounds = new android.graphics.Rect();
+        if (!dialog.getWindow().getDecorView().getGlobalVisibleRect(bounds)) return false;
+        return !bounds.contains(x, y);
     }
 
     @Override protected void onResume() {
@@ -3345,7 +3350,7 @@ public class MainActivity extends Activity {
             Collections.sort(dockNames, String.CASE_INSENSITIVE_ORDER);
             for (String folder : dockNames) {
                 if (!folders.contains(folder)) continue;
-                TextView item = label("▣\n" + folder, 11, true, foreground);
+                TextView item = label("▣", 22, true, ACCENT);
                 item.setGravity(Gravity.CENTER);
                 item.setBackground(round(prefs.isDark() ? Color.rgb(49,43,37) : Color.rgb(235,229,221), 12));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(76), dp(54));
@@ -3636,7 +3641,7 @@ public class MainActivity extends Activity {
                     cell.setPadding(dp(4), dp(7), dp(4), dp(7));
                     icon = new ImageView(MainActivity.this);
                     cell.addView(icon, new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)));
-                    name = label("", 12, false, Color.WHITE);
+                    name = label("", 12, false, groupInk);
                     name.setGravity(Gravity.CENTER);
                     name.setMaxLines(2);
                     LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(-1, -2);
@@ -3646,12 +3651,14 @@ public class MainActivity extends Activity {
                 }
                 bindAppIcon(icon, app, iconSize);
                 name.setText(appLabel(app));
-                cell.setBackground(round(Color.argb(105, 255, 255, 255), 13));
+                GradientDrawable groupCellBackground = (GradientDrawable) uiSurfaceDrawable(13);
+                groupCellBackground.setStroke(uiOutlineStroke(), ACCENT);
+                cell.setBackground(groupCellBackground);
                 cell.setOnClickListener(v -> {
                     if (folderDialog != null) folderDialog.dismiss();
                     launch(app);
                 });
-                cell.setOnLongClickListener(v -> { if (folderDialog != null) folderDialog.dismiss(); appOptions(app); return true; });
+                cell.setOnLongClickListener(v -> { if (folderDialog != null) folderDialog.dismiss(); appOptions(app, cell); return true; });
                 return cell;
             }
         });
@@ -3665,7 +3672,6 @@ public class MainActivity extends Activity {
         folderDialog.setCanceledOnTouchOutside(true);
         folderDialog.show();
         enableOutsideTapDismiss(folderDialog);
-        animateDialogEntrance(folderDialog);
         if (folderDialog.getWindow() != null) {
             folderDialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             folderDialog.getWindow().setLayout(
@@ -3768,7 +3774,7 @@ public class MainActivity extends Activity {
                     pending[0] = () -> {
                         if (!dragging[0]) {
                             longPressed[0] = true;
-                            appOptions(app);
+                            appOptions(app, view);
                         }
                     };
                     gestureHandler.postDelayed(pending[0], android.view.ViewConfiguration.getLongPressTimeout());
@@ -4920,7 +4926,10 @@ public class MainActivity extends Activity {
             if (border != null && !border.isRecycled()) {
                 RectF insetFrame = new RectF(frame);
                 insetFrame.inset(1f, 1f);
+                int borderSave = canvas.save();
+                canvas.clipPath(clip);
                 canvas.drawBitmap(border, null, insetFrame, borderPaint);
+                canvas.restoreToCount(borderSave);
             }
         }
 
@@ -5144,6 +5153,9 @@ public class MainActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(12), dp(16), dp(8));
+        GradientDrawable editorSurface = (GradientDrawable) uiSurfaceDrawable(18);
+        editorSurface.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(editorSurface);
         TextView hint = label(isIndonesian()
             ? (landscape ? "Geser gambar di dalam bingkai seukuran layar. Wallpaper akan bergerak saat berpindah halaman Home."
                 : "Geser gambar di dalam bingkai seukuran layar untuk mengatur posisinya.")
@@ -5152,7 +5164,9 @@ public class MainActivity extends Activity {
             prefs.isDark() ? Color.WHITE : Color.DKGRAY);
         hint.setPadding(0, 0, 0, dp(10));
         panel.addView(hint);
-        preview.setBackgroundColor(prefs.isDark() ? Color.rgb(39,35,31) : Color.rgb(235,229,221));
+        preview.setBackground(uiSurfaceDrawable(12));
+        if (preview.getBackground() instanceof GradientDrawable)
+            ((GradientDrawable) preview.getBackground()).setStroke(uiOutlineStroke(), ACCENT);
         int screenHeightDp = (int) (getResources().getDisplayMetrics().heightPixels
             / getResources().getDisplayMetrics().density);
         int previewHeight = Math.max(210, Math.min(300, screenHeightDp / 3));
@@ -5166,13 +5180,17 @@ public class MainActivity extends Activity {
         zoomControls.setPadding(dp(4), 0, 0, 0);
         TextView zoomIn = label("+", 25, true, ACCENT);
         zoomIn.setGravity(Gravity.CENTER);
-        zoomIn.setBackground(round(prefs.isDark() ? Color.rgb(48,42,36) : Color.WHITE, 12));
+        GradientDrawable zoomInSurface = (GradientDrawable) uiSurfaceDrawable(12);
+        zoomInSurface.setStroke(uiOutlineStroke(), ACCENT);
+        zoomIn.setBackground(zoomInSurface);
         zoomControls.addView(zoomIn, new LinearLayout.LayoutParams(dp(44), dp(52)));
         View zoomSpacer = new View(this);
         zoomControls.addView(zoomSpacer, new LinearLayout.LayoutParams(1, dp(12)));
         TextView zoomOut = label("−", 25, true, ACCENT);
         zoomOut.setGravity(Gravity.CENTER);
-        zoomOut.setBackground(round(prefs.isDark() ? Color.rgb(48,42,36) : Color.WHITE, 12));
+        GradientDrawable zoomOutSurface = (GradientDrawable) uiSurfaceDrawable(12);
+        zoomOutSurface.setStroke(uiOutlineStroke(), ACCENT);
+        zoomOut.setBackground(zoomOutSurface);
         zoomControls.addView(zoomOut, new LinearLayout.LayoutParams(dp(44), dp(52)));
         zoomIn.setOnClickListener(v -> preview.zoomBy(1.2f));
         zoomOut.setOnClickListener(v -> preview.zoomBy(1f / 1.2f));
@@ -5260,12 +5278,16 @@ public class MainActivity extends Activity {
         });
         dialog.show();
         dialog.setCanceledOnTouchOutside(true);
+        animateDialogEntrance(dialog);
         if (dialog.getWindow() != null) {
+            if (dialog.getButton(AlertDialog.BUTTON_POSITIVE) != null)
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENT);
+            if (dialog.getButton(AlertDialog.BUTTON_NEGATIVE) != null)
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ACCENT);
             // Keep the editor as a compact floating panel; the preview itself carries
             // the exact device-screen aspect ratio and never paints a black full-screen layer.
             int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440));
-            dialog.getWindow().setBackgroundDrawable(round(
-                prefs.isDark() ? Color.rgb(27,24,22) : Color.rgb(249,247,244), 20));
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             dialog.getWindow().setLayout(Math.max(dp(280), width), ViewGroup.LayoutParams.WRAP_CONTENT);
             dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
@@ -8379,14 +8401,9 @@ public class MainActivity extends Activity {
         appPreviewColumn.setGravity(Gravity.CENTER);
         FrameLayout appPreviewFrame = new FrameLayout(this);
         ImageView previewIcon = new ImageView(this);
-        int previewSize = Math.min(64, prefs.iconSizeDp());
-        if (previewApp != null) configureAppIcon(previewIcon, previewApp, previewSize);
-        appPreviewFrame.addView(previewIcon, new FrameLayout.LayoutParams(dp(previewSize), dp(previewSize), Gravity.CENTER));
-        GradientDrawable iconOutline = round(Color.TRANSPARENT, 13);
-        if (prefs.iconBorderEnabled()) iconOutline.setStroke(dp(2), ACCENT);
-        View iconOutlineView = new View(this);
-        iconOutlineView.setBackground(iconOutline);
-        appPreviewFrame.addView(iconOutlineView, new FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER));
+        final int[] previewSize = {Math.min(72, prefs.iconSizeDp())};
+        if (previewApp != null) configureAppIcon(previewIcon, previewApp, previewSize[0]);
+        appPreviewFrame.addView(previewIcon, new FrameLayout.LayoutParams(dp(previewSize[0]), dp(previewSize[0]), Gravity.CENTER));
         appPreviewColumn.addView(appPreviewFrame, new LinearLayout.LayoutParams(dp(82), dp(82)));
         TextView appPreviewLabel = label("Icon", 11, true, ink);
         appPreviewLabel.setGravity(Gravity.CENTER);
@@ -8416,6 +8433,8 @@ public class MainActivity extends Activity {
         iconSizeControl.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                 iconSizeLabel.setText((isIndonesian() ? "Ukuran ikon " : "Icon Size ") + (value + 24) + " dp");
+                previewSize[0] = Math.min(72, value + 24);
+                if (previewApp != null) configureAppIcon(previewIcon, previewApp, previewSize[0]);
             }
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
@@ -8429,7 +8448,7 @@ public class MainActivity extends Activity {
                 prefs.setIconShape((prefs.iconShape() + 1) % 3);
                 if (iconShapeSummary[0] != null)
                     iconShapeSummary[0].setText(new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()]);
-                if (previewApp != null) configureAppIcon(previewIcon, previewApp, previewSize);
+                if (previewApp != null) configureAppIcon(previewIcon, previewApp, previewSize[0]);
             });
         addSettingsSwitchRow(content, "◌", "Icon Border",
             prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
@@ -10173,11 +10192,39 @@ public class MainActivity extends Activity {
     }
 
     private void showMessage(String message) {
-        AlertDialog dialog = new AnimatedAlertDialogBuilder()
-            .setMessage(message).setPositiveButton("OK", null).create();
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(20), dp(16), dp(20), dp(14));
+        GradientDrawable surface = (GradientDrawable) uiSurfaceDrawable(18);
+        surface.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(surface);
+        String lowerMessage = message == null ? "" : message.toLowerCase(Locale.ROOT);
+        boolean verificationError = lowerMessage.contains("verifikasi")
+            || lowerMessage.contains("verification") || lowerMessage.contains("credential");
+        if (verificationError) {
+            TextView heading = label("Error", 18, true, ACCENT);
+            heading.setPadding(0, 0, 0, dp(8));
+            panel.addView(heading);
+        }
+        TextView body = label(message == null ? "" : message, 14, false,
+            prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29));
+        body.setLineSpacing(dp(2), 1f);
+        panel.addView(body);
+        TextView close = label("OK", 14, true, Color.WHITE);
+        close.setGravity(Gravity.CENTER);
+        close.setPadding(dp(18), dp(9), dp(18), dp(9));
+        close.setBackground(round(ACCENT, 12));
+        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(-2, -2);
+        closeParams.gravity = Gravity.END;
+        closeParams.topMargin = dp(16);
+        panel.addView(close, closeParams);
+        AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
+        close.setOnClickListener(v -> dialog.dismiss());
         dialog.setCanceledOnTouchOutside(true);
         dialog.show();
         animateDialogEntrance(dialog);
+        if (dialog.getWindow() != null)
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
     }
 
     private boolean isSvgUri(android.net.Uri uri) {
