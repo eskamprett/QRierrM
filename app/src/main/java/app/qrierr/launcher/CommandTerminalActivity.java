@@ -468,41 +468,137 @@ public final class CommandTerminalActivity extends Activity {
     }
 
     private void showCommandGuide() {
-        String guide =
-            "BASIC COMMANDS\n"
-            + "help — show all commands\n"
-            + "pwd — current folder\n"
-            + "cd [path] — change folder\n"
-            + "ls — list files\n"
-            + "history — command history\n"
-            + "clear — clear terminal output\n"
-            + "exit — close terminal\n\n"
-            + "QRierrM COMMANDS\n"
-            + "freezer — open the app freezer\n"
-            + "freeze <package> — open the freezer for a package\n"
-            + "shizuku — show Shizuku connection and setup guide\n\n"
-            + "FREEZE SETUP\n"
-            + "1. Install Shizuku and start its service. Android 11+: use Wireless debugging in Shizuku.\n"
-            + "2. Android 10 and below: connect a computer and run this in the computer's ADB terminal:\n"
-            + "adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh\n"
-            + "3. Grant QRierrM permission in Shizuku.\n"
-            + "4. Open Freezer, choose Manage All Apps, then select an app.\n"
-            + "5. Android may still deny suspension on some system builds.\n\n"
-            + "The native terminal runs as QRierrM's app UID. Shizuku is an optional external service; it is not bundled.";
-        final String adbStartCommand = "adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh";
-        new android.app.AlertDialog.Builder(this)
-            .setTitle("Command Guide")
-            .setMessage(guide)
-            .setNeutralButton("Copy ADB Start Command", (dialog, which) -> {
-                android.content.ClipboardManager clipboard =
-                    (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                if (clipboard != null) {
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Shizuku start", adbStartCommand));
-                    android.widget.Toast.makeText(this, "ADB command copied", android.widget.Toast.LENGTH_SHORT).show();
-                }
-            })
-            .setPositiveButton("OK", null)
-            .show();
+        final String[][] sections = new String[][]{
+            {"BASIC TERMINAL",
+                "help|Show built-in command help",
+                "pwd|Print the current directory",
+                "ls -la|List files, including hidden entries",
+                "cd [path]|Change the working directory",
+                "mkdir folder|Create a directory where permitted",
+                "cp source destination|Copy a file where permitted",
+                "mv source destination|Move or rename a file",
+                "rm file|Delete a file (use carefully)",
+                "cat file|Print a text file",
+                "head -n 20 file|Show the first 20 lines",
+                "tail -n 20 file|Show the last 20 lines",
+                "grep -n 'text' file|Find text in a file",
+                "find . -name '*.txt'|Find matching files below this folder",
+                "df -h|Show mounted storage usage",
+                "du -sh folder|Show the size of a folder",
+                "clear|Clear terminal output",
+                "history|Show recent terminal commands",
+                "exit|Close Command Center"},
+            {"ANDROID DEVICE INFORMATION",
+                "getprop ro.build.version.release|Read the Android version",
+                "getprop ro.build.version.sdk|Read the Android API level",
+                "getprop ro.product.model|Read the device model",
+                "getprop ro.product.manufacturer|Read the manufacturer",
+                "getprop ro.build.fingerprint|Read the system build fingerprint",
+                "id|Show the terminal process UID and groups",
+                "whoami|Show the current shell identity",
+                "uptime|Show device uptime when supported",
+                "free -h|Show memory information when supported",
+                "dumpsys battery|Read battery service information if permitted",
+                "pm list packages|List packages visible to this app UID",
+                "pm list packages -3|List third-party packages when permitted",
+                "pm path package.name|Show an installed package APK path if permitted",
+                "settings get system screen_brightness|Read the current screen brightness if permitted"},
+            {"QRierrM & FREEZER",
+                "freezer|Open QRierrM Freezer",
+                "freeze|Open Freezer and choose an app",
+                "freeze package.name|Open Freezer for the named package",
+                "shizuku|Open Shizuku setup and connection help",
+                "help|Show QRierrM built-ins and terminal limitations"}
+        };
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(10), dp(8), dp(10), dp(8));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+
+        TextView intro = text(
+            "Commands are copied to the terminal input; tap Run to execute. Availability depends on Android version and app permissions. QRierrM does not grant root access.",
+            11, MUTED, false);
+        intro.setPadding(dp(5), dp(4), dp(5), dp(12));
+        content.addView(intro);
+
+        int number = 0;
+        for (String[] section : sections) {
+            TextView category = text(section[0], 12, ACCENT, true);
+            category.setPadding(dp(5), dp(12), dp(5), dp(7));
+            content.addView(category);
+
+            LinearLayout header = new LinearLayout(this);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setPadding(dp(4), dp(5), dp(4), dp(5));
+            header.setBackground(shape(PANEL, 7));
+            header.addView(tableCell("#", 10, MUTED, 0.25f));
+            header.addView(tableCell("COMMAND", 10, MUTED, 1.15f));
+            header.addView(tableCell("FUNCTION", 10, MUTED, 1.55f));
+            header.addView(tableCell("COPY", 10, MUTED, 0.55f));
+            content.addView(header);
+
+            for (int i = 1; i < section.length; i++) {
+                String[] pair = section[i].split("\\|", 2);
+                if (pair.length != 2) continue;
+                final String command = pair[0];
+                number++;
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(4), dp(6), dp(4), dp(6));
+                GradientDrawable rowBg = shape(i % 2 == 0 ? PANEL : BG, 7);
+                row.setBackground(rowBg);
+                row.addView(tableCell(String.valueOf(number), 10, MUTED, 0.25f));
+                TextView commandText = tableCell(command, 10, FG, 1.15f);
+                commandText.setTypeface(Typeface.MONOSPACE);
+                row.addView(commandText);
+                row.addView(tableCell(pair[1], 10, MUTED, 1.55f));
+                Button copy = button("Copy");
+                copy.setTextSize(10);
+                copy.setOnClickListener(v -> {
+                    android.content.ClipboardManager clipboard =
+                        (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("QRierrM command", command));
+                        android.widget.Toast.makeText(this, "Command copied", android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                });
+                row.addView(copy, new LinearLayout.LayoutParams(0, dp(34), 0.55f));
+                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+                rowParams.topMargin = dp(2);
+                content.addView(row, rowParams);
+            }
+        }
+
+        TextView note = text(
+            "LIMITATIONS\nThe terminal runs as QRierrM's normal app UID. Some Android service commands may return Permission Denied. It is not a Linux distribution and does not include apt/pkg, root, or a full interactive TTY. Shizuku must be installed and started separately. For Android 10 and below, start Shizuku from a computer ADB terminal with the command shown in the Shizuku help page.",
+            11, MUTED, false);
+        note.setPadding(dp(5), dp(14), dp(5), dp(8));
+        content.addView(note);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle("Command Library")
+            .setView(scroll)
+            .setPositiveButton("Close", null)
+            .create();
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(shape(BG, 14));
+            dialog.getWindow().setLayout(
+                Math.min(getResources().getDisplayMetrics().widthPixels - dp(24), dp(620)),
+                (int)(getResources().getDisplayMetrics().heightPixels * 0.82f));
+        }
+    }
+
+    private TextView tableCell(String value, int size, int color, float weight) {
+        TextView cell = text(value, size, color, false);
+        cell.setGravity(Gravity.CENTER_VERTICAL);
+        cell.setPadding(dp(3), dp(2), dp(3), dp(2));
+        cell.setMaxLines(3);
+        cell.setLayoutParams(new LinearLayout.LayoutParams(0, -2, weight));
+        return cell;
     }
 
     private TextView text(String value, int size, int color, boolean bold) {
