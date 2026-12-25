@@ -4070,9 +4070,10 @@ public class MainActivity extends Activity {
         iconColumn.setBackground(round(surface, 14));
         FrameLayout iconFrame = new FrameLayout(this);
         ImageView iconPreview = new ImageView(this);
-        if (sample != null) configureAppIcon(iconPreview, sample, Math.min(72, prefs.iconSizeDp()));
-        int actualIconSize = dp(Math.min(72, prefs.iconSizeDp()));
-        FrameLayout.LayoutParams iconFrameParams = new FrameLayout.LayoutParams(actualIconSize, actualIconSize, Gravity.CENTER);
+        final int[] actualIconSize = {Math.min(72, prefs.iconSizeDp())};
+        if (sample != null) configureAppIcon(iconPreview, sample, actualIconSize[0]);
+        FrameLayout.LayoutParams iconFrameParams = new FrameLayout.LayoutParams(
+            dp(actualIconSize[0]), dp(actualIconSize[0]), Gravity.CENTER);
         iconFrame.addView(iconPreview, iconFrameParams);
         iconColumn.addView(iconFrame, new LinearLayout.LayoutParams(dp(76), dp(76)));
         TextView iconCaption = label(isIndonesian() ? "Ukuran Ikon" : "Icon Size", 11, true, ink);
@@ -4087,8 +4088,10 @@ public class MainActivity extends Activity {
         borderColumn.setBackground(round(surface, 14));
         FrameLayout borderFrame = new FrameLayout(this);
         ImageView borderIcon = new ImageView(this);
-        if (sample != null) configureAppIcon(borderIcon, sample, Math.min(56, prefs.iconSizeDp()));
-        borderFrame.addView(borderIcon, new FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER));
+        final int[] borderPreviewSize = {Math.min(56, prefs.iconSizeDp())};
+        if (sample != null) configureAppIcon(borderIcon, sample, borderPreviewSize[0]);
+        borderFrame.addView(borderIcon, new FrameLayout.LayoutParams(
+            dp(borderPreviewSize[0]), dp(borderPreviewSize[0]), Gravity.CENTER));
         borderColumn.addView(borderFrame, new LinearLayout.LayoutParams(dp(76), dp(76)));
         TextView borderCaption = label(isIndonesian() ? "Border Ikon" : "Icon Border", 11, true, ink);
         borderCaption.setGravity(Gravity.CENTER);
@@ -4124,6 +4127,12 @@ public class MainActivity extends Activity {
         size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                 sizeLabel.setText((isIndonesian() ? "Ukuran ikon: " : "Icon Size: ") + (value + 24) + " dp");
+                actualIconSize[0] = Math.min(72, value + 24);
+                borderPreviewSize[0] = Math.min(56, value + 24);
+                if (sample != null) {
+                    configureAppIcon(iconPreview, sample, actualIconSize[0]);
+                    configureAppIcon(borderIcon, sample, borderPreviewSize[0]);
+                }
             }
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
@@ -4132,8 +4141,13 @@ public class MainActivity extends Activity {
         });
         content.addView(size);
         addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon Shape",
-            new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted,
-            () -> prefs.setIconShape((prefs.iconShape() + 1) % 3));
+            new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted, () -> {
+                prefs.setIconShape((prefs.iconShape() + 1) % 3);
+                if (sample != null) {
+                    configureAppIcon(iconPreview, sample, actualIconSize[0]);
+                    configureAppIcon(borderIcon, sample, borderPreviewSize[0]);
+                }
+            });
 
         LinearLayout groupStyleRow = new LinearLayout(this);
         groupStyleRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -5202,7 +5216,14 @@ public class MainActivity extends Activity {
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
             .setPositiveButton(isIndonesian() ? "Konfirmasi" : "Confirm", null).create();
         final boolean[] wallpaperConfirmed = {false};
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        dialog.setOnShowListener(d -> {
+            if (dialog.findViewById(android.R.id.alertTitle) instanceof TextView)
+                ((TextView) dialog.findViewById(android.R.id.alertTitle)).setTextColor(ACCENT);
+            if (dialog.getButton(AlertDialog.BUTTON_POSITIVE) != null)
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENT);
+            if (dialog.getButton(AlertDialog.BUTTON_NEGATIVE) != null)
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ACCENT);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             final float offsetX = preview.positionOffsetX();
             final float offsetY = preview.positionOffsetY();
             final float zoom = preview.zoomFactor();
@@ -5261,7 +5282,8 @@ public class MainActivity extends Activity {
                 preserveSettingsOnNextResume = false;
                 render();
             }
-        }));
+            });
+        });
         dialog.setOnDismissListener(d -> {
             if (!image.isRecycled()) image.recycle();
             if (!wallpaperConfirmed[0]) {
