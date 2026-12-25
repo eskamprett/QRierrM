@@ -2343,8 +2343,9 @@ public class MainActivity extends Activity {
             return;
         }
         int surface = prefs.uiBackgroundColor();
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(40, 34, 29);
-        try { ink = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { }
+        int resolvedInk = prefs.isDark() ? Color.WHITE : Color.rgb(40, 34, 29);
+        try { resolvedInk = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { }
+        final int ink = resolvedInk;
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(14), dp(12), dp(14), dp(12));
