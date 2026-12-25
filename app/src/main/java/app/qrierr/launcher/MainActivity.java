@@ -2939,7 +2939,8 @@ public class MainActivity extends Activity {
         overlay.setClipToPadding(false);
         widgetResizeOverlay = overlay;
         screenRoot.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
-        Runnable placeHandles = () -> {
+        final Runnable[] placeHandles = new Runnable[1];
+        placeHandles[0] = () -> {
             if (widgetResizeOverlay != overlay || editingWidgetFrame != frame) return;
             overlay.removeAllViews();
             int[] rootLocation = new int[2];
@@ -2990,7 +2991,7 @@ public class MainActivity extends Activity {
                         }
                         if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
                                 || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
-                            overlay.post(placeHandles);
+                            overlay.post(placeHandles[0]);
                             return true;
                         }
                         return true;
@@ -2998,7 +2999,7 @@ public class MainActivity extends Activity {
                 });
             }
         };
-        frame.post(placeHandles);
+        frame.post(placeHandles[0]);
     }
 
     private void finishWidgetResize() {
