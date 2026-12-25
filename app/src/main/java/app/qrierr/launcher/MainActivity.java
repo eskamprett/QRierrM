@@ -3506,6 +3506,22 @@ public class MainActivity extends Activity {
         showCustomIconsScreen();
     }
 
+    private void attachSettingsPage(int pageColor) {
+        FrameLayout settingsHost = screenRoot;
+        if (settingsHost == null || settingsHost.getParent() == null) {
+            settingsHost = new FrameLayout(this);
+        } else {
+            settingsHost.removeAllViews();
+        }
+        screenRoot = settingsHost;
+        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        if (screenRoot.getParent() == null) setContentView(screenRoot);
+        if (showingSettings || showingAppManager) addSettingsHomeButton();
+        screenRoot.setBackgroundColor(pageColor);
+        getWindow().setBackgroundDrawable(new ColorDrawable(pageColor));
+        screenRoot.setAlpha(1f);
+    }
+
     private void showCustomIconsScreen() {
         loadApps();
         showingSettings = true;
@@ -3519,13 +3535,7 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(14), dp(16), dp(10));
         root.setBackgroundColor(page);
-        screenRoot = new FrameLayout(this);
-        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(screenRoot);
-        if (showingSettings || showingAppManager) addSettingsHomeButton();
-        screenRoot.setBackgroundColor(page);
-        getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(1f);
+        attachSettingsPage(page);
         TextView header = label("‹      Icon Manager", 22, true, ink);
         header.setPadding(0, 0, 0, dp(10));
         header.setOnClickListener(v -> showSettings());
@@ -3643,13 +3653,7 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(16), dp(18), dp(12));
         root.setBackgroundColor(page);
-        screenRoot = new FrameLayout(this);
-        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(screenRoot);
-        if (showingSettings || showingAppManager) addSettingsHomeButton();
-        screenRoot.setBackgroundColor(page);
-        getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(1f);
+        attachSettingsPage(page);
         TextView header = label("‹      " + (isIndonesian() ? "Ikon" : "Icons"), 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
@@ -3805,13 +3809,7 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(20), dp(18), dp(12));
         root.setBackgroundColor(page);
-        screenRoot = new FrameLayout(this);
-        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(screenRoot);
-        if (showingSettings || showingAppManager) addSettingsHomeButton();
-        screenRoot.setBackgroundColor(page);
-        getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(1f);
+        attachSettingsPage(page);
         TextView header = label("‹      " + (isIndonesian() ? "Border ikon" : "Icon border"), 22, true, ink);
         header.setPadding(0, 0, 0, dp(18));
         header.setOnClickListener(v -> showSettings());
@@ -3867,13 +3865,7 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(16), dp(16), dp(12));
         root.setBackgroundColor(page);
-        screenRoot = new FrameLayout(this);
-        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(screenRoot);
-        if (showingSettings || showingAppManager) addSettingsHomeButton();
-        screenRoot.setBackgroundColor(page);
-        getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(1f);
+        attachSettingsPage(page);
         TextView header = label(isIndonesian() ? "‹      Pengelola Wallpaper" : "‹      Wallpaper Manager", 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
@@ -6215,13 +6207,7 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(14), dp(16), dp(10));
         root.setBackgroundColor(page);
-        screenRoot = new FrameLayout(this);
-        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(screenRoot);
-        if (showingSettings || showingAppManager) addSettingsHomeButton();
-        screenRoot.setBackgroundColor(page);
-        getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(1f);
+        attachSettingsPage(page);
         TextView header = label("‹      Theme Manager", 22, true, ink);
         header.setPadding(0, 0, 0, dp(10));
         header.setOnClickListener(v -> showSettings());
@@ -7801,13 +7787,7 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(12), dp(16), dp(8));
         root.setBackgroundColor(page);
-        screenRoot = new FrameLayout(this);
-        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(screenRoot);
-        if (showingSettings || showingAppManager) addSettingsHomeButton();
-        screenRoot.setBackgroundColor(page);
-        getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(1f);
+        attachSettingsPage(page);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = label("‹", 32, false, ink);
@@ -8526,13 +8506,7 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(18), dp(16), dp(12));
         root.setBackgroundColor(page);
-        screenRoot = new FrameLayout(this);
-        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(screenRoot);
-        if (showingSettings || showingAppManager) addSettingsHomeButton();
-        screenRoot.setBackgroundColor(page);
-        getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(1f);
+        attachSettingsPage(page);
         TextView header = label("‹      " + (isIndonesian() ? "Manajer aplikasi" : "App Manager"), 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
@@ -9100,13 +9074,7 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(18), dp(16), dp(12));
         root.setBackgroundColor(page);
-        screenRoot = new FrameLayout(this);
-        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(screenRoot);
-        if (showingSettings || showingAppManager) addSettingsHomeButton();
-        screenRoot.setBackgroundColor(page);
-        getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(1f);
+        attachSettingsPage(page);
         TextView header = label("‹      Freezer", 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
         header.setOnClickListener(v -> showSettings());
