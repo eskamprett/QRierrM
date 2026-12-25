@@ -1,6 +1,7 @@
 package app.qrierr.launcher;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
