@@ -5777,7 +5777,7 @@ public class MainActivity extends Activity {
                     gearTapAction = null;
                     showSettings();
                 };
-                gestureHandler.postDelayed(gearTapAction, 450);
+                gestureHandler.postDelayed(gearTapAction, 300);
             }
         });
         return menu;
