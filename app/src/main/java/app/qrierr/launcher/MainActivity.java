@@ -696,7 +696,6 @@ public class MainActivity extends Activity {
                     if (!prefs.setIconBorderImageUri(android.net.Uri.fromFile(target).toString()))
                         throw new java.io.IOException("Could not save border preference.");
                     cachedBorderUri = null; cachedBorderBitmap = null;
-                    render();
                     showIconSettings();
                 } catch (Exception e) { showMessage("Could not import PNG border: " + e.getMessage()); }
             }
@@ -3812,15 +3811,14 @@ public class MainActivity extends Activity {
                 prefs.setIconBorderImageUri(null);
                 cachedBorderUri = null;
                 cachedBorderBitmap = null;
-                render();
                 showBorderSettings();
             });
         addSettingsRow(root, "◌", isIndonesian() ? "Border warna" : "Color border",
             prefs.iconBorderEnabled() ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"),
-            page, ink, ink, () -> { prefs.setIconBorderEnabled(!prefs.iconBorderEnabled()); render(); showBorderSettings(); });
+            page, ink, ink, () -> { prefs.setIconBorderEnabled(!prefs.iconBorderEnabled()); showBorderSettings(); });
         addSettingsRow(root, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape",
             new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], page, ink, ink,
-            () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); render(); showBorderSettings(); });
+            () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); showBorderSettings(); });
         TextView thicknessLabel = label((isIndonesian() ? "Ketebalan outline: " : "Outline thickness: ")
             + prefs.iconBorderThicknessDp() + " dp", 14, true, ink);
         thicknessLabel.setPadding(dp(4), dp(12), dp(4), 0);
@@ -3837,7 +3835,6 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
                 prefs.setIconBorderThicknessDp(bar.getProgress() + 1);
-                render();
                 showBorderSettings();
             }
         });
