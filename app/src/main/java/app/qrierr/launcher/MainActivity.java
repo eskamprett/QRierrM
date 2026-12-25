@@ -4045,8 +4045,9 @@ public class MainActivity extends Activity {
             previewFrame.addView(shade, new FrameLayout.LayoutParams(-1, -1));
         }
         AlertDialog dialog = new AlertDialog.Builder(this)
-            .setTitle(lockScreen ? (isIndonesian() ? "Preview layar kunci" : "Lock screen preview")
-                : (isIndonesian() ? "Preview wallpaper Home" : "Home wallpaper preview"))
+            .setTitle(titleCaseMenuLabel(lockScreen
+                ? (isIndonesian() ? "Preview layar kunci" : "Lock screen preview")
+                : (isIndonesian() ? "Preview wallpaper Home" : "Home wallpaper preview")))
             .setView(previewFrame)
             .setPositiveButton(isIndonesian() ? "Tutup" : "Close", null)
             .create();
@@ -4063,7 +4064,7 @@ public class MainActivity extends Activity {
     private LinearLayout wallpaperPreviewColumn(String title, ImageView preview, int ink) {
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        TextView label = label(title, 13, true, ink);
+        TextView label = label(titleCaseMenuLabel(title), 13, true, ink);
         label.setGravity(Gravity.CENTER);
         column.addView(label);
         FrameLayout frame = new FrameLayout(this);
@@ -4756,15 +4757,16 @@ public class MainActivity extends Activity {
             : lockScreen ? "lock_wallpaper_position_y" : "wallpaper_position_y";
         float savedOffsetX = wallpaperPrefs.getFloat(offsetXKey, 0f);
         float savedOffsetY = wallpaperPrefs.getFloat(offsetYKey, 0f);
-        WallpaperPositionPreview preview = new WallpaperPositionPreview(this, image, savedOffsetX, savedOffsetY,
-            landscape ? 2f : 1f);
+        // Home, Lock Screen and Landscape all use the same one-device-screen editing frame.
+        // Landscape movement across the second Home page is handled by the wallpaper drawable.
+        WallpaperPositionPreview preview = new WallpaperPositionPreview(this, image, savedOffsetX, savedOffsetY, 1f);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(12), dp(16), dp(8));
         TextView hint = label(isIndonesian()
-            ? (landscape ? "Geser gambar di dalam bingkai layar lebar untuk mengatur wallpaper pada dua halaman Home."
+            ? (landscape ? "Geser gambar di dalam bingkai seukuran layar. Wallpaper akan bergerak saat berpindah halaman Home."
                 : "Geser gambar di dalam bingkai seukuran layar untuk mengatur posisinya.")
-            : (landscape ? "Drag the image inside the wide screen frame to position it across both Home pages."
+            : (landscape ? "Drag the image inside the device-sized frame. It will pan as you move between Home pages."
                 : "Drag the image inside the device-sized frame to position your wallpaper."), 12, false,
             prefs.isDark() ? Color.WHITE : Color.DKGRAY);
         hint.setPadding(0, 0, 0, dp(10));
