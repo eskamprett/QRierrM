@@ -94,13 +94,36 @@ final class LauncherPrefs {
     void setSearchSurfaceOpacity(int value) { prefs.edit().putInt("search_surface_opacity", Math.max(0, Math.min(100, value))).apply(); }
     String simplePageTransition() {
         String value = prefs.getString("simple_page_transition", "slide");
-        // Older builds allowed "none"; keep transitions visible after updating.
-        if (!"fade".equals(value) && !"zoom".equals(value) && !"slide".equals(value)) return "slide";
+        if (!"none".equals(value) && !"fade".equals(value)
+                && !"zoom".equals(value) && !"slide".equals(value)) return "slide";
         return value;
     }
     void setSimplePageTransition(String value) {
-        if (!"fade".equals(value) && !"zoom".equals(value)) value = "slide";
+        if (!"none".equals(value) && !"fade".equals(value) && !"zoom".equals(value)) value = "slide";
         prefs.edit().putString("simple_page_transition", value).apply();
+    }
+
+    boolean resetSettingsPreservingWallpaper() {
+        SharedPreferences.Editor editor = prefs.edit().clear();
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            String key = entry.getKey();
+            if ("mode".equals(key) || "language".equals(key)
+                    || key.startsWith("wallpaper_") || key.startsWith("landscape_wallpaper_")
+                    || key.startsWith("lock_wallpaper_")) {
+                Object value = entry.getValue();
+                if (value instanceof String) editor.putString(key, (String) value);
+                else if (value instanceof Boolean) editor.putBoolean(key, (Boolean) value);
+                else if (value instanceof Integer) editor.putInt(key, (Integer) value);
+                else if (value instanceof Long) editor.putLong(key, (Long) value);
+                else if (value instanceof Float) editor.putFloat(key, (Float) value);
+                else if (value instanceof Set) {
+                    @SuppressWarnings("unchecked")
+                    Set<String> values = new HashSet<>((Set<String>) value);
+                    editor.putStringSet(key, values);
+                }
+            }
+        }
+        return editor.commit();
     }
     String appControlsPosition() { return prefs.getString("app_controls_position", "bottom"); }
     void setAppControlsPosition(String value) {
