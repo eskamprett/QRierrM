@@ -4126,8 +4126,9 @@ public class MainActivity extends Activity {
         android.content.SharedPreferences values = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
         float offsetX = values.getFloat("landscape_wallpaper_position_x", 0f);
         float offsetY = values.getFloat("landscape_wallpaper_position_y", 0f);
+        float zoom = values.getFloat("landscape_wallpaper_zoom", 1f);
         return new LayerDrawable(new Drawable[]{
-            new LandscapeWallpaperDrawable(bitmap, offsetX, offsetY), shade});
+            new LandscapeWallpaperDrawable(bitmap, offsetX, offsetY, zoom), shade});
     }
 
     private void requestLandscapeWallpaper(LinearLayout pages) {
@@ -4577,12 +4578,14 @@ public class MainActivity extends Activity {
         private final android.graphics.Bitmap bitmap;
         private final float offsetX;
         private final float offsetY;
+        private final float zoom;
         private float panFraction;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        LandscapeWallpaperDrawable(android.graphics.Bitmap bitmap, float offsetX, float offsetY) {
+        LandscapeWallpaperDrawable(android.graphics.Bitmap bitmap, float offsetX, float offsetY, float zoom) {
             this.bitmap = bitmap;
             this.offsetX = Math.max(-1f, Math.min(1f, offsetX));
             this.offsetY = Math.max(-1f, Math.min(1f, offsetY));
+            this.zoom = Math.max(1f, Math.min(4f, zoom));
         }
         void setPanFraction(float value) {
             panFraction = Math.max(0f, Math.min(1f, value));
@@ -4595,7 +4598,7 @@ public class MainActivity extends Activity {
             // Render one continuous image over a two-screen virtual canvas, then reveal it as pages move.
             float virtualWidth = bounds.width() * 2f;
             float scale = Math.max(virtualWidth / (float) bitmap.getWidth(),
-                bounds.height() / (float) bitmap.getHeight());
+                bounds.height() / (float) bitmap.getHeight()) * zoom;
             float width = bitmap.getWidth() * scale;
             float height = bitmap.getHeight() * scale;
             float overflowX = Math.max(0f, width - bounds.width());
@@ -4806,6 +4809,7 @@ public class MainActivity extends Activity {
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             final float offsetX = preview.positionOffsetX();
             final float offsetY = preview.positionOffsetY();
+            final float zoom = preview.zoomFactor();
             android.widget.Button confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             confirm.setEnabled(false);
             confirm.setText(isIndonesian() ? "Menerapkan..." : "Applying...");
@@ -4815,25 +4819,28 @@ public class MainActivity extends Activity {
                 wallpaperPrefs.edit()
                     .putFloat("landscape_wallpaper_position_x", offsetX)
                     .putFloat("landscape_wallpaper_position_y", offsetY)
+                    .putFloat("landscape_wallpaper_zoom", zoom)
                     .apply();
                 cachedLandscapeWallpaperUri = null;
                 cachedLandscapeWallpaperBitmap = null;
                 // Android has one system Home wallpaper for both orientations; apply the
                 // selected landscape image there too, while QRierrM pans it across two pages.
-                applySystemLandscapeWallpaper(uri, offsetX, offsetY);
+                applySystemLandscapeWallpaper(uri, offsetX, offsetY, zoom);
             } else if (lockScreen) {
                 wallpaperPrefs.edit()
                     .putFloat("lock_wallpaper_position_x", offsetX)
                     .putFloat("lock_wallpaper_position_y", offsetY)
+                    .putFloat("lock_wallpaper_zoom", zoom)
                     .apply();
-                applySystemLockWallpaper(uri, offsetX, offsetY);
+                applySystemLockWallpaper(uri, offsetX, offsetY, zoom);
             } else {
                 prefs.setWallpaperSolidColor(Color.TRANSPARENT);
                 prefs.setWallpaperUri(uri.toString());
-                applySystemHomeWallpaper(uri, offsetX, offsetY);
+                applySystemHomeWallpaper(uri, offsetX, offsetY, zoom);
                 wallpaperPrefs.edit()
                     .putFloat("wallpaper_position_x", offsetX)
                     .putFloat("wallpaper_position_y", offsetY)
+                    .putFloat("wallpaper_zoom", zoom)
                     .remove("solid_wallpaper_color")
                     .apply();
                 cachedWallpaperBitmapUri = null;
@@ -5024,17 +5031,25 @@ public class MainActivity extends Activity {
     }
 
     private void applySystemHomeWallpaper(android.net.Uri uri, float offsetX, float offsetY) {
-        applySystemHomeWallpaper(uri, offsetX, offsetY, false);
+        applySystemHomeWallpaper(uri, offsetX, offsetY, 1f, false);
+    }
+
+    private void applySystemHomeWallpaper(android.net.Uri uri, float offsetX, float offsetY, float zoom) {
+        applySystemHomeWallpaper(uri, offsetX, offsetY, zoom, false);
     }
 
     private void applySystemHomeWallpaper(android.net.Uri uri, float offsetX, float offsetY, boolean silent) {
+        applySystemHomeWallpaper(uri, offsetX, offsetY, 1f, silent);
+    }
+
+    private void applySystemHomeWallpaper(android.net.Uri uri, float offsetX, float offsetY, float zoom, boolean silent) {
         if (uri == null) return;
         wallpaperExecutor.execute(() -> {
             android.graphics.Bitmap bitmap = null;
             try {
                 int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
                 int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
-                bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY);
+                bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY, zoom);
                 if (bitmap == null) throw new java.io.IOException("Positioned wallpaper could not be decoded.");
                 android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
                 if (Build.VERSION.SDK_INT >= 24)
@@ -5056,17 +5071,25 @@ public class MainActivity extends Activity {
     }
 
     private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY) {
-        applySystemLandscapeWallpaper(uri, offsetX, offsetY, false);
+        applySystemLandscapeWallpaper(uri, offsetX, offsetY, 1f, false);
+    }
+
+    private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY, float zoom) {
+        applySystemLandscapeWallpaper(uri, offsetX, offsetY, zoom, false);
     }
 
     private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY, boolean silent) {
+        applySystemLandscapeWallpaper(uri, offsetX, offsetY, 1f, silent);
+    }
+
+    private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY, float zoom, boolean silent) {
         if (uri == null) return;
         wallpaperExecutor.execute(() -> {
             android.graphics.Bitmap bitmap = null;
             try {
                 int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels * 2);
                 int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
-                bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY);
+                bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY, zoom);
                 if (bitmap == null) throw new java.io.IOException("Panoramic system wallpaper could not be decoded.");
                 android.app.WallpaperManager.getInstance(this).setBitmap(
                     bitmap, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
@@ -5086,13 +5109,17 @@ public class MainActivity extends Activity {
     }
 
     private void applySystemLockWallpaper(android.net.Uri uri, float offsetX, float offsetY) {
+        applySystemLockWallpaper(uri, offsetX, offsetY, 1f);
+    }
+
+    private void applySystemLockWallpaper(android.net.Uri uri, float offsetX, float offsetY, float zoom) {
         if (uri == null || Build.VERSION.SDK_INT < 24) return;
         wallpaperExecutor.execute(() -> {
             android.graphics.Bitmap bitmap = null;
             try {
                 int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
                 int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
-                bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY);
+                bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY, zoom);
                 if (bitmap == null) throw new java.io.IOException("Positioned lock wallpaper could not be decoded.");
                 android.app.WallpaperManager.getInstance(this).setBitmap(
                     bitmap, null, true, android.app.WallpaperManager.FLAG_LOCK);
@@ -5236,6 +5263,11 @@ public class MainActivity extends Activity {
 
     private android.graphics.Bitmap decodeWallpaperCrop(android.net.Uri uri, int targetWidth,
             int targetHeight, float offsetX, float offsetY) throws java.io.IOException {
+        return decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY, 1f);
+    }
+
+    private android.graphics.Bitmap decodeWallpaperCrop(android.net.Uri uri, int targetWidth,
+            int targetHeight, float offsetX, float offsetY, float zoom) throws java.io.IOException {
         android.graphics.BitmapRegionDecoder decoder = null;
         try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
             if (input == null) throw new java.io.IOException("Wallpaper stream is unavailable.");
@@ -5245,15 +5277,16 @@ public class MainActivity extends Activity {
             int sourceHeight = decoder.getHeight();
             if (sourceWidth <= 0 || sourceHeight <= 0) throw new java.io.IOException("Invalid wallpaper dimensions.");
             float targetAspect = targetWidth / (float)targetHeight;
+            float cropAspect = targetAspect / Math.max(1f, Math.min(4f, zoom));
             int left = 0, top = 0, right = sourceWidth, bottom = sourceHeight;
             float sourceAspect = sourceWidth / (float)sourceHeight;
-            if (sourceAspect > targetAspect) {
-                int cropWidth = Math.max(1, Math.min(sourceWidth, Math.round(sourceHeight * targetAspect)));
+            if (sourceAspect > cropAspect) {
+                int cropWidth = Math.max(1, Math.min(sourceWidth, Math.round(sourceHeight * cropAspect)));
                 int overflow = sourceWidth - cropWidth;
                 left = Math.max(0, Math.min(overflow, Math.round(overflow / 2f + offsetX * overflow / 2f)));
                 right = left + cropWidth;
-            } else if (sourceAspect < targetAspect) {
-                int cropHeight = Math.max(1, Math.min(sourceHeight, Math.round(sourceWidth / targetAspect)));
+            } else if (sourceAspect < cropAspect) {
+                int cropHeight = Math.max(1, Math.min(sourceHeight, Math.round(sourceWidth / cropAspect)));
                 int overflow = sourceHeight - cropHeight;
                 top = Math.max(0, Math.min(overflow, Math.round(overflow / 2f + offsetY * overflow / 2f)));
                 bottom = top + cropHeight;
@@ -5319,14 +5352,15 @@ public class MainActivity extends Activity {
                     android.content.SharedPreferences wallpaperPrefs = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
                     float horizontalOffset = wallpaperPrefs.getFloat("wallpaper_position_x", 0f);
                     float verticalOffset = wallpaperPrefs.getFloat("wallpaper_position_y", 0f);
+                    float zoom = wallpaperPrefs.getFloat("wallpaper_zoom", 1f);
                     int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
                     int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
                     String cacheKey = saved + "|" + targetWidth + "x" + targetHeight
-                        + "|" + horizontalOffset + "|" + verticalOffset;
+                        + "|" + horizontalOffset + "|" + verticalOffset + "|" + zoom;
                     android.graphics.Bitmap bitmap = cacheKey.equals(cachedWallpaperBitmapUri)
                         && cachedWallpaperBitmap != null && !cachedWallpaperBitmap.isRecycled()
                         ? cachedWallpaperBitmap : decodeWallpaperCrop(uri, targetWidth, targetHeight,
-                            horizontalOffset, verticalOffset);
+                            horizontalOffset, verticalOffset, zoom);
                     if (bitmap == null) throw new java.io.IOException("Wallpaper decode failed.");
                     cachedWallpaperBitmap = bitmap;
                     cachedWallpaperBitmapUri = cacheKey;
