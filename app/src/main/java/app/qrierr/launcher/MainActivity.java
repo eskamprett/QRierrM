@@ -310,6 +310,10 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
+        if (widgetResizeOverlay != null) {
+            finishWidgetResize();
+            return;
+        }
         if (searchField != null && (searchField.hasFocus()
                 || searchField.length() > 0 || !simpleSearchQuery.isEmpty() || !drawerSearchQuery.isEmpty())) {
             clearSearchState(true);
@@ -527,6 +531,7 @@ public class MainActivity extends Activity {
         }
         if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
                 && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            if (widgetResizeOverlay != null) finishWidgetResize();
             boolean leavingSettings = showingSettings || showingAppManager;
             clearSearchState(true);
             settingsAuthenticated = false;
@@ -3014,6 +3019,17 @@ public class MainActivity extends Activity {
             boolean saved = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
                 .putInt("width_" + id, widthPercent)
                 .putInt("height_" + id, heightPercent).commit();
+            if (saved && frame.getChildAt(0) instanceof AppWidgetHostView && Build.VERSION.SDK_INT >= 16) {
+                int minWidth = dp(120 + widthPercent * 2);
+                int minHeight = dp(100 + heightPercent * 3);
+                Bundle options = new Bundle();
+                options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, minWidth);
+                options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minWidth);
+                options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, minHeight);
+                options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minHeight);
+                ((AppWidgetHostView) frame.getChildAt(0)).updateAppWidgetSize(
+                    options, minWidth, minHeight, minWidth, minHeight);
+            }
             if (!saved) {
                 ViewGroup.LayoutParams lp = frame.getLayoutParams();
                 lp.width = editingWidgetOriginalWidth;
