@@ -1021,7 +1021,7 @@ public class MainActivity extends Activity {
             boolean hidden = prefs.isHidden(packageName);
             boolean inFolder = !prefs.folderFor(packageName).isEmpty();
             boolean eligible = showingHiddenSimpleApps
-                ? (hidden || !inFolder)
+                ? hidden
                 : (!hidden && !inFolder);
             String name = appLabel(app).toLowerCase(Locale.ROOT);
             if (eligible && (needle.isEmpty() || name.contains(needle))) visibleApps.add(app);
@@ -5445,7 +5445,8 @@ public class MainActivity extends Activity {
         if (packageName == null || packageName.trim().isEmpty() || prefs == null) return;
         try {
             boolean hide = !prefs.isHidden(packageName);
-            prefs.setHidden(packageName, hide);
+            if (!prefs.setHidden(packageName, hide))
+                throw new IllegalStateException("Could not persist app visibility.");
             if (showingAppManager) {
                 showAppManager();
                 return;
