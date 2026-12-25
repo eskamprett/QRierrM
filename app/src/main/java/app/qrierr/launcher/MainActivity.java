@@ -308,11 +308,8 @@ public class MainActivity extends Activity {
         simpleSearchQuery = "";
         drawerSearchQuery = "";
         searchField = null;
-        if (closeDrawer && drawerOverlay != null && screenRoot != null) {
-            screenRoot.removeView(drawerOverlay);
-            drawerOverlay = null;
-            drawerSortToggle = null;
-        }
+        if (closeDrawer && drawerOverlay != null && screenRoot != null)
+            closeDrawerAndReturnHomePage();
     }
 
     @Override public void onBackPressed() {
@@ -2802,15 +2799,11 @@ public class MainActivity extends Activity {
         frame.setClipChildren(false);
         frame.setClipToPadding(false);
         frame.setOnLongClickListener(v -> {
-            new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Kelola widget" : "Manage widget")
-                .setItems(isIndonesian()
-                    ? new String[]{"Ubah ukuran", "Pindah ke atas", "Pindah ke bawah", "Hapus widget"}
-                    : new String[]{"Resize widget", "Move earlier", "Move later", "Remove widget"}, (dialog, which) -> {
-                    if (which == 0) resizeWidget(widget, id);
-                    else if (which == 1) moveWidget(id, -1);
-                    else if (which == 2) moveWidget(id, 1);
-                    else removeWidget(id);
-                }).show();
+            beginWidgetResize(frame, id);
+            return true;
+        });
+        widget.setOnLongClickListener(v -> {
+            beginWidgetResize(frame, id);
             return true;
         });
         return frame;
