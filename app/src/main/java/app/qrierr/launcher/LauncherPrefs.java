@@ -128,7 +128,10 @@ final class LauncherPrefs {
     String customIconUri(String packageName) { return prefs.getString("custom_icon_" + packageName, null); }
     void setCustomIconUri(String packageName, String uri) { prefs.edit().putString("custom_icon_" + packageName, uri).apply(); }
     boolean isHidden(String packageName) { return prefs.getBoolean("hidden_" + packageName, false); }
-    void setHidden(String packageName, boolean hidden) { prefs.edit().putBoolean("hidden_" + packageName, hidden).apply(); }
+    void setHidden(String packageName, boolean hidden) {
+        // Commit visibility before the launcher rebuilds its app list and Dock.
+        prefs.edit().putBoolean("hidden_" + packageName, hidden).commit();
+    }
 
     String folderFor(String packageName) { return prefs.getString("folder_app_" + packageName, ""); }
     boolean setFolderFor(String packageName, String folder) {
