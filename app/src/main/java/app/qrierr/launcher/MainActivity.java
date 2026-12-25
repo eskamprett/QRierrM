@@ -7537,6 +7537,7 @@ public class MainActivity extends Activity {
         showLauncherChoicePanel(isIndonesian() ? "Transisi Halaman Simple Mode" : "Simple Mode Page Transition",
             labels, Math.max(0, selected), which -> {
                 prefs.setSimplePageTransition(values[which]);
+                showSettings();
             });
     }
 
@@ -7548,6 +7549,7 @@ public class MainActivity extends Activity {
         showLauncherChoicePanel(isIndonesian() ? "Posisi Kontrol Aplikasi" : "App Controls Position",
             labels, "top".equals(prefs.appControlsPosition()) ? 1 : 0, which -> {
                 prefs.setAppControlsPosition(values[which]);
+                showSettings();
             });
     }
 
@@ -7559,6 +7561,7 @@ public class MainActivity extends Activity {
         showLauncherChoicePanel(isIndonesian() ? "Posisi Dock" : "Dock Position",
             labels, java.util.Arrays.asList(values).indexOf(prefs.dockPosition()), which -> {
                 prefs.setDockPosition(values[which]);
+                showSettings();
             });
     }
 
@@ -7883,6 +7886,7 @@ public class MainActivity extends Activity {
                 showLauncherChoicePanel(isIndonesian() ? "Animasi Popup UI" : "UI Popup Animation",
                     labels, Math.max(0, selected), which -> {
                         prefs.setPopupAnimation(values[which]);
+                        showSettings();
                     });
             });
         customBorderStatusView = addSettingsRow(content, "▧", isIndonesian() ? "Border Kustom" : "Custom Border",
