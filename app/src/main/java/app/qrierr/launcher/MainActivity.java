@@ -2210,16 +2210,21 @@ public class MainActivity extends Activity {
         wallpaperPickerFromSettings = true;
         if (wallpaperManagerProtectionRelease != null)
             gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
+        wallpaperManagerProtectionRelease = null;
+        // The guard is released after WallpaperManager's asynchronous operation completes,
+        // not by a short timer that could expire while the system is still applying it.
+    }
+
+    private void releaseWallpaperManagerReturnProtectionAfterApply() {
+        if (wallpaperManagerProtectionRelease != null)
+            gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
         wallpaperManagerProtectionRelease = () -> {
             wallpaperManagerReturnProtected = false;
             preserveSettingsOnNextResume = false;
             wallpaperPickerFromSettings = false;
             wallpaperManagerProtectionRelease = null;
         };
-        // WallpaperManager applies images asynchronously. Keep the underlying
-        // Wallpaper Manager screen pinned through that transition; bounded fallback
-        // prevents a stale guard from trapping the user in Settings.
-        gestureHandler.postDelayed(wallpaperManagerProtectionRelease, 6000L);
+        gestureHandler.postDelayed(wallpaperManagerProtectionRelease, 2500L);
     }
 
     private void chooseWorkspaceWallpaper(boolean lockScreen) {
@@ -7938,6 +7943,12 @@ public class MainActivity extends Activity {
     }
 
     private void showSettings() {
+        if (wallpaperManagerProtectionRelease != null)
+            gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
+        wallpaperManagerProtectionRelease = null;
+        wallpaperManagerReturnProtected = false;
+        wallpaperPickerFromSettings = false;
+        preserveSettingsOnNextResume = false;
         try { ACCENT = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
         if (prefs.isSettingsLockEnabled() && !settingsAuthenticated) {
             requestDeviceCredential(4118, isIndonesian() ? "Buka Pengaturan QRierrM" : "Unlock QRierrM Settings");
