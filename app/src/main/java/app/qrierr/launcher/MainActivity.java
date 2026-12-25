@@ -337,6 +337,12 @@ public class MainActivity extends Activity {
             return;
         }
         if ((showingSettings || showingAppManager) && !settingsSubpage.isEmpty()) {
+            if (isWallpaperManagerVisible()) {
+                wallpaperManagerReturnProtected = false;
+                wallpaperOperationFinished = false;
+                preserveSettingsOnNextResume = false;
+                wallpaperPickerFromSettings = false;
+            }
             settingsSubpage = "";
             showSettings();
             return;
@@ -2160,8 +2166,8 @@ public class MainActivity extends Activity {
                 cell.setOrientation(LinearLayout.VERTICAL);
                 cell.setPadding(dp(3), dp(6), dp(3), dp(6));
                 if (app == null) {
-                    cell.setOnClickListener(v -> showWorkspaceOptions());
-                    cell.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
+                    cell.setClickable(false);
+                    cell.setLongClickable(false);
                 }
                 if (app != null) {
                     ImageView shortcutIcon = appIcon(app, prefs.iconSizeDp());
@@ -2170,6 +2176,7 @@ public class MainActivity extends Activity {
                     TextView title = label(appLabel(app), 11, false, textColor);
                     title.setGravity(Gravity.CENTER);
                     title.setMaxLines(2);
+                    attachAppDragGesture(title, app);
                     cell.addView(title, new LinearLayout.LayoutParams(-1, -2));
                     cell.setOnClickListener(v -> {
                 launch(app);
@@ -2218,8 +2225,6 @@ public class MainActivity extends Activity {
                 }
                 page.addView(folderRow, new LinearLayout.LayoutParams(-1, dp(96)));
             }
-            page.setOnClickListener(v -> showWorkspaceOptions());
-            page.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
             page.setOnDragListener((target, event) -> {
                 if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                         && event.getClipData().getItemCount() > 0) {
@@ -2284,27 +2289,22 @@ public class MainActivity extends Activity {
     private void showWorkspaceOptions() {
         int surface = prefs.isDark() ? Color.rgb(34, 30, 27) : Color.rgb(250, 248, 245);
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(40, 34, 29);
-        int muted = prefs.isDark() ? Color.rgb(190, 177, 164) : Color.rgb(105, 91, 78);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(16), dp(18), dp(16));
         GradientDrawable outline = round(surface, 22);
         outline.setStroke(uiOutlineStroke(), ACCENT);
         panel.setBackground(outline);
-        TextView title = label(isIndonesian() ? "Home" : "Home", 18, true, ACCENT);
+        TextView title = label(isIndonesian() ? "Tambahkan ke Home" : "Add to Home", 18, true, ACCENT);
         title.setPadding(0, 0, 0, dp(10));
         panel.addView(title);
-        addWorkspaceAction(panel, isIndonesian() ? "Freezer" : "Freezer", ink, muted, this::showFreezerLimits);
-        addWorkspaceAction(panel, isIndonesian() ? "Tambah widget" : "Add widget", ink, muted, this::pickAndroidWidget);
-        addWorkspaceAction(panel, isIndonesian() ? "Tambah aplikasi" : "Add app", ink, muted, this::showAddAppPicker);
-        addWorkspaceAction(panel, isIndonesian() ? "Wallpaper Home" : "Home wallpaper", ink, muted, () -> chooseWorkspaceWallpaper(false));
-        addWorkspaceAction(panel, isIndonesian() ? "Wallpaper Lock Screen" : "Lock screen wallpaper", ink, muted, () -> chooseWorkspaceWallpaper(true));
+        addWorkspaceAction(panel, isIndonesian() ? "＋  Tambah Widget" : "＋  Add Widget", ink, ACCENT, this::pickAndroidWidget);
+        addWorkspaceAction(panel, isIndonesian() ? "▦  Tambah Aplikasi" : "▦  Add Apps", ink, ACCENT, this::showAddAppPicker);
         AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
         dialog.setOnShowListener(d -> {
             if (dialog.getWindow() != null) {
                 dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-                dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(420)),
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
+                dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(420)), ViewGroup.LayoutParams.WRAP_CONTENT);
                 dialog.getWindow().setGravity(Gravity.BOTTOM);
             }
         });
@@ -2333,19 +2333,91 @@ public class MainActivity extends Activity {
 
     private void showAddAppPicker() {
         loadApps();
-        if (apps.isEmpty()) {
-            showMessage(isIndonesian() ? "Tidak ada aplikasi yang dapat ditambahkan." : "No launchable apps are available.");
+        final java.util.List<Object> entries = new java.util.ArrayList<>();
+        java.util.List<String> groups = new java.util.ArrayList<>(prefs.folderNames());
+        java.util.Collections.sort(groups, String.CASE_INSENSITIVE_ORDER);
+        entries.addAll(groups);
+        for (ResolveInfo app : visibleApps) if (app != null && app.activityInfo != null) entries.add(app);
+        if (entries.isEmpty()) {
+            showMessage(isIndonesian() ? "Tidak ada aplikasi atau grup yang tersedia." : "No apps or groups are available.");
             return;
         }
-        java.util.List<ResolveInfo> choices = new java.util.ArrayList<>(apps);
-        String[] labels = new String[choices.size()];
-        for (int i = 0; i < choices.size(); i++) labels[i] = appLabel(choices.get(i));
-        new AnimatedAlertDialogBuilder()
-            .setTitle(isIndonesian() ? "Tambahkan Aplikasi ke Home" : "Add App to Home")
-            .setItems(labels, (dialog, which) -> {
-                if (which >= 0 && which < choices.size())
-                    addPackageToHome(choices.get(which).activityInfo.packageName);
-            }).show();
+        int surface = prefs.uiBackgroundColor();
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(40, 34, 29);
+        try { ink = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { }
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(14), dp(12), dp(14), dp(12));
+        GradientDrawable panelBg = round(surface, 18);
+        panelBg.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(panelBg);
+        panel.addView(label(isIndonesian() ? "Tambah Apps ke Home" : "Add Apps to Home", 18, true, ink));
+        LinearLayout colors = new LinearLayout(this);
+        colors.setGravity(Gravity.CENTER_VERTICAL);
+        TextView uiColor = label("UI Color", 12, true, Color.WHITE);
+        uiColor.setGravity(Gravity.CENTER); uiColor.setPadding(dp(12), dp(8), dp(12), dp(8)); uiColor.setBackground(round(ACCENT, 10));
+        TextView bgColor = label("UI BG Color", 12, true, ink);
+        bgColor.setGravity(Gravity.CENTER); bgColor.setPadding(dp(12), dp(8), dp(12), dp(8)); bgColor.setBackground(round(surface, 10));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1f); cp.topMargin=dp(8); cp.rightMargin=dp(5); colors.addView(uiColor,cp);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, -2, 1f); bp.topMargin=dp(8); bp.leftMargin=dp(5); colors.addView(bgColor,bp);
+        panel.addView(colors);
+        GridView grid = new GridView(this);
+        grid.setNumColumns(4); grid.setHorizontalSpacing(dp(7)); grid.setVerticalSpacing(dp(7));
+        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH); grid.setSelector(android.R.color.transparent);
+        grid.setPadding(0,dp(10),0,0);
+        grid.setAdapter(new BaseAdapter() {
+            @Override public int getCount(){return entries.size();}
+            @Override public Object getItem(int p){return entries.get(p);}
+            @Override public long getItemId(int p){return p;}
+            @Override public View getView(int p,View recycled,ViewGroup parent){
+                Object item=entries.get(p);
+                LinearLayout tile=new LinearLayout(MainActivity.this); tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setGravity(Gravity.CENTER); tile.setPadding(dp(4),dp(8),dp(4),dp(8));
+                tile.setBackground(round(prefs.isDark()?Color.rgb(48,42,37):Color.rgb(242,238,232),12));
+                if(item instanceof String){
+                    TextView icon=label("▦",30,true,ACCENT); icon.setGravity(Gravity.CENTER);
+                    tile.addView(icon,new LinearLayout.LayoutParams(-1,dp(48)));
+                    TextView name=label((String)item,10,true,ink); name.setGravity(Gravity.CENTER); name.setMaxLines(2);
+                    tile.addView(name,new LinearLayout.LayoutParams(-1,-2));
+                }else{
+                    ResolveInfo app=(ResolveInfo)item;
+                    tile.addView(appIcon(app,42),new LinearLayout.LayoutParams(dp(48),dp(48)));
+                    TextView name=label(appLabel(app),10,false,ink); name.setGravity(Gravity.CENTER); name.setMaxLines(2);
+                    tile.addView(name,new LinearLayout.LayoutParams(-1,-2));
+                }
+                return tile;
+            }
+        });
+        panel.addView(grid,new LinearLayout.LayoutParams(-1,dp(390)));
+        AlertDialog dialog=new AnimatedAlertDialogBuilder().setView(panel).create();
+        uiColor.setOnClickListener(v->chooseUiColorFromSettings());
+        bgColor.setOnClickListener(v->chooseUiBackgroundColorFromSettings());
+        grid.setOnItemClickListener((parent,view,position,id)->{
+            Object item=entries.get(position);
+            if(item instanceof String) showAddGroupContents((String)item);
+            else { addPackageToHome(((ResolveInfo)item).activityInfo.packageName); dialog.dismiss(); }
+        });
+        dialog.show();
+        if(dialog.getWindow()!=null){
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-dp(28),dp(460)),
+                Math.min(getResources().getDisplayMetrics().heightPixels-dp(80),dp(560)));
+        }
+        enableOutsideTapDismiss(dialog);
+    }
+
+    private void showAddGroupContents(String folder) {
+        java.util.Set<String> members=prefs.packagesInFolder(folder);
+        java.util.List<ResolveInfo> choices=new java.util.ArrayList<>();
+        for(ResolveInfo app:apps) if(app!=null&&app.activityInfo!=null&&members.contains(app.activityInfo.packageName)
+                &&!prefs.isHidden(app.activityInfo.packageName)) choices.add(app);
+        java.util.Collections.sort(choices,(a,b)->appLabel(a).compareToIgnoreCase(appLabel(b)));
+        if(choices.isEmpty()){showMessage(isIndonesian()?"Grup ini tidak memiliki aplikasi yang tersedia.":"This group has no available apps.");return;}
+        String[] labels=new String[choices.size()];
+        for(int i=0;i<choices.size();i++) labels[i]=appLabel(choices.get(i));
+        new AnimatedAlertDialogBuilder().setTitle(folder).setItems(labels,(d,w)->{
+            if(w>=0&&w<choices.size()) addPackageToHome(choices.get(w).activityInfo.packageName);
+        }).show();
     }
 
     private void addWorkspaceAction(LinearLayout parent, String title, int ink, int muted, Runnable action) {
@@ -2470,31 +2542,18 @@ public class MainActivity extends Activity {
     }
 
     private void releaseWallpaperManagerReturnProtectionAfterApply() {
-        if (wallpaperManagerProtectionRelease != null)
-            gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
-        wallpaperManagerProtectionRelease = () -> {
+        // Android/Gallery can send delayed HOME intents after the wallpaper operation.
+        // Keep the manager protected until the user explicitly navigates away.
+        if (isWallpaperManagerVisible()) {
+            wallpaperOperationFinished = true;
             wallpaperManagerProtectionRelease = null;
-            if (isWallpaperManagerVisible()) {
-                // Gallery and WallpaperManager can emit duplicate HOME intents.
-                wallpaperOperationFinished = true;
-                wallpaperManagerProtectionRelease = () -> {
-                    wallpaperManagerProtectionRelease = null;
-                    if (isWallpaperManagerVisible() && wallpaperOperationFinished) {
-                        wallpaperManagerReturnProtected = false;
-                        wallpaperOperationFinished = false;
-                        preserveSettingsOnNextResume = false;
-                        wallpaperPickerFromSettings = false;
-                    }
-                };
-                gestureHandler.postDelayed(wallpaperManagerProtectionRelease, 1800L);
-            } else {
-                wallpaperManagerReturnProtected = false;
-                wallpaperOperationFinished = false;
-                preserveSettingsOnNextResume = false;
-                wallpaperPickerFromSettings = false;
-            }
-        };
-        gestureHandler.postDelayed(wallpaperManagerProtectionRelease, 1800L);
+            return;
+        }
+        wallpaperManagerReturnProtected = false;
+        wallpaperOperationFinished = false;
+        preserveSettingsOnNextResume = false;
+        wallpaperPickerFromSettings = false;
+        wallpaperManagerProtectionRelease = null;
     }
 
     private void chooseWorkspaceWallpaper(boolean lockScreen) {
@@ -2518,14 +2577,6 @@ public class MainActivity extends Activity {
     }
 
     private void renderFull(int textColor, int pageColor) {
-        ImageView addWidget = new ImageView(this);
-        addWidget.setImageResource(android.R.drawable.ic_input_add);
-        addWidget.setColorFilter(ACCENT);
-        addWidget.setPadding(dp(12), dp(8), dp(12), dp(8));
-        addWidget.setContentDescription("Add widget");
-        addWidget.setBackground(round(pageColor == Color.rgb(247,244,240) ? Color.rgb(235,229,221) : Color.rgb(42,38,34), 12));
-        addWidget.setOnClickListener(v -> pickAndroidWidget());
-        root.addView(addWidget, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
         // Complete and Extended modes keep the home surface separate from the app drawer.
         // The drawer is opened by an upward gesture on the available workspace surface.
         workspaceGestureArea = new FrameLayout(this);
@@ -2557,10 +2608,6 @@ public class MainActivity extends Activity {
                     if (!drawerOpened[0] && widgetResizeOverlay == null) showWorkspaceOptions();
                 }
             });
-        workspaceGestureArea.setOnLongClickListener(v -> {
-            showWorkspaceOptions();
-            return true;
-        });
         workspaceGestureArea.setOnTouchListener((view, event) -> {
             workspaceGestures.onTouchEvent(event);
             if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
@@ -2931,12 +2978,72 @@ public class MainActivity extends Activity {
     }
 
     private void pickAndroidWidget() {
-        int id = widgetHost.allocateAppWidgetId();
-        pendingPickWidgetId = id;
-        Intent pick = new Intent(AppWidgetManager.ACTION_APPWIDGET_PICK);
-        pick.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-        try { startActivityForResult(pick, PICK_WIDGET_REQUEST); }
-        catch (Exception e) { widgetHost.deleteAppWidgetId(id); pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID; showMessage("Android widget picker is unavailable."); }
+        java.util.List<AppWidgetProviderInfo> providers=AppWidgetManager.getInstance(this).getInstalledProviders();
+        if(providers==null||providers.isEmpty()){showMessage(isIndonesian()?"Tidak ada widget yang tersedia.":"No widgets are available.");return;}
+        int surface=prefs.uiBackgroundColor();
+        int ink=prefs.isDark()?Color.WHITE:Color.rgb(40,34,29);
+        LinearLayout panel=new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(14),dp(12),dp(14),dp(12));
+        GradientDrawable bg=round(surface,18); bg.setStroke(uiOutlineStroke(),ACCENT); panel.setBackground(bg);
+        panel.addView(label(isIndonesian()?"Pilih Widget":"Choose Widget",18,true,ACCENT));
+        GridView grid=new GridView(this); grid.setNumColumns(3); grid.setHorizontalSpacing(dp(8));
+        grid.setVerticalSpacing(dp(8)); grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        grid.setSelector(android.R.color.transparent); grid.setPadding(0,dp(10),0,0);
+        grid.setAdapter(new BaseAdapter(){
+            @Override public int getCount(){return providers.size();}
+            @Override public Object getItem(int p){return providers.get(p);}
+            @Override public long getItemId(int p){return p;}
+            @Override public View getView(int p,View recycled,ViewGroup parent){
+                AppWidgetProviderInfo info=providers.get(p);
+                LinearLayout tile=new LinearLayout(MainActivity.this); tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setGravity(Gravity.CENTER); tile.setPadding(dp(5),dp(9),dp(5),dp(9));
+                tile.setBackground(round(prefs.isDark()?Color.rgb(48,42,37):Color.rgb(242,238,232),12));
+                ImageView icon=new ImageView(MainActivity.this); Drawable drawable=null;
+                try{drawable=info.loadPreviewImage(MainActivity.this,0);}catch(Exception ignored){}
+                if(drawable==null)try{drawable=info.loadIcon(MainActivity.this,0);}catch(Exception ignored){}
+                if(drawable!=null)icon.setImageDrawable(drawable);else icon.setImageResource(android.R.drawable.ic_menu_view);
+                icon.setScaleType(ImageView.ScaleType.FIT_CENTER); tile.addView(icon,new LinearLayout.LayoutParams(dp(54),dp(54)));
+                TextView name=label(String.valueOf(info.loadLabel(getPackageManager())),11,true,ink);
+                name.setGravity(Gravity.CENTER);name.setMaxLines(2);tile.addView(name,new LinearLayout.LayoutParams(-1,-2));
+                return tile;
+            }
+        });
+        panel.addView(grid,new LinearLayout.LayoutParams(-1,dp(380)));
+        AlertDialog dialog=new AnimatedAlertDialogBuilder().setView(panel).create();
+        grid.setOnItemClickListener((parent,view,position,itemId)->{
+            AppWidgetProviderInfo provider=providers.get(position);
+            int widgetId=widgetHost.allocateAppWidgetId(); pendingPickWidgetId=widgetId; dialog.dismiss();
+            try{
+                boolean bound=AppWidgetManager.getInstance(this).bindAppWidgetIdIfAllowed(widgetId,provider.provider);
+                if(bound){
+                    pendingPickWidgetId=AppWidgetManager.INVALID_APPWIDGET_ID;
+                    if(provider.configure!=null){
+                        configuringWidgetId=widgetId;
+                        Intent configure=new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
+                        configure.setComponent(provider.configure);
+                        configure.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,widgetId);
+                        startActivityForResult(configure,CONFIGURE_WIDGET_REQUEST);
+                    }else addWidgetView(widgetId);
+                }else{
+                    Intent bind=new Intent(AppWidgetManager.ACTION_APPWIDGET_BIND);
+                    bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,widgetId);
+                    bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER,provider.provider);
+                    startActivityForResult(bind,PICK_WIDGET_REQUEST);
+                }
+            }catch(Exception error){
+                pendingPickWidgetId=AppWidgetManager.INVALID_APPWIDGET_ID;
+                try{widgetHost.deleteAppWidgetId(widgetId);}catch(Exception ignored){}
+                showMessage(isIndonesian()?"Widget tidak dapat ditambahkan.":"Could not add this widget.");
+                android.util.Log.w("QRierrM","Widget provider binding failed.",error);
+            }
+        });
+        dialog.show();
+        if(dialog.getWindow()!=null){
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-dp(28),dp(460)),
+                Math.min(getResources().getDisplayMetrics().heightPixels-dp(80),dp(540)));
+        }
+        enableOutsideTapDismiss(dialog);
     }
 
     private java.util.List<String> orderedWidgetIds(java.util.Set<String> ids) {
@@ -3014,6 +3121,14 @@ public class MainActivity extends Activity {
             Gravity.RIGHT | Gravity.BOTTOM);
         frame.addView(resizeHandle, handleParams);
         resizeHandle.setOnClickListener(v -> beginWidgetResize(frame, id));
+        TextView removeHandle = label("×", 20, true, Color.WHITE);
+        removeHandle.setGravity(Gravity.CENTER);
+        removeHandle.setBackground(round(Color.rgb(190, 55, 55), 8));
+        FrameLayout.LayoutParams removeParams = new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.RIGHT | Gravity.TOP);
+        removeParams.topMargin = dp(3); removeParams.rightMargin = dp(3);
+        frame.addView(removeHandle, removeParams);
+        removeHandle.setContentDescription(isIndonesian() ? "Hapus widget" : "Remove widget");
+        removeHandle.setOnClickListener(v -> removeWidget(id));
         return frame;
     }
 
@@ -4505,6 +4620,10 @@ public class MainActivity extends Activity {
     }
 
     private void showWallpaperSettings() {
+        wallpaperManagerReturnProtected = false;
+        wallpaperOperationFinished = false;
+        wallpaperPickerFromSettings = false;
+        preserveSettingsOnNextResume = false;
         settingsSubpage = "wallpaper";
         showingSettings = true;
         showingAppManager = false;
@@ -4518,7 +4637,13 @@ public class MainActivity extends Activity {
         attachSettingsPage(page);
         TextView header = label(isIndonesian() ? "‹      Pengelola Wallpaper" : "‹      Wallpaper Manager", 22, true, ink);
         header.setPadding(0, 0, 0, dp(12));
-        header.setOnClickListener(v -> showSettings());
+        header.setOnClickListener(v -> {
+            wallpaperManagerReturnProtected = false;
+            wallpaperOperationFinished = false;
+            preserveSettingsOnNextResume = false;
+            wallpaperPickerFromSettings = false;
+            showSettings();
+        });
         root.addView(header);
         ScrollView wallpaperScroll = new ScrollView(this);
         LinearLayout wallpaperContent = new LinearLayout(this);
