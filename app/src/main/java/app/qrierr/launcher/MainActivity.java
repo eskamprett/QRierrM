@@ -396,7 +396,7 @@ public class MainActivity extends Activity {
         confirmParams.leftMargin = dp(12);
         confirmParams.rightMargin = dp(12);
         content.addView(confirm, confirmParams);
-        modeDialog = new AlertDialog.Builder(this)
+        modeDialog = new AnimatedAlertDialogBuilder()
             .setTitle(firstRun ? (isIndonesian() ? "Selamat datang di QRierrM" : "Welcome to QRierrM") : (isIndonesian() ? "Mode launcher" : "Launcher mode"))
             .setView(content).setCancelable(!firstRun)
             .setNegativeButton(firstRun ? null : (isIndonesian() ? "Batal" : "Cancel"), firstRun ? null : (d, w) -> {})
@@ -1955,7 +1955,7 @@ public class MainActivity extends Activity {
                 launch(app);
             });
                     cell.setOnLongClickListener(v -> {
-                        new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager()))
+                        new AnimatedAlertDialogBuilder().setTitle(app.loadLabel(getPackageManager()))
                             .setItems(new String[]{isIndonesian() ? "Buka" : "Open",
                                 isIndonesian() ? "Pindah ke kiri/atas" : "Move earlier",
                                 isIndonesian() ? "Pindah ke kanan/bawah" : "Move later",
@@ -2058,7 +2058,7 @@ public class MainActivity extends Activity {
         addWorkspaceAction(panel, isIndonesian() ? "Tambah widget" : "Add widget", ink, muted, this::pickAndroidWidget);
         addWorkspaceAction(panel, isIndonesian() ? "Wallpaper Home" : "Home wallpaper", ink, muted, () -> chooseWorkspaceWallpaper(false));
         addWorkspaceAction(panel, isIndonesian() ? "Wallpaper Lock Screen" : "Lock screen wallpaper", ink, muted, () -> chooseWorkspaceWallpaper(true));
-        AlertDialog dialog = new AlertDialog.Builder(this).setView(panel).create();
+        AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
         dialog.setOnShowListener(d -> {
             if (dialog.getWindow() != null) {
                 dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
@@ -2087,7 +2087,7 @@ public class MainActivity extends Activity {
 
     private void handleSelectedWallpaper(android.net.Uri selectedUri, int grantedFlags,
             boolean landscape, boolean lockScreen) {
-        final AlertDialog loading = new AlertDialog.Builder(this)
+        final AlertDialog loading = new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Menyiapkan wallpaper..." : "Preparing wallpaper...")
             .setView(new android.widget.ProgressBar(this))
             .setCancelable(false).create();
@@ -2679,7 +2679,7 @@ public class MainActivity extends Activity {
         frame.setClipChildren(false);
         frame.setClipToPadding(false);
         frame.setOnLongClickListener(v -> {
-            new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Kelola widget" : "Manage widget")
+            new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Kelola widget" : "Manage widget")
                 .setItems(isIndonesian()
                     ? new String[]{"Ubah ukuran", "Pindah ke atas", "Pindah ke bawah", "Hapus widget"}
                     : new String[]{"Resize widget", "Move earlier", "Move later", "Remove widget"}, (dialog, which) -> {
@@ -2761,7 +2761,7 @@ public class MainActivity extends Activity {
 
     private void attachWidgetActions(AppWidgetHostView view, int id) {
         view.setOnLongClickListener(v -> {
-            new AlertDialog.Builder(this)
+            new AnimatedAlertDialogBuilder()
                 .setTitle(isIndonesian() ? "Kelola widget" : "Manage widget")
                 .setItems(isIndonesian()
                     ? new String[]{"Ubah ukuran", "Pindah ke atas", "Pindah ke bawah", "Hapus widget"}
@@ -2822,7 +2822,7 @@ public class MainActivity extends Activity {
         panel.addView(width);
         panel.addView(label(isIndonesian() ? "Tinggi" : "Height", 13, true, foreground));
         panel.addView(height);
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Ukuran widget" : "Widget size")
+        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Ukuran widget" : "Widget size")
             .setView(panel)
             .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", (dialog, which) -> {
                 int widthProgress = width.getProgress();
@@ -3075,7 +3075,7 @@ public class MainActivity extends Activity {
         TextView heading = label(title, 17, true, ACCENT);
         heading.setPadding(dp(4), 0, dp(4), dp(10));
         panel.addView(heading);
-        AlertDialog dialog = new AlertDialog.Builder(this).setView(panel).create();
+        AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
         for (int i = 0; i < choices.length; i++) {
             final int index = i;
             TextView row = label(choices[i], 14, true, selected == i ? Color.WHITE : ink);
@@ -3123,6 +3123,22 @@ public class MainActivity extends Activity {
             }
             return false;
         });
+    }
+
+    private final class AnimatedAlertDialogBuilder extends AlertDialog.Builder {
+        AnimatedAlertDialogBuilder() { super(MainActivity.this); }
+
+        @Override public AlertDialog show() {
+            AlertDialog dialog = super.show();
+            animateDialogEntrance(dialog);
+            return dialog;
+        }
+
+        @Override public AlertDialog create() {
+            AlertDialog dialog = super.create();
+            dialog.setOnShowListener(ignored -> animateDialogEntrance(dialog));
+            return dialog;
+        }
     }
 
     private void animateDialogEntrance(AlertDialog dialog) {
@@ -3201,7 +3217,7 @@ public class MainActivity extends Activity {
         EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setHint(isIndonesian() ? "Nama Group" : "Group name");
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Group baru" : "New Group").setView(input)
+        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Group baru" : "New Group").setView(input)
             .setPositiveButton(isIndonesian() ? "Buat" : "Create", (d, w) -> {
                 String name = input.getText().toString().trim();
                 if (name.isEmpty()) { showMessage(isIndonesian() ? "Nama Group tidak boleh kosong." : "Group name cannot be empty."); return; }
@@ -3297,7 +3313,7 @@ public class MainActivity extends Activity {
         });
         content.addView(grid, new LinearLayout.LayoutParams(-1, dp(Math.max(96,
             ((count + columns - 1) / columns) * (iconSize + 54)))));
-        folderDialog = new AlertDialog.Builder(this).setView(content).create();
+        folderDialog = new AnimatedAlertDialogBuilder().setView(content).create();
         options.setOnClickListener(v -> {
             if (folderDialog != null) folderDialog.dismiss();
             showFolderActions(folder);
@@ -3336,7 +3352,7 @@ public class MainActivity extends Activity {
             }
             else if (which == 1) {
                 EditText input = new EditText(this); input.setText(folder);
-                new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Ganti nama Group" : "Rename Group").setView(input)
+                new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Ganti nama Group" : "Rename Group").setView(input)
                     .setPositiveButton("Save", (dialog, w) -> {
                         String next = input.getText().toString().trim();
                         if (next.isEmpty()) return;
@@ -4045,7 +4061,7 @@ public class MainActivity extends Activity {
             shade.setAlpha(prefs.wallpaperDimOpacity() / 100f);
             previewFrame.addView(shade, new FrameLayout.LayoutParams(-1, -1));
         }
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = new AnimatedAlertDialogBuilder()
             .setTitle(titleCaseMenuLabel(lockScreen
                 ? (isIndonesian() ? "Preview layar kunci" : "Lock screen preview")
                 : (isIndonesian() ? "Preview wallpaper Home" : "Home wallpaper preview")))
@@ -4324,7 +4340,7 @@ public class MainActivity extends Activity {
         panel.addView(brightness);
         panel.addView(hex);
         bindHexToWheel(hex, wheel, preview, selectedChip);
-        AlertDialog picker = new AlertDialog.Builder(this)
+        AlertDialog picker = new AnimatedAlertDialogBuilder()
             .setTitle(paletteDialog == null
                 ? (isIndonesian() ? "Warna Wallpaper Solid" : "Solid Wallpaper Color")
                 : (isIndonesian() ? "Pilih warna" : "Color wheel"))
@@ -4665,7 +4681,7 @@ public class MainActivity extends Activity {
         panel.setPadding(dp(18), dp(12), dp(18), dp(4));
         panel.addView(value);
         panel.addView(slider);
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Gelapkan wallpaper" : "Dim wallpaper")
+        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Gelapkan wallpaper" : "Dim wallpaper")
             .setView(panel).setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", (d, w) -> {
                 prefs.setWallpaperDimOpacity(slider.getProgress());
                 render();
@@ -4695,7 +4711,7 @@ public class MainActivity extends Activity {
     }
 
     private void showWallpaperPositionPicker(android.net.Uri uri, boolean landscape, boolean lockScreen) {
-        final AlertDialog loading = new AlertDialog.Builder(this)
+        final AlertDialog loading = new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Memuat wallpaper..." : "Loading wallpaper...")
             .setView(new android.widget.ProgressBar(this))
             .setCancelable(false).create();
@@ -4805,7 +4821,7 @@ public class MainActivity extends Activity {
         zoomOut.setOnClickListener(v -> preview.zoomBy(1f / 1.2f));
         editorRow.addView(zoomControls, new LinearLayout.LayoutParams(dp(48), dp(previewHeight)));
         panel.addView(editorRow);
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Atur posisi wallpaper" : "Position wallpaper")
             .setView(panel)
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
@@ -5498,7 +5514,7 @@ public class MainActivity extends Activity {
             if (!LauncherPrefs.SIMPLE.equals(prefs.mode())) attachAppDragGesture(icon, app);
             icon.setOnClickListener(v -> launch(app));
             icon.setOnLongClickListener(v -> {
-                new AlertDialog.Builder(this).setTitle(appLabel(app))
+                new AnimatedAlertDialogBuilder().setTitle(appLabel(app))
                     .setItems(new String[]{isIndonesian() ? "Hapus dari Dock" : "Remove from Dock",
                         isIndonesian() ? "Opsi aplikasi" : "App options"}, (dialog, which) -> {
                         if (which == 0) removeFromDock(packageName); else appOptions(app);
@@ -5982,18 +5998,18 @@ public class MainActivity extends Activity {
 
     private void showActions() {
         String[] actions = isIndonesian() ? new String[]{"Pengaturan", "Manajer Aplikasi", "PIN Kunci Aplikasi", "Bekukan aplikasi", "Ganti mode", "Info launcher"} : new String[]{"Settings", "App Manager", "App Lock PIN", "Freeze app", "Change mode", "Launcher info"};
-        new AlertDialog.Builder(this).setTitle("QRierrM").setItems(actions, (d, which) -> {
+        new AnimatedAlertDialogBuilder().setTitle("QRierrM").setItems(actions, (d, which) -> {
             if (which == 0) showSettings();
             else if (which == 1) showAppManager();
             else if (which == 2) setOrChangePin();
             else if (which == 3) showFreezerLimits();
             else if (which == 4) showModePicker(false);
-            else new AlertDialog.Builder(this).setMessage("QRierrM · Lightweight Android Launcher").setPositiveButton("OK", null).show();
+            else new AnimatedAlertDialogBuilder().setMessage("QRierrM · Lightweight Android Launcher").setPositiveButton("OK", null).show();
         }).show();
     }
 
     private void confirmDefaultThemeReset() {
-        new AlertDialog.Builder(this)
+        new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Tema bawaan" : "Default theme")
             .setMessage(isIndonesian() ? "Pulihkan tampilan QRierrM dan hapus pemetaan ikon tema aktif?" :
                 "Restore QRierrM's default appearance and clear active theme icon mappings?")
@@ -6040,13 +6056,13 @@ public class MainActivity extends Activity {
             showMessage("No valid saved themes were found.");
             return;
         }
-        new AlertDialog.Builder(this).setTitle("Saved themes")
+        new AnimatedAlertDialogBuilder().setTitle("Saved themes")
             .setItems(labels.toArray(new String[0]), (dialog, which) -> {
                 File selected = valid.get(which);
                 String[] actions = isIndonesian()
                     ? new String[]{"Terapkan", "Ganti nama", "Hapus"}
                     : new String[]{"Apply", "Rename", "Delete"};
-                new AlertDialog.Builder(this).setTitle(labels.get(which)).setItems(actions, (actionDialog, action) -> {
+                new AnimatedAlertDialogBuilder().setTitle(labels.get(which)).setItems(actions, (actionDialog, action) -> {
                     if (action == 0) {
                         try {
                             applyThemeDirectory(selected);
@@ -6076,7 +6092,7 @@ public class MainActivity extends Activity {
         EditText input = new EditText(this);
         try { input.setText(ThemeArchive.readManifest(directory).optString("name", directory.getName())); }
         catch (Exception e) { showMessage("Could not read saved theme: " + e.getMessage()); return; }
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Ganti nama tema" : "Rename theme")
+        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Ganti nama tema" : "Rename theme")
             .setView(input)
             .setPositiveButton(isIndonesian() ? "Simpan" : "Save", (dialog, which) -> {
                 String name = input.getText().toString().trim();
@@ -6117,7 +6133,7 @@ public class MainActivity extends Activity {
     }
 
     private void confirmDeleteSavedTheme(File directory, String name) {
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Hapus tema?" : "Delete theme?")
+        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Hapus tema?" : "Delete theme?")
             .setMessage(name)
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
             .setPositiveButton(isIndonesian() ? "Hapus" : "Delete", (dialog, which) -> {
@@ -6705,7 +6721,7 @@ public class MainActivity extends Activity {
             delete.setBackground(round(Color.argb(210, 15,15,15), 18));
             FrameLayout.LayoutParams deleteLp = new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.RIGHT | Gravity.TOP);
             preview.addView(delete, deleteLp);
-            delete.setOnClickListener(v -> new AlertDialog.Builder(this)
+            delete.setOnClickListener(v -> new AnimatedAlertDialogBuilder()
                 .setTitle(isIndonesian() ? "Hapus tema?" : "Delete theme?")
                 .setMessage(name)
                 .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
@@ -6768,7 +6784,7 @@ public class MainActivity extends Activity {
         input.setSingleLine(true);
         input.setText(selectedThemeName == null ? "QRierrM Theme" : selectedThemeName);
         input.setHint(isIndonesian() ? "Nama file tema" : "Theme file name");
-        new AlertDialog.Builder(this)
+        new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Ekspor tema terpilih" : "Export selected theme")
             .setView(input)
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
@@ -6811,7 +6827,7 @@ public class MainActivity extends Activity {
         loadApps();
         String[] names = new String[apps.size()];
         for (int i = 0; i < apps.size(); i++) names[i] = apps.get(i).loadLabel(getPackageManager()).toString();
-        new AlertDialog.Builder(this).setTitle("Choose app to customize")
+        new AnimatedAlertDialogBuilder().setTitle("Choose app to customize")
             .setItems(names, (dialog, which) -> showThemeIconActions(apps.get(which)))
             .setNegativeButton("Cancel", null).show();
     }
@@ -6822,7 +6838,7 @@ public class MainActivity extends Activity {
         String[] actions = existing == null
             ? new String[]{"Choose replacement image"}
             : new String[]{"Choose replacement image", "Restore original app icon"};
-        new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager()))
+        new AnimatedAlertDialogBuilder().setTitle(app.loadLabel(getPackageManager()))
             .setItems(actions, (dialog, which) -> {
                 if (which == 0) chooseCustomIcon(app);
                 else {
@@ -6858,7 +6874,7 @@ public class MainActivity extends Activity {
         input.setSingleLine(true);
         input.setText("QRierrM Theme");
         input.setHint(isIndonesian() ? "Nama tema" : "Theme name");
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Simpan tema" : "Save theme")
+        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Simpan tema" : "Save theme")
             .setView(input)
             .setPositiveButton(isIndonesian() ? "Simpan" : "Save", (dialog, which) -> {
                 String name = input.getText().toString().trim();
@@ -7236,7 +7252,7 @@ public class MainActivity extends Activity {
     }
 
     private void promptSetDefaultLauncher() {
-        new AlertDialog.Builder(this)
+        new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Jadikan launcher default?" : "Set as default launcher?")
             .setMessage(isIndonesian()
                 ? "QRierrM dapat menjadi launcher utama saat tombol Home ditekan. Pilihan ini bisa diubah lagi di Pengaturan QRierrM."
@@ -7650,14 +7666,14 @@ public class MainActivity extends Activity {
         panel.addView(swatch, new LinearLayout.LayoutParams(-1, dp(30)));
         TextView colorButton = label(isIndonesian() ? "Warna" : "Color", 13, true, ACCENT);
         panel.addView(colorButton);
-        colorButton.setOnClickListener(v -> new AlertDialog.Builder(this)
+        colorButton.setOnClickListener(v -> new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Pilih warna" : "Choose color")
             .setItems(names, (dialog, which) -> {
                 if (which == colors.length) {
                     EditText hex = new EditText(this);
                     hex.setSingleLine(true);
                     hex.setHint("#RRGGBB");
-                    new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Warna HEX" : "HEX Color")
+                    new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Warna HEX" : "HEX Color")
                         .setView(hex).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
                         .setPositiveButton("Apply", (d, w) -> {
                             try {
@@ -7769,7 +7785,7 @@ public class MainActivity extends Activity {
         action.setPadding(dp(12), dp(12), dp(12), dp(12));
         action.setBackground(round(ACCENT, 12));
         panel.addView(action, new LinearLayout.LayoutParams(-1, -2));
-        AlertDialog dialog = new AlertDialog.Builder(this).setView(panel)
+        AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel)
             .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).create();
         action.setOnClickListener(v -> {
             dialog.dismiss();
@@ -8358,7 +8374,7 @@ public class MainActivity extends Activity {
             }
         });
         panel.addView(slider);
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Transparansi Semua UI" : "Global UI Transparency")
             .setView(panel)
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
@@ -8416,7 +8432,7 @@ public class MainActivity extends Activity {
         panel.addView(opacity);
         panel.addView(hex);
         bindHexToWheel(hex, wheel, preview, chip);
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = new AnimatedAlertDialogBuilder()
             .setTitle("UI Background Color")
             .setView(panel)
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
@@ -8609,7 +8625,7 @@ public class MainActivity extends Activity {
             "Deutsch","Português","日本語","한국어","中文","العربية","हिन्दी"};
         int selected = 1;
         for (int i = 0; i < codes.length; i++) if (codes[i].equals(prefs.language())) selected = i;
-        new AlertDialog.Builder(this).setTitle("Language")
+        new AnimatedAlertDialogBuilder().setTitle("Language")
             .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                 prefs.setLanguage(codes[which]);
                 dialog.dismiss();
@@ -8668,7 +8684,7 @@ public class MainActivity extends Activity {
         panel.addView(brightness);
         panel.addView(hex);
         bindHexToWheel(hex, wheel, preview, selectedChip);
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Pilih UI Color" : "Choose UI Color")
             .setView(panel)
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
@@ -8690,7 +8706,7 @@ public class MainActivity extends Activity {
     }
 
     private void chooseLanguage() {
-        new AlertDialog.Builder(this).setTitle("Language").setSingleChoiceItems(new String[]{"English", "Bahasa Indonesia"}, isIndonesian() ? 1 : 0, (dialog, which) -> { prefs.setLanguage(which == 1 ? "id" : "en"); dialog.dismiss(); render(); }).setNegativeButton("Cancel", null).show();
+        new AnimatedAlertDialogBuilder().setTitle("Language").setSingleChoiceItems(new String[]{"English", "Bahasa Indonesia"}, isIndonesian() ? 1 : 0, (dialog, which) -> { prefs.setLanguage(which == 1 ? "id" : "en"); dialog.dismiss(); render(); }).setNegativeButton("Cancel", null).show();
     }
 
     private boolean isIndonesian() {
@@ -8819,7 +8835,7 @@ public class MainActivity extends Activity {
                 handler.run();
             });
         }
-        appOptionsDialog = new AlertDialog.Builder(this).setView(panel).create();
+        appOptionsDialog = new AnimatedAlertDialogBuilder().setView(panel).create();
         appOptionsDialog.setOnShowListener(d -> {
             if (appOptionsDialog.getWindow() != null) {
                 appOptionsDialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
@@ -8914,7 +8930,7 @@ public class MainActivity extends Activity {
         input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(64)});
         input.setHint(hint);
-        new AlertDialog.Builder(this).setTitle("QRierrM App Lock").setView(input)
+        new AnimatedAlertDialogBuilder().setTitle("QRierrM App Lock").setView(input)
             .setPositiveButton("Continue", (d, w) -> callback.onPin(input.getText().toString().toCharArray()))
             .setNegativeButton("Cancel", null).show();
     }
@@ -9343,7 +9359,7 @@ public class MainActivity extends Activity {
             if (shizukuReady) {
                 requestShizukuFreeze(app.activityInfo.packageName, !isPackageFrozen(app.activityInfo.packageName));
             } else {
-                new AlertDialog.Builder(this)
+                new AnimatedAlertDialogBuilder()
                     .setTitle(isIndonesian() ? "Pilih metode Freeze" : "Choose Freeze method")
                     .setMessage(isIndonesian()
                         ? "Gunakan Shizuku (lebih sederhana) atau aktifkan QRierrM sebagai Device Owner/Profile Owner."
@@ -9477,7 +9493,7 @@ public class MainActivity extends Activity {
                 : "QRierrM cannot uninstall itself from its own App Manager.");
             return;
         }
-        new AlertDialog.Builder(this)
+        new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Hapus aplikasi?" : "Uninstall application?")
             .setMessage((isIndonesian() ? "Android akan meminta konfirmasi sistem untuk menghapus " : "Android will ask for system confirmation to uninstall ")
                 + appLabel(app) + ".")
@@ -9585,7 +9601,7 @@ public class MainActivity extends Activity {
         input.setSingleLine(true);
         input.setHint("#A47449");
         input.setText(prefs.iconBorderColor());
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Warna Border Ikon (HEX)" : "Icon Border Color (HEX)").setView(input)
+        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Warna Border Ikon (HEX)" : "Icon Border Color (HEX)").setView(input)
             .setPositiveButton("Apply", (d, w) -> {
                 String value = input.getText().toString().trim();
                 try {
@@ -9691,7 +9707,7 @@ public class MainActivity extends Activity {
     }
 
     private void showMessage(String message) {
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = new AnimatedAlertDialogBuilder()
             .setMessage(message).setPositiveButton("OK", null).create();
         dialog.setCanceledOnTouchOutside(true);
         dialog.show();
