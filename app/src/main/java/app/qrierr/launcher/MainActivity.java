@@ -3501,13 +3501,19 @@ public class MainActivity extends Activity {
         for (int i = 0; i < settingsHost.getChildCount(); i++)
             previousChildren.add(settingsHost.getChildAt(i));
         screenRoot = settingsHost;
+        root.setAlpha(previousChildren.isEmpty() ? 1f : 0f);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         if (screenRoot.getParent() == null) setContentView(screenRoot);
         if (showingSettings || showingAppManager) addSettingsHomeButton();
-        for (View previous : previousChildren) screenRoot.removeView(previous);
         screenRoot.setBackgroundColor(pageColor);
         getWindow().setBackgroundDrawable(new ColorDrawable(pageColor));
         screenRoot.setAlpha(1f);
+        if (!previousChildren.isEmpty()) {
+            root.post(() -> root.animate().alpha(1f).setDuration(130L)
+                .withEndAction(() -> {
+                    for (View previous : previousChildren) screenRoot.removeView(previous);
+                }).start());
+        }
     }
 
     private void showCustomIconsScreen() {
@@ -7647,10 +7653,10 @@ public class MainActivity extends Activity {
         for (int i = 0; i < settingsHost.getChildCount(); i++)
             previousChildren.add(settingsHost.getChildAt(i));
         screenRoot = settingsHost;
+        root.setAlpha(previousChildren.isEmpty() ? 1f : 0f);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         if (screenRoot.getParent() == null) setContentView(screenRoot);
         if (showingSettings || showingAppManager) addSettingsHomeButton();
-        for (View previous : previousChildren) screenRoot.removeView(previous);
         screenRoot.setBackgroundColor(page);
         getWindow().setBackgroundDrawable(new ColorDrawable(page));
         screenRoot.setAlpha(1f);
@@ -7929,6 +7935,12 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         scroll.post(() -> scroll.scrollTo(0, Math.max(0, restoreSettingsScrollY)));
+        if (!previousChildren.isEmpty()) {
+            root.post(() -> root.animate().alpha(1f).setDuration(130L)
+                .withEndAction(() -> {
+                    for (View previous : previousChildren) screenRoot.removeView(previous);
+                }).start());
+        }
     }
 
     private void showFeatureManual() {
