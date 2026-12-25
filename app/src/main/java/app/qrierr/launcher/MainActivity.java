@@ -1913,6 +1913,7 @@ public class MainActivity extends Activity {
         // Start with one empty workspace page and grow it as apps are dropped.
         int pageCount = homePageCount();
         for (ResolveInfo app : pinned) pageCount = Math.max(pageCount, homePageFor(app.activityInfo.packageName) + 1);
+        final int workspacePageCount = pageCount;
         for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
             final int targetPage = pageIndex;
             LinearLayout page = new LinearLayout(this);
@@ -2046,7 +2047,7 @@ public class MainActivity extends Activity {
                 float dy = swipeStart[0] - event.getY();
                 if (Math.abs(dx) > dp(28) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
                     int width = Math.max(1, pager.getWidth());
-                    int target = Math.max(0, Math.min((pageCount - 1) * pageWidth,
+                    int target = Math.max(0, Math.min((workspacePageCount - 1) * pageWidth,
                         pager.getScrollX() + (dx > 0 ? width : -width)));
                     getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
                         .putInt("home_current_page", Math.max(0, target / pageWidth)).apply();
