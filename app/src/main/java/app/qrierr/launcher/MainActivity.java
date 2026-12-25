@@ -1242,9 +1242,9 @@ public class MainActivity extends Activity {
         int screenWidth = getResources().getDisplayMetrics().widthPixels;
         String position = prefs == null ? "bottom" : prefs.dockPosition();
         if ("left".equals(position) || "right".equals(position)) {
-            // The page background extends beneath the side Dock. Its content gets a
-            // matching inset in renderSimple(), while the Dock is drawn above the panel.
-            return Math.max(dp(160), screenWidth - dp(6));
+            // homeShell places the Dock beside root. Page width must match the remaining
+            // root width, not the full display width, otherwise the right outline clips.
+            return Math.max(dp(160), screenWidth - sideDockWidthPx() - dp(6));
         }
         return Math.max(dp(160), screenWidth - dp(36));
     }
@@ -1336,8 +1336,7 @@ public class MainActivity extends Activity {
         }
         int density = Math.max(1, (int) getResources().getDisplayMetrics().density);
         boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
-        int availableWidthDp = Math.max(160,
-            (pageWidth - dp(sideDock ? sideDockWidthDp() + 8 : 24)) / density);
+        int availableWidthDp = Math.max(160, (pageWidth - dp(24)) / density);
         int columns = Math.max(1, availableWidthDp / 84);
         int cellWidthDp = Math.max(84, availableWidthDp / columns);
         int fittedIconDp = Math.max(20, Math.min(prefs.iconSizeDp(), Math.min(52, cellWidthDp - 16)));
@@ -1377,11 +1376,9 @@ public class MainActivity extends Activity {
         LinearLayout appsPage = new LinearLayout(this);
         appsPage.setOrientation(LinearLayout.VERTICAL);
         boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
-        int appPageLeftPadding = sideDock
-            ? ("left".equals(prefs.dockPosition()) ? sideDockWidthDp() + 4 : 4) : 12;
-        int appPageRightPadding = sideDock
-            ? ("right".equals(prefs.dockPosition()) ? sideDockWidthDp() + 4 : 4) : 12;
-        appsPage.setPadding(dp(appPageLeftPadding), dp(14), dp(appPageRightPadding), dp(4));
+        // The parent root already excludes the side Dock. Do not reserve the Dock a
+        // second time here; doing so shrank the app-selection panel and clipped its border.
+        appsPage.setPadding(dp(12), dp(14), dp(12), dp(4));
         GradientDrawable appPageBackground = (GradientDrawable) uiSurfaceDrawable(22);
         appPageBackground.setStroke(uiOutlineStroke(), ACCENT);
         appsPage.setBackground(new android.graphics.drawable.InsetDrawable(appPageBackground, dp(1)));
@@ -1913,10 +1910,8 @@ public class MainActivity extends Activity {
             final int targetPage = pageIndex;
             LinearLayout page = new LinearLayout(this);
             page.setOrientation(LinearLayout.VERTICAL);
-            boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
-            int leftInset = sideDock && "left".equals(prefs.dockPosition()) ? sideDockWidthDp() + 4 : 4;
-            int rightInset = sideDock && "right".equals(prefs.dockPosition()) ? sideDockWidthDp() + 4 : 4;
-            page.setPadding(dp(leftInset), dp(8), dp(rightInset), dp(64));
+            // The page is already measured to the remaining width beside a side Dock.
+            page.setPadding(dp(4), dp(8), dp(4), dp(64));
             ResolveInfo[] slotApps = new ResolveInfo[20];
             java.util.List<ResolveInfo> pageApps = new java.util.ArrayList<>();
             for (ResolveInfo candidate : pinned)
@@ -5660,7 +5655,9 @@ public class MainActivity extends Activity {
             }
             LinearLayout bottomBar = new LinearLayout(this);
             bottomBar.setGravity(Gravity.CENTER_VERTICAL);
-            bottomBar.setPadding(dp(4), dp(5), dp(4), dp(28));
+            boolean controlsAtTop = "top".equals(prefs.appControlsPosition());
+            bottomBar.setPadding(dp(4), dp(controlsAtTop ? 2 : 5), dp(4),
+                dp(controlsAtTop ? 4 : 28));
             if (simpleActionControls != null) {
                 if (simpleActionControls.getParent() instanceof ViewGroup)
                     ((ViewGroup) simpleActionControls.getParent()).removeView(simpleActionControls);
@@ -5671,8 +5668,7 @@ public class MainActivity extends Activity {
             bottomBar.addView(createCommandTerminalButton(), commandParams);
             bottomBar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(44), dp(44)));
             LinearLayout.LayoutParams bottomBarParams = new LinearLayout.LayoutParams(-1, -2);
-            LinearLayout barParent = vertical ? root : homeShell;
-            if (barParent == null) barParent = root;
+            LinearLayout barParent = root;
             if ("top".equals(prefs.appControlsPosition())) barParent.addView(bottomBar, 0, bottomBarParams);
             else barParent.addView(bottomBar, bottomBarParams);
             simpleBottomBar = bottomBar;
@@ -6052,13 +6048,14 @@ public class MainActivity extends Activity {
         if (LauncherPrefs.SIMPLE.equals(prefs.mode())) return;
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        bar.setPadding(0, dp(8), 0, 0);
+        boolean controlsAtTop = "top".equals(prefs.appControlsPosition());
+        bar.setPadding(0, dp(controlsAtTop ? 2 : 8), 0, dp(controlsAtTop ? 4 : 0));
         LinearLayout.LayoutParams commandParams = new LinearLayout.LayoutParams(dp(44), dp(44));
         commandParams.rightMargin = dp(8);
         bar.addView(createCommandTerminalButton(), commandParams);
         bar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(44), dp(44)));
         boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
-        LinearLayout barParent = homeShell != null && !sideDock ? homeShell : root;
+        LinearLayout barParent = root;
         LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT);
         if ("top".equals(prefs.appControlsPosition())) barParent.addView(bar, 0, barParams);
         else barParent.addView(bar, barParams);
