@@ -842,9 +842,10 @@ public class MainActivity extends Activity {
             ? previousHomeBackground : new ColorDrawable(background));
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int horizontalRootInset = sideDock ? sideDockWidthDp() + 8 : 18;
+        int leftRootInset = "left".equals(dockPosition) ? sideDockWidthDp() + 8 : 18;
+        int rightRootInset = "right".equals(dockPosition) ? sideDockWidthDp() + 8 : 18;
         int bottomRootInset = 2;
-        root.setPadding(dp(horizontalRootInset), dp(48), dp(horizontalRootInset), dp(bottomRootInset));
+        root.setPadding(dp(leftRootInset), dp(48), dp(rightRootInset), dp(bottomRootInset));
         root.setBackgroundColor(Color.TRANSPARENT);
         LinearLayout.LayoutParams mainParams = new LinearLayout.LayoutParams(-1, 0, 1f);
         homeShell.addView(root, mainParams);
@@ -1235,6 +1236,8 @@ public class MainActivity extends Activity {
 
     private int launcherPageWidthPx() {
         int screenWidth = getResources().getDisplayMetrics().widthPixels;
+        if ("left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition()))
+            return Math.max(dp(160), screenWidth - sideDockWidthPx() - dp(11));
         return Math.max(dp(160), screenWidth - dp(36));
     }
 
