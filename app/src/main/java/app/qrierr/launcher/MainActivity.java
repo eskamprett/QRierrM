@@ -3316,9 +3316,12 @@ public class MainActivity extends Activity {
     }
 
     private boolean handleWidgetCanvasDrag(View target, android.view.DragEvent event, int pageWidth) {
+        boolean widgetDrag = event.getClipDescription() != null
+            && "qrierr-widget".contentEquals(event.getClipDescription().getLabel());
+        if (event.getAction() == android.view.DragEvent.ACTION_DRAG_STARTED) return widgetDrag;
+        if (!widgetDrag) return false;
         if (event.getAction() == android.view.DragEvent.ACTION_DROP
-                && event.getClipData() != null && event.getClipData().getItemCount() > 0
-                && "qrierr-widget".contentEquals(event.getClipDescription().getLabel())) {
+                && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
             int id;
             try { id = Integer.parseInt(event.getClipData().getItemAt(0).getText().toString()); }
             catch (Exception error) { return false; }
@@ -3351,7 +3354,7 @@ public class MainActivity extends Activity {
             frame.setLayoutParams(params);
             return true;
         }
-        return true;
+        return widgetDrag;
     }
 
     private void applyWidgetFrameSize(AppWidgetHostView view, int widthProgress, int heightProgress) {
