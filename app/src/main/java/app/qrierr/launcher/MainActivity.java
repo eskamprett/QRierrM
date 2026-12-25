@@ -3938,7 +3938,8 @@ public class MainActivity extends Activity {
                 if (prefs.wallpaperUri() != null) {
                     android.content.SharedPreferences wp = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
                     applySystemHomeWallpaper(android.net.Uri.parse(prefs.wallpaperUri()),
-                        wp.getFloat("wallpaper_position_x", 0f), wp.getFloat("wallpaper_position_y", 0f), true);
+                        wp.getFloat("wallpaper_position_x", 0f), wp.getFloat("wallpaper_position_y", 0f),
+                        wp.getFloat("wallpaper_zoom", 1f), true);
                 } else if (prefs.wallpaperSolidColor() != Color.TRANSPARENT) {
                     applySystemSolidWallpaper(prefs.wallpaperSolidColor(), false, true);
                 } else {
@@ -5223,7 +5224,8 @@ public class MainActivity extends Activity {
             android.content.SharedPreferences wp = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
             applySystemLandscapeWallpaper(android.net.Uri.parse(landscapeUri),
                 wp.getFloat("landscape_wallpaper_position_x", 0f),
-                wp.getFloat("landscape_wallpaper_position_y", 0f), true);
+                wp.getFloat("landscape_wallpaper_position_y", 0f),
+                wp.getFloat("landscape_wallpaper_zoom", 1f), true);
         } else {
             clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_SYSTEM);
         }
