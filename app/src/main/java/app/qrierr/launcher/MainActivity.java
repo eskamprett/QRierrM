@@ -119,6 +119,7 @@ public class MainActivity extends Activity {
     private boolean temporaryHideAll;
     private View appDockFrame;
     private View simpleBottomBar;
+    private View completeBottomBar;
     private View workspacePagerView;
     private ScrollView settingsScrollView;
     private TextView customBorderStatusView;
@@ -5675,9 +5676,16 @@ public class MainActivity extends Activity {
             params.rightMargin = dp(18);
             params.topMargin = dp(2);
             params.bottomMargin = dp(6);
-            int index = "top".equals(prefs.appControlsPosition())
-                ? 0 : root.getChildCount();
-            root.addView(dockFrame, index, params);
+            View controls = LauncherPrefs.SIMPLE.equals(prefs.mode())
+                ? simpleBottomBar : completeBottomBar;
+            boolean controlsAtTop = "top".equals(prefs.appControlsPosition());
+            int index;
+            if (controls != null && controls.getParent() == root) {
+                index = root.indexOfChild(controls) + (controlsAtTop ? 1 : 0);
+            } else {
+                index = controlsAtTop ? 0 : root.getChildCount();
+            }
+            root.addView(dockFrame, Math.max(0, Math.min(index, root.getChildCount())), params);
         }
         // Draw the Dock above the full-width app panel without changing its
         // LinearLayout position (left must remain left, not be reordered to the end).
@@ -6092,6 +6100,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT);
         if ("top".equals(prefs.appControlsPosition())) barParent.addView(bar, 0, barParams);
         else barParent.addView(bar, barParams);
+        completeBottomBar = bar;
     }
 
     private void showActions() {
