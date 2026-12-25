@@ -5679,11 +5679,8 @@ public class MainActivity extends Activity {
             params.rightMargin = dp(18);
             params.topMargin = dp(2);
             params.bottomMargin = dp(6);
-            View controls = LauncherPrefs.SIMPLE.equals(prefs.mode()) ? simpleBottomBar : null;
-            if (controls == null && !LauncherPrefs.SIMPLE.equals(prefs.mode())
-                    && root.getChildCount() > 0) controls = root.getChildAt(root.getChildCount() - 1);
-            int index = controls != null && controls.getParent() == root
-                ? root.indexOfChild(controls) : root.getChildCount();
+            int index = "top".equals(prefs.appControlsPosition())
+                ? 0 : root.getChildCount();
             root.addView(dockFrame, index, params);
         }
         // Draw the Dock above the full-width app panel without changing its
@@ -7821,7 +7818,7 @@ public class MainActivity extends Activity {
             : new String[]{"None", "Zoom", "Fade", "Slide"};
         String[] values = new String[]{"none", "zoom", "fade", "slide"};
         int selected = java.util.Arrays.asList(values).indexOf(prefs.simplePageTransition());
-        showLauncherChoicePanel(isIndonesian() ? "Transisi Halaman Simple Mode" : "Simple Mode Page Transition",
+        showLauncherChoicePanel(isIndonesian() ? "Transisi Halaman" : "Page Transition",
             labels, Math.max(0, selected), which -> {
                 prefs.setSimplePageTransition(values[which]);
                 showSettings();
