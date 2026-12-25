@@ -837,21 +837,16 @@ public class MainActivity extends Activity {
         homeShell = new LinearLayout(this);
         homeShell.setClipChildren(false);
         homeShell.setClipToPadding(false);
-        homeShell.setOrientation(sideDock ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        homeShell.setOrientation(LinearLayout.VERTICAL);
         homeShell.setBackground(previousHomeBackground != null
             ? previousHomeBackground : new ColorDrawable(background));
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int horizontalRootInset = sideDock ? 3 : 18;
+        int horizontalRootInset = sideDock ? sideDockWidthDp() + 8 : 18;
         int bottomRootInset = 2;
         root.setPadding(dp(horizontalRootInset), dp(48), dp(horizontalRootInset), dp(bottomRootInset));
         root.setBackgroundColor(Color.TRANSPARENT);
-        LinearLayout.LayoutParams mainParams = sideDock
-            ? new LinearLayout.LayoutParams(0, -1, 1f)
-            : new LinearLayout.LayoutParams(-1, 0, 1f);
-        // Reserve the Dock's real width instead of extending the app panel underneath it.
-        // Negative margins expanded the grid past the display edge and clipped its outline.
-
+        LinearLayout.LayoutParams mainParams = new LinearLayout.LayoutParams(-1, 0, 1f);
         homeShell.addView(root, mainParams);
         screenRoot = new FrameLayout(this);
         screenRoot.addView(homeShell, new FrameLayout.LayoutParams(-1, -1));
@@ -1240,12 +1235,6 @@ public class MainActivity extends Activity {
 
     private int launcherPageWidthPx() {
         int screenWidth = getResources().getDisplayMetrics().widthPixels;
-        String position = prefs == null ? "bottom" : prefs.dockPosition();
-        if ("left".equals(position) || "right".equals(position)) {
-            // homeShell places the Dock beside root. Page width must match the remaining
-            // root width, not the full display width, otherwise the right outline clips.
-            return Math.max(dp(160), screenWidth - sideDockWidthPx() - dp(6));
-        }
         return Math.max(dp(160), screenWidth - dp(36));
     }
 
@@ -1335,12 +1324,17 @@ public class MainActivity extends Activity {
             return list;
         }
         int density = Math.max(1, (int) getResources().getDisplayMetrics().density);
-        int availableWidthDp = Math.max(160, (pageWidth - dp(24)) / density);
+        int sideInset = ("left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition()))
+            ? sideDockWidthPx() : 0;
+        int availableWidthDp = Math.max(160, (pageWidth - dp(24) - sideInset) / density);
         int columns = Math.max(1, availableWidthDp / 84);
         int cellWidthDp = Math.max(84, availableWidthDp / columns);
         int fittedIconDp = Math.max(20, Math.min(prefs.iconSizeDp(), Math.min(52, cellWidthDp - 16)));
         int cellHeightDp = Math.max(88, fittedIconDp + 38);
         GridView grid = new GridView(this);
+        if ("left".equals(prefs.dockPosition())) grid.setPadding(sideDockWidthPx(), 0, 0, 0);
+        else if ("right".equals(prefs.dockPosition())) grid.setPadding(0, 0, sideDockWidthPx(), 0);
+        grid.setClipToPadding(false);
         grid.setNumColumns(columns);
         grid.setVerticalSpacing(dp(2));
         grid.setHorizontalSpacing(dp(2));
@@ -2022,18 +2016,28 @@ public class MainActivity extends Activity {
         pager.post(() -> pager.scrollTo(currentPage * pageWidth, 0));
         final float[] swipeStart = new float[1];
         final boolean[] drawerOpened = {false};
+        final float[] swipeStartX = new float[1];
         pager.setOnTouchListener((view, event) -> {
             if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
                 swipeStart[0] = event.getY();
+                swipeStartX[0] = event.getX();
                 drawerOpened[0] = false;
             } else if (event.getAction() == android.view.MotionEvent.ACTION_MOVE
                     && !drawerOpened[0] && swipeStart[0] - event.getY() > dp(24)) {
                 drawerOpened[0] = true;
                 showAppDrawer(textColor);
-            } else if (event.getAction() == android.view.MotionEvent.ACTION_UP
-                    && !drawerOpened[0] && swipeStart[0] - event.getY() > dp(24)) {
-                drawerOpened[0] = true;
-                showAppDrawer(textColor);
+            } else if (event.getAction() == android.view.MotionEvent.ACTION_UP && !drawerOpened[0]) {
+                float dx = swipeStartX[0] - event.getX();
+                float dy = swipeStart[0] - event.getY();
+                if (Math.abs(dx) > dp(28) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                    int width = Math.max(1, pager.getWidth());
+                    int target = Math.max(0, Math.min((pageCount - 1) * pageWidth,
+                        pager.getScrollX() + (dx > 0 ? width : -width)));
+                    getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+                        .putInt("home_current_page", Math.max(0, target / pageWidth)).apply();
+                    navigateSimplePage(pager, target);
+                    return true;
+                }
             }
             return false;
         });
@@ -5647,19 +5651,25 @@ public class MainActivity extends Activity {
         dockFrame.addView(scroll, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         LinearLayout.LayoutParams params;
         if (vertical) {
-            params = new LinearLayout.LayoutParams(-2, -2);
-            params.gravity = Gravity.CENTER_VERTICAL;
-            params.leftMargin = dp(2);
-            params.rightMargin = dp(2);
+            FrameLayout.LayoutParams sideParams = new FrameLayout.LayoutParams(-2, -1,
+                "left".equals(position) ? Gravity.LEFT | Gravity.CENTER_VERTICAL
+                    : Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+            sideParams.leftMargin = dp(2);
+            sideParams.rightMargin = dp(2);
+            screenRoot.addView(dockFrame, sideParams);
         } else {
             params = new LinearLayout.LayoutParams(-1, -2);
             params.leftMargin = dp(18);
             params.rightMargin = dp(18);
-            params.topMargin = 0;
-            params.bottomMargin = dp(12);
+            params.topMargin = dp(2);
+            params.bottomMargin = dp(6);
+            View controls = LauncherPrefs.SIMPLE.equals(prefs.mode()) ? simpleBottomBar : null;
+            if (controls == null && !LauncherPrefs.SIMPLE.equals(prefs.mode())
+                    && root.getChildCount() > 0) controls = root.getChildAt(root.getChildCount() - 1);
+            int index = controls != null && controls.getParent() == root
+                ? root.indexOfChild(controls) : root.getChildCount();
+            root.addView(dockFrame, index, params);
         }
-        if ("left".equals(position)) homeShell.addView(dockFrame, 0, params);
-        else homeShell.addView(dockFrame, params);
         // Draw the Dock above the full-width app panel without changing its
         // LinearLayout position (left must remain left, not be reordered to the end).
         if (Build.VERSION.SDK_INT >= 21) dockFrame.setElevation(dp(8));
@@ -7978,7 +7988,7 @@ public class MainActivity extends Activity {
             "top".equals(prefs.appControlsPosition())
                 ? (isIndonesian() ? "Atas" : "Top") : (isIndonesian() ? "Bawah" : "Bottom"),
             surface, ink, muted, () -> showAppControlsPositionPicker());
-        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+        {
             String transition = prefs.simplePageTransition();
             String transitionLabel = "fade".equals(transition) ? "Fade"
                 : "zoom".equals(transition) ? "Zoom"
