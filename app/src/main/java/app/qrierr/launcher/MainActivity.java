@@ -10746,21 +10746,13 @@ public class MainActivity extends Activity {
             }
         }
         final float radius = shape == 1 ? dp(sizeDp) / 2f : shape == 2 ? 0f : dp(sizeDp) * 0.22f;
-        if (Build.VERSION.SDK_INT >= 21) {
-            image.setClipToOutline(true);
-            image.setOutlineProvider(new android.view.ViewOutlineProvider() {
-                @Override public void getOutline(View view, android.graphics.Outline outline) {
-                    if (shape == 1) outline.setOval(0, 0, view.getWidth(), view.getHeight());
-                    else outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
-                }
-            });
-        }
+        // Clip the actual drawable, not only the ImageView outline. Some adaptive icons
+        // keep their own rounded mask and otherwise remain rounded even in Circle mode.
+        if (Build.VERSION.SDK_INT >= 21) image.setClipToOutline(false);
         String borderUri = prefs.iconBorderImageUri();
         android.graphics.Bitmap borderBitmap = loadBorderBitmap(image, app, sizeDp);
-        if (borderBitmap != null && image.getDrawable() != null) {
+        if (image.getDrawable() != null) {
             Drawable iconLayer = image.getDrawable();
-            // Keep the PNG frame outside the icon's clip path while clipping only the app artwork.
-            if (Build.VERSION.SDK_INT >= 21) image.setClipToOutline(false);
             image.setImageDrawable(new ShapeBorderDrawable(iconLayer, borderBitmap, shape, radius));
         }
         if (prefs.iconBorderEnabled() && borderUri == null) {
