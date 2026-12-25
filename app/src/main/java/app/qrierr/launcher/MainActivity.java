@@ -857,12 +857,17 @@ public class MainActivity extends Activity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int horizontalRootInset = sideDock ? 3 : 18;
-        int bottomRootInset = 6;
+        int bottomRootInset = 2;
         root.setPadding(dp(horizontalRootInset), dp(48), dp(horizontalRootInset), dp(bottomRootInset));
         root.setBackgroundColor(Color.TRANSPARENT);
         LinearLayout.LayoutParams mainParams = sideDock
             ? new LinearLayout.LayoutParams(0, -1, 1f)
             : new LinearLayout.LayoutParams(-1, 0, 1f);
+        if (sideDock) {
+            int dockOverlap = sideDockWidthPx();
+            if ("left".equals(dockPosition)) mainParams.leftMargin = -dockOverlap;
+            else mainParams.rightMargin = -dockOverlap;
+        }
         homeShell.addView(root, mainParams);
         screenRoot = new FrameLayout(this);
         screenRoot.addView(homeShell, new FrameLayout.LayoutParams(-1, -1));
@@ -1226,17 +1231,21 @@ public class MainActivity extends Activity {
         animator.start();
     }
 
+    private int sideDockWidthDp() {
+        int dockIcon = prefs == null ? 56 : Math.min(prefs.iconSizeDp(), 56);
+        int dockExtra = prefs != null && !prefs.dockFolders().isEmpty() ? 42 : 30;
+        return dockIcon + dockExtra;
+    }
+
+    private int sideDockWidthPx() { return dp(sideDockWidthDp()); }
+
     private int launcherPageWidthPx() {
         int screenWidth = getResources().getDisplayMetrics().widthPixels;
-        int sideDockReserve = 0;
         String position = prefs == null ? "bottom" : prefs.dockPosition();
         if ("left".equals(position) || "right".equals(position)) {
-            int dockIcon = prefs == null ? 56 : Math.min(prefs.iconSizeDp(), 56);
-            // Match the actual vertical Dock width (including folder tiles and inner padding),
-            // so the app page fills the remaining shell instead of leaving a dead gutter.
-            int dockExtra = prefs != null && !prefs.dockFolders().isEmpty() ? 42 : 30;
-            sideDockReserve = dp(dockIcon + dockExtra);
-            return Math.max(dp(160), screenWidth - sideDockReserve);
+            // The page background extends beneath the side Dock. Its content gets a
+            // matching inset in renderSimple(), while the Dock is drawn above the panel.
+            return Math.max(dp(160), screenWidth - dp(6));
         }
         return Math.max(dp(160), screenWidth - dp(36));
     }
@@ -1328,7 +1337,8 @@ public class MainActivity extends Activity {
         }
         int density = Math.max(1, (int) getResources().getDisplayMetrics().density);
         boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
-        int availableWidthDp = Math.max(160, (pageWidth - dp(sideDock ? 8 : 24)) / density);
+        int availableWidthDp = Math.max(160,
+            (pageWidth - dp(sideDock ? sideDockWidthDp() + 8 : 24)) / density);
         int columns = Math.max(1, availableWidthDp / 84);
         int cellWidthDp = Math.max(84, availableWidthDp / columns);
         int fittedIconDp = Math.max(20, Math.min(prefs.iconSizeDp(), Math.min(52, cellWidthDp - 16)));
@@ -1368,11 +1378,14 @@ public class MainActivity extends Activity {
         LinearLayout appsPage = new LinearLayout(this);
         appsPage.setOrientation(LinearLayout.VERTICAL);
         boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
-        int appPageHorizontalPadding = sideDock ? 4 : 12;
-        appsPage.setPadding(dp(appPageHorizontalPadding), dp(14), dp(appPageHorizontalPadding), dp(4));
+        int appPageLeftPadding = sideDock
+            ? ("left".equals(prefs.dockPosition()) ? sideDockWidthDp() + 4 : 4) : 12;
+        int appPageRightPadding = sideDock
+            ? ("right".equals(prefs.dockPosition()) ? sideDockWidthDp() + 4 : 4) : 12;
+        appsPage.setPadding(dp(appPageLeftPadding), dp(14), dp(appPageRightPadding), dp(4));
         GradientDrawable appPageBackground = (GradientDrawable) uiSurfaceDrawable(22);
         appPageBackground.setStroke(uiOutlineStroke(), ACCENT);
-        appsPage.setBackground(appPageBackground);
+        appsPage.setBackground(new android.graphics.drawable.InsetDrawable(appPageBackground, dp(1)));
         LinearLayout.LayoutParams pageParams = new LinearLayout.LayoutParams(pageWidth, -1);
 
         LinearLayout searchRow = new LinearLayout(this);
@@ -5398,11 +5411,14 @@ public class MainActivity extends Activity {
             params = new LinearLayout.LayoutParams(-1, -2);
             params.leftMargin = dp(18);
             params.rightMargin = dp(18);
-            params.topMargin = dp(2);
+            params.topMargin = 0;
             params.bottomMargin = dp(30);
         }
         if ("left".equals(position)) homeShell.addView(dockFrame, 0, params);
         else homeShell.addView(dockFrame, params);
+        // Keep the Dock above the full-width app panel so its surface cleanly masks
+        // the panel outline without changing the app tiles' rounded-square geometry.
+        dockFrame.bringToFront();
         if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
             if (simpleBottomBar != null && simpleBottomBar.getParent() instanceof ViewGroup) {
                 ((ViewGroup) simpleBottomBar.getParent()).removeView(simpleBottomBar);
