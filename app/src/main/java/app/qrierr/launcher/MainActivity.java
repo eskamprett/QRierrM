@@ -4149,7 +4149,7 @@ public class MainActivity extends Activity {
                     && sample <= (1 << 20)) sample *= 2;
             android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
             options.inSampleSize = sample;
-            options.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565;
+            options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
             try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(saved))) {
                 return input == null ? null : android.graphics.BitmapFactory.decodeStream(input, null, options);
             }
