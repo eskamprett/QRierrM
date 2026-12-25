@@ -592,7 +592,12 @@ public class MainActivity extends Activity {
     private boolean isTouchOutsideDialog(AlertDialog dialog, int x, int y) {
         if (dialog == null || !dialog.isShowing() || dialog.getWindow() == null) return false;
         android.graphics.Rect bounds = new android.graphics.Rect();
-        if (!dialog.getWindow().getDecorView().getGlobalVisibleRect(bounds)) return false;
+        // The decor can occupy the full display when FLAG_LAYOUT_IN_SCREEN is active.
+        // Test the dialog content bounds instead, so taps below/around the actual panel dismiss it.
+        View content = dialog.findViewById(android.R.id.content);
+        if (content == null || !content.getGlobalVisibleRect(bounds)) {
+            if (!dialog.getWindow().getDecorView().getGlobalVisibleRect(bounds)) return false;
+        }
         return !bounds.contains(x, y);
     }
 
@@ -1677,7 +1682,6 @@ public class MainActivity extends Activity {
             Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         clockParams.topMargin = dp(72);
         mainPage.addView(clockPanel, clockParams);
-        mainPage.setOnClickListener(v -> showWorkspaceOptions());
         mainPage.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
 
         clock.setGravity(Gravity.CENTER);
@@ -2225,6 +2229,7 @@ public class MainActivity extends Activity {
                 }
                 page.addView(folderRow, new LinearLayout.LayoutParams(-1, dp(96)));
             }
+            page.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
             page.setOnDragListener((target, event) -> {
                 if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                         && event.getClipData().getItemCount() > 0) {
@@ -3015,7 +3020,8 @@ public class MainActivity extends Activity {
             AppWidgetProviderInfo provider=providers.get(position);
             int widgetId=widgetHost.allocateAppWidgetId(); pendingPickWidgetId=widgetId; dialog.dismiss();
             try{
-                boolean bound=AppWidgetManager.getInstance(this).bindAppWidgetIdIfAllowed(widgetId,provider.provider);
+                boolean bound=Build.VERSION.SDK_INT >= 26
+                    && AppWidgetManager.getInstance(this).bindAppWidgetIdIfAllowed(widgetId,provider.provider);
                 if(bound){
                     pendingPickWidgetId=AppWidgetManager.INVALID_APPWIDGET_ID;
                     if(provider.configure!=null){
@@ -3033,6 +3039,7 @@ public class MainActivity extends Activity {
                 }
             }catch(Exception error){
                 pendingPickWidgetId=AppWidgetManager.INVALID_APPWIDGET_ID;
+                configuringWidgetId=AppWidgetManager.INVALID_APPWIDGET_ID;
                 try{widgetHost.deleteAppWidgetId(widgetId);}catch(Exception ignored){}
                 showMessage(isIndonesian()?"Widget tidak dapat ditambahkan.":"Could not add this widget.");
                 android.util.Log.w("QRierrM","Widget provider binding failed.",error);
