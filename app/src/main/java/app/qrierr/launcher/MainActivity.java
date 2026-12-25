@@ -1249,7 +1249,7 @@ public class MainActivity extends Activity {
     private int launcherPageWidthPx() {
         int screenWidth = getResources().getDisplayMetrics().widthPixels;
         if ("left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition()))
-            return Math.max(dp(160), screenWidth - sideDockWidthPx() - dp(11));
+            return Math.max(dp(160), screenWidth - sideDockWidthPx() - dp(26));
         return Math.max(dp(160), screenWidth - dp(36));
     }
 
@@ -1339,17 +1339,12 @@ public class MainActivity extends Activity {
             return list;
         }
         int density = Math.max(1, (int) getResources().getDisplayMetrics().density);
-        int sideInset = ("left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition()))
-            ? sideDockWidthPx() : 0;
-        int availableWidthDp = Math.max(160, (pageWidth - dp(24) - sideInset) / density);
+        int availableWidthDp = Math.max(160, (pageWidth - dp(24)) / density);
         int columns = Math.max(1, availableWidthDp / 84);
         int cellWidthDp = Math.max(84, availableWidthDp / columns);
         int fittedIconDp = Math.max(20, Math.min(prefs.iconSizeDp(), Math.min(52, cellWidthDp - 16)));
         int cellHeightDp = Math.max(88, fittedIconDp + 38);
         GridView grid = new GridView(this);
-        if ("left".equals(prefs.dockPosition())) grid.setPadding(sideDockWidthPx(), 0, 0, 0);
-        else if ("right".equals(prefs.dockPosition())) grid.setPadding(0, 0, sideDockWidthPx(), 0);
-        grid.setClipToPadding(false);
         grid.setNumColumns(columns);
         grid.setVerticalSpacing(dp(2));
         grid.setHorizontalSpacing(dp(2));
