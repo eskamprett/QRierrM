@@ -5408,9 +5408,9 @@ public class MainActivity extends Activity {
         }
         if ("left".equals(position)) homeShell.addView(dockFrame, 0, params);
         else homeShell.addView(dockFrame, params);
-        // Keep the Dock above the full-width app panel so its surface cleanly masks
-        // the panel outline without changing the app tiles' rounded-square geometry.
-        dockFrame.bringToFront();
+        // Draw the Dock above the full-width app panel without changing its
+        // LinearLayout position (left must remain left, not be reordered to the end).
+        if (Build.VERSION.SDK_INT >= 21) dockFrame.setElevation(dp(8));
         if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
             if (simpleBottomBar != null && simpleBottomBar.getParent() instanceof ViewGroup) {
                 ((ViewGroup) simpleBottomBar.getParent()).removeView(simpleBottomBar);
