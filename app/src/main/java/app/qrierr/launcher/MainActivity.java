@@ -1427,8 +1427,10 @@ public class MainActivity extends Activity {
         GradientDrawable viewBackground = (GradientDrawable) uiSurfaceDrawable(10);
         viewBackground.setStroke(uiOutlineStroke(), ACCENT);
         change.setBackground(viewBackground);
-        TextView hidden = label("◉", 19, true, ACCENT);
+        TextView hidden = label("◉", 19, true, Color.WHITE);
         hidden.setGravity(Gravity.CENTER);
+        hidden.setMinWidth(dp(48));
+        hidden.setMinHeight(dp(48));
         hidden.setPadding(dp(14), dp(8), dp(14), dp(8));
         GradientDrawable hideBackground = (GradientDrawable) uiSurfaceDrawable(10);
         hideBackground.setStroke(uiOutlineStroke(), ACCENT);
@@ -2333,7 +2335,9 @@ public class MainActivity extends Activity {
         controls.setGravity(Gravity.CENTER_VERTICAL);
         TextView layoutToggle = label("list".equals(prefs.presentation()) ? "☷  List" : "▦  Grid", 12, true, textColor);
         TextView sortToggle = label(sortDisplayLabel(), 12, true, textColor);
-        TextView hiddenToggle = label("◉", 16, true, ACCENT);
+        TextView hiddenToggle = label("◉", 16, true, Color.WHITE);
+        hiddenToggle.setMinWidth(dp(44));
+        hiddenToggle.setMinHeight(dp(44));
         drawerSortToggle = sortToggle;
         layoutToggle.setPadding(dp(10), dp(7), dp(10), dp(7));
         sortToggle.setPadding(dp(10), dp(7), dp(10), dp(7));
@@ -9124,27 +9128,67 @@ public class MainActivity extends Activity {
     }
 
     private void requestSettingsReset() {
-        new AlertDialog.Builder(this)
-            .setTitle(isIndonesian() ? "Reset Pengaturan?" : "Reset Settings?")
-            .setMessage(isIndonesian()
-                ? "Pengaturan launcher akan dikembalikan ke nilai awal. Bahasa, mode launcher, dan wallpaper yang sudah dipilih tetap dipertahankan."
-                : "Launcher settings will be restored to their defaults. Your language, launcher mode, and selected wallpapers will be preserved.")
-            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
-            .setPositiveButton(isIndonesian() ? "Reset" : "Reset", (dialog, which) -> {
-                if (!prefs.resetSettingsPreservingWallpaper()) {
-                    showMessage(isIndonesian() ? "Pengaturan gagal direset." : "Settings could not be reset.");
-                    return;
-                }
-                settingsAuthenticated = false;
-                settingsScrollY = 0;
-                cachedBorderUri = null;
-                cachedBorderBitmap = null;
-                cachedLandscapeWallpaperUri = null;
-                cachedLandscapeWallpaperBitmap = null;
-                cachedWallpaperBitmapUri = null;
-                cachedWallpaperBitmap = null;
-                showSettings();
-            }).show();
+        int base = prefs.uiBackgroundColor();
+        int surface = Color.argb(uiBackgroundAlpha(), Color.red(base), Color.green(base), Color.blue(base));
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(16), dp(18), dp(14));
+        GradientDrawable background = round(surface, 20);
+        background.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(background);
+        TextView title = label(isIndonesian() ? "Reset Pengaturan?" : "Reset Settings?", 18, true, ACCENT);
+        panel.addView(title);
+        TextView message = label(isIndonesian()
+            ? "Semua pengaturan launcher dikembalikan ke nilai awal. Bahasa, mode, dan wallpaper tetap dipertahankan."
+            : "Launcher settings return to their defaults. Your language, mode, and wallpapers are preserved.", 13, false, ink);
+        message.setPadding(0, dp(10), 0, dp(14));
+        panel.addView(message);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        TextView cancel = label(isIndonesian() ? "Batal" : "Cancel", 14, true, ink);
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setPadding(dp(16), dp(10), dp(16), dp(10));
+        actions.addView(cancel);
+        TextView confirm = label(isIndonesian() ? "Reset" : "Reset", 14, true, Color.WHITE);
+        confirm.setGravity(Gravity.CENTER);
+        confirm.setPadding(dp(18), dp(10), dp(18), dp(10));
+        confirm.setBackground(round(ACCENT, 12));
+        LinearLayout.LayoutParams confirmParams = new LinearLayout.LayoutParams(-2, -2);
+        confirmParams.leftMargin = dp(8);
+        actions.addView(confirm, confirmParams);
+        panel.addView(actions);
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        confirm.setOnClickListener(v -> {
+            dialog.dismiss();
+            if (!prefs.resetSettingsPreservingWallpaper()) {
+                showMessage(isIndonesian() ? "Pengaturan gagal direset." : "Settings could not be reset.");
+                return;
+            }
+            settingsAuthenticated = false;
+            settingsScrollY = 0;
+            cachedBorderUri = null;
+            if (cachedBorderBitmap != null && !cachedBorderBitmap.isRecycled()) cachedBorderBitmap.recycle();
+            cachedBorderBitmap = null;
+            cachedLandscapeWallpaperUri = null;
+            if (cachedLandscapeWallpaperBitmap != null && !cachedLandscapeWallpaperBitmap.isRecycled())
+                cachedLandscapeWallpaperBitmap.recycle();
+            cachedLandscapeWallpaperBitmap = null;
+            cachedWallpaperBitmapUri = null;
+            if (cachedWallpaperBitmap != null && !cachedWallpaperBitmap.isRecycled()) cachedWallpaperBitmap.recycle();
+            cachedWallpaperBitmap = null;
+            showSettings();
+        });
+        dialog.setContentView(panel);
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(440)),
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
     }
 
     private void requestLauncherUninstall() {
