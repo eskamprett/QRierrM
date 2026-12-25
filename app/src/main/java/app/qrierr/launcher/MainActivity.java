@@ -7412,7 +7412,6 @@ public class MainActivity extends Activity {
         showLauncherChoicePanel(isIndonesian() ? "Transisi Halaman Simple Mode" : "Simple Mode Page Transition",
             labels, Math.max(0, selected), which -> {
                 prefs.setSimplePageTransition(values[which]);
-                showSettings();
             });
     }
 
@@ -7424,7 +7423,6 @@ public class MainActivity extends Activity {
         showLauncherChoicePanel(isIndonesian() ? "Posisi Kontrol Aplikasi" : "App Controls Position",
             labels, "top".equals(prefs.appControlsPosition()) ? 1 : 0, which -> {
                 prefs.setAppControlsPosition(values[which]);
-                showSettings();
             });
     }
 
@@ -7436,7 +7434,6 @@ public class MainActivity extends Activity {
         showLauncherChoicePanel(isIndonesian() ? "Posisi Dock" : "Dock Position",
             labels, java.util.Arrays.asList(values).indexOf(prefs.dockPosition()), which -> {
                 prefs.setDockPosition(values[which]);
-                showSettings();
             });
     }
 
@@ -7676,17 +7673,15 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
                 prefs.setIconSizeDp(bar.getProgress() + 24);
-                showSettings();
             }
         });
         content.addView(iconSizeControl);
         addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon Shape",
             new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted,
-            () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); showSettings(); });
+            () -> prefs.setIconShape((prefs.iconShape() + 1) % 3));
         addSettingsSwitchRow(content, "◌", "Icon Border",
             prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
                 prefs.setIconBorderEnabled(enabled);
-                showSettings();
             });
         boolean groupStackEnabled = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
             .getBoolean("group_stack_style", false);
@@ -7694,7 +7689,6 @@ public class MainActivity extends Activity {
             groupStackEnabled ? "Stack" : "Grid", surface, ink, muted, () -> {
                 getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
                     .putBoolean("group_stack_style", !groupStackEnabled).apply();
-                showSettings();
             });
 
         addSettingsSection(content, "UI COLORS", surface, ink, muted);
@@ -7704,7 +7698,6 @@ public class MainActivity extends Activity {
         addSettingsSwitchRow(content, "▣", "UI Outline",
             prefs.uiOutlineEnabled(), surface, ink, muted, enabled -> {
                 prefs.setUiOutlineEnabled(enabled);
-                showSettings();
             });
         TextView uiOutlineThicknessLabel = label(
             (isIndonesian() ? "Ketebalan Outline UI: " : "UI Outline Thickness: ")
@@ -7725,14 +7718,12 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
                 prefs.setUiOutlineThicknessDp(bar.getProgress() + 1);
-                showSettings();
             }
         });
         content.addView(uiOutlineThickness);
         addSettingsRow(content, "▱", isIndonesian() ? "Bentuk sudut UI" : "UI Corner Shape",
             prefs.uiCornerShape() == 0 ? "Rounded" : "Square", surface, ink, muted, () -> {
                 prefs.setUiCornerShape(prefs.uiCornerShape() == 0 ? 1 : 0);
-                showSettings();
             });
         addSettingsColorRow(content, "✎", "UI Color", prefs.uiColor(), accentPreview,
             surface, ink, muted, () -> chooseUiColorFromSettings());
@@ -7975,7 +7966,7 @@ public class MainActivity extends Activity {
     }
 
     private void addSettingsSection(LinearLayout parent, String heading, int surface, int ink, int muted) {
-        TextView label = label(heading, 11, true, ACCENT);
+        TextView label = label(titleCaseMenuLabel(heading), 11, true, ACCENT);
         label.setLetterSpacing(0.08f);
         label.setPadding(dp(4), dp(18), dp(4), dp(8));
         parent.addView(label);
@@ -8110,6 +8101,7 @@ public class MainActivity extends Activity {
 
     private void addSettingsSwitchRow(LinearLayout parent, String icon, String title, boolean checked,
             int surface, int ink, int muted, BooleanSettingAction onChanged) {
+        title = titleCaseMenuLabel(title);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(14), dp(9), dp(12), dp(9));
@@ -8166,15 +8158,26 @@ public class MainActivity extends Activity {
     private String titleCaseMenuLabel(String value) {
         if (value == null || value.isEmpty()) return value;
         StringBuilder result = new StringBuilder(value.length());
-        boolean capitalize = true;
-        for (int i = 0; i < value.length(); i++) {
-            char ch = value.charAt(i);
+        StringBuilder word = new StringBuilder();
+        for (int i = 0; i <= value.length(); i++) {
+            char ch = i == value.length() ? ' ' : value.charAt(i);
             if (Character.isLetter(ch)) {
-                result.append(capitalize ? Character.toUpperCase(ch) : ch);
-                capitalize = false;
+                word.append(ch);
             } else {
-                result.append(ch);
-                capitalize = Character.isWhitespace(ch) || ch == '/' || ch == '&';
+                if (word.length() > 0) {
+                    String token = word.toString();
+                    if ("ui".equalsIgnoreCase(token)) result.append("UI");
+                    else if ("qrierrm".equalsIgnoreCase(token)) result.append("QRierrM");
+                    else if ("apk".equalsIgnoreCase(token)) result.append("APK");
+                    else if ("pin".equalsIgnoreCase(token)) result.append("PIN");
+                    else {
+                        result.append(Character.toUpperCase(token.charAt(0)));
+                        for (int j = 1; j < token.length(); j++)
+                            result.append(Character.toLowerCase(token.charAt(j)));
+                    }
+                    word.setLength(0);
+                }
+                if (i < value.length()) result.append(ch);
             }
         }
         return result.toString();
