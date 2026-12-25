@@ -157,6 +157,7 @@ public class MainActivity extends Activity {
     private boolean pendingLandscapeWallpaper;
     private boolean wallpaperPickerFromSettings;
     private boolean wallpaperManagerReturnProtected;
+    private boolean wallpaperOperationFinished;
     private Runnable wallpaperManagerProtectionRelease;
     private AlertDialog appOptionsDialog;
     private View appOptionsOutsideLayer;
@@ -531,6 +532,7 @@ public class MainActivity extends Activity {
             // Wallpaper Manager page attached; the next explicit Home action can leave it.
             wallpaperPickerFromSettings = false;
             wallpaperManagerReturnProtected = false;
+            wallpaperOperationFinished = false;
             preserveSettingsOnNextResume = false;
             if (wallpaperManagerProtectionRelease != null)
                 gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
@@ -558,6 +560,20 @@ public class MainActivity extends Activity {
             }
             // If QRierrM is already on Home, do not rebuild the screen on every system Home press.
         }
+    }
+
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN
+                && wallpaperOperationFinished && isWallpaperManagerVisible()) {
+            wallpaperOperationFinished = false;
+            wallpaperManagerReturnProtected = false;
+            wallpaperPickerFromSettings = false;
+            preserveSettingsOnNextResume = false;
+            if (wallpaperManagerProtectionRelease != null)
+                gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
+            wallpaperManagerProtectionRelease = null;
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     @Override protected void onResume() {
@@ -2351,6 +2367,7 @@ public class MainActivity extends Activity {
 
     private void protectWallpaperManagerReturn() {
         wallpaperManagerReturnProtected = true;
+        wallpaperOperationFinished = false;
         preserveSettingsOnNextResume = true;
         wallpaperPickerFromSettings = true;
         if (wallpaperManagerProtectionRelease != null)
@@ -2365,16 +2382,18 @@ public class MainActivity extends Activity {
             gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
         wallpaperManagerProtectionRelease = () -> {
             wallpaperManagerProtectionRelease = null;
-            // Keep the return guard alive while Wallpaper Manager is still on screen.
-            // Some OEM wallpaper services dispatch their HOME intent several seconds
-            // after setBitmap()/clear() has completed.
-            if (!isWallpaperManagerVisible()) {
+            if (isWallpaperManagerVisible()) {
+                // The system operation has finished. Keep the guard until the user
+                // interacts with Wallpaper Manager or the delayed HOME intent is consumed.
+                wallpaperOperationFinished = true;
+            } else {
                 wallpaperManagerReturnProtected = false;
+                wallpaperOperationFinished = false;
                 preserveSettingsOnNextResume = false;
                 wallpaperPickerFromSettings = false;
             }
         };
-        gestureHandler.postDelayed(wallpaperManagerProtectionRelease, 10000L);
+        gestureHandler.post(wallpaperManagerProtectionRelease);
     }
 
     private void chooseWorkspaceWallpaper(boolean lockScreen) {
