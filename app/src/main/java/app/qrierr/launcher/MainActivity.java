@@ -574,15 +574,20 @@ public class MainActivity extends Activity {
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
         if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN
-                && wallpaperOperationFinished && isWallpaperManagerVisible()) {
-            wallpaperOperationFinished = false;
-            wallpaperManagerReturnProtected = false;
-            wallpaperPickerFromSettings = false;
-            preserveSettingsOnNextResume = false;
-            if (wallpaperManagerProtectionRelease != null)
-                gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
-            wallpaperManagerProtectionRelease = null;
+                && appOptionsDialog != null && appOptionsDialog.isShowing()
+                && appOptionsDialog.getWindow() != null) {
+            android.graphics.Rect dialogBounds = new android.graphics.Rect();
+            appOptionsDialog.getWindow().getDecorView().getGlobalVisibleRect(dialogBounds);
+            int touchX = Math.round(event.getRawX());
+            int touchY = Math.round(event.getRawY());
+            if (!dialogBounds.contains(touchX, touchY)) {
+                appOptionsDialog.dismiss();
+                return true;
+            }
         }
+        // Do not release the Wallpaper Manager return guard on an arbitrary touch.
+        // A delayed HOME intent from the picker/system wallpaper operation can arrive
+        // after the first touch; releasing here would send the user back to Home again.
         return super.dispatchTouchEvent(event);
     }
 
@@ -9276,8 +9281,12 @@ public class MainActivity extends Activity {
             outsideLayer.setBackgroundColor(Color.TRANSPARENT);
             outsideLayer.setClickable(true);
             outsideLayer.setFocusable(false);
-            outsideLayer.setOnClickListener(v -> {
-                if (dialog.isShowing()) dialog.dismiss();
+            outsideLayer.setOnTouchListener((view, event) -> {
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    if (dialog.isShowing()) dialog.dismiss();
+                    return true;
+                }
+                return true;
             });
             appOptionsOutsideLayer = outsideLayer;
             screenRoot.addView(outsideLayer, new FrameLayout.LayoutParams(-1, -1));
