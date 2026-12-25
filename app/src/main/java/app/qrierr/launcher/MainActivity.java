@@ -4817,7 +4817,7 @@ public class MainActivity extends Activity {
         } catch (OutOfMemoryError memoryError) {
             android.util.Log.e("QRierrM", "Landscape wallpaper decode exceeded available memory.", memoryError);
             return null;
-        } catch (Exception ignored) { return null; }
+        } catch (Throwable ignored) { return null; }
     }
 
     private int dimWallpaperColor(int color, int opacity) {
@@ -5354,7 +5354,7 @@ public class MainActivity extends Activity {
         loading.show();
         wallpaperExecutor.execute(() -> {
             android.graphics.Bitmap previewBitmap = null;
-            Exception failure = null;
+            Throwable failure = null;
             try {
                 android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
                 bounds.inJustDecodeBounds = true;
@@ -5373,11 +5373,12 @@ public class MainActivity extends Activity {
                     previewBitmap = android.graphics.BitmapFactory.decodeStream(input, null, options);
                 }
                 if (previewBitmap == null) throw new java.io.IOException("Could not decode selected wallpaper.");
-            } catch (Exception error) {
+            } catch (Throwable error) {
                 failure = error;
+                android.util.Log.e("QRierrM", "Selected wallpaper preview could not be decoded.", error);
             }
             final android.graphics.Bitmap decoded = previewBitmap;
-            final Exception decodeFailure = failure;
+            final Throwable decodeFailure = failure;
             gestureHandler.post(() -> {
                 if (loading.isShowing()) loading.dismiss();
                 if (isFinishing()) {
@@ -5790,7 +5791,7 @@ public class MainActivity extends Activity {
                     if (!isFinishing() && wallpaperHomePreview != null)
                         bindWallpaperPreview(wallpaperHomePreview, false);
                 });
-            } catch (Exception error) {
+            } catch (Throwable error) {
                 android.util.Log.e("QRierrM", "Positioned system Home wallpaper could not be updated.", error);
                 if (!silent) gestureHandler.post(() -> showMessage(isIndonesian()
                     ? "Wallpaper launcher tersimpan, tetapi wallpaper sistem gagal diperbarui: " + error.getMessage()
@@ -5831,7 +5832,7 @@ public class MainActivity extends Activity {
                     if (!isFinishing() && wallpaperHomePreview != null)
                         bindWallpaperPreview(wallpaperHomePreview, false);
                 });
-            } catch (Exception error) {
+            } catch (Throwable error) {
                 android.util.Log.e("QRierrM", "Panoramic system Home wallpaper could not be updated.", error);
                 if (!silent) gestureHandler.post(() -> showMessage(isIndonesian()
                     ? "Wallpaper lanskap tersimpan, tetapi wallpaper sistem gagal diperbarui."
@@ -5862,7 +5863,7 @@ public class MainActivity extends Activity {
                     if (!isFinishing() && wallpaperLockPreview != null)
                         bindWallpaperPreview(wallpaperLockPreview, true);
                 });
-            } catch (Exception error) {
+            } catch (Throwable error) {
                 android.util.Log.e("QRierrM", "Positioned system Lock Screen wallpaper could not be updated.", error);
                 gestureHandler.post(() -> showMessage(isIndonesian()
                     ? "Wallpaper tersimpan, tetapi wallpaper Lock Screen sistem gagal diperbarui."
