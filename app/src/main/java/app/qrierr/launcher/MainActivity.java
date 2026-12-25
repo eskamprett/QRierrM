@@ -4388,6 +4388,7 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
                 prefs.setIconSizeDp(bar.getProgress() + 24);
+                refreshIconSizesInAttachedWorkspace();
             }
         });
         content.addView(size);
@@ -4398,6 +4399,7 @@ public class MainActivity extends Activity {
                     configureAppIcon(iconPreview, sample, actualIconSize[0]);
                     configureAppIcon(borderIcon, sample, borderPreviewSize[0]);
                 }
+                refreshIconSizesInAttachedWorkspace();
             });
 
         LinearLayout groupStyleRow = new LinearLayout(this);
@@ -8837,6 +8839,7 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
                 prefs.setIconSizeDp(bar.getProgress() + 24);
+                refreshIconSizesInAttachedWorkspace();
             }
         });
         content.addView(iconSizeControl);
@@ -8847,6 +8850,7 @@ public class MainActivity extends Activity {
                 if (iconShapeSummary[0] != null)
                     iconShapeSummary[0].setText(new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()]);
                 if (previewApp != null) configureAppIcon(previewIcon, previewApp, previewSize[0]);
+                refreshIconSizesInAttachedWorkspace();
             });
         addSettingsSwitchRow(content, "◌", "Icon Border",
             prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
@@ -10692,6 +10696,28 @@ public class MainActivity extends Activity {
             }
         }
         return cachedBorderBitmap;
+    }
+
+    private void refreshIconSizesInAttachedWorkspace() {
+        int normalSize = prefs.iconSizeDp();
+        if (workspacePagerView instanceof ViewGroup)
+            refreshIconViews((ViewGroup) workspacePagerView, normalSize);
+        if (appDockFrame instanceof ViewGroup)
+            refreshIconViews((ViewGroup) appDockFrame, Math.min(56, normalSize));
+        if (simpleAppListHost != null) refreshSimplePresentation();
+        if (appAdapter != null) appAdapter.notifyDataSetChanged();
+    }
+
+    private void refreshIconViews(ViewGroup parent, int sizeDp) {
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View child = parent.getChildAt(i);
+            if (child instanceof ImageView && child.getParent() instanceof LinearLayout) {
+                Object tag = child.getTag();
+                ResolveInfo app = tag instanceof String ? findApp((String)tag) : null;
+                if (app != null) configureAppIcon((ImageView)child, app, sizeDp);
+            }
+            if (child instanceof ViewGroup) refreshIconViews((ViewGroup)child, sizeDp);
+        }
     }
 
     private void configureAppIcon(ImageView image, ResolveInfo app, int sizeDp) {
