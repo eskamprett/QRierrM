@@ -1228,8 +1228,8 @@ public class MainActivity extends Activity {
         if (prefs == null) return 76;
         boolean hasApps = !prefs.dockApps().isEmpty();
         boolean hasFolders = !prefs.dockFolders().isEmpty();
-        // An empty Dock only occupies its 16dp inner + 4dp scroll padding.
-        if (!hasApps && !hasFolders) return 20;
+        // An empty or temporarily hidden Dock is GONE and therefore reserves no width.
+        if (temporaryHideAll || (!hasApps && !hasFolders)) return 0;
         int dockIcon = Math.min(prefs.iconSizeDp(), 56);
         // Dock width = widest icon/folder tile + 16dp inner + 4dp scroll padding.
         int dockExtra = hasFolders ? 32 : 20;
@@ -1335,7 +1335,6 @@ public class MainActivity extends Activity {
             return list;
         }
         int density = Math.max(1, (int) getResources().getDisplayMetrics().density);
-        boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
         int availableWidthDp = Math.max(160, (pageWidth - dp(24)) / density);
         int columns = Math.max(1, availableWidthDp / 84);
         int cellWidthDp = Math.max(84, availableWidthDp / columns);
@@ -1375,7 +1374,6 @@ public class MainActivity extends Activity {
 
         LinearLayout appsPage = new LinearLayout(this);
         appsPage.setOrientation(LinearLayout.VERTICAL);
-        boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
         // The parent root already excludes the side Dock. Do not reserve the Dock a
         // second time here; doing so shrank the app-selection panel and clipped its border.
         appsPage.setPadding(dp(12), dp(14), dp(12), dp(4));
