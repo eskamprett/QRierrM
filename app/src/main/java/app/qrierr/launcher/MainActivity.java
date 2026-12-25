@@ -1904,7 +1904,10 @@ public class MainActivity extends Activity {
             final int targetPage = pageIndex;
             LinearLayout page = new LinearLayout(this);
             page.setOrientation(LinearLayout.VERTICAL);
-            page.setPadding(dp(4), dp(8), dp(4), dp(64));
+            boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
+            int leftInset = sideDock && "left".equals(prefs.dockPosition()) ? sideDockWidthDp() + 4 : 4;
+            int rightInset = sideDock && "right".equals(prefs.dockPosition()) ? sideDockWidthDp() + 4 : 4;
+            page.setPadding(dp(leftInset), dp(8), dp(rightInset), dp(64));
             ResolveInfo[] slotApps = new ResolveInfo[20];
             java.util.List<ResolveInfo> pageApps = new java.util.ArrayList<>();
             for (ResolveInfo candidate : pinned)
@@ -5810,10 +5813,10 @@ public class MainActivity extends Activity {
 
     private void openBorderImagePicker() {
         preserveSettingsOnNextResume = showingSettings || showingAppManager;
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.setType("image/png");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             startActivityForResult(Intent.createChooser(intent,
                 isIndonesian() ? "Pilih border PNG dari Galeri" : "Choose PNG border from Gallery"), PICK_BORDER_IMAGE_REQUEST);
