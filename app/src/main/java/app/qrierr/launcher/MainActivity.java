@@ -4769,7 +4769,7 @@ public class MainActivity extends Activity {
                 cachedLandscapeWallpaperBitmap = null;
                 // Android has one system Home wallpaper for both orientations; apply the
                 // selected landscape image there too, while QRierrM pans it across two pages.
-                applySystemHomeWallpaper(uri, offsetX, offsetY);
+                applySystemLandscapeWallpaper(uri, offsetX, offsetY);
             } else if (lockScreen) {
                 wallpaperPrefs.edit()
                     .putFloat("lock_wallpaper_position_x", offsetX)
@@ -4968,6 +4968,32 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY) {
+        if (uri == null) return;
+        wallpaperExecutor.execute(() -> {
+            android.graphics.Bitmap bitmap = null;
+            try {
+                int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels * 2);
+                int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+                bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY);
+                if (bitmap == null) throw new java.io.IOException("Panoramic system wallpaper could not be decoded.");
+                android.app.WallpaperManager.getInstance(this).setBitmap(
+                    bitmap, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
+                gestureHandler.post(() -> {
+                    if (!isFinishing() && wallpaperHomePreview != null)
+                        bindWallpaperPreview(wallpaperHomePreview, false);
+                });
+            } catch (Exception error) {
+                android.util.Log.e("QRierrM", "Panoramic system Home wallpaper could not be updated.", error);
+                gestureHandler.post(() -> showMessage(isIndonesian()
+                    ? "Wallpaper lanskap tersimpan, tetapi wallpaper sistem gagal diperbarui."
+                    : "Landscape wallpaper was saved, but the system wallpaper could not be updated."));
+            } finally {
+                if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+            }
+        });
+    }
+
     private void applySystemLockWallpaper(android.net.Uri uri, float offsetX, float offsetY) {
         if (uri == null || Build.VERSION.SDK_INT < 24) return;
         wallpaperExecutor.execute(() -> {
@@ -5098,9 +5124,9 @@ public class MainActivity extends Activity {
         String landscapeUri = prefs.landscapeWallpaperUri();
         if (landscapeUri != null && !landscapeUri.isEmpty()) {
             android.content.SharedPreferences wp = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
-            applySystemHomeWallpaper(android.net.Uri.parse(landscapeUri),
+            applySystemLandscapeWallpaper(android.net.Uri.parse(landscapeUri),
                 wp.getFloat("landscape_wallpaper_position_x", 0f),
-                wp.getFloat("landscape_wallpaper_position_y", 0f), true);
+                wp.getFloat("landscape_wallpaper_position_y", 0f));
         } else {
             clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_SYSTEM);
         }
