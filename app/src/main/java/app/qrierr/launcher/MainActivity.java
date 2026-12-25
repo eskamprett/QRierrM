@@ -1904,6 +1904,32 @@ public class MainActivity extends Activity {
         return ordered;
     }
 
+    private int workspaceGridColumns() {
+        return Math.max(2, Math.min(8, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            .getInt("grid_columns", 4)));
+    }
+
+    private int workspaceGridRows() {
+        return Math.max(2, Math.min(10, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            .getInt("grid_rows", 5)));
+    }
+
+    private int workspaceGridCapacity() { return workspaceGridColumns() * workspaceGridRows(); }
+
+    private boolean hasWorkspaceCapacity(java.util.Collection<String> packages, String excluded, int page) {
+        return WorkspaceLayout.countOnPage(packages, excluded, page, this::homePageFor)
+            < workspaceGridCapacity();
+    }
+
+    private int findAvailableWorkspacePage(java.util.Set<String> packages, String excluded, int requestedPage) {
+        int start = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, requestedPage));
+        for (int offset = 0; offset < WorkspaceLayout.MAX_PAGES; offset++) {
+            int candidate = (start + offset) % WorkspaceLayout.MAX_PAGES;
+            if (hasWorkspaceCapacity(packages, excluded, candidate)) return candidate;
+        }
+        return -1;
+    }
+
     private int homePageFor(String packageName) {
         return Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
             getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
@@ -1926,8 +1952,7 @@ public class MainActivity extends Activity {
 
         // A workspace page has 20 visible shortcut slots (4 columns x 5 rows).
         // Find a page with room rather than persisting an invisible 21st shortcut.
-        int safePage = WorkspaceLayout.findAvailablePage(
-            pinned, packageName, requestedPage, this::homePageFor);
+        int safePage = findAvailableWorkspacePage(pinned, packageName, requestedPage);
         if (safePage < 0) {
             showMessage("All workspace pages are full. Remove a shortcut before adding another app.");
             return;
@@ -1954,7 +1979,7 @@ public class MainActivity extends Activity {
             return;
         }
         int safePage = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, page));
-        if (!WorkspaceLayout.hasCapacity(homePackages(), packageName, safePage, this::homePageFor)) {
+        if (!hasWorkspaceCapacity(homePackages(), packageName, safePage)) {
             showMessage("That workspace page is full. Move or remove a shortcut first.");
             return;
         }
@@ -2024,12 +2049,12 @@ public class MainActivity extends Activity {
     private void moveHomePackageToSlot(String packageName, int page, int slot) {
         if (findApp(packageName) == null) return;
         int safePage = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, page));
-        int safeSlot = Math.max(0, Math.min(WorkspaceLayout.PAGE_CAPACITY - 1, slot));
+        int safeSlot = Math.max(0, Math.min(workspaceGridCapacity() - 1, slot));
         android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
         java.util.Set<String> pinned = homePackages();
         java.util.List<String> order = orderedHomePackages();
         boolean isNew = pinned.add(packageName);
-        if (!WorkspaceLayout.hasCapacity(pinned, packageName, safePage, this::homePageFor)) {
+        if (!hasWorkspaceCapacity(pinned, packageName, safePage)) {
             showMessage("That workspace page is full. Move or remove a shortcut first.");
             return;
         }
@@ -2088,7 +2113,13 @@ public class MainActivity extends Activity {
             page.setOrientation(LinearLayout.VERTICAL);
             // The page is already measured to the remaining width beside a side Dock.
             page.setPadding(dp(4), dp(8), dp(4), dp(64));
-            ResolveInfo[] slotApps = new ResolveInfo[20];
+            int gridColumns = workspaceGridColumns();
+            int gridRows = workspaceGridRows();
+            int slotCount = gridColumns * gridRows;
+            int cellHeightDp = Math.max(52, Math.min(116,
+                ((int)(getResources().getDisplayMetrics().heightPixels
+                    / getResources().getDisplayMetrics().density) - 320) / gridRows));
+            ResolveInfo[] slotApps = new ResolveInfo[slotCount];
             java.util.List<ResolveInfo> pageApps = new java.util.ArrayList<>();
             for (ResolveInfo candidate : pinned)
                 if (homePageFor(candidate.activityInfo.packageName) == pageIndex) pageApps.add(candidate);
@@ -2107,12 +2138,12 @@ public class MainActivity extends Activity {
                 ResolveInfo candidate = pageApps.get(index);
                 int requestedSlot = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
                     .getInt("home_slot_" + candidate.activityInfo.packageName, -1);
-                int slot = requestedSlot >= 0 && requestedSlot < 20 && slotApps[requestedSlot] == null
+                int slot = requestedSlot >= 0 && requestedSlot < slotCount && slotApps[requestedSlot] == null
                     ? requestedSlot : index;
-                while (slot < 20 && slotApps[slot] != null) slot++;
-                if (slot < 20) slotApps[slot] = candidate;
+                while (slot < slotCount && slotApps[slot] != null) slot++;
+                if (slot < slotCount) slotApps[slot] = candidate;
             }
-            for (int slot = 0; slot < 20; slot++) {
+            for (int slot = 0; slot < slotCount; slot++) {
                 final int targetSlot = slot;
                 ResolveInfo app = slotApps[slot];
                 LinearLayout cell = new LinearLayout(this);
@@ -2159,13 +2190,13 @@ public class MainActivity extends Activity {
                     }
                     return true;
                 });
-                if (slot % 4 == 0) {
+                if (slot % gridColumns == 0) {
                     LinearLayout row = new LinearLayout(this);
                     row.setGravity(Gravity.TOP);
-                    page.addView(row, new LinearLayout.LayoutParams(-1, dp(88)));
+                    page.addView(row, new LinearLayout.LayoutParams(-1, dp(cellHeightDp)));
                 }
                 ((LinearLayout) page.getChildAt(page.getChildCount() - 1)).addView(cell,
-                    new LinearLayout.LayoutParams(0, dp(88), 1f));
+                    new LinearLayout.LayoutParams(0, dp(cellHeightDp), 1f));
             }
             if (pageIndex == 0 && !prefs.folderNames().isEmpty()) {
                 LinearLayout folderRow = new LinearLayout(this);
