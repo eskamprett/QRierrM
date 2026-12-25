@@ -93,9 +93,9 @@ final class LauncherPrefs {
     int searchSurfaceOpacity() { return Math.max(0, Math.min(100, prefs.getInt("search_surface_opacity", 79))); }
     void setSearchSurfaceOpacity(int value) { prefs.edit().putInt("search_surface_opacity", Math.max(0, Math.min(100, value))).apply(); }
     String simplePageTransition() {
-        String value = prefs.getString("simple_page_transition", "slide");
+        String value = prefs.getString("simple_page_transition", "zoom");
         if (!"none".equals(value) && !"fade".equals(value)
-                && !"zoom".equals(value) && !"slide".equals(value)) return "slide";
+                && !"zoom".equals(value) && !"slide".equals(value)) return "zoom";
         return value;
     }
     void setSimplePageTransition(String value) {
