@@ -7806,10 +7806,12 @@ public class MainActivity extends Activity {
                 prefs.setIconShape((prefs.iconShape() + 1) % 3);
                 if (iconShapeSummary[0] != null)
                     iconShapeSummary[0].setText(new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()]);
+                if (previewApp != null) configureAppIcon(previewIcon, previewApp, previewSize);
             });
         addSettingsSwitchRow(content, "◌", "Icon Border",
             prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
                 prefs.setIconBorderEnabled(enabled);
+                showSettings();
             });
         boolean groupStackEnabled = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
             .getBoolean("group_stack_style", false);
@@ -7832,6 +7834,7 @@ public class MainActivity extends Activity {
         addSettingsSwitchRow(content, "▣", "UI Outline",
             prefs.uiOutlineEnabled(), surface, ink, muted, enabled -> {
                 prefs.setUiOutlineEnabled(enabled);
+                showSettings();
             });
         TextView uiOutlineThicknessLabel = label(
             (isIndonesian() ? "Ketebalan Outline UI: " : "UI Outline Thickness: ")
@@ -7858,6 +7861,7 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "▱", isIndonesian() ? "Bentuk sudut UI" : "UI Corner Shape",
             prefs.uiCornerShape() == 0 ? "Rounded" : "Square", surface, ink, muted, () -> {
                 prefs.setUiCornerShape(prefs.uiCornerShape() == 0 ? 1 : 0);
+                showSettings();
             });
         addSettingsColorRow(content, "✎", "UI Color", prefs.uiColor(), accentPreview,
             surface, ink, muted, () -> chooseUiColorFromSettings());
