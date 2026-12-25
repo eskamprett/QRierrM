@@ -135,6 +135,13 @@ final class LauncherPrefs {
         }
         return editor.commit();
     }
+    String searchPosition() {
+        String value = prefs.getString("search_position", "top");
+        return "bottom".equals(value) ? "bottom" : "top";
+    }
+    void setSearchPosition(String value) {
+        prefs.edit().putString("search_position", "bottom".equals(value) ? "bottom" : "top").apply();
+    }
     String appControlsPosition() { return prefs.getString("app_controls_position", "bottom"); }
     void setAppControlsPosition(String value) {
         if (!"top".equals(value)) value = "bottom";
