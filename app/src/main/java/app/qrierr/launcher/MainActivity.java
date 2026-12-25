@@ -8340,8 +8340,8 @@ public class MainActivity extends Activity {
     private interface BooleanSettingAction { void accept(boolean enabled); }
 
     private int uiBackgroundAlpha() {
-        int alpha = prefs.uiBackgroundOpacity() * 255 / 100;
-        return prefs.isDark() ? alpha : Math.min(alpha, 145);
+        // Honor the same 0–100% transparency control in both Light and Dark modes.
+        return prefs.uiBackgroundOpacity() * 255 / 100;
     }
 
     private Drawable uiSurfaceDrawable(int radiusDp) {
