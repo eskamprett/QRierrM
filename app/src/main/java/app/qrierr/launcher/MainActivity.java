@@ -5600,8 +5600,10 @@ public class MainActivity extends Activity {
             bottomBar.addView(createCommandTerminalButton(), commandParams);
             bottomBar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(44), dp(44)));
             LinearLayout.LayoutParams bottomBarParams = new LinearLayout.LayoutParams(-1, -2);
-            if (vertical) root.addView(bottomBar, bottomBarParams);
-            else homeShell.addView(bottomBar, bottomBarParams);
+            LinearLayout barParent = vertical ? root : homeShell;
+            if (barParent == null) barParent = root;
+            if ("top".equals(prefs.appControlsPosition())) barParent.addView(bottomBar, 0, bottomBarParams);
+            else barParent.addView(bottomBar, bottomBarParams);
             simpleBottomBar = bottomBar;
         }
     }
@@ -5969,9 +5971,10 @@ public class MainActivity extends Activity {
         bar.addView(createCommandTerminalButton(), commandParams);
         bar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(44), dp(44)));
         boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
-        if (homeShell != null && !sideDock)
-            homeShell.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
-        else root.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout barParent = homeShell != null && !sideDock ? homeShell : root;
+        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if ("top".equals(prefs.appControlsPosition())) barParent.addView(bar, 0, barParams);
+        else barParent.addView(bar, barParams);
     }
 
     private void showActions() {
@@ -7873,12 +7876,10 @@ public class MainActivity extends Activity {
             "bottom".equals(prefs.searchPosition())
                 ? (isIndonesian() ? "Bawah" : "Bottom") : (isIndonesian() ? "Atas" : "Top"),
             surface, ink, muted, () -> showSearchPositionPicker());
-        if (!LauncherPrefs.SIMPLE.equals(prefs.mode())) {
-            addSettingsRow(content, "☷", isIndonesian() ? "Posisi Kontrol Aplikasi" : "App Controls Position",
-                "top".equals(prefs.appControlsPosition())
-                    ? (isIndonesian() ? "Atas" : "Top") : (isIndonesian() ? "Bawah" : "Bottom"),
-                surface, ink, muted, () -> showAppControlsPositionPicker());
-        }
+        addSettingsRow(content, "☷", isIndonesian() ? "Posisi Kontrol Aplikasi" : "App Controls Position",
+            "top".equals(prefs.appControlsPosition())
+                ? (isIndonesian() ? "Atas" : "Top") : (isIndonesian() ? "Bawah" : "Bottom"),
+            surface, ink, muted, () -> showAppControlsPositionPicker());
         if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
             String transition = prefs.simplePageTransition();
             String transitionLabel = "fade".equals(transition) ? "Fade"
