@@ -2790,10 +2790,6 @@ public class MainActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         frame.addView(widget, widgetParams);
         frame.setBackground(round(Color.TRANSPARENT, 12));
-        addWidgetResizeHandle(frame, id, Gravity.TOP | Gravity.LEFT);
-        addWidgetResizeHandle(frame, id, Gravity.TOP | Gravity.RIGHT);
-        addWidgetResizeHandle(frame, id, Gravity.BOTTOM | Gravity.LEFT);
-        addWidgetResizeHandle(frame, id, Gravity.BOTTOM | Gravity.RIGHT);
         int wp = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getInt("width_" + id, 75);
         int hp = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getInt("height_" + id, 60);
         int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
@@ -2934,44 +2930,109 @@ public class MainActivity extends Activity {
     }
 
     private void resizeWidget(AppWidgetHostView view, int id) {
-        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(18), dp(8), dp(18), dp(8));
-        SeekBar width = new SeekBar(this);
-        tintSeekBar(width);
-        SeekBar height = new SeekBar(this);
-        tintSeekBar(height);
-        width.setMax(100); height.setMax(100);
-        width.setProgress(widgetPrefs.getInt("width_" + id, 75));
-        height.setProgress(widgetPrefs.getInt("height_" + id, 60));
-        panel.addView(label(isIndonesian() ? "Lebar" : "Width", 13, true, foreground));
-        panel.addView(width);
-        panel.addView(label(isIndonesian() ? "Tinggi" : "Height", 13, true, foreground));
-        panel.addView(height);
-        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Ukuran widget" : "Widget size")
-            .setView(panel)
-            .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", (dialog, which) -> {
-                int widthProgress = width.getProgress();
-                int heightProgress = height.getProgress();
-                int minWidth = dp(120 + widthProgress * 2);
-                int minHeight = dp(100 + heightProgress * 3);
-                if (Build.VERSION.SDK_INT >= 16) {
-                    Bundle options = new Bundle();
-                    options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, minWidth);
-                    options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minWidth);
-                    options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, minHeight);
-                    options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minHeight);
-                    view.updateAppWidgetSize(options, minWidth, minHeight, minWidth, minHeight);
-                }
-                applyWidgetFrameSize(view, widthProgress, heightProgress);
-                if (!widgetPrefs.edit().putInt("width_" + id, widthProgress)
-                        .putInt("height_" + id, heightProgress).commit()) {
-                    applyStoredWidgetSize(view, id);
-                    showMessage("Could not save widget size. The previous size was restored.");
-                    return;
-                }
-            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+        if (view != null && view.getParent() instanceof FrameLayout)
+            beginWidgetResize((FrameLayout) view.getParent(), id);
+    }
+
+    private void beginWidgetResize(FrameLayout frame, int id) {
+        if (frame == null || screenRoot == null) return;
+        finishWidgetResize();
+        editingWidgetFrame = frame;
+        editingWidgetId = id;
+        editingWidgetOriginalWidth = frame.getWidth();
+        editingWidgetOriginalHeight = frame.getHeight();
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(Color.TRANSPARENT);
+        overlay.setClickable(true);
+        overlay.setOnClickListener(v -> finishWidgetResize());
+        overlay.setClipChildren(false);
+        overlay.setClipToPadding(false);
+        widgetResizeOverlay = overlay;
+        screenRoot.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+        Runnable placeHandles = () -> {
+            if (widgetResizeOverlay != overlay || editingWidgetFrame != frame) return;
+            overlay.removeAllViews();
+            int[] rootLocation = new int[2];
+            int[] frameLocation = new int[2];
+            screenRoot.getLocationOnScreen(rootLocation);
+            frame.getLocationOnScreen(frameLocation);
+            int left = frameLocation[0] - rootLocation[0];
+            int top = frameLocation[1] - rootLocation[1];
+            int size = dp(20);
+            for (int corner = 0; corner < 4; corner++) {
+                final boolean leftCorner = corner == 0 || corner == 2;
+                final boolean topCorner = corner == 0 || corner == 1;
+                View handle = new View(this);
+                GradientDrawable marker = new GradientDrawable();
+                marker.setShape(GradientDrawable.RECTANGLE);
+                marker.setColor(Color.WHITE);
+                marker.setStroke(Math.max(dp(1), uiOutlineStroke()), ACCENT);
+                marker.setCornerRadius(dp(5));
+                handle.setBackground(marker);
+                FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(size, size);
+                hp.leftMargin = left + (leftCorner ? -size / 2 : frame.getWidth() - size / 2);
+                hp.topMargin = top + (topCorner ? -size / 2 : frame.getHeight() - size / 2);
+                overlay.addView(handle, hp);
+                handle.setOnTouchListener(new View.OnTouchListener() {
+                    float startX, startY;
+                    int startWidth, startHeight;
+                    public boolean onTouch(View v, android.view.MotionEvent event) {
+                        if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                            startX = event.getRawX();
+                            startY = event.getRawY();
+                            startWidth = frame.getWidth();
+                            startHeight = frame.getHeight();
+                            return true;
+                        }
+                        if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                            float dx = event.getRawX() - startX;
+                            float dy = event.getRawY() - startY;
+                            int maxWidth = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(24));
+                            int width = Math.max(dp(140), Math.min(maxWidth,
+                                startWidth + (int)(leftCorner ? -dx : dx)));
+                            int height = Math.max(dp(100), Math.min(dp(900),
+                                startHeight + (int)(topCorner ? -dy : dy)));
+                            ViewGroup.LayoutParams lp = frame.getLayoutParams();
+                            lp.width = width;
+                            lp.height = height;
+                            frame.setLayoutParams(lp);
+                            placeHandles.run();
+                            return true;
+                        }
+                        return event.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                            || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL;
+                    }
+                });
+            }
+        };
+        frame.post(placeHandles);
+    }
+
+    private void finishWidgetResize() {
+        FrameLayout frame = editingWidgetFrame;
+        int id = editingWidgetId;
+        if (frame != null && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
+            int widthPercent = Math.max(0, Math.min(100,
+                (frame.getWidth() * 100 / available - 35) * 100 / 65));
+            int heightPercent = Math.max(0, Math.min(100,
+                ((int)(frame.getHeight() / getResources().getDisplayMetrics().density) - 100) / 3));
+            boolean saved = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
+                .putInt("width_" + id, widthPercent)
+                .putInt("height_" + id, heightPercent).commit();
+            if (!saved) {
+                ViewGroup.LayoutParams lp = frame.getLayoutParams();
+                lp.width = editingWidgetOriginalWidth;
+                lp.height = editingWidgetOriginalHeight;
+                frame.setLayoutParams(lp);
+                showMessage(isIndonesian() ? "Ukuran widget gagal disimpan." : "Widget size could not be saved.");
+            }
+        }
+        if (widgetResizeOverlay != null && widgetResizeOverlay.getParent() instanceof ViewGroup)
+            ((ViewGroup) widgetResizeOverlay.getParent()).removeView(widgetResizeOverlay);
+        widgetResizeOverlay = null;
+        editingWidgetFrame = null;
+        editingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     }
 
     private void applyStoredWidgetSize(AppWidgetHostView view, int id) {
