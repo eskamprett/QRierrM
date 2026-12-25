@@ -5217,8 +5217,10 @@ public class MainActivity extends Activity {
             .setPositiveButton(isIndonesian() ? "Konfirmasi" : "Confirm", null).create();
         final boolean[] wallpaperConfirmed = {false};
         dialog.setOnShowListener(d -> {
-            if (dialog.findViewById(android.R.id.alertTitle) instanceof TextView)
-                ((TextView) dialog.findViewById(android.R.id.alertTitle)).setTextColor(ACCENT);
+            int alertTitleId = getResources().getIdentifier("alertTitle", "id", "android");
+            View alertTitleView = alertTitleId == 0 ? null : dialog.findViewById(alertTitleId);
+            if (alertTitleView instanceof TextView)
+                ((TextView) alertTitleView).setTextColor(ACCENT);
             if (dialog.getButton(AlertDialog.BUTTON_POSITIVE) != null)
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENT);
             if (dialog.getButton(AlertDialog.BUTTON_NEGATIVE) != null)
