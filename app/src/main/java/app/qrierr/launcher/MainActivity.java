@@ -283,16 +283,13 @@ public class MainActivity extends Activity {
     }
 
     private void closeDrawerAndReturnHomePage() {
+        // Dismiss only the app drawer overlay. Preserve the active workspace page and
+        // its scroll offset so Home/Back never jumps to an empty first page.
         if (drawerOverlay != null && screenRoot != null) {
             screenRoot.removeView(drawerOverlay);
             drawerOverlay = null;
         }
         drawerSortToggle = null;
-        getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
-            .putInt("home_current_page", 0).apply();
-        if (workspacePagerView instanceof android.widget.HorizontalScrollView)
-            ((android.widget.HorizontalScrollView) workspacePagerView).scrollTo(0, 0);
-        else if (workspacePagerView != null) workspacePagerView.scrollTo(0, 0);
     }
 
     private void clearSearchState(boolean closeDrawer) {
