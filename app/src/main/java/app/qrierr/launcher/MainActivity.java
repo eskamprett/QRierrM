@@ -56,6 +56,7 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private static int ACCENT = Color.rgb(164, 116, 73);
     private LauncherPrefs prefs;
+    private Typeface customLauncherTypeface;
     private AppLock appLock;
     private static final int WIDGET_HOST_ID = 2048;
     private static final int PICK_WIDGET_REQUEST = 4101;
@@ -95,6 +96,7 @@ public class MainActivity extends Activity {
     private static final int EXPORT_THEME_REQUEST = 4106;
     private static final int PICK_DOCUMENTS_ROOT_REQUEST = 4107;
     private static final int PICK_BORDER_IMAGE_REQUEST = 4108;
+    private static final int PICK_LAUNCHER_FONT_REQUEST = 4109;
     private static final String DOCUMENTS_TREE_PREFS = "qrierr_storage";
     private static final String DOCUMENTS_TREE_KEY = "documents_tree_uri";
     private static final String DOCUMENTS_TREE_STORAGE_KEY = "documents_tree_storage";
@@ -228,6 +230,7 @@ public class MainActivity extends Activity {
         CrashLogger.install(this);
         initializeShizukuIntegration();
         prefs = new LauncherPrefs(this);
+        loadCustomLauncherTypeface();
         appLock = new AppLock(this);
         android.content.IntentFilter packageFilter = new android.content.IntentFilter();
         packageFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -664,6 +667,13 @@ public class MainActivity extends Activity {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 importCustomBorderImage(data.getData());
             }
+            return;
+        }
+        if (requestCode == PICK_LAUNCHER_FONT_REQUEST) {
+            preserveSettingsOnNextResume = false;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null)
+                importLauncherFont(data.getData());
+            else if (showingSettings) showSettings();
             return;
         }
         if (requestCode == EXPORT_SETTINGS_REQUEST) {
@@ -1470,7 +1480,8 @@ public class MainActivity extends Activity {
         clock.setFormat12Hour(clock12);
         clock.setFormat24Hour("HH:mm");
         clock.setTextSize(64);
-        clock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        clock.setTypeface(customLauncherTypeface != null ? customLauncherTypeface
+            : Typeface.create("sans-serif-light", Typeface.NORMAL));
         clock.setTextColor(textColor);
         TextView date = label(new java.text.SimpleDateFormat("EEEE, d MMMM", Locale.getDefault())
             .format(new java.util.Date()), 14, false, textColor);
@@ -5542,7 +5553,8 @@ public class MainActivity extends Activity {
         dockFrame.setClipChildren(false);
         dockFrame.setClipToPadding(false);
         appDockFrame = dockFrame;
-        dockFrame.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
+        dockFrame.setVisibility(temporaryHideAll || dock.getChildCount() == 0
+            ? View.GONE : View.VISIBLE);
         dockFrame.addView(scroll, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         LinearLayout.LayoutParams params;
         if (vertical) {
@@ -5555,7 +5567,7 @@ public class MainActivity extends Activity {
             params.leftMargin = dp(18);
             params.rightMargin = dp(18);
             params.topMargin = 0;
-            params.bottomMargin = dp(30);
+            params.bottomMargin = dp(12);
         }
         if ("left".equals(position)) homeShell.addView(dockFrame, 0, params);
         else homeShell.addView(dockFrame, params);
@@ -5679,6 +5691,109 @@ public class MainActivity extends Activity {
         else render();
     }
 
+
+
+    private void loadCustomLauncherTypeface() {
+        String path = prefs == null ? null : prefs.customFontPath();
+        if (path == null || path.trim().isEmpty()) return;
+        try {
+            File font = new File(path);
+            if (font.isFile() && font.length() > 0L && font.length() <= 20L * 1024L * 1024L)
+                customLauncherTypeface = Typeface.createFromFile(font);
+        } catch (Exception error) {
+            android.util.Log.w("QRierrM", "Could not load custom launcher font.", error);
+            customLauncherTypeface = null;
+        }
+    }
+
+    private void openLauncherFontPicker() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.setType("*/*");
+        pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+            "font/ttf", "font/otf", "application/x-font-ttf",
+            "application/x-font-opentype", "application/octet-stream"
+        });
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(pick, PICK_LAUNCHER_FONT_REQUEST); }
+        catch (Exception error) {
+            showMessage(isIndonesian() ? "Tidak dapat membuka pemilih font." : "Could not open the font picker.");
+        }
+    }
+
+    private void importLauncherFont(android.net.Uri uri) {
+        try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+        catch (Exception ignored) { }
+        try {
+            iconExecutor.execute(() -> {
+                File temporary = null;
+                File target = null;
+                Typeface loaded = null;
+                String failure = null;
+                try {
+                    String name = uri.getLastPathSegment() == null ? "" : uri.getLastPathSegment().toLowerCase(Locale.ROOT);
+                    String extension = name.endsWith(".otf") ? ".otf" : name.endsWith(".ttf") ? ".ttf" : "";
+                    if (extension.isEmpty()) {
+                        String mime = getContentResolver().getType(uri);
+                        if ("font/otf".equalsIgnoreCase(mime) || "application/x-font-opentype".equalsIgnoreCase(mime))
+                            extension = ".otf";
+                        else if ("font/ttf".equalsIgnoreCase(mime) || "application/x-font-ttf".equalsIgnoreCase(mime))
+                            extension = ".ttf";
+                    }
+                    if (extension.isEmpty()) throw new java.io.IOException("Choose a .ttf or .otf font file.");
+                    File directory = new File(android.os.Environment.getExternalStorageDirectory(),
+                        "QRierr Documents/QRierrM/Fonts");
+                    if ((!directory.exists() && !directory.mkdirs()) || !directory.isDirectory())
+                        directory = new File(getFilesDir(), "Fonts");
+                    if (!directory.exists() && !directory.mkdirs())
+                        throw new java.io.IOException("Cannot create QRierrM/Fonts directory.");
+                    target = new File(directory, "launcher-font" + extension);
+                    temporary = new File(directory, "launcher-font" + extension + ".tmp");
+                    try (java.io.InputStream input = getContentResolver().openInputStream(uri);
+                         java.io.OutputStream output = new java.io.FileOutputStream(temporary)) {
+                        if (input == null) throw new java.io.IOException("Cannot read selected font.");
+                        byte[] buffer = new byte[8192];
+                        int count; long total = 0;
+                        while ((count = input.read(buffer)) != -1) {
+                            total += count;
+                            if (total > 20L * 1024L * 1024L)
+                                throw new java.io.IOException("Font file exceeds 20 MB.");
+                            output.write(buffer, 0, count);
+                        }
+                    }
+                    Typeface.createFromFile(temporary);
+                    if (target.exists() && !target.delete())
+                        throw new java.io.IOException("Cannot replace the previous font.");
+                    if (!temporary.renameTo(target))
+                        throw new java.io.IOException("Cannot save the selected font.");
+                    loaded = Typeface.createFromFile(target);
+                    if (!prefs.setCustomFontPath(target.getAbsolutePath()))
+                        throw new java.io.IOException("Could not save font settings.");
+                } catch (Exception error) {
+                    failure = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+                    if (temporary != null && temporary.exists()) temporary.delete();
+                    android.util.Log.e("QRierrM", "Custom launcher font import failed.", error);
+                }
+                final Typeface ready = loaded;
+                final String errorText = failure;
+                gestureHandler.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (errorText != null || ready == null) {
+                        showMessage((isIndonesian() ? "Font gagal diterapkan: " : "Could not apply font: ")
+                            + (errorText == null ? "Unknown error" : errorText));
+                        if (showingSettings) showSettings();
+                        return;
+                    }
+                    customLauncherTypeface = ready;
+                    showingSettings = true;
+                    showingAppManager = false;
+                    showSettings();
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException error) {
+            showMessage(isIndonesian() ? "Layanan font sedang sibuk." : "Font service is busy.");
+        }
+    }
 
     private void openBorderImagePicker() {
         preserveSettingsOnNextResume = showingSettings || showingAppManager;
@@ -7921,6 +8036,21 @@ public class MainActivity extends Activity {
                         showSettings();
                     });
             });
+        addSettingsRow(content, "Aa", isIndonesian() ? "Font Launcher" : "Launcher Font",
+            prefs.customFontPath() == null ? (isIndonesian() ? "Font Bawaan" : "Default Font")
+                : (isIndonesian() ? "Font Kustom Aktif" : "Custom Font Active"),
+            surface, ink, muted, () -> openLauncherFontPicker());
+        addSettingsRow(content, "×", isIndonesian() ? "Hapus Font Kustom" : "Clear Custom Font", "",
+            surface, ink, muted, () -> {
+                String oldFont = prefs.customFontPath();
+                prefs.setCustomFontPath(null);
+                customLauncherTypeface = null;
+                if (oldFont != null) {
+                    File old = new File(oldFont);
+                    if (old.getParentFile() != null && old.getParentFile().getName().equals("Fonts")) old.delete();
+                }
+                showSettings();
+            });
         customBorderStatusView = addSettingsRow(content, "▧", isIndonesian() ? "Border Kustom" : "Custom Border",
             prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Belum ada" : "Not set") : (isIndonesian() ? "PNG terpasang" : "PNG applied"),
             surface, ink, muted, () -> openBorderImagePicker());
@@ -9667,7 +9797,9 @@ public class MainActivity extends Activity {
         v.setText(text);
         v.setTextSize(size);
         v.setTextColor(color);
-        if (bold) v.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        if (customLauncherTypeface != null)
+            v.setTypeface(Typeface.create(customLauncherTypeface, bold ? Typeface.BOLD : Typeface.NORMAL));
+        else if (bold) v.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return v;
     }
 
