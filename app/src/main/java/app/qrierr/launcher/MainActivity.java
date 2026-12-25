@@ -2996,11 +2996,14 @@ public class MainActivity extends Activity {
                             lp.width = width;
                             lp.height = height;
                             frame.setLayoutParams(lp);
-                            placeHandles.run();
                             return true;
                         }
-                        return event.getActionMasked() == android.view.MotionEvent.ACTION_UP
-                            || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL;
+                        if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                                || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                            overlay.post(placeHandles);
+                            return true;
+                        }
+                        return true;
                     }
                 });
             }
