@@ -765,7 +765,6 @@ public class MainActivity extends Activity {
                     if (previous != null && !previous.equals(filename)) new File(directory, previous).delete();
                     pendingCustomIconPackage = null;
                     customIconCache.evictAll();
-                    render();
                     showCustomIconsScreen();
                 } catch (Exception e) {
                     pendingCustomIconPackage = null;
@@ -3564,7 +3563,8 @@ public class MainActivity extends Activity {
                 android.util.Log.w("QRierrM", "Could not remove unused custom icon.", error);
             }
         }
-        render();
+        // Refresh only Icon Manager. Rebuilding Home here flashes the whole window
+        // for one frame even though the user is already inside Settings.
         showCustomIconsScreen();
     }
 
