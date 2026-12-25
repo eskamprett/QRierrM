@@ -284,8 +284,14 @@ public class MainActivity extends Activity {
     }
 
     private void closeDrawerAndReturnHomePage() {
-        // Dismiss only the app drawer overlay. Preserve the active workspace page and
-        // its scroll offset so Home/Back never jumps to an empty first page.
+        // Persist the currently visible workspace page before dismissing the drawer.
+        if (workspacePagerView instanceof HorizontalScrollView) {
+            int width = Math.max(1, launcherPageWidthPx());
+            int page = Math.max(0, Math.round(
+                ((HorizontalScrollView) workspacePagerView).getScrollX() / (float) width));
+            getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+                .putInt("home_current_page", page).apply();
+        }
         if (drawerOverlay != null && screenRoot != null) {
             screenRoot.removeView(drawerOverlay);
             drawerOverlay = null;
@@ -924,7 +930,11 @@ public class MainActivity extends Activity {
         applyWallpaper();
 
         boolean simpleMode = LauncherPrefs.SIMPLE.equals(prefs.mode());
-        root.setOnLongClickListener(v -> { showActions(); return true; });
+        root.setOnLongClickListener(v -> {
+            if (LauncherPrefs.COMPLETE.equals(prefs.mode())) showWorkspaceOptions();
+            else showActions();
+            return true;
+        });
         loadApps();
         if (simpleMode) renderSimple(foreground, background);
         else renderFull(foreground, background);
