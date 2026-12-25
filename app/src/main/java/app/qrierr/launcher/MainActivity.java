@@ -4969,6 +4969,10 @@ public class MainActivity extends Activity {
     }
 
     private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY) {
+        applySystemLandscapeWallpaper(uri, offsetX, offsetY, false);
+    }
+
+    private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY, boolean silent) {
         if (uri == null) return;
         wallpaperExecutor.execute(() -> {
             android.graphics.Bitmap bitmap = null;
@@ -4985,7 +4989,7 @@ public class MainActivity extends Activity {
                 });
             } catch (Exception error) {
                 android.util.Log.e("QRierrM", "Panoramic system Home wallpaper could not be updated.", error);
-                gestureHandler.post(() -> showMessage(isIndonesian()
+                if (!silent) gestureHandler.post(() -> showMessage(isIndonesian()
                     ? "Wallpaper lanskap tersimpan, tetapi wallpaper sistem gagal diperbarui."
                     : "Landscape wallpaper was saved, but the system wallpaper could not be updated."));
             } finally {
@@ -5126,7 +5130,7 @@ public class MainActivity extends Activity {
             android.content.SharedPreferences wp = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
             applySystemLandscapeWallpaper(android.net.Uri.parse(landscapeUri),
                 wp.getFloat("landscape_wallpaper_position_x", 0f),
-                wp.getFloat("landscape_wallpaper_position_y", 0f));
+                wp.getFloat("landscape_wallpaper_position_y", 0f), true);
         } else {
             clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_SYSTEM);
         }
