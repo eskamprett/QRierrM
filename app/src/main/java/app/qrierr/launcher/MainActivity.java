@@ -838,11 +838,9 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams mainParams = sideDock
             ? new LinearLayout.LayoutParams(0, -1, 1f)
             : new LinearLayout.LayoutParams(-1, 0, 1f);
-        if (sideDock) {
-            int dockOverlap = sideDockWidthPx();
-            if ("left".equals(dockPosition)) mainParams.leftMargin = -dockOverlap;
-            else mainParams.rightMargin = -dockOverlap;
-        }
+        // Reserve the Dock's real width instead of extending the app panel underneath it.
+        // Negative margins expanded the grid past the display edge and clipped its outline.
+
         homeShell.addView(root, mainParams);
         screenRoot = new FrameLayout(this);
         screenRoot.addView(homeShell, new FrameLayout.LayoutParams(-1, -1));
@@ -3348,7 +3346,7 @@ public class MainActivity extends Activity {
                     showMessage("Could not update Dock membership.");
                     return;
                 }
-                render();
+                refreshLauncherCollectionsInPlace(true);
             }
             else if (which == 1) {
                 EditText input = new EditText(this); input.setText(folder);
@@ -3370,14 +3368,14 @@ public class MainActivity extends Activity {
                             showMessage("Could not save the folder rename. Existing folder data was preserved.");
                             return;
                         }
-                        render();
+                        refreshLauncherCollectionsInPlace(true);
                     }).setNegativeButton("Cancel", null).show();
             } else {
                 if (!prefs.deleteFolder(folder)) {
                     showMessage("Could not delete the folder. Existing folder data was preserved.");
                     return;
                 }
-                render();
+                refreshLauncherCollectionsInPlace(true);
             }
         }, anchor);
     }
@@ -5612,6 +5610,8 @@ public class MainActivity extends Activity {
             bottomBar.setGravity(Gravity.CENTER_VERTICAL);
             bottomBar.setPadding(dp(4), dp(5), dp(4), dp(28));
             if (simpleActionControls != null) {
+                if (simpleActionControls.getParent() instanceof ViewGroup)
+                    ((ViewGroup) simpleActionControls.getParent()).removeView(simpleActionControls);
                 bottomBar.addView(simpleActionControls, new LinearLayout.LayoutParams(0, -2, 1f));
             }
             LinearLayout.LayoutParams commandParams = new LinearLayout.LayoutParams(dp(44), dp(44));
@@ -5652,23 +5652,39 @@ public class MainActivity extends Activity {
     }
 
     private void refreshVisibleAppsWithoutFlicker() {
+        refreshLauncherCollectionsInPlace(true);
+    }
+
+    /**
+     * Update only app collections affected by Hide, Dock and Group operations.
+     * The Activity content view, Home shell, wallpaper drawable and page scroll state
+     * remain attached; this avoids the one-frame blank/recreated window caused by render().
+     */
+    private void refreshLauncherCollectionsInPlace(boolean refreshWorkspace) {
         if (showingSettings || showingAppManager || homeShell == null || isFinishing() || isDestroyed()) return;
         try {
-            // Recreate the page, adapters and Dock as one hierarchy. The old partial-refresh
-            // path could leave a stale child attached while the Dock was being reparented.
-            render();
-        } catch (RuntimeException error) {
-            android.util.Log.e("QRierrM", "Application visibility refresh failed.", error);
-            try {
-                if (!isFinishing() && !isDestroyed()) {
-                    simpleAppListHost = null;
-                    simpleBottomBar = null;
-                    appDockFrame = null;
-                    render();
-                }
-            } catch (RuntimeException recoveryError) {
-                android.util.Log.e("QRierrM", "Launcher recovery after hide failed.", recoveryError);
+            if (drawerOverlay != null) {
+                filterApps(drawerSearchQuery);
+            } else if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+                filterSimpleApps();
             }
+            if (refreshWorkspace && workspaceGestureArea != null) {
+                workspaceGestureArea.removeAllViews();
+                TextView handle = label("⌃", 22, true, ACCENT);
+                handle.setGravity(Gravity.CENTER);
+                workspaceGestureArea.addView(handle,
+                    new FrameLayout.LayoutParams(-1, dp(28), Gravity.BOTTOM));
+                renderWorkspacePages(workspaceGestureArea, foreground);
+                handle.setOnClickListener(v -> showAppDrawer(foreground));
+            }
+            if (appDockFrame != null && appDockFrame.getParent() instanceof ViewGroup)
+                ((ViewGroup) appDockFrame.getParent()).removeView(appDockFrame);
+            appDockFrame = null;
+            renderAppDock();
+        } catch (RuntimeException error) {
+            android.util.Log.e("QRierrM", "In-place launcher collection refresh failed.", error);
+            // Do not replace the Activity content view as a recovery shortcut: that was
+            // the source of the visible flash. Keep the current screen intact instead.
         }
     }
 
@@ -5704,14 +5720,14 @@ public class MainActivity extends Activity {
         if (order.size() >= 8) { showMessage("Dock is full."); return; }
         order.add(packageName);
         if (!saveDockApps(order)) { showMessage("Could not save Dock."); return; }
-        render();
+        refreshLauncherCollectionsInPlace(false);
     }
 
     private void removeFromDock(String packageName) {
         java.util.List<String> order = orderedDockApps();
         if (!order.remove(packageName)) return;
         if (!saveDockApps(order)) { showMessage("Could not save Dock."); return; }
-        render();
+        refreshLauncherCollectionsInPlace(false);
     }
 
     private void reorderDockApp(String source, String target) {
@@ -5720,7 +5736,7 @@ public class MainActivity extends Activity {
         order.remove(source);
         order.add(Math.max(0, order.indexOf(target)), source);
         if (!saveDockApps(order)) showMessage("Could not save Dock order.");
-        else render();
+        else refreshLauncherCollectionsInPlace(false);
     }
 
 
