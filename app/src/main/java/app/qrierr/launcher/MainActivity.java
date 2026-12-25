@@ -499,6 +499,11 @@ public class MainActivity extends Activity {
                 });
             return;
         }
+        if (wallpaperPickerFromSettings && preserveSettingsOnNextResume) {
+            // The Gallery can send a HOME intent while returning its selected image.
+            // Do not discard the Wallpaper Manager screen underneath the picker.
+            return;
+        }
         if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
                 && intent.hasCategory(Intent.CATEGORY_HOME)) {
             boolean leavingSettings = showingSettings || showingAppManager;
@@ -1196,8 +1201,9 @@ public class MainActivity extends Activity {
         pager.setPivotY(pager.getHeight() / 2f);
         android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
         simplePageTransitionAnimator = animator;
-        animator.setDuration(320L);
-        animator.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        animator.setDuration(420L);
+        animator.setInterpolator(new android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f));
+        pager.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         animator.addUpdateListener(value -> {
             float fraction = (Float) value.getAnimatedValue();
             int x = start + Math.round((target - start) * fraction);
@@ -1225,6 +1231,7 @@ public class MainActivity extends Activity {
                 pager.setScaleY(1f);
                 pager.setTranslationX(0f);
                 pager.setTranslationY(0f);
+                pager.setLayerType(View.LAYER_TYPE_NONE, null);
                 updateLandscapeWallpaperPan(target, pageWidth);
             }
         });
@@ -4754,7 +4761,28 @@ public class MainActivity extends Activity {
         int screenHeightDp = (int) (getResources().getDisplayMetrics().heightPixels
             / getResources().getDisplayMetrics().density);
         int previewHeight = Math.max(220, Math.min(420, screenHeightDp / 2));
-        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(previewHeight)));
+        LinearLayout editorRow = new LinearLayout(this);
+        editorRow.setOrientation(LinearLayout.HORIZONTAL);
+        editorRow.setGravity(Gravity.CENTER_VERTICAL);
+        editorRow.addView(preview, new LinearLayout.LayoutParams(0, dp(previewHeight), 1f));
+        LinearLayout zoomControls = new LinearLayout(this);
+        zoomControls.setOrientation(LinearLayout.VERTICAL);
+        zoomControls.setGravity(Gravity.CENTER);
+        zoomControls.setPadding(dp(4), 0, 0, 0);
+        TextView zoomIn = label("+", 25, true, ACCENT);
+        zoomIn.setGravity(Gravity.CENTER);
+        zoomIn.setBackground(round(prefs.isDark() ? Color.rgb(48,42,36) : Color.WHITE, 12));
+        zoomControls.addView(zoomIn, new LinearLayout.LayoutParams(dp(44), dp(52)));
+        View zoomSpacer = new View(this);
+        zoomControls.addView(zoomSpacer, new LinearLayout.LayoutParams(1, dp(12)));
+        TextView zoomOut = label("−", 25, true, ACCENT);
+        zoomOut.setGravity(Gravity.CENTER);
+        zoomOut.setBackground(round(prefs.isDark() ? Color.rgb(48,42,36) : Color.WHITE, 12));
+        zoomControls.addView(zoomOut, new LinearLayout.LayoutParams(dp(44), dp(52)));
+        zoomIn.setOnClickListener(v -> preview.zoomBy(1.2f));
+        zoomOut.setOnClickListener(v -> preview.zoomBy(1f / 1.2f));
+        editorRow.addView(zoomControls, new LinearLayout.LayoutParams(dp(48), dp(previewHeight)));
+        panel.addView(editorRow);
         AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle(isIndonesian() ? "Atur posisi wallpaper" : "Position wallpaper")
             .setView(panel)
@@ -4798,9 +4826,15 @@ public class MainActivity extends Activity {
                 cachedWallpaperBitmap = null;
             }
             dialog.dismiss();
-            if (wallpaperPickerFromSettings && showingSettings) showWallpaperSettings();
-            else render();
+            boolean returnToWallpaperManager = wallpaperPickerFromSettings;
             wallpaperPickerFromSettings = false;
+            if (returnToWallpaperManager) {
+                showingSettings = true;
+                showingAppManager = false;
+                showWallpaperSettings();
+            } else {
+                render();
+            }
         }));
         dialog.setOnDismissListener(d -> {
             if (!image.isRecycled()) image.recycle();
@@ -4813,16 +4847,12 @@ public class MainActivity extends Activity {
         dialog.show();
         dialog.setCanceledOnTouchOutside(true);
         if (dialog.getWindow() != null) {
-            if (landscape) {
-                dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT);
-                dialog.getWindow().getDecorView().setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-            } else {
-                dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440)),
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            }
+            // All three editors use the same full-screen layout and device-sized frame.
+            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT);
+            dialog.getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         }
     }
 
@@ -4864,8 +4894,11 @@ public class MainActivity extends Activity {
         private float downY;
         private float downOffsetX;
         private float downOffsetY;
+        private float zoom = 1f;
+        private boolean scaling;
         private RectF viewport = new RectF();
         private final float viewportRatio;
+        private final android.view.ScaleGestureDetector scaleDetector;
         WallpaperPositionPreview(android.content.Context context, android.graphics.Bitmap bitmap,
                 float initialOffsetX, float initialOffsetY) {
             this(context, bitmap, initialOffsetX, initialOffsetY, 1f);
@@ -4886,6 +4919,25 @@ public class MainActivity extends Activity {
             framePaint.setColor(ACCENT);
             framePaint.setShadowLayer(2f, 0f, 0f, Color.TRANSPARENT);
             scrimPaint.setColor(Color.TRANSPARENT);
+            scaleDetector = new android.view.ScaleGestureDetector(context,
+                new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    @Override public boolean onScaleBegin(android.view.ScaleGestureDetector detector) {
+                        scaling = true;
+                        return true;
+                    }
+                    @Override public boolean onScale(android.view.ScaleGestureDetector detector) {
+                        zoom = Math.max(1f, Math.min(4f, zoom * detector.getScaleFactor()));
+                        invalidate();
+                        return true;
+                    }
+                    @Override public void onScaleEnd(android.view.ScaleGestureDetector detector) {
+                        scaling = false;
+                    }
+                });
+        }
+        void zoomBy(float factor) {
+            zoom = Math.max(1f, Math.min(4f, zoom * factor));
+            invalidate();
         }
         float positionOffsetX() { return offsetX; }
         float positionOffsetY() { return offsetY; }
@@ -4904,7 +4956,7 @@ public class MainActivity extends Activity {
             viewport.set(frameL, frameT, frameL + frameW, frameT + frameH);
             canvas.save();
             canvas.clipRect(viewport);
-            float scale = Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight());
+            float scale = Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight()) * zoom;
             float drawW = bitmap.getWidth() * scale;
             float drawH = bitmap.getHeight() * scale;
             float overflowX = Math.max(0f, (drawW - frameW) / 2f);
@@ -4920,6 +4972,10 @@ public class MainActivity extends Activity {
         }
         @Override public boolean onTouchEvent(android.view.MotionEvent event) {
             if (bitmap == null || bitmap.isRecycled()) return false;
+            scaleDetector.onTouchEvent(event);
+            if (event.getPointerCount() > 1 || scaling
+                    || event.getActionMasked() == android.view.MotionEvent.ACTION_POINTER_DOWN
+                    || event.getActionMasked() == android.view.MotionEvent.ACTION_POINTER_UP) return true;
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
                 downX = event.getX();
                 downY = event.getY();
@@ -4932,7 +4988,7 @@ public class MainActivity extends Activity {
                 float frameW = getWidth() - dp(20);
                 float frameH = Math.min(getHeight() - dp(20), frameW / Math.max(0.2f, ratio));
                 frameW = frameH * ratio;
-                float scale = Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight());
+                float scale = Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight()) * zoom;
                 float overflowX = Math.max(1f, (bitmap.getWidth() * scale - frameW) / 2f);
                 float overflowY = Math.max(1f, (bitmap.getHeight() * scale - frameH) / 2f);
                 offsetX = Math.max(-1f, Math.min(1f, downOffsetX - (event.getX() - downX) / overflowX));
@@ -7349,9 +7405,9 @@ public class MainActivity extends Activity {
 
     private void showSimplePageTransitionPicker() {
         String[] labels = isIndonesian()
-            ? new String[]{"Geser", "Zoom", "Fade"}
-            : new String[]{"Slide", "Zoom", "Fade"};
-        String[] values = new String[]{"slide", "zoom", "fade"};
+            ? new String[]{"Geser", "Zoom", "Fade", "Tanpa Animasi"}
+            : new String[]{"Slide", "Zoom", "Fade", "None"};
+        String[] values = new String[]{"slide", "zoom", "fade", "none"};
         int selected = java.util.Arrays.asList(values).indexOf(prefs.simplePageTransition());
         showLauncherChoicePanel(isIndonesian() ? "Transisi Halaman Simple Mode" : "Simple Mode Page Transition",
             labels, Math.max(0, selected), which -> {
@@ -7745,6 +7801,8 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "⇧", isIndonesian() ? "Simpan Pengaturan" : "Save Settings", "", surface, ink, muted, () -> startSettingsExport());
         addSettingsRow(content, "⇩", isIndonesian() ? "Muat Pengaturan" : "Load Settings", "", surface, ink, muted, () -> startSettingsImport());
         addSettingsSection(content, isIndonesian() ? "APLIKASI LAUNCHER" : "LAUNCHER APP", surface, ink, muted);
+        addSettingsRow(content, "↺", isIndonesian() ? "Reset Pengaturan" : "Reset Settings", "",
+            surface, ink, muted, () -> requestSettingsReset());
         addSettingsRow(content, "▣", isIndonesian() ? "Uninstall QRierrM" : "Uninstall QRierrM", "", surface, ink, muted, () -> requestLauncherUninstall());
         TextView credits = label("©2026 Quirrie Rierr & EsKamprett / eSKa", 11, false, muted);
         credits.setGravity(Gravity.CENTER);
@@ -8947,6 +9005,30 @@ public class MainActivity extends Activity {
         intent.setData(android.net.Uri.parse("package:" + app.activityInfo.packageName));
         try { startActivity(intent); }
         catch (Exception e) { showMessage("Android could not open App Info for this application."); }
+    }
+
+    private void requestSettingsReset() {
+        new AlertDialog.Builder(this)
+            .setTitle(isIndonesian() ? "Reset Pengaturan?" : "Reset Settings?")
+            .setMessage(isIndonesian()
+                ? "Pengaturan launcher akan dikembalikan ke nilai awal. Bahasa, mode launcher, dan wallpaper yang sudah dipilih tetap dipertahankan."
+                : "Launcher settings will be restored to their defaults. Your language, launcher mode, and selected wallpapers will be preserved.")
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Reset" : "Reset", (dialog, which) -> {
+                if (!prefs.resetSettingsPreservingWallpaper()) {
+                    showMessage(isIndonesian() ? "Pengaturan gagal direset." : "Settings could not be reset.");
+                    return;
+                }
+                settingsAuthenticated = false;
+                settingsScrollY = 0;
+                cachedBorderUri = null;
+                cachedBorderBitmap = null;
+                cachedLandscapeWallpaperUri = null;
+                cachedLandscapeWallpaperBitmap = null;
+                cachedWallpaperBitmapUri = null;
+                cachedWallpaperBitmap = null;
+                showSettings();
+            }).show();
     }
 
     private void requestLauncherUninstall() {
