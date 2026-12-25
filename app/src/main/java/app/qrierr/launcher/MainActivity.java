@@ -499,7 +499,7 @@ public class MainActivity extends Activity {
                 });
             return;
         }
-        if (wallpaperPickerFromSettings && preserveSettingsOnNextResume) {
+        if (wallpaperPickerFromSettings) {
             // The Gallery can send a HOME intent while returning its selected image.
             // Do not discard the Wallpaper Manager screen underneath the picker.
             return;
@@ -2130,6 +2130,9 @@ public class MainActivity extends Activity {
                 if (isFinishing()) return;
                 if (result != null) {
                     android.util.Log.w("QRierrM", "Could not prepare selected wallpaper.", result);
+                    boolean returnToSettings = wallpaperPickerFromSettings;
+                    wallpaperPickerFromSettings = false;
+                    if (returnToSettings) showWallpaperSettings();
                     showMessage("Could not apply wallpaper: " + result.getMessage());
                     return;
                 }
@@ -3762,13 +3765,12 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
                 prefs.setIconSizeDp(bar.getProgress() + 24);
-                showIconSettings();
             }
         });
         content.addView(size);
         addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon Shape",
             new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted,
-            () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); showIconSettings(); });
+            () -> prefs.setIconShape((prefs.iconShape() + 1) % 3));
 
         LinearLayout groupStyleRow = new LinearLayout(this);
         groupStyleRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -3842,14 +3844,13 @@ public class MainActivity extends Activity {
                 prefs.setIconBorderImageUri(null);
                 cachedBorderUri = null;
                 cachedBorderBitmap = null;
-                showBorderSettings();
             });
         addSettingsRow(root, "◌", isIndonesian() ? "Border warna" : "Color border",
             prefs.iconBorderEnabled() ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"),
-            page, ink, ink, () -> { prefs.setIconBorderEnabled(!prefs.iconBorderEnabled()); showBorderSettings(); });
+            page, ink, ink, () -> prefs.setIconBorderEnabled(!prefs.iconBorderEnabled()));
         addSettingsRow(root, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape",
             new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], page, ink, ink,
-            () -> { prefs.setIconShape((prefs.iconShape() + 1) % 3); showBorderSettings(); });
+            () -> prefs.setIconShape((prefs.iconShape() + 1) % 3));
         TextView thicknessLabel = label((isIndonesian() ? "Ketebalan outline: " : "Outline thickness: ")
             + prefs.iconBorderThicknessDp() + " dp", 14, true, ink);
         thicknessLabel.setPadding(dp(4), dp(12), dp(4), 0);
@@ -3866,7 +3867,6 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
                 prefs.setIconBorderThicknessDp(bar.getProgress() + 1);
-                showBorderSettings();
             }
         });
         root.addView(thickness);
@@ -4727,6 +4727,9 @@ public class MainActivity extends Activity {
                 }
                 if (decodeFailure != null || decoded == null) {
                     android.util.Log.w("QRierrM", "Could not prepare wallpaper position preview.", decodeFailure);
+                    boolean returnToSettings = wallpaperPickerFromSettings;
+                    wallpaperPickerFromSettings = false;
+                    if (returnToSettings) showWallpaperSettings();
                     showMessage(isIndonesian() ? "Wallpaper tidak dapat dipratinjau." : "Could not preview this wallpaper.");
                     return;
                 }
@@ -4980,9 +4983,15 @@ public class MainActivity extends Activity {
         @Override public boolean onTouchEvent(android.view.MotionEvent event) {
             if (bitmap == null || bitmap.isRecycled()) return false;
             scaleDetector.onTouchEvent(event);
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_POINTER_UP) {
+                downX = event.getX(0);
+                downY = event.getY(0);
+                downOffsetX = offsetX;
+                downOffsetY = offsetY;
+                return true;
+            }
             if (event.getPointerCount() > 1 || scaling
-                    || event.getActionMasked() == android.view.MotionEvent.ACTION_POINTER_DOWN
-                    || event.getActionMasked() == android.view.MotionEvent.ACTION_POINTER_UP) return true;
+                    || event.getActionMasked() == android.view.MotionEvent.ACTION_POINTER_DOWN) return true;
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
                 downX = event.getX();
                 downY = event.getY();
@@ -9173,7 +9182,6 @@ public class MainActivity extends Activity {
                     if (!value.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException();
                     Color.parseColor(value);
                     prefs.setIconBorderColor(value.toUpperCase(Locale.ROOT));
-                    showBorderSettings();
                 } catch (IllegalArgumentException e) { showMessage("Enter a valid HEX color, for example #A47449."); }
             }).setNegativeButton("Cancel", null).show();
     }
