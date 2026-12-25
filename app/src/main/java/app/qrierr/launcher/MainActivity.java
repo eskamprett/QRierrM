@@ -5431,36 +5431,40 @@ public class MainActivity extends Activity {
     private void toggleAppHiddenState(String packageName) {
         if (packageName == null || packageName.trim().isEmpty() || prefs == null) return;
         try {
-            prefs.setHidden(packageName, !prefs.isHidden(packageName));
+            boolean hide = !prefs.isHidden(packageName);
+            prefs.setHidden(packageName, hide);
             if (showingAppManager) {
                 showAppManager();
-            } else {
-                refreshVisibleAppsWithoutFlicker();
+                return;
             }
+            // Rebuild the launcher once from the committed visibility state. Do not mutate
+            // a live ListView adapter and detach/recreate its Dock in the same frame.
+            refreshVisibleAppsWithoutFlicker();
         } catch (RuntimeException error) {
             android.util.Log.e("QRierrM", "Could not change hidden state for " + packageName, error);
+            try {
+                if (!isFinishing() && !isDestroyed() && !showingSettings && !showingAppManager) render();
+            } catch (RuntimeException recoveryError) {
+                android.util.Log.e("QRierrM", "Launcher could not recover after changing hidden state.", recoveryError);
+            }
         }
     }
 
     private void refreshVisibleAppsWithoutFlicker() {
         if (showingSettings || showingAppManager || homeShell == null || isFinishing() || isDestroyed()) return;
         try {
-            if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
-                // The hidden package is removed from the active list immediately. The Dock
-                // is refreshed separately so no stale icon remains there.
-                filterSimpleApps();
-                if (appDockFrame != null && appDockFrame.getParent() instanceof ViewGroup)
-                    ((ViewGroup) appDockFrame.getParent()).removeView(appDockFrame);
-                renderAppDock();
-                return;
-            }
-            // Complete Mode has a separate app drawer and workspace. Rebuild the launcher
-            // atomically after hiding so no stale drawer adapter or workspace reference survives.
+            // Recreate the page, adapters and Dock as one hierarchy. The old partial-refresh
+            // path could leave a stale child attached while the Dock was being reparented.
             render();
         } catch (RuntimeException error) {
             android.util.Log.e("QRierrM", "Application visibility refresh failed.", error);
             try {
-                if (!isFinishing() && !isDestroyed()) render();
+                if (!isFinishing() && !isDestroyed()) {
+                    simpleAppListHost = null;
+                    simpleBottomBar = null;
+                    appDockFrame = null;
+                    render();
+                }
             } catch (RuntimeException recoveryError) {
                 android.util.Log.e("QRierrM", "Launcher recovery after hide failed.", recoveryError);
             }
@@ -7320,9 +7324,9 @@ public class MainActivity extends Activity {
 
     private void showSimplePageTransitionPicker() {
         String[] labels = isIndonesian()
-            ? new String[]{"Tanpa Animasi", "Zoom", "Geser", "Fade"}
-            : new String[]{"None", "Zoom", "Slide", "Fade"};
-        String[] values = new String[]{"none", "zoom", "slide", "fade"};
+            ? new String[]{"Geser", "Zoom", "Fade"}
+            : new String[]{"Slide", "Zoom", "Fade"};
+        String[] values = new String[]{"slide", "zoom", "fade"};
         int selected = java.util.Arrays.asList(values).indexOf(prefs.simplePageTransition());
         showLauncherChoicePanel(isIndonesian() ? "Transisi Halaman Simple Mode" : "Simple Mode Page Transition",
             labels, Math.max(0, selected), which -> {
