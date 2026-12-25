@@ -15,6 +15,16 @@ final class LauncherPrefs {
 
     LauncherPrefs(Context context) {
         prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+        // Slide was the legacy default. Migrate that untouched default to Zoom once;
+        // a later explicit user choice is then preserved across app updates.
+        if (!prefs.getBoolean("simple_transition_zoom_default_migrated", false)) {
+            String previous = prefs.getString("simple_page_transition", null);
+            SharedPreferences.Editor migration = prefs.edit()
+                .putBoolean("simple_transition_zoom_default_migrated", true);
+            if (previous == null || "slide".equals(previous))
+                migration.putString("simple_page_transition", "zoom");
+            migration.apply();
+        }
     }
 
     String mode() { return prefs.getString("mode", ""); }
