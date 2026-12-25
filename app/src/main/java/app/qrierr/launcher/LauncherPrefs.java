@@ -123,6 +123,17 @@ final class LauncherPrefs {
         prefs.edit().putString("simple_page_transition", value).apply();
     }
 
+    boolean lockSirenEnabled() { return prefs.getBoolean("lock_siren_enabled", false); }
+    void setLockSirenEnabled(boolean enabled) { prefs.edit().putBoolean("lock_siren_enabled", enabled).apply(); }
+    int lockSirenThreshold() { return Math.max(1, Math.min(3, prefs.getInt("lock_siren_threshold", 3))); }
+    void setLockSirenThreshold(int value) { prefs.edit().putInt("lock_siren_threshold", Math.max(1, Math.min(3, value))).apply(); }
+    int registerFailedLockAttempt() {
+        int attempts = Math.min(1000, prefs.getInt("lock_failed_attempts", 0) + 1);
+        prefs.edit().putInt("lock_failed_attempts", attempts).apply();
+        return attempts;
+    }
+    void resetFailedLockAttempts() { prefs.edit().putInt("lock_failed_attempts", 0).apply(); }
+
     boolean resetSettingsPreservingWallpaper() {
         SharedPreferences.Editor editor = prefs.edit().clear();
         for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
