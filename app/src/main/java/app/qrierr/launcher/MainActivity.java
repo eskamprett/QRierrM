@@ -282,6 +282,19 @@ public class MainActivity extends Activity {
         else requestSharedStorageAccess();
     }
 
+    private void closeDrawerAndReturnHomePage() {
+        if (drawerOverlay != null && screenRoot != null) {
+            screenRoot.removeView(drawerOverlay);
+            drawerOverlay = null;
+        }
+        drawerSortToggle = null;
+        getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            .putInt("home_current_page", 0).apply();
+        if (workspacePagerView instanceof android.widget.HorizontalScrollView)
+            ((android.widget.HorizontalScrollView) workspacePagerView).scrollTo(0, 0);
+        else if (workspacePagerView != null) workspacePagerView.scrollTo(0, 0);
+    }
+
     private void clearSearchState(boolean closeDrawer) {
         EditText active = searchField;
         if (active != null) {
@@ -313,8 +326,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (drawerOverlay != null && screenRoot != null) {
-            screenRoot.removeView(drawerOverlay);
-            drawerOverlay = null;
+            closeDrawerAndReturnHomePage();
             return;
         }
         if ((showingSettings || showingAppManager) && !settingsSubpage.isEmpty()) {
@@ -530,9 +542,7 @@ public class MainActivity extends Activity {
             if (leavingSettings) {
                 render();
             } else if (drawerOverlay != null && screenRoot != null) {
-                screenRoot.removeView(drawerOverlay);
-                drawerOverlay = null;
-                drawerSortToggle = null;
+                closeDrawerAndReturnHomePage();
             }
             // If QRierrM is already on Home, do not rebuild the screen on every system Home press.
         }
@@ -1514,10 +1524,23 @@ public class MainActivity extends Activity {
         date.setAlpha(0.78f);
         clockPanel.addView(clock);
         clockPanel.addView(date);
+        clock.setOnClickListener(v -> openClockApp());
+        clock.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
+        date.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
+        widgetContainer = new LinearLayout(this);
+        widgetContainer.setOrientation(LinearLayout.VERTICAL);
+        ScrollView simpleWidgetScroll = new ScrollView(this);
+        simpleWidgetScroll.setFillViewport(false);
+        simpleWidgetScroll.setVerticalScrollBarEnabled(false);
+        simpleWidgetScroll.addView(widgetContainer, new FrameLayout.LayoutParams(-1, -2));
+        clockPanel.addView(simpleWidgetScroll, new LinearLayout.LayoutParams(-1, dp(170)));
+        restoreAndroidWidgets();
         FrameLayout.LayoutParams clockParams = new FrameLayout.LayoutParams(-1, -2,
             Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         clockParams.topMargin = dp(72);
         mainPage.addView(clockPanel, clockParams);
+        mainPage.setOnClickListener(v -> showWorkspaceOptions());
+        mainPage.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
 
         clock.setGravity(Gravity.CENTER);
         LinearLayout pages = new LinearLayout(this);
@@ -1526,6 +1549,7 @@ public class MainActivity extends Activity {
         pages.addView(appsPage, new LinearLayout.LayoutParams(pageWidth, -1));
         if (prefs.landscapeWallpaperUri() != null) requestLandscapeWallpaper(pages);
         SnapPageScrollView pager = new SnapPageScrollView(this, pageWidth);
+        workspacePagerView = pager;
         pager.setHorizontalScrollBarEnabled(false);
         pager.setVerticalScrollBarEnabled(false);
         pager.setFillViewport(false);
@@ -2085,6 +2109,7 @@ public class MainActivity extends Activity {
         panel.addView(title);
         addWorkspaceAction(panel, isIndonesian() ? "Freezer" : "Freezer", ink, muted, this::showFreezerLimits);
         addWorkspaceAction(panel, isIndonesian() ? "Tambah widget" : "Add widget", ink, muted, this::pickAndroidWidget);
+        addWorkspaceAction(panel, isIndonesian() ? "Tambah aplikasi" : "Add app", ink, muted, this::showAddAppPicker);
         addWorkspaceAction(panel, isIndonesian() ? "Wallpaper Home" : "Home wallpaper", ink, muted, () -> chooseWorkspaceWallpaper(false));
         addWorkspaceAction(panel, isIndonesian() ? "Wallpaper Lock Screen" : "Lock screen wallpaper", ink, muted, () -> chooseWorkspaceWallpaper(true));
         AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
@@ -2097,6 +2122,42 @@ public class MainActivity extends Activity {
             }
         });
         dialog.show();
+    }
+
+    private void openClockApp() {
+        Intent showAlarms = new Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS);
+        showAlarms.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            if (showAlarms.resolveActivity(getPackageManager()) != null) {
+                startActivity(showAlarms);
+                return;
+            }
+        } catch (Exception ignored) { }
+        Intent setAlarm = new Intent(android.provider.AlarmClock.ACTION_SET_ALARM);
+        try {
+            if (setAlarm.resolveActivity(getPackageManager()) != null) {
+                startActivity(setAlarm);
+                return;
+            }
+        } catch (Exception ignored) { }
+        showMessage(isIndonesian() ? "Aplikasi Jam tidak ditemukan." : "No Clock app is available.");
+    }
+
+    private void showAddAppPicker() {
+        loadApps();
+        if (apps.isEmpty()) {
+            showMessage(isIndonesian() ? "Tidak ada aplikasi yang dapat ditambahkan." : "No launchable apps are available.");
+            return;
+        }
+        java.util.List<ResolveInfo> choices = new java.util.ArrayList<>(apps);
+        String[] labels = new String[choices.size()];
+        for (int i = 0; i < choices.size(); i++) labels[i] = appLabel(choices.get(i));
+        new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Tambahkan Aplikasi ke Home" : "Add App to Home")
+            .setItems(labels, (dialog, which) -> {
+                if (which >= 0 && which < choices.size())
+                    addPackageToHome(choices.get(which).activityInfo.packageName);
+            }).show();
     }
 
     private void addWorkspaceAction(LinearLayout parent, String title, int ink, int muted, Runnable action) {
@@ -2371,7 +2432,16 @@ public class MainActivity extends Activity {
         filterApps("");
         LinearLayout drawer = new LinearLayout(this);
         drawer.setOrientation(LinearLayout.VERTICAL);
-        drawer.setPadding(dp(16), dp(12), dp(16), dp(8));
+        int statusInset = 0;
+        int navigationInset = 0;
+        if (Build.VERSION.SDK_INT >= 23) {
+            android.view.WindowInsets insets = getWindow().getDecorView().getRootWindowInsets();
+            if (insets != null) {
+                statusInset = insets.getSystemWindowInsetTop();
+                navigationInset = insets.getSystemWindowInsetBottom();
+            }
+        }
+        drawer.setPadding(dp(16), dp(12) + statusInset, dp(16), dp(8) + navigationInset);
         drawer.setBackgroundColor(Color.TRANSPARENT);
         TextView heading = label(isIndonesian() ? "Aplikasi" : "Applications", 20, true, textColor);
         drawer.addView(heading);
