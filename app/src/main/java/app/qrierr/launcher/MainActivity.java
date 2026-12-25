@@ -9840,10 +9840,6 @@ public class MainActivity extends Activity {
         return keyguard != null && keyguard.isKeyguardSecure();
     }
 
-    private void showLockFailureDialog() {
-        showMessage(isIndonesian() ? "Verifikasi tidak berhasil." : "Verification was not successful.");
-    }
-
     private void requestDeviceCredential(int requestCode, String title) {
         if (!hasSecureDeviceCredential()) {
             showMessage(isIndonesian()
