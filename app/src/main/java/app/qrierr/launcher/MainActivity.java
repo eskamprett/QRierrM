@@ -4694,6 +4694,9 @@ public class MainActivity extends Activity {
             try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(saved))) {
                 return input == null ? null : android.graphics.BitmapFactory.decodeStream(input, null, options);
             }
+        } catch (OutOfMemoryError memoryError) {
+            android.util.Log.e("QRierrM", "Landscape wallpaper decode exceeded available memory.", memoryError);
+            return null;
         } catch (Exception ignored) { return null; }
     }
 
@@ -5123,19 +5126,24 @@ public class MainActivity extends Activity {
             if (bounds.isEmpty()) return;
             // Render one continuous image over a two-screen virtual canvas, then reveal it as pages move.
             float virtualWidth = bounds.width() * 2f;
-            float scale = Math.max(virtualWidth / (float) bitmap.getWidth(),
+            canvas.save();
+            canvas.clipRect(bounds);
+            // The same source fills the backdrop so portrait/square images never expose
+            // black halves; the foreground image below is always drawn without cropping.
+            Paint backdrop = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            backdrop.setAlpha(150);
+            canvas.drawBitmap(bitmap, null, new RectF(bounds), backdrop);
+            float scale = Math.min(virtualWidth / (float) bitmap.getWidth(),
                 bounds.height() / (float) bitmap.getHeight()) * zoom;
             float width = bitmap.getWidth() * scale;
             float height = bitmap.getHeight() * scale;
-            float overflowX = Math.max(0f, width - bounds.width());
-            float overflowY = Math.max(0f, height - bounds.height());
-            // One page swipe must move exactly one screen-width through the panorama.
-            // Using all overflow here skips image content when the source is wider than 2 pages.
-            float pageTravel = Math.min(overflowX, (float) bounds.width());
-            float left = bounds.left - pageTravel * panFraction - overflowX * offsetX * 0.25f;
-            float top = bounds.top + (bounds.height() - height) / 2f - overflowY * offsetY * 0.5f;
-            canvas.save();
-            canvas.clipRect(bounds);
+            float horizontalSpace = bounds.width() - width;
+            float left = horizontalSpace >= 0f
+                ? bounds.left + horizontalSpace * (0.5f - panFraction)
+                : bounds.left + horizontalSpace * panFraction;
+            left -= horizontalSpace * offsetX * 0.12f;
+            float top = bounds.top + (bounds.height() - height) / 2f
+                - (bounds.height() - height) * offsetY * 0.12f;
             canvas.drawBitmap(bitmap, null, new RectF(left, top, left + width, top + height), paint);
             canvas.restore();
         }
@@ -5295,7 +5303,8 @@ public class MainActivity extends Activity {
         // Landscape movement across the second Home page is handled by the wallpaper drawable.
         float savedZoom = wallpaperPrefs.getFloat(landscape ? "landscape_wallpaper_zoom"
             : lockScreen ? "lock_wallpaper_zoom" : "wallpaper_zoom", 1f);
-        WallpaperPositionPreview preview = new WallpaperPositionPreview(this, image, savedOffsetX, savedOffsetY, 1f);
+        WallpaperPositionPreview preview = new WallpaperPositionPreview(
+            this, image, savedOffsetX, savedOffsetY, 1f, landscape);
         preview.setZoomFactor(savedZoom);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -5316,11 +5325,21 @@ public class MainActivity extends Activity {
             ((GradientDrawable) preview.getBackground()).setStroke(uiOutlineStroke(), ACCENT);
         int screenHeightDp = (int) (getResources().getDisplayMetrics().heightPixels
             / getResources().getDisplayMetrics().density);
-        int previewHeight = Math.max(210, Math.min(300, screenHeightDp / 3));
+        int screenWidthDp = (int) (getResources().getDisplayMetrics().widthPixels
+            / getResources().getDisplayMetrics().density);
+        float deviceRatio = getResources().getDisplayMetrics().widthPixels
+            / (float)Math.max(1, getResources().getDisplayMetrics().heightPixels);
+        int previewHeight = Math.max(260, Math.min(460, Math.round(screenHeightDp * 0.58f)));
+        int previewWidth = Math.max(120, Math.round(previewHeight * deviceRatio));
+        int maxPreviewWidth = Math.max(150, screenWidthDp - 112);
+        if (previewWidth > maxPreviewWidth) {
+            previewWidth = maxPreviewWidth;
+            previewHeight = Math.max(220, Math.round(previewWidth / Math.max(0.2f, deviceRatio)));
+        }
         LinearLayout editorRow = new LinearLayout(this);
         editorRow.setOrientation(LinearLayout.HORIZONTAL);
-        editorRow.setGravity(Gravity.CENTER_VERTICAL);
-        editorRow.addView(preview, new LinearLayout.LayoutParams(0, dp(previewHeight), 1f));
+        editorRow.setGravity(Gravity.CENTER);
+        editorRow.addView(preview, new LinearLayout.LayoutParams(dp(previewWidth), dp(previewHeight)));
         LinearLayout zoomControls = new LinearLayout(this);
         zoomControls.setOrientation(LinearLayout.VERTICAL);
         zoomControls.setGravity(Gravity.CENTER);
@@ -5492,6 +5511,8 @@ public class MainActivity extends Activity {
         private boolean scaling;
         private RectF viewport = new RectF();
         private final float viewportRatio;
+        private final boolean preserveSourceRatio;
+        private final Paint landscapeFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final android.view.ScaleGestureDetector scaleDetector;
         WallpaperPositionPreview(android.content.Context context, android.graphics.Bitmap bitmap,
                 float initialOffsetX, float initialOffsetY) {
@@ -5499,11 +5520,17 @@ public class MainActivity extends Activity {
         }
         WallpaperPositionPreview(android.content.Context context, android.graphics.Bitmap bitmap,
                 float initialOffsetX, float initialOffsetY, float ratioMultiplier) {
+            this(context, bitmap, initialOffsetX, initialOffsetY, ratioMultiplier, false);
+        }
+        WallpaperPositionPreview(android.content.Context context, android.graphics.Bitmap bitmap,
+                float initialOffsetX, float initialOffsetY, float ratioMultiplier, boolean preserveSourceRatio) {
             super(context);
             this.bitmap = bitmap;
+            this.preserveSourceRatio = preserveSourceRatio;
             viewportRatio = getResources().getDisplayMetrics().widthPixels
                 / (float) Math.max(1, getResources().getDisplayMetrics().heightPixels)
                 * Math.max(1f, ratioMultiplier);
+            landscapeFillPaint.setAlpha(105);
             offsetX = Math.max(-1f, Math.min(1f, initialOffsetX));
             offsetY = Math.max(-1f, Math.min(1f, initialOffsetY));
             setBackgroundColor(prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239));
@@ -5554,13 +5581,20 @@ public class MainActivity extends Activity {
             viewport.set(frameL, frameT, frameL + frameW, frameT + frameH);
             canvas.save();
             canvas.clipRect(viewport);
-            float scale = Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight()) * zoom;
+            float scale = (preserveSourceRatio
+                ? Math.min(frameW / bitmap.getWidth(), frameH / bitmap.getHeight())
+                : Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight())) * zoom;
             float drawW = bitmap.getWidth() * scale;
             float drawH = bitmap.getHeight() * scale;
-            float overflowX = Math.max(0f, (drawW - frameW) / 2f);
-            float overflowY = Math.max(0f, (drawH - frameH) / 2f);
-            float left = frameL + (frameW - drawW) / 2f - overflowX * offsetX;
-            float top = frameT + (frameH - drawH) / 2f - overflowY * offsetY;
+            if (preserveSourceRatio) {
+                // Fill any letterbox area with a soft, stretched copy of the same source;
+                // the sharp foreground remains at its original aspect ratio.
+                canvas.drawBitmap(bitmap, null, viewport, landscapeFillPaint);
+            }
+            float travelX = Math.abs(drawW - frameW) / 2f;
+            float travelY = Math.abs(drawH - frameH) / 2f;
+            float left = frameL + (frameW - drawW) / 2f - travelX * offsetX;
+            float top = frameT + (frameH - drawH) / 2f - travelY * offsetY;
             canvas.drawBitmap(bitmap, null, new RectF(left, top, left + drawW, top + drawH), paint);
             canvas.restore();
             Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -5592,9 +5626,11 @@ public class MainActivity extends Activity {
                 float frameW = getWidth() - dp(20);
                 float frameH = Math.min(getHeight() - dp(20), frameW / Math.max(0.2f, ratio));
                 frameW = frameH * ratio;
-                float scale = Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight()) * zoom;
-                float overflowX = Math.max(1f, (bitmap.getWidth() * scale - frameW) / 2f);
-                float overflowY = Math.max(1f, (bitmap.getHeight() * scale - frameH) / 2f);
+                float scale = (preserveSourceRatio
+                    ? Math.min(frameW / bitmap.getWidth(), frameH / bitmap.getHeight())
+                    : Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight())) * zoom;
+                float overflowX = Math.max(1f, Math.abs(bitmap.getWidth() * scale - frameW) / 2f);
+                float overflowY = Math.max(1f, Math.abs(bitmap.getHeight() * scale - frameH) / 2f);
                 offsetX = Math.max(-1f, Math.min(1f, downOffsetX - (event.getX() - downX) / overflowX));
                 offsetY = Math.max(-1f, Math.min(1f, downOffsetY - (event.getY() - downY) / overflowY));
                 invalidate();
@@ -5665,10 +5701,10 @@ public class MainActivity extends Activity {
             try {
                 // Android system wallpaper is one device screen. QRierrM performs the
                 // two-page panorama itself with the original Landscape bitmap.
-                int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
-                int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
-                bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY, zoom);
-                if (bitmap == null) throw new java.io.IOException("Panoramic system wallpaper could not be decoded.");
+                // Apply a bounded decode of the original Landscape source. Do not crop it
+                // to the phone's portrait aspect ratio before handing it to Android.
+                bitmap = loadLandscapeWallpaperBitmap(uri.toString());
+                if (bitmap == null) throw new java.io.IOException("Landscape wallpaper could not be decoded.");
                 android.app.WallpaperManager.getInstance(this).setBitmap(
                     bitmap, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
                 gestureHandler.post(() -> {
