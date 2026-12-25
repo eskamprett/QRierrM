@@ -276,6 +276,14 @@ final class LauncherPrefs {
         if (enabled) values.add(normalized); else values.remove(normalized);
         return prefs.edit().putStringSet("dock_folders", values).commit();
     }
+    String customFontPath() { return prefs.getString("custom_launcher_font_path", null); }
+    boolean setCustomFontPath(String path) {
+        SharedPreferences.Editor editor = prefs.edit();
+        if (path == null || path.trim().isEmpty()) editor.remove("custom_launcher_font_path");
+        else editor.putString("custom_launcher_font_path", path);
+        return editor.commit();
+    }
+
     String wallpaperUri() { return prefs.getString("wallpaper_uri", null); }
     String landscapeWallpaperUri() { return prefs.getString("landscape_wallpaper_uri", null); }
     void setLandscapeWallpaperUri(String value) {
