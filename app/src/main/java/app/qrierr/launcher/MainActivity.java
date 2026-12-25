@@ -7780,19 +7780,29 @@ public class MainActivity extends Activity {
             }
         });
         content.addView(iconSizeControl);
-        addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon Shape",
-            new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted,
-            () -> prefs.setIconShape((prefs.iconShape() + 1) % 3));
+        final TextView[] iconShapeSummary = new TextView[1];
+        iconShapeSummary[0] = addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon Shape",
+            new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted, () -> {
+                prefs.setIconShape((prefs.iconShape() + 1) % 3);
+                if (iconShapeSummary[0] != null)
+                    iconShapeSummary[0].setText(new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()]);
+            });
         addSettingsSwitchRow(content, "◌", "Icon Border",
             prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
                 prefs.setIconBorderEnabled(enabled);
             });
         boolean groupStackEnabled = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
             .getBoolean("group_stack_style", false);
-        addSettingsRow(content, "▣", "Group Stack Style",
+        final boolean[] stackStyle = {groupStackEnabled};
+        final TextView[] stackSummary = new TextView[1];
+        stackSummary[0] = addSettingsRow(content, "▣", "Group Stack Style",
             groupStackEnabled ? "Stack" : "Grid", surface, ink, muted, () -> {
+                stackStyle[0] = !stackStyle[0];
                 getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
-                    .putBoolean("group_stack_style", !groupStackEnabled).apply();
+                    .putBoolean("group_stack_style", stackStyle[0]).apply();
+                if (stackSummary[0] != null) stackSummary[0].setText(stackStyle[0] ? "Stack" : "Grid");
+                populateGroupStylePreview(groupPreview, stackStyle[0], ink);
+                groupPreviewLabel.setText(stackStyle[0] ? "Stack" : "Grid");
             });
 
         addSettingsSection(content, "UI COLORS", surface, ink, muted);
