@@ -1235,12 +1235,25 @@ public class MainActivity extends Activity {
 
     private int sideDockWidthDp() {
         if (prefs == null) return 76;
-        boolean hasApps = !prefs.dockApps().isEmpty();
-        boolean hasFolders = !prefs.dockFolders().isEmpty();
-        // An empty or temporarily hidden Dock is GONE and therefore reserves no width.
-        if (temporaryHideAll || (!hasApps && !hasFolders)) return 0;
+        if (temporaryHideAll) return 0;
+        boolean hasApps = false;
+        for (String packageName : prefs.dockApps()) {
+            if (!prefs.isHidden(packageName) && prefs.folderFor(packageName).isEmpty()
+                    && findApp(packageName) != null) {
+                hasApps = true;
+                break;
+            }
+        }
+        boolean hasFolders = false;
+        for (String folder : prefs.dockFolders()) {
+            if (prefs.folderNames().contains(folder) && !visiblePackagesInFolder(folder).isEmpty()) {
+                hasFolders = true;
+                break;
+            }
+        }
+        // Hidden/uninstalled entries do not reserve blank space beside the app grid.
+        if (!hasApps && !hasFolders) return 0;
         int dockIcon = Math.min(prefs.iconSizeDp(), 56);
-        // Dock width = widest icon/folder tile + 16dp inner + 4dp scroll padding.
         int dockExtra = hasFolders ? 32 : 20;
         return dockIcon + dockExtra;
     }
