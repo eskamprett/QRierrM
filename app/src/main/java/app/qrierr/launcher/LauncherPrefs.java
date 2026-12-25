@@ -78,10 +78,20 @@ final class LauncherPrefs {
         if (!"none".equals(value) && !"fade".equals(value) && !"slide".equals(value)) value = "zoom";
         prefs.edit().putString("popup_animation", value).apply();
     }
-    int uiBackgroundColor() {
+    int uiBackgroundBaseColor() {
         return prefs.getInt("ui_background_color", isDark() ? 0xFF070707 : 0xFFEAE6E0);
     }
+    int uiBackgroundBrightness() { return Math.max(0, Math.min(200, prefs.getInt("ui_background_brightness", 100))); }
+    int uiBackgroundColor() {
+        int base = uiBackgroundBaseColor();
+        float factor = uiBackgroundBrightness() / 100f;
+        return android.graphics.Color.rgb(
+            Math.min(255, Math.round(android.graphics.Color.red(base) * factor)),
+            Math.min(255, Math.round(android.graphics.Color.green(base) * factor)),
+            Math.min(255, Math.round(android.graphics.Color.blue(base) * factor)));
+    }
     void setUiBackgroundColor(int color) { prefs.edit().putInt("ui_background_color", color).apply(); }
+    void setUiBackgroundBrightness(int value) { prefs.edit().putInt("ui_background_brightness", Math.max(0, Math.min(200, value))).apply(); }
     int uiBackgroundOpacity() { return Math.max(0, Math.min(100, prefs.getInt("ui_background_opacity", 50))); }
     void setUiBackgroundOpacity(int value) { prefs.edit().putInt("ui_background_opacity", Math.max(0, Math.min(100, value))).apply(); }
     int iconShape() { return Math.max(0, Math.min(2, prefs.getInt("icon_shape", 0))); }
