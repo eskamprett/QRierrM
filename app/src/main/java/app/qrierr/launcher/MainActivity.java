@@ -1232,9 +1232,14 @@ public class MainActivity extends Activity {
     }
 
     private int sideDockWidthDp() {
-        int dockIcon = prefs == null ? 56 : Math.min(prefs.iconSizeDp(), 56);
-        // Dock width = icon/folder tile + 16dp inner padding + 4dp scroll padding.
-        int dockExtra = prefs != null && !prefs.dockFolders().isEmpty() ? 32 : 20;
+        if (prefs == null) return 76;
+        boolean hasApps = !prefs.dockApps().isEmpty();
+        boolean hasFolders = !prefs.dockFolders().isEmpty();
+        // An empty Dock only occupies its 16dp inner + 4dp scroll padding.
+        if (!hasApps && !hasFolders) return 20;
+        int dockIcon = Math.min(prefs.iconSizeDp(), 56);
+        // Dock width = widest icon/folder tile + 16dp inner + 4dp scroll padding.
+        int dockExtra = hasFolders ? 32 : 20;
         return dockIcon + dockExtra;
     }
 
