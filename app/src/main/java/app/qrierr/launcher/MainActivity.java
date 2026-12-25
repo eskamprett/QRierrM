@@ -1412,7 +1412,8 @@ public class MainActivity extends Activity {
             return false;
         });
         searchRow.addView(simpleSearch, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        appsPage.addView(searchRow, new LinearLayout.LayoutParams(-1, -2));
+        if ("top".equals(prefs.searchPosition()))
+            appsPage.addView(searchRow, new LinearLayout.LayoutParams(-1, dp(44)));
         simpleSearch.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             public void onTextChanged(CharSequence value, int start, int before, int count) {
@@ -1427,20 +1428,22 @@ public class MainActivity extends Activity {
         controls.setPadding(dp(4), dp(4), dp(4), dp(8));
         TextView sort = label(isIndonesian() ? "⇅  Urutkan" : "⇅  Sort", 13, true, textColor);
         sort.setGravity(Gravity.CENTER);
-        sort.setPadding(dp(12), dp(9), dp(12), dp(9));
+        sort.setPadding(dp(10), dp(6), dp(10), dp(6));
+        sort.setMinHeight(dp(44));
         GradientDrawable sortBackground = (GradientDrawable) uiSurfaceDrawable(10);
         sortBackground.setStroke(uiOutlineStroke(), ACCENT);
         sort.setBackground(sortBackground);
         TextView change = label(isIndonesian() ? "▦  Tampilan" : "▦  View", 13, true, textColor);
         change.setGravity(Gravity.CENTER);
-        change.setPadding(dp(12), dp(9), dp(12), dp(9));
+        change.setPadding(dp(10), dp(6), dp(10), dp(6));
+        change.setMinHeight(dp(44));
         GradientDrawable viewBackground = (GradientDrawable) uiSurfaceDrawable(10);
         viewBackground.setStroke(uiOutlineStroke(), ACCENT);
         change.setBackground(viewBackground);
         TextView hidden = label("◉", 19, true, Color.WHITE);
         hidden.setGravity(Gravity.CENTER);
-        hidden.setMinWidth(dp(48));
-        hidden.setMinHeight(dp(48));
+        hidden.setMinWidth(dp(44));
+        hidden.setMinHeight(dp(44));
         hidden.setPadding(dp(14), dp(8), dp(14), dp(8));
         GradientDrawable hideBackground = (GradientDrawable) uiSurfaceDrawable(10);
         hideBackground.setStroke(uiOutlineStroke(), ACCENT);
@@ -1466,6 +1469,8 @@ public class MainActivity extends Activity {
         simpleAppListHost.addView(createSimpleAppListView(pageWidth, textColor),
             new FrameLayout.LayoutParams(-1, -1));
         appsPage.addView(simpleAppListHost, new LinearLayout.LayoutParams(-1, 0, 1f));
+        if ("bottom".equals(prefs.searchPosition()))
+            appsPage.addView(searchRow, new LinearLayout.LayoutParams(-1, dp(44)));
 
 
         FrameLayout mainPage = new FrameLayout(this);
@@ -2367,10 +2372,14 @@ public class MainActivity extends Activity {
         controls.addView(layoutToggle);
         controls.addView(sortToggle);
         controls.addView(hiddenToggle);
+        for (TextView control : new TextView[]{layoutToggle, sortToggle, hiddenToggle}) {
+            control.setMinHeight(dp(44));
+            control.setGravity(Gravity.CENTER);
+        }
         if ("top".equals(prefs.appControlsPosition())) searchPanel.addView(controls);
         LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, -2);
         searchParams.topMargin = dp(8);
-        drawer.addView(searchPanel, searchParams);
+        if ("top".equals(prefs.searchPosition())) drawer.addView(searchPanel, searchParams);
         layoutToggle.setOnClickListener(v -> {
             prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
             layoutToggle.setText("list".equals(prefs.presentation()) ? "☷  List" : "▦  Grid");
@@ -2411,6 +2420,7 @@ public class MainActivity extends Activity {
             appList = grid;
         }
         listHost.addView(appList, new FrameLayout.LayoutParams(-1, -1));
+        if ("bottom".equals(prefs.searchPosition())) drawer.addView(searchPanel, searchParams);
         if ("bottom".equals(prefs.appControlsPosition())) {
             if (!LauncherPrefs.SIMPLE.equals(prefs.mode())) {
                 View spacer = new View(this);
@@ -5588,7 +5598,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams commandParams = new LinearLayout.LayoutParams(dp(44), dp(44));
             commandParams.rightMargin = dp(8);
             bottomBar.addView(createCommandTerminalButton(), commandParams);
-            bottomBar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(54), dp(54)));
+            bottomBar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(44), dp(44)));
             LinearLayout.LayoutParams bottomBarParams = new LinearLayout.LayoutParams(-1, -2);
             if (vertical) root.addView(bottomBar, bottomBarParams);
             else homeShell.addView(bottomBar, bottomBarParams);
@@ -5885,8 +5895,8 @@ public class MainActivity extends Activity {
         TextView menu = label("⚙", 22, true, Color.WHITE);
         menu.setGravity(Gravity.CENTER);
         menu.setTextColor(Color.WHITE);
-        menu.setMinWidth(dp(54));
-        menu.setMinHeight(dp(54));
+        menu.setMinWidth(dp(44));
+        menu.setMinHeight(dp(44));
         menu.setPadding(dp(12), dp(10), dp(12), dp(10));
         int uiBg = prefs.uiBackgroundColor();
         GradientDrawable menuBg = round(Color.argb(uiBackgroundAlpha(),
@@ -5931,6 +5941,8 @@ public class MainActivity extends Activity {
     private TextView createCommandTerminalButton() {
         TextView command = label("🤖", 20, true, ACCENT);
         command.setGravity(Gravity.CENTER);
+        command.setMinWidth(dp(44));
+        command.setMinHeight(dp(44));
         command.setPadding(dp(8), dp(6), dp(8), dp(6));
         int uiBg = prefs.uiBackgroundColor();
         GradientDrawable commandBg = round(Color.argb(uiBackgroundAlpha(),
@@ -5955,7 +5967,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams commandParams = new LinearLayout.LayoutParams(dp(44), dp(44));
         commandParams.rightMargin = dp(8);
         bar.addView(createCommandTerminalButton(), commandParams);
-        bar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(54), dp(54)));
+        bar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(44), dp(44)));
         boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
         if (homeShell != null && !sideDock)
             homeShell.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -7689,6 +7701,18 @@ public class MainActivity extends Activity {
             });
     }
 
+
+    private void showSearchPositionPicker() {
+        String[] labels = isIndonesian()
+            ? new String[]{"Atas", "Bawah"} : new String[]{"Top", "Bottom"};
+        String[] values = new String[]{"top", "bottom"};
+        showLauncherChoicePanel(isIndonesian() ? "Posisi Pencarian" : "Search Position",
+            labels, "bottom".equals(prefs.searchPosition()) ? 1 : 0, which -> {
+                prefs.setSearchPosition(values[which]);
+                showSettings();
+            });
+    }
+
     private void showAppControlsPositionPicker() {
         String[] labels = isIndonesian()
             ? new String[]{"Bawah", "Atas"}
@@ -7845,6 +7869,10 @@ public class MainActivity extends Activity {
         addModeSelector(content, surface, ink, muted);
         addSettingsRow(content, "▤", isIndonesian() ? "Posisi Dock" : "Dock Position",
             dockPositionLabel(prefs.dockPosition()), surface, ink, muted, () -> showDockPositionPicker());
+        addSettingsRow(content, "⌕", isIndonesian() ? "Posisi Pencarian" : "Search Position",
+            "bottom".equals(prefs.searchPosition())
+                ? (isIndonesian() ? "Bawah" : "Bottom") : (isIndonesian() ? "Atas" : "Top"),
+            surface, ink, muted, () -> showSearchPositionPicker());
         if (!LauncherPrefs.SIMPLE.equals(prefs.mode())) {
             addSettingsRow(content, "☷", isIndonesian() ? "Posisi Kontrol Aplikasi" : "App Controls Position",
                 "top".equals(prefs.appControlsPosition())
