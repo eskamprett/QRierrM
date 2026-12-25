@@ -2440,7 +2440,7 @@ public class MainActivity extends Activity {
                 navigationInset = insets.getSystemWindowInsetBottom();
             }
         }
-        drawer.setPadding(dp(16), dp(12) + statusInset, dp(16), dp(8) + navigationInset);
+        drawer.setPadding(dp(16), Math.max(dp(8), statusInset), dp(16), dp(8) + navigationInset);
         drawer.setBackgroundColor(Color.TRANSPARENT);
         TextView heading = label(isIndonesian() ? "Aplikasi" : "Applications", 20, true, textColor);
         drawer.addView(heading);
@@ -2505,7 +2505,8 @@ public class MainActivity extends Activity {
             control.setMinHeight(dp(44));
             control.setGravity(Gravity.CENTER);
         }
-        if ("top".equals(prefs.appControlsPosition())) searchPanel.addView(controls);
+        LinearLayout.LayoutParams controlsParams = new LinearLayout.LayoutParams(-1, -2);
+        if ("top".equals(prefs.appControlsPosition())) drawer.addView(controls, controlsParams);
         LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, -2);
         searchParams.topMargin = dp(8);
         if ("top".equals(prefs.searchPosition())) drawer.addView(searchPanel, searchParams);
