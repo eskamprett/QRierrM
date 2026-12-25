@@ -1531,9 +1531,51 @@ public class MainActivity extends Activity {
         ScrollView simpleWidgetScroll = new ScrollView(this);
         simpleWidgetScroll.setFillViewport(false);
         simpleWidgetScroll.setVerticalScrollBarEnabled(false);
+        simpleWidgetScroll.setVisibility(View.GONE);
         simpleWidgetScroll.addView(widgetContainer, new FrameLayout.LayoutParams(-1, -2));
         clockPanel.addView(simpleWidgetScroll, new LinearLayout.LayoutParams(-1, dp(170)));
         restoreAndroidWidgets();
+        if (widgetContainer.getChildCount() > 0) simpleWidgetScroll.setVisibility(View.VISIBLE);
+
+        java.util.List<ResolveInfo> homeShortcuts = new ArrayList<>();
+        for (String packageName : orderedHomePackages()) {
+            ResolveInfo shortcut = findApp(packageName);
+            if (shortcut != null && !prefs.isHidden(packageName)) homeShortcuts.add(shortcut);
+        }
+        if (!homeShortcuts.isEmpty()) {
+            GridView shortcutGrid = new GridView(this);
+            shortcutGrid.setNumColumns(4);
+            shortcutGrid.setHorizontalSpacing(dp(4));
+            shortcutGrid.setVerticalSpacing(dp(4));
+            shortcutGrid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+            shortcutGrid.setSelector(android.R.color.transparent);
+            shortcutGrid.setVerticalScrollBarEnabled(false);
+            shortcutGrid.setAdapter(new BaseAdapter() {
+                public int getCount() { return homeShortcuts.size(); }
+                public Object getItem(int position) { return homeShortcuts.get(position); }
+                public long getItemId(int position) {
+                    return homeShortcuts.get(position).activityInfo.packageName.hashCode() & 0xffffffffL;
+                }
+                public View getView(int position, View recycled, ViewGroup parent) {
+                    ResolveInfo app = homeShortcuts.get(position);
+                    LinearLayout cell = new LinearLayout(MainActivity.this);
+                    cell.setOrientation(LinearLayout.VERTICAL);
+                    cell.setGravity(Gravity.CENTER);
+                    cell.setPadding(dp(3), dp(5), dp(3), dp(5));
+                    ImageView icon = appIcon(app, Math.min(52, prefs.iconSizeDp()));
+                    attachAppDragGesture(icon, app);
+                    cell.addView(icon);
+                    TextView name = label(appLabel(app), 11, false, textColor);
+                    name.setGravity(Gravity.CENTER);
+                    name.setMaxLines(2);
+                    cell.addView(name, new LinearLayout.LayoutParams(-1, -2));
+                    cell.setOnClickListener(v -> launch(app));
+                    cell.setOnLongClickListener(v -> { appOptions(app, cell); return true; });
+                    return cell;
+                }
+            });
+            clockPanel.addView(shortcutGrid, new LinearLayout.LayoutParams(-1, dp(176)));
+        }
         FrameLayout.LayoutParams clockParams = new FrameLayout.LayoutParams(-1, -2,
             Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         clockParams.topMargin = dp(72);
@@ -2776,6 +2818,8 @@ public class MainActivity extends Activity {
                 return;
             }
             widgetContainer.addView(createWidgetFrame(view, id), new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+            if (widgetContainer.getParent() instanceof ScrollView)
+                ((ScrollView) widgetContainer.getParent()).setVisibility(View.VISIBLE);
         } catch (Exception error) {
             try { widgetHost.deleteAppWidgetId(id); } catch (Exception ignored) {}
             android.util.Log.e("QRierrM", "Could not add Android widget " + id, error);
@@ -3114,6 +3158,8 @@ public class MainActivity extends Activity {
                 view.setAppWidget(id, info);
                 applyStoredWidgetSize(view, id);
                 widgetContainer.addView(createWidgetFrame(view, id), new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+                if (widgetContainer.getParent() instanceof ScrollView)
+                    ((ScrollView) widgetContainer.getParent()).setVisibility(View.VISIBLE);
             } catch (Exception error) {
                 // Retain valid IDs when host creation fails so a later activity start can retry.
                 android.util.Log.w("QRierrM", "Unable to restore widget " + value + "; it will be retried.", error);
