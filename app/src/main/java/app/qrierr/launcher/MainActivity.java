@@ -2120,7 +2120,12 @@ public class MainActivity extends Activity {
                     android.util.Log.w("QRierrM", "Could not prepare selected wallpaper.", result);
                     boolean returnToSettings = wallpaperPickerFromSettings;
                     wallpaperPickerFromSettings = false;
-                    if (returnToSettings) showWallpaperSettings();
+                    preserveSettingsOnNextResume = false;
+                    if (returnToSettings) {
+                        showingSettings = true;
+                        showingAppManager = false;
+                        settingsSubpage = "wallpaper";
+                    }
                     showMessage("Could not apply wallpaper: " + result.getMessage());
                     return;
                 }
@@ -4373,10 +4378,16 @@ public class MainActivity extends Activity {
         picker.setOnShowListener(d -> picker.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             int color = wheel.selectedColor();
             rememberRecentColor(color);
+            if (showingSettings && "wallpaper".equals(settingsSubpage))
+                protectWallpaperManagerReturn();
             applySolidWallpaperColor(color);
             picker.dismiss();
             if (paletteDialog != null) paletteDialog.dismiss();
-            showWallpaperSettings();
+            // The Wallpaper Manager remains attached beneath the color picker.
+            if (showingSettings && "wallpaper".equals(settingsSubpage)) {
+                showingAppManager = false;
+                wallpaperPickerFromSettings = true;
+            }
         }));
         picker.show();
         enableOutsideTapDismiss(picker);
@@ -4775,7 +4786,12 @@ public class MainActivity extends Activity {
                     android.util.Log.w("QRierrM", "Could not prepare wallpaper position preview.", decodeFailure);
                     boolean returnToSettings = wallpaperPickerFromSettings;
                     wallpaperPickerFromSettings = false;
-                    if (returnToSettings) showWallpaperSettings();
+                    preserveSettingsOnNextResume = false;
+                    if (returnToSettings) {
+                        showingSettings = true;
+                        showingAppManager = false;
+                        settingsSubpage = "wallpaper";
+                    }
                     showMessage(isIndonesian() ? "Wallpaper tidak dapat dipratinjau." : "Could not preview this wallpaper.");
                     return;
                 }
