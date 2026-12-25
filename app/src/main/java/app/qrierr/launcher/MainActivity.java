@@ -155,6 +155,8 @@ public class MainActivity extends Activity {
     private boolean pendingLockWallpaper;
     private boolean pendingLandscapeWallpaper;
     private boolean wallpaperPickerFromSettings;
+    private boolean wallpaperManagerReturnProtected;
+    private Runnable wallpaperManagerProtectionRelease;
     private AlertDialog appOptionsDialog;
     private AlertDialog folderDialog;
     private final Runnable refreshPackagesRunnable = () -> {
@@ -472,7 +474,9 @@ public class MainActivity extends Activity {
         if (searchField != null || !simpleSearchQuery.isEmpty() || !drawerSearchQuery.isEmpty()) {
             clearSearchState(true);
         }
-        if ((showingSettings || showingAppManager) && !launchedExternalApp && !preserveSettingsOnNextResume) {
+        if ((showingSettings || showingAppManager) && !launchedExternalApp
+                && !preserveSettingsOnNextResume && !wallpaperPickerFromSettings
+                && !wallpaperManagerReturnProtected) {
             exitSettingsOnResume = false;
             settingsAuthenticated = false;
             showingSettings = false;
@@ -502,9 +506,10 @@ public class MainActivity extends Activity {
                 });
             return;
         }
-        if (wallpaperPickerFromSettings) {
-            // The Gallery can send a HOME intent while returning its selected image.
-            // Do not discard the Wallpaper Manager screen underneath the picker.
+        if (wallpaperPickerFromSettings || wallpaperManagerReturnProtected) {
+            // Gallery and WallpaperManager can deliver HOME intents while returning from
+            // the picker or while Android applies/clears the system wallpaper. The
+            // Wallpaper Manager is still underneath; never replace it with launcher Home.
             return;
         }
         if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
@@ -540,7 +545,8 @@ public class MainActivity extends Activity {
         }
         if (launchedExternalApp) {
             launchedExternalApp = false;
-            if (showingSettings || showingAppManager) {
+            if (!wallpaperManagerReturnProtected && !wallpaperPickerFromSettings
+                    && (showingSettings || showingAppManager)) {
                 showingSettings = false;
                 showingAppManager = false;
                 settingsSubpage = "";
@@ -699,7 +705,12 @@ public class MainActivity extends Activity {
                 pendingLandscapeWallpaper = false;
                 boolean returnToWallpaperSettings = wallpaperPickerFromSettings && showingSettings;
                 wallpaperPickerFromSettings = false;
-                if (returnToWallpaperSettings) showWallpaperSettings();
+                preserveSettingsOnNextResume = false;
+                if (returnToWallpaperSettings) {
+                    showingSettings = true;
+                    showingAppManager = false;
+                    settingsSubpage = "wallpaper";
+                }
                 return;
             }
             boolean landscape = pendingLandscapeWallpaper;
@@ -2166,6 +2177,24 @@ public class MainActivity extends Activity {
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         return Intent.createChooser(pick,
             isIndonesian() ? "Pilih gambar dari Galeri" : "Choose image from Gallery");
+    }
+
+    private void protectWallpaperManagerReturn() {
+        wallpaperManagerReturnProtected = true;
+        preserveSettingsOnNextResume = true;
+        wallpaperPickerFromSettings = true;
+        if (wallpaperManagerProtectionRelease != null)
+            gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
+        wallpaperManagerProtectionRelease = () -> {
+            wallpaperManagerReturnProtected = false;
+            preserveSettingsOnNextResume = false;
+            wallpaperPickerFromSettings = false;
+            wallpaperManagerProtectionRelease = null;
+        };
+        // WallpaperManager applies images asynchronously. Keep the underlying
+        // Wallpaper Manager screen pinned through that transition; bounded fallback
+        // prevents a stale guard from trapping the user in Settings.
+        gestureHandler.postDelayed(wallpaperManagerProtectionRelease, 6000L);
     }
 
     private void chooseWorkspaceWallpaper(boolean lockScreen) {
@@ -3964,6 +3993,7 @@ public class MainActivity extends Activity {
             clearLandscapeParams.topMargin = dp(5);
             wallpaperContent.addView(clearLandscape, clearLandscapeParams);
             clearLandscape.setOnClickListener(v -> {
+                protectWallpaperManagerReturn();
                 prefs.setLandscapeWallpaperUri(null);
                 getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
                     .remove("landscape_wallpaper_position_x")
@@ -3987,7 +4017,7 @@ public class MainActivity extends Activity {
                 showingSettings = true;
                 showingAppManager = false;
                 settingsSubpage = "wallpaper";
-                showWallpaperSettings();
+                wallpaperPickerFromSettings = true;
             });
 
             }
@@ -4865,14 +4895,23 @@ public class MainActivity extends Activity {
                 cachedWallpaperBitmapUri = null;
                 cachedWallpaperBitmap = null;
             }
+            boolean returnToWallpaperManager = wallpaperPickerFromSettings
+                || (showingSettings && "wallpaper".equals(settingsSubpage));
+            if (returnToWallpaperManager) protectWallpaperManagerReturn();
             dialog.dismiss();
-            boolean returnToWallpaperManager = wallpaperPickerFromSettings || "wallpaper".equals(settingsSubpage);
-            wallpaperPickerFromSettings = false;
             if (returnToWallpaperManager) {
+                // Wallpaper Manager is already underneath this editor dialog. Update
+                // its previews in place; rebuilding the page used to cause a flash and
+                // could let Android's HOME intent replace it with the launcher screen.
                 showingSettings = true;
                 showingAppManager = false;
-                showWallpaperSettings();
+                settingsSubpage = "wallpaper";
+                if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
+                if (wallpaperLockPreview != null) bindWallpaperPreview(wallpaperLockPreview, true);
+                if (wallpaperLandscapePreview != null) bindLandscapeWallpaperPreview(wallpaperLandscapePreview);
             } else {
+                wallpaperPickerFromSettings = false;
+                preserveSettingsOnNextResume = false;
                 render();
             }
         }));
@@ -4881,7 +4920,13 @@ public class MainActivity extends Activity {
             if (!wallpaperConfirmed[0]) {
                 boolean returnToSettings = wallpaperPickerFromSettings && showingSettings;
                 wallpaperPickerFromSettings = false;
-                if (returnToSettings) showWallpaperSettings();
+                preserveSettingsOnNextResume = false;
+                if (returnToSettings) {
+                    // The Wallpaper Manager remained attached behind the editor.
+                    // Dismissing the editor is sufficient; do not rebuild or navigate.
+                    showingSettings = true;
+                    settingsSubpage = "wallpaper";
+                }
             }
         });
         dialog.show();
@@ -5258,6 +5303,7 @@ public class MainActivity extends Activity {
     }
 
     private void clearDeviceWallpaper(boolean lock) {
+        protectWallpaperManagerReturn();
         // Clear/apply system wallpaper off the UI thread. Keep Wallpaper Manager visible
         // and do not show a transient confirmation dialog or navigate away from this page.
         if (lock) {
@@ -5267,7 +5313,10 @@ public class MainActivity extends Activity {
                 .remove("lock_wallpaper_zoom")
                 .apply();
             clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_LOCK);
-            if (showingSettings && "wallpaper".equals(settingsSubpage)) showWallpaperSettings();
+            if (showingSettings && "wallpaper".equals(settingsSubpage)) {
+                showingAppManager = false;
+                wallpaperPickerFromSettings = true;
+            }
             return;
         }
         String landscapeUri = prefs.landscapeWallpaperUri();
@@ -5292,7 +5341,10 @@ public class MainActivity extends Activity {
         cachedWallpaperBitmapUri = null;
         cachedWallpaperBitmap = null;
         if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
-        if (showingSettings && "wallpaper".equals(settingsSubpage)) showWallpaperSettings();
+        if (showingSettings && "wallpaper".equals(settingsSubpage)) {
+            showingAppManager = false;
+            wallpaperPickerFromSettings = true;
+        }
     }
 
     private android.graphics.Bitmap decodeWallpaperCrop(android.net.Uri uri, int targetWidth,
