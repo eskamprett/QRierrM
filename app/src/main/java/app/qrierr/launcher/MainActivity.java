@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
     private static final int PICK_WIDGET_REQUEST = 4101;
     private static final int CONFIGURE_WIDGET_REQUEST = 4102;
     private AppWidgetHost widgetHost;
-    private LinearLayout widgetContainer;
+    private ViewGroup widgetContainer;
     private int configuringWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private int pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private LinearLayout root;
@@ -538,15 +538,8 @@ public class MainActivity extends Activity {
             // Wallpaper Manager page attached; the next explicit Home action can leave it.
             // If Android sends HOME before WallpaperManager finishes, retain the guard.
             // Once the async operation is complete, consume the delayed intent and release it.
-            if (wallpaperOperationFinished) {
-                wallpaperPickerFromSettings = false;
-                wallpaperManagerReturnProtected = false;
-                wallpaperOperationFinished = false;
-                preserveSettingsOnNextResume = false;
-                if (wallpaperManagerProtectionRelease != null)
-                    gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
-                wallpaperManagerProtectionRelease = null;
-            }
+            // Keep the guard until its delayed expiry so duplicate HOME intents
+            // cannot eject the user from Wallpaper Manager.
             return;
         }
         if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
@@ -1165,36 +1158,7 @@ public class MainActivity extends Activity {
         LinearLayout tile = new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
-        FrameLayout iconBox = new FrameLayout(this);
-        GradientDrawable box = round(prefs.isDark() ? Color.rgb(43, 38, 34) : Color.rgb(238, 232, 224), 15);
-        box.setStroke(uiOutlineStroke(), ACCENT);
-        iconBox.setBackground(box);
-        java.util.List<String> members = visiblePackagesInFolder(folder);
-        Collections.sort(members, String.CASE_INSENSITIVE_ORDER);
-        boolean stackStyle = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false);
-        int previewCount = stackStyle ? Math.min(3, members.size()) : Math.min(4, members.size());
-        for (int i = 0; i < previewCount; i++) {
-            ResolveInfo member = findApp(members.get(i));
-            if (member == null) continue;
-            ImageView mini = appIcon(member, Math.max(14, sizeDp / 2 - 8));
-            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(sizeDp / 2 - 8), dp(sizeDp / 2 - 8));
-            if (stackStyle) {
-                p.leftMargin = dp(7 + i * 5);
-                p.topMargin = dp(7 + i * 5);
-            } else {
-                p.leftMargin = dp(i % 2 == 0 ? 5 : sizeDp / 2 + 1);
-                p.topMargin = dp(i < 2 ? 5 : sizeDp / 2 + 1);
-            }
-            iconBox.addView(mini, p);
-        }
-        if (members.size() > 4 && !stackStyle) {
-            TextView more = label("…", Math.max(12, sizeDp / 4), true, ACCENT);
-            more.setGravity(Gravity.CENTER);
-            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(sizeDp / 2 - 8), dp(sizeDp / 2 - 8));
-            p.leftMargin = dp(sizeDp / 2 + 1);
-            p.topMargin = dp(sizeDp / 2 + 1);
-            iconBox.addView(more, p);
-        }
+        FrameLayout iconBox = createFolderIconPreview(folder, sizeDp);
         tile.addView(iconBox, new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
         TextView title = label(folder, 10, false, textColor);
         title.setGravity(Gravity.CENTER);
@@ -1213,6 +1177,60 @@ public class MainActivity extends Activity {
             return true;
         });
         return tile;
+    }
+
+    private FrameLayout createFolderIconPreview(String folder, int sizeDp) {
+        FrameLayout iconBox = new FrameLayout(this);
+        GradientDrawable box = new GradientDrawable();
+        box.setColor(prefs.isDark() ? Color.rgb(43, 38, 34) : Color.rgb(238, 232, 224));
+        int shape = prefs.iconShape();
+        if (shape == 1) box.setShape(GradientDrawable.OVAL);
+        else box.setCornerRadius(dp(shape == 2 ? 0 : 15));
+        if (prefs.iconBorderEnabled()) {
+            int borderColor = ACCENT;
+            try { borderColor = Color.parseColor(prefs.iconBorderColor()); } catch (Exception ignored) { }
+            box.setStroke(dp(Math.max(1, prefs.iconBorderThicknessDp())), borderColor);
+        }
+        iconBox.setBackground(box);
+        iconBox.setClipChildren(true);
+        iconBox.setClipToPadding(true);
+        java.util.List<String> members = visiblePackagesInFolder(folder);
+        Collections.sort(members, String.CASE_INSENSITIVE_ORDER);
+        boolean stackStyle = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getBoolean("group_stack_style", false);
+        int miniSize = Math.max(14, sizeDp / 2 - 8);
+        int previewCount = stackStyle ? Math.min(3, members.size()) : Math.min(4, members.size());
+        for (int i = 0; i < previewCount; i++) {
+            ResolveInfo member = findApp(members.get(i));
+            if (member == null) continue;
+            ImageView mini = appIcon(member, miniSize);
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(miniSize), dp(miniSize));
+            if (stackStyle) {
+                p.leftMargin = dp(7 + i * 5);
+                p.topMargin = dp(7 + i * 5);
+            } else {
+                p.leftMargin = dp(i % 2 == 0 ? 5 : sizeDp / 2 + 1);
+                p.topMargin = dp(i < 2 ? 5 : sizeDp / 2 + 1);
+            }
+            iconBox.addView(mini, p);
+        }
+        if (members.size() > 4 && !stackStyle) {
+            TextView more = label("…", Math.max(12, sizeDp / 4), true, ACCENT);
+            more.setGravity(Gravity.CENTER);
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(miniSize), dp(miniSize));
+            p.leftMargin = dp(sizeDp / 2 + 1);
+            p.topMargin = dp(sizeDp / 2 + 1);
+            iconBox.addView(more, p);
+        }
+        return iconBox;
+    }
+
+    private View folderDockIconView(String folder, int sizeDp) {
+        FrameLayout icon = createFolderIconPreview(folder, sizeDp);
+        icon.setOnClickListener(v -> openFolder(folder, icon));
+        icon.setOnLongClickListener(v -> { showFolderActions(folder, icon); return true; });
+        icon.setContentDescription(folder);
+        return icon;
     }
 
     private void addFolderIconStrip(LinearLayout parent, int textColor) {
@@ -2407,9 +2425,18 @@ public class MainActivity extends Activity {
         wallpaperManagerProtectionRelease = () -> {
             wallpaperManagerProtectionRelease = null;
             if (isWallpaperManagerVisible()) {
-                // The system operation has finished. Keep the guard until the user
-                // interacts with Wallpaper Manager or the delayed HOME intent is consumed.
+                // Gallery and WallpaperManager can emit duplicate HOME intents.
                 wallpaperOperationFinished = true;
+                wallpaperManagerProtectionRelease = () -> {
+                    wallpaperManagerProtectionRelease = null;
+                    if (isWallpaperManagerVisible() && wallpaperOperationFinished) {
+                        wallpaperManagerReturnProtected = false;
+                        wallpaperOperationFinished = false;
+                        preserveSettingsOnNextResume = false;
+                        wallpaperPickerFromSettings = false;
+                    }
+                };
+                gestureHandler.postDelayed(wallpaperManagerProtectionRelease, 1800L);
             } else {
                 wallpaperManagerReturnProtected = false;
                 wallpaperOperationFinished = false;
@@ -2417,7 +2444,7 @@ public class MainActivity extends Activity {
                 wallpaperPickerFromSettings = false;
             }
         };
-        gestureHandler.post(wallpaperManagerProtectionRelease);
+        gestureHandler.postDelayed(wallpaperManagerProtectionRelease, 1800L);
     }
 
     private void chooseWorkspaceWallpaper(boolean lockScreen) {
@@ -3596,7 +3623,7 @@ public class MainActivity extends Activity {
         Collections.sort(members, Comparator.comparing(a -> appLabel(a).toLowerCase(Locale.ROOT)));
         int count = members.size();
         int columns = count <= 1 ? 1 : count <= 4 ? 2 : (int)Math.ceil(Math.sqrt(count));
-        int iconSize = Math.max(48, Math.min(76, prefs.iconSizeDp()));
+        int iconSize = Math.max(40, Math.min(76, prefs.iconSizeDp()));
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(14), dp(12), dp(14), dp(12));
@@ -3651,9 +3678,7 @@ public class MainActivity extends Activity {
                 }
                 bindAppIcon(icon, app, iconSize);
                 name.setText(appLabel(app));
-                GradientDrawable groupCellBackground = (GradientDrawable) uiSurfaceDrawable(13);
-                groupCellBackground.setStroke(uiOutlineStroke(), ACCENT);
-                cell.setBackground(groupCellBackground);
+                cell.setBackgroundColor(Color.TRANSPARENT);
                 cell.setOnClickListener(v -> {
                     if (folderDialog != null) folderDialog.dismiss();
                     launch(app);
@@ -3662,8 +3687,15 @@ public class MainActivity extends Activity {
                 return cell;
             }
         });
-        content.addView(grid, new LinearLayout.LayoutParams(-1, dp(Math.max(96,
-            ((count + columns - 1) / columns) * (iconSize + 54)))));
+        int gridRows = Math.max(1, (count + columns - 1) / columns);
+        int screenWidthDp = (int)(getResources().getDisplayMetrics().widthPixels
+            / getResources().getDisplayMetrics().density);
+        int groupCellWidth = iconSize + 24;
+        int groupWidth = Math.min(screenWidthDp - 28,
+            Math.max(210, columns * groupCellWidth + 36));
+        grid.setColumnWidth(dp(groupCellWidth));
+        content.addView(grid, new LinearLayout.LayoutParams(-1,
+            dp(Math.max(72, gridRows * (iconSize + 36) + 12))));
         folderDialog = new AnimatedAlertDialogBuilder().setView(content).create();
         options.setOnClickListener(v -> {
             if (folderDialog != null) folderDialog.dismiss();
@@ -3674,9 +3706,7 @@ public class MainActivity extends Activity {
         enableOutsideTapDismiss(folderDialog);
         if (folderDialog.getWindow() != null) {
             folderDialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            folderDialog.getWindow().setLayout(
-                Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(380)),
-                ViewGroup.LayoutParams.WRAP_CONTENT);
+            folderDialog.getWindow().setLayout(dp(groupWidth), ViewGroup.LayoutParams.WRAP_CONTENT);
             folderDialog.getWindow().setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         }
         if (anchor != null) positionDialogBesideAnchor(folderDialog, anchor);
@@ -5970,8 +6000,8 @@ public class MainActivity extends Activity {
         Collections.sort(dockedFolders, String.CASE_INSENSITIVE_ORDER);
         for (String folder : dockedFolders) {
             if (!prefs.folderNames().contains(folder) || visiblePackagesInFolder(folder).isEmpty()) continue;
-            View group = folderIconView(folder, iconSize, Color.WHITE);
-            LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(dp(iconSize + 12), dp(iconSize + 20));
+            View group = folderDockIconView(folder, iconSize);
+            LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize));
             if (vertical) groupParams.topMargin = groupParams.bottomMargin = dp(3);
             else groupParams.leftMargin = groupParams.rightMargin = dp(3);
             dock.addView(group, groupParams);
@@ -6373,9 +6403,10 @@ public class MainActivity extends Activity {
     }
 
     private TextView createSettingsGearButton() {
-        TextView menu = label("⚙", 22, true, Color.WHITE);
+        int gearColor = prefs.isDark() ? Color.WHITE : ACCENT;
+        TextView menu = label("⚙", 22, true, gearColor);
         menu.setGravity(Gravity.CENTER);
-        menu.setTextColor(Color.WHITE);
+        menu.setTextColor(gearColor);
         menu.setMinWidth(dp(44));
         menu.setMinHeight(dp(44));
         menu.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -9340,8 +9371,8 @@ public class MainActivity extends Activity {
                 dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                     | android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);
                 int panelWidth = Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(320));
-                dialog.getWindow().setLayout(panelWidth,
-                    Math.min(getResources().getDisplayMetrics().heightPixels - dp(64), dp(620)));
+                // Keep the dialog window exactly as tall as its visible panel.
+                dialog.getWindow().setLayout(panelWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
                 dialog.getWindow().setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
             }
         });
