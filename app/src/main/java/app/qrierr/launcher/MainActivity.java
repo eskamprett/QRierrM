@@ -4771,9 +4771,10 @@ public class MainActivity extends Activity {
             prefs.isDark() ? Color.WHITE : Color.DKGRAY);
         hint.setPadding(0, 0, 0, dp(10));
         panel.addView(hint);
+        preview.setBackgroundColor(prefs.isDark() ? Color.rgb(39,35,31) : Color.rgb(235,229,221));
         int screenHeightDp = (int) (getResources().getDisplayMetrics().heightPixels
             / getResources().getDisplayMetrics().density);
-        int previewHeight = Math.max(220, Math.min(420, screenHeightDp / 2));
+        int previewHeight = Math.max(210, Math.min(300, screenHeightDp / 3));
         LinearLayout editorRow = new LinearLayout(this);
         editorRow.setOrientation(LinearLayout.HORIZONTAL);
         editorRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -4860,12 +4861,13 @@ public class MainActivity extends Activity {
         dialog.show();
         dialog.setCanceledOnTouchOutside(true);
         if (dialog.getWindow() != null) {
-            // All three editors use the same full-screen layout and device-sized frame.
-            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT);
-            dialog.getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+            // Keep the editor as a compact floating panel; the preview itself carries
+            // the exact device-screen aspect ratio and never paints a black full-screen layer.
+            int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440));
+            dialog.getWindow().setBackgroundDrawable(round(
+                prefs.isDark() ? Color.rgb(27,24,22) : Color.rgb(249,247,244), 20));
+            dialog.getWindow().setLayout(Math.max(dp(280), width), ViewGroup.LayoutParams.WRAP_CONTENT);
+            dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
     }
 
@@ -4954,6 +4956,7 @@ public class MainActivity extends Activity {
         }
         float positionOffsetX() { return offsetX; }
         float positionOffsetY() { return offsetY; }
+        float zoomFactor() { return zoom; }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             if (bitmap == null || bitmap.isRecycled() || getWidth() <= 0 || getHeight() <= 0) return;
@@ -5640,9 +5643,12 @@ public class MainActivity extends Activity {
     }
 
     private TextView createSettingsGearButton() {
-        TextView menu = label("⚙", 22, true, ACCENT);
+        TextView menu = label("⚙", 22, true, Color.WHITE);
         menu.setGravity(Gravity.CENTER);
-        menu.setPadding(dp(10), dp(6), dp(10), dp(6));
+        menu.setTextColor(Color.WHITE);
+        menu.setMinWidth(dp(54));
+        menu.setMinHeight(dp(54));
+        menu.setPadding(dp(12), dp(10), dp(12), dp(10));
         int uiBg = prefs.uiBackgroundColor();
         GradientDrawable menuBg = round(Color.argb(uiBackgroundAlpha(),
             Color.red(uiBg), Color.green(uiBg), Color.blue(uiBg)), 18);
@@ -5651,6 +5657,15 @@ public class MainActivity extends Activity {
         menu.setContentDescription(isIndonesian()
             ? "Pengaturan. Ketuk tiga kali untuk menonaktifkan semua kunci."
             : "Settings. Triple tap to disable all locks.");
+        menu.setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                view.setScaleX(0.96f); view.setScaleY(0.96f);
+            } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                    || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                view.setScaleX(1f); view.setScaleY(1f);
+            }
+            return false;
+        });
         menu.setOnClickListener(v -> {
             gearTapCount++;
             if (gearTapAction != null) gestureHandler.removeCallbacks(gearTapAction);
@@ -7424,9 +7439,9 @@ public class MainActivity extends Activity {
 
     private void showSimplePageTransitionPicker() {
         String[] labels = isIndonesian()
-            ? new String[]{"Geser", "Zoom", "Fade", "Tanpa Animasi"}
-            : new String[]{"Slide", "Zoom", "Fade", "None"};
-        String[] values = new String[]{"slide", "zoom", "fade", "none"};
+            ? new String[]{"Tanpa Animasi", "Zoom", "Fade", "Geser"}
+            : new String[]{"None", "Zoom", "Fade", "Slide"};
+        String[] values = new String[]{"none", "zoom", "fade", "slide"};
         int selected = java.util.Arrays.asList(values).indexOf(prefs.simplePageTransition());
         showLauncherChoicePanel(isIndonesian() ? "Transisi Halaman Simple Mode" : "Simple Mode Page Transition",
             labels, Math.max(0, selected), which -> {
