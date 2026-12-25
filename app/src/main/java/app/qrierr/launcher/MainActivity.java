@@ -8986,20 +8986,44 @@ public class MainActivity extends Activity {
                 handler.run();
             });
         }
-        appOptionsDialog = new AnimatedAlertDialogBuilder().setView(panel).create();
-        appOptionsDialog.setOnShowListener(d -> {
-            if (appOptionsDialog.getWindow() != null) {
-                appOptionsDialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        if (appOptionsOutsideLayer != null && appOptionsOutsideLayer.getParent() instanceof ViewGroup)
+            ((ViewGroup) appOptionsOutsideLayer.getParent()).removeView(appOptionsOutsideLayer);
+        final AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
+        appOptionsDialog = dialog;
+        if (screenRoot != null) {
+            FrameLayout outsideLayer = new FrameLayout(this);
+            outsideLayer.setBackgroundColor(Color.TRANSPARENT);
+            outsideLayer.setClickable(true);
+            outsideLayer.setFocusable(false);
+            outsideLayer.setOnClickListener(v -> {
+                if (dialog.isShowing()) dialog.dismiss();
+            });
+            appOptionsOutsideLayer = outsideLayer;
+            screenRoot.addView(outsideLayer, new FrameLayout.LayoutParams(-1, -1));
+        }
+        dialog.setOnShowListener(d -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+                dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                    | android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);
                 int panelWidth = Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(320));
-                appOptionsDialog.getWindow().setLayout(panelWidth,
+                dialog.getWindow().setLayout(panelWidth,
                     Math.min(getResources().getDisplayMetrics().heightPixels - dp(64), dp(620)));
-                appOptionsDialog.getWindow().setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+                dialog.getWindow().setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
             }
         });
-        appOptionsDialog.show();
-        enableOutsideTapDismiss(appOptionsDialog);
-        animateDialogEntrance(appOptionsDialog);
-        if (anchor != null) positionDialogBesideAnchor(appOptionsDialog, anchor);
+        dialog.setOnDismissListener(d -> {
+            if (appOptionsDialog == dialog) appOptionsDialog = null;
+            if (appOptionsOutsideLayer != null
+                    && appOptionsOutsideLayer.getParent() instanceof ViewGroup) {
+                ((ViewGroup) appOptionsOutsideLayer.getParent()).removeView(appOptionsOutsideLayer);
+            }
+            appOptionsOutsideLayer = null;
+        });
+        dialog.show();
+        enableOutsideTapDismiss(dialog);
+        animateDialogEntrance(dialog);
+        if (anchor != null) positionDialogBesideAnchor(dialog, anchor);
     }
 
     private void launch(ResolveInfo app) {
