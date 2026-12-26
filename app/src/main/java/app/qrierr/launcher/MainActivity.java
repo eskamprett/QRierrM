@@ -2663,13 +2663,16 @@ public class MainActivity extends Activity {
         java.util.Map<Integer, int[]> grids = new java.util.HashMap<>();
         java.util.Map<Integer, String> pageWallpapers = new java.util.HashMap<>();
         for (int i = 0; i < count; i++) {
-            if (workspace.contains("grid_columns_" + i) || workspace.contains("grid_rows_" + i)) {
+            if (workspace.contains("grid_columns_" + i) || workspace.contains("grid_rows_" + i)
+                    || workspace.contains("grid_spacing_" + i)) {
                 grids.put(i, new int[]{workspace.getInt("grid_columns_" + i, workspaceGridColumns()),
-                    workspace.getInt("grid_rows_" + i, workspaceGridRows())});
+                    workspace.getInt("grid_rows_" + i, workspaceGridRows()),
+                    workspace.getInt("grid_spacing_" + i, workspaceGridSpacing())});
             }
             if (workspace.contains("wallpaper_page_" + i))
                 pageWallpapers.put(i, workspace.getString("wallpaper_page_" + i, ""));
-            edit.remove("grid_columns_" + i).remove("grid_rows_" + i).remove("wallpaper_page_" + i);
+            edit.remove("grid_columns_" + i).remove("grid_rows_" + i).remove("grid_spacing_" + i)
+                .remove("wallpaper_page_" + i);
         }
         for (java.util.Map.Entry<Integer, int[]> item : grids.entrySet()) {
             int page = item.getKey();
@@ -2677,7 +2680,8 @@ public class MainActivity extends Activity {
             if (page == from) next = to;
             else if (from < to && page > from && page <= to) next = page - 1;
             else if (from > to && page >= to && page < from) next = page + 1;
-            edit.putInt("grid_columns_" + next, item.getValue()[0]).putInt("grid_rows_" + next, item.getValue()[1]);
+            edit.putInt("grid_columns_" + next, item.getValue()[0]).putInt("grid_rows_" + next, item.getValue()[1])
+                .putInt("grid_spacing_" + next, item.getValue()[2]);
         }
         for (java.util.Map.Entry<Integer, String> item : pageWallpapers.entrySet()) {
             int page = item.getKey();
@@ -2726,12 +2730,15 @@ public class MainActivity extends Activity {
             if (oldPage > page) edit.putInt("home_page_" + packageName, oldPage - 1);
         }
         for (int i = page; i < count; i++) {
-            edit.remove("grid_columns_" + i).remove("grid_rows_" + i).remove("wallpaper_page_" + i);
+            edit.remove("grid_columns_" + i).remove("grid_rows_" + i).remove("grid_spacing_" + i)
+                .remove("wallpaper_page_" + i);
             if (i + 1 < count) {
                 if (workspace.contains("grid_columns_" + (i + 1)))
                     edit.putInt("grid_columns_" + i, workspace.getInt("grid_columns_" + (i + 1), workspaceGridColumns()));
                 if (workspace.contains("grid_rows_" + (i + 1)))
                     edit.putInt("grid_rows_" + i, workspace.getInt("grid_rows_" + (i + 1), workspaceGridRows()));
+                if (workspace.contains("grid_spacing_" + (i + 1)))
+                    edit.putInt("grid_spacing_" + i, workspace.getInt("grid_spacing_" + (i + 1), workspaceGridSpacing()));
                 if (workspace.contains("wallpaper_page_" + (i + 1)))
                     edit.putString("wallpaper_page_" + i, workspace.getString("wallpaper_page_" + (i + 1), ""));
             }
