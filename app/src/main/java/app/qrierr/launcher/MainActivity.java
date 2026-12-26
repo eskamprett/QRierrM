@@ -8582,8 +8582,8 @@ public class MainActivity extends Activity {
         header.setOnClickListener(v -> showSettings());
         root.addView(header);
         TextView hint = label(isIndonesian()
-            ? "Pilih tema untuk menerapkannya. Tema bawaan tidak ditimpa; Save membuat tema baru dari tampilan saat ini. Tema buatan sendiri dapat dihapus dari tombol ×."
-            : "Select a theme to apply it. The built-in theme is never overwritten; Save creates a separate theme from the current appearance. User-created themes can be deleted with ×.",
+            ? "Tema menyimpan tampilan. Homepack menyimpan seluruh susunan Complete Mode—halaman, grid, wallpaper, folder, dock, shortcut, dan konfigurasi widget. Keduanya memakai arsip .qrierrm.theme."
+            : "Themes save appearance. Homepacks save the Complete Mode workspace—pages, grids, wallpapers, folders, dock, shortcuts, and widget layouts. Both use the .qrierrm.theme archive.",
             12, false, muted);
         hint.setPadding(dp(3), 0, dp(3), dp(10));
         root.addView(hint);
