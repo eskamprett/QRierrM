@@ -2514,6 +2514,216 @@ public class MainActivity extends Activity {
         host.addView(pager, pagerParams);
     }
 
+    private int currentWorkspacePage() {
+        return Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
+            getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getInt("home_current_page", 0)));
+    }
+
+    private int workspacePageCountIncludingWidgets() {
+        int count = homePageCount();
+        for (String packageName : homePackages()) count = Math.max(count, homePageFor(packageName) + 1);
+        android.content.SharedPreferences widgets = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        java.util.Set<String> ids = widgets.getStringSet("ids", new java.util.HashSet<>());
+        if (ids != null) for (String value : ids) {
+            try { count = Math.max(count, widgets.getInt("page_" + Integer.parseInt(value), 0) + 1); }
+            catch (Exception ignored) { }
+        }
+        return Math.max(1, Math.min(WorkspaceLayout.MAX_PAGES, count));
+    }
+
+    private void showWorkspacePageManager() {
+        int count = workspacePageCountIncludingWidgets();
+        String[] pages = new String[count];
+        int selected = currentWorkspacePage();
+        for (int i = 0; i < count; i++) {
+            String marker = i == selected ? "  ✓" : "";
+            pages[i] = (isIndonesian() ? "Halaman " : "Page ") + (i + 1)
+                + "  •  " + workspaceGridColumns(i) + " × " + workspaceGridRows(i) + marker;
+        }
+        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Kelola Halaman Home" : "Manage Home Pages")
+            .setItems(pages, (dialog, which) -> showWorkspacePageActions(which))
+            .setPositiveButton(isIndonesian() ? "Tambah Halaman" : "Add Page", (dialog, which) -> addWorkspacePage())
+            .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).show();
+    }
+
+    private void showWorkspacePageActions(int page) {
+        int count = workspacePageCountIncludingWidgets();
+        String[] actions = new String[] {
+            isIndonesian() ? "Jadikan halaman awal" : "Set as default page",
+            isIndonesian() ? "Atur grid halaman ini" : "Configure this page's grid",
+            isIndonesian() ? "Pindah ke kiri" : "Move left",
+            isIndonesian() ? "Pindah ke kanan" : "Move right",
+            isIndonesian() ? "Hapus halaman kosong" : "Delete empty page"
+        };
+        new AnimatedAlertDialogBuilder().setTitle((isIndonesian() ? "Halaman " : "Page ") + (page + 1))
+            .setItems(actions, (dialog, which) -> {
+                if (which == 0) {
+                    getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+                        .putInt("home_default_page", page).putInt("home_current_page", page).commit();
+                    render();
+                } else if (which == 1) showWorkspaceGridSettings(page);
+                else if (which == 2) reorderWorkspacePage(page, page - 1);
+                else if (which == 3) reorderWorkspacePage(page, page + 1);
+                else if (which == 4) deleteEmptyWorkspacePage(page);
+            })
+            .setPositiveButton(isIndonesian() ? "Tambah Halaman" : "Add Page", (dialog, which) -> addWorkspacePage())
+            .setNegativeButton(isIndonesian() ? "Kembali" : "Back", (dialog, which) -> showWorkspacePageManager())
+            .show();
+    }
+
+    private void addWorkspacePage() {
+        int count = workspacePageCountIncludingWidgets();
+        if (count >= WorkspaceLayout.MAX_PAGES) {
+            showMessage(isIndonesian() ? "Maksimal 25 halaman." : "The workspace supports up to 25 pages.");
+            return;
+        }
+        boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            .putInt("home_page_count", count + 1).putInt("home_current_page", count).commit();
+        if (saved) render(); else showMessage(isIndonesian() ? "Halaman gagal ditambahkan." : "Could not add page.");
+    }
+
+    private void reorderWorkspacePage(int from, int to) {
+        int count = workspacePageCountIncludingWidgets();
+        if (from < 0 || to < 0 || from >= count || to >= count || from == to) return;
+        android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        android.content.SharedPreferences.Editor edit = workspace.edit();
+        for (String packageName : homePackages()) {
+            int page = homePageFor(packageName);
+            int next = page;
+            if (page == from) next = to;
+            else if (from < to && page > from && page <= to) next = page - 1;
+            else if (from > to && page >= to && page < from) next = page + 1;
+            if (next != page) edit.putInt("home_page_" + packageName, next);
+        }
+        android.content.SharedPreferences widgetStore = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        java.util.Set<String> ids = widgetStore.getStringSet("ids", new java.util.HashSet<>());
+        if (ids != null) for (String value : ids) {
+            try {
+                int id = Integer.parseInt(value);
+                int page = widgetStore.getInt("page_" + id, 0);
+                int next = page;
+                if (page == from) next = to;
+                else if (from < to && page > from && page <= to) next = page - 1;
+                else if (from > to && page >= to && page < from) next = page + 1;
+                if (next != page) widgetStore.edit().putInt("page_" + id, next).apply();
+            } catch (Exception ignored) { }
+        }
+        java.util.Map<Integer, int[]> grids = new java.util.HashMap<>();
+        for (int i = 0; i < count; i++) {
+            if (workspace.contains("grid_columns_" + i) || workspace.contains("grid_rows_" + i)) {
+                grids.put(i, new int[]{workspace.getInt("grid_columns_" + i, workspaceGridColumns()),
+                    workspace.getInt("grid_rows_" + i, workspaceGridRows())});
+            }
+            edit.remove("grid_columns_" + i).remove("grid_rows_" + i);
+        }
+        for (java.util.Map.Entry<Integer, int[]> item : grids.entrySet()) {
+            int page = item.getKey();
+            int next = page;
+            if (page == from) next = to;
+            else if (from < to && page > from && page <= to) next = page - 1;
+            else if (from > to && page >= to && page < from) next = page + 1;
+            edit.putInt("grid_columns_" + next, item.getValue()[0]).putInt("grid_rows_" + next, item.getValue()[1]);
+        }
+        int current = currentWorkspacePage();
+        if (current == from) current = to;
+        else if (from < to && current > from && current <= to) current--;
+        else if (from > to && current >= to && current < from) current++;
+        int defaultPage = workspace.getInt("home_default_page", 0);
+        if (defaultPage == from) defaultPage = to;
+        else if (from < to && defaultPage > from && defaultPage <= to) defaultPage--;
+        else if (from > to && defaultPage >= to && defaultPage < from) defaultPage++;
+        edit.putInt("home_current_page", current).putInt("home_default_page", defaultPage);
+        if (edit.commit()) render();
+        else showMessage(isIndonesian() ? "Urutan halaman gagal disimpan." : "Could not reorder pages.");
+    }
+
+    private void deleteEmptyWorkspacePage(int page) {
+        int count = workspacePageCountIncludingWidgets();
+        if (count <= 1 || page < 0 || page >= count) return;
+        if (WorkspaceLayout.countOnPage(homePackages(), null, page, this::homePageFor) > 0) {
+            showMessage(isIndonesian() ? "Pindahkan atau hapus aplikasi dari halaman ini terlebih dahulu." :
+                "Move or remove the apps on this page first.");
+            return;
+        }
+        android.content.SharedPreferences widgetStore = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        java.util.Set<String> ids = widgetStore.getStringSet("ids", new java.util.HashSet<>());
+        if (ids != null) for (String value : ids) {
+            try {
+                if (widgetStore.getInt("page_" + Integer.parseInt(value), 0) == page) {
+                    showMessage(isIndonesian() ? "Pindahkan atau hapus widget dari halaman ini terlebih dahulu." :
+                        "Move or remove the widgets on this page first.");
+                    return;
+                }
+            } catch (Exception ignored) { }
+        }
+        android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        android.content.SharedPreferences.Editor edit = workspace.edit();
+        for (String packageName : homePackages()) {
+            int oldPage = homePageFor(packageName);
+            if (oldPage > page) edit.putInt("home_page_" + packageName, oldPage - 1);
+        }
+        for (int i = page; i < count; i++) {
+            edit.remove("grid_columns_" + i).remove("grid_rows_" + i);
+            if (i + 1 < count) {
+                if (workspace.contains("grid_columns_" + (i + 1)))
+                    edit.putInt("grid_columns_" + i, workspace.getInt("grid_columns_" + (i + 1), workspaceGridColumns()));
+                if (workspace.contains("grid_rows_" + (i + 1)))
+                    edit.putInt("grid_rows_" + i, workspace.getInt("grid_rows_" + (i + 1), workspaceGridRows()));
+            }
+        }
+        int current = currentWorkspacePage();
+        if (current > page) current--;
+        else if (current == page) current = Math.max(0, page - 1);
+        int defaultPage = workspace.getInt("home_default_page", 0);
+        if (defaultPage > page) defaultPage--;
+        else if (defaultPage == page) defaultPage = Math.max(0, page - 1);
+        edit.putInt("home_page_count", count - 1).putInt("home_current_page", current)
+            .putInt("home_default_page", defaultPage);
+        if (edit.commit()) render();
+        else showMessage(isIndonesian() ? "Halaman gagal dihapus." : "Could not delete page.");
+    }
+
+    private void showWorkspaceGridSettings(int page) {
+        int columnsValue = workspaceGridColumns(page);
+        int rowsValue = workspaceGridRows(page);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(16), dp(18), dp(14));
+        panel.addView(label((isIndonesian() ? "Grid Halaman " : "Page ") + (page + 1), 18, true, ACCENT));
+        panel.addView(label(isIndonesian()
+            ? "Grid ini hanya memengaruhi halaman yang dipilih."
+            : "This grid applies only to the selected page.", 12, false,
+            prefs.isDark() ? Color.WHITE : Color.DKGRAY));
+        LinearLayout pickers = new LinearLayout(this);
+        pickers.setGravity(Gravity.CENTER);
+        NumberPicker columns = new NumberPicker(this);
+        columns.setMinValue(2); columns.setMaxValue(8); columns.setValue(columnsValue);
+        NumberPicker rows = new NumberPicker(this);
+        rows.setMinValue(2); rows.setMaxValue(10); rows.setValue(rowsValue);
+        pickers.addView(columns, new LinearLayout.LayoutParams(dp(92), dp(132)));
+        pickers.addView(label("×", 22, true, ACCENT), new LinearLayout.LayoutParams(dp(34), dp(132)));
+        pickers.addView(rows, new LinearLayout.LayoutParams(dp(92), dp(132)));
+        panel.addView(pickers);
+        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Ukuran Grid" : "Grid Size")
+            .setView(panel)
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", (dialog, which) -> {
+                int cols = columns.getValue();
+                int rowCount = rows.getValue();
+                int countOnPage = WorkspaceLayout.countOnPage(homePackages(), null, page, this::homePageFor);
+                if (countOnPage > cols * rowCount) {
+                    showMessage(isIndonesian()
+                        ? "Jumlah aplikasi melebihi kapasitas grid baru. Pindahkan beberapa aplikasi terlebih dahulu."
+                        : "This page has more apps than the new grid can hold. Move some apps first.");
+                    return;
+                }
+                boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+                    .putInt("grid_columns_" + page, cols).putInt("grid_rows_" + page, rowCount).commit();
+                if (saved) render();
+                else showMessage(isIndonesian() ? "Grid halaman gagal disimpan." : "Could not save page grid.");
+            }).show();
+    }
+
     private void showWorkspaceOptions() {
         int surface = prefs.isDark() ? Color.rgb(34, 30, 27) : Color.rgb(250, 248, 245);
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(40, 34, 29);
@@ -2528,6 +2738,9 @@ public class MainActivity extends Activity {
         panel.addView(title);
         addWorkspaceAction(panel, isIndonesian() ? "＋  Tambah Widget" : "＋  Add Widget", ink, ACCENT, this::pickAndroidWidget);
         addWorkspaceAction(panel, isIndonesian() ? "▦  Tambah Aplikasi" : "▦  Add Apps", ink, ACCENT, this::showAddAppPicker);
+        addWorkspaceAction(panel, isIndonesian() ? "▤  Kelola Halaman" : "▤  Manage Pages", ink, ACCENT, this::showWorkspacePageManager);
+        addWorkspaceAction(panel, isIndonesian() ? "▦  Grid Halaman Ini" : "▦  This Page's Grid", ink, ACCENT,
+            () -> showWorkspaceGridSettings(currentWorkspacePage()));
         AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
         dialog.setOnShowListener(d -> {
             if (dialog.getWindow() != null) {
