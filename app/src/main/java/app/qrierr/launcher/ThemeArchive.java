@@ -32,7 +32,13 @@ import java.util.zip.ZipOutputStream;
  * editing/import/export to the relevant launcher mode (Simple Theme or Complete Homepack).
  */
 final class ThemeArchive {
-    static final String EXTENSION = ".qrierrm.theme";
+    static final String SIMPLE_EXTENSION = ".qrierrm.themes";
+    static final String COMPLETE_EXTENSION = ".qrierrm.themec";
+    static final String LEGACY_EXTENSION = ".qrierrm.theme";
+    /** Default extension for appearance-only themes. */
+    static final String EXTENSION = SIMPLE_EXTENSION;
+    private static final String SIMPLE_FORMAT = "qrierrm-theme";
+    private static final String COMPLETE_FORMAT = "qrierrm-themec";
     private static final String MANIFEST = "theme.qrrier";
     private static final String LEGACY_MANIFEST = "manifest.json";
     private static final int MAX_ENTRIES = 128;
@@ -47,9 +53,14 @@ final class ThemeArchive {
             throw new IOException("Theme name and output file are required.");
         }
         if (media != null && media.size() > MAX_ENTRIES - 1) throw new IOException("Too many theme assets.");
+        JSONObject homepackData = settings == null ? null : settings.optJSONObject("homepack");
+        String expectedExtension = homepackData == null ? SIMPLE_EXTENSION : COMPLETE_EXTENSION;
+        if (!output.getName().toLowerCase(java.util.Locale.ROOT).endsWith(expectedExtension)) {
+            throw new IOException("Archive filename must end with " + expectedExtension);
+        }
         JSONObject manifest = new JSONObject();
         try {
-            manifest.put("format", "qrierrm-theme");
+            manifest.put("format", homepackData == null ? SIMPLE_FORMAT : COMPLETE_FORMAT);
             manifest.put("version", 1);
             manifest.put("name", themeName.trim());
             manifest.put("settings", settings == null ? new JSONObject() : settings);
@@ -70,7 +81,6 @@ final class ThemeArchive {
             throw new IOException("Could not create theme manifest.", e);
         }
 
-        JSONObject homepackData = settings == null ? null : settings.optJSONObject("homepack");
         if (homepackData != null) validateHomepack(homepackData);
 
         File parent = output.getAbsoluteFile().getParentFile();
@@ -173,7 +183,7 @@ final class ThemeArchive {
 
         if (manifest == null) { deleteTree(staging); throw new IOException("Theme manifest is missing."); }
         try {
-            validateManifest(manifest, declaredAssets);
+            validateManifest(manifest, declaredAssets, archive.getName());
         } catch (IOException e) {
             deleteTree(staging);
             throw e;
@@ -213,12 +223,24 @@ final class ThemeArchive {
         }
     }
 
-    private static void validateManifest(JSONObject manifest, Set<String> actualAssets) throws IOException {
-        if (!"qrierrm-theme".equals(manifest.optString("format")) || manifest.optInt("version", -1) != 1
-                || manifest.optString("name").trim().isEmpty()) {
-            throw new IOException("Unsupported or malformed QRierrM theme.");
-        }
+    private static void validateManifest(JSONObject manifest, Set<String> actualAssets,
+                                          String archiveName) throws IOException {
+        String format = manifest.optString("format");
         JSONObject settings = manifest.optJSONObject("settings");
+        JSONObject homepack = settings == null ? null : settings.optJSONObject("homepack");
+        boolean complete = COMPLETE_FORMAT.equals(format);
+        boolean simple = SIMPLE_FORMAT.equals(format);
+        if ((!simple && !complete) || manifest.optInt("version", -1) != 1
+                || manifest.optString("name").trim().isEmpty()
+                || (complete != (homepack != null))) {
+            throw new IOException("Unsupported or malformed QRierrM theme/Homepack archive.");
+        }
+        String lowerName = archiveName == null ? "" : archiveName.toLowerCase(java.util.Locale.ROOT);
+        boolean extensionMatches = complete
+            ? lowerName.endsWith(COMPLETE_EXTENSION) : lowerName.endsWith(SIMPLE_EXTENSION);
+        if (!extensionMatches && !lowerName.endsWith(LEGACY_EXTENSION)) {
+            throw new IOException("Archive extension does not match its QRierrM format.");
+        }
         JSONObject mappings = manifest.optJSONObject("iconMappings");
         JSONArray assets = manifest.optJSONArray("assets");
         if (settings == null || mappings == null || assets == null || assets.length() > MAX_ENTRIES - 1) {
@@ -232,7 +254,6 @@ final class ThemeArchive {
             } catch (IOException e) { throw new IOException("Invalid asset reference in manifest.", e); }
         }
         if (!expected.equals(actualAssets)) throw new IOException("Theme asset list does not match archive contents.");
-        JSONObject homepack = settings.optJSONObject("homepack");
         if (homepack != null) {
             validateHomepack(homepack);
             JSONObject pageWallpapers = homepack.optJSONObject("pageWallpaperAssets");
