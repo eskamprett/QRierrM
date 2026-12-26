@@ -2218,15 +2218,14 @@ public class MainActivity extends Activity {
     }
 
     private void addPackageToHomeAtPage(String packageName, int page) {
-        if (findApp(packageName) == null) return;
+        if (isWorkspaceLocked() || findApp(packageName) == null) return;
         java.util.Set<String> pinned = homePackages();
         java.util.List<String> order = orderedHomePackages();
         int requestedPage = Math.max(0, Math.min(24, page));
         pinned.add(packageName);
         order.remove(packageName);
 
-        // A workspace page has 20 visible shortcut slots (4 columns x 5 rows).
-        // Find a page with room rather than persisting an invisible 21st shortcut.
+        // Respect each page's configured grid capacity rather than persisting invisible shortcuts.
         int safePage = findAvailableWorkspacePage(pinned, packageName, requestedPage);
         if (safePage < 0) {
             showMessage("All workspace pages are full. Remove a shortcut before adding another app.");
@@ -2310,6 +2309,7 @@ public class MainActivity extends Activity {
     }
 
     private void removePackageFromHome(String packageName) {
+        if (isWorkspaceLocked()) return;
         java.util.Set<String> pinned = homePackages();
         java.util.List<String> order = orderedHomePackages();
         boolean changed = pinned.remove(packageName) | order.remove(packageName);
@@ -2322,7 +2322,7 @@ public class MainActivity extends Activity {
     }
 
     private void moveHomePackageToSlot(String packageName, int page, int slot) {
-        if (findApp(packageName) == null) return;
+        if (isWorkspaceLocked() || findApp(packageName) == null) return;
         int safePage = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, page));
         int safeSlot = Math.max(0, Math.min(workspaceGridCapacity(safePage) - 1, slot));
         android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
@@ -4799,7 +4799,8 @@ public class MainActivity extends Activity {
     }
 
     private boolean assignPackagesToFolder(String folder, String... packageNames) {
-        if (folder == null || folder.trim().isEmpty() || packageNames == null || packageNames.length == 0) return false;
+        if (isWorkspaceLocked() || folder == null || folder.trim().isEmpty()
+                || packageNames == null || packageNames.length == 0) return false;
         java.util.Set<String> pinned = homePackages();
         java.util.List<String> order = orderedHomePackages();
         java.util.Map<String, String> previousFolders = new java.util.HashMap<>();
@@ -5224,6 +5225,10 @@ public class MainActivity extends Activity {
     private void showFolderActions(String folder) { showFolderActions(folder, null); }
 
     private void showFolderActions(String folder, View anchor) {
+        if (isWorkspaceLocked()) {
+            showMessage(isIndonesian() ? "Home Screen terkunci." : "Home Screen is locked.");
+            return;
+        }
         boolean docked = prefs.dockFolders().contains(folder);
         String[] actions = new String[]{
             docked ? (isIndonesian() ? "Hapus dari Dock" : "Remove from Dock") : (isIndonesian() ? "Tambahkan ke Dock" : "Add to Dock"),
@@ -7758,6 +7763,7 @@ public class MainActivity extends Activity {
     }
 
     private void addToDock(String packageName) {
+        if (isWorkspaceLocked()) return;
         if (findApp(packageName) == null || prefs.isHidden(packageName)
                 || !prefs.folderFor(packageName).isEmpty()) return;
         java.util.List<String> order = orderedDockApps();
@@ -11539,8 +11545,7 @@ public class MainActivity extends Activity {
 
     private void appOptions(ResolveInfo app, View anchor) {
         String packageName = app.activityInfo.packageName;
-        if (LauncherPrefs.COMPLETE.equals(prefs.mode()) && isWorkspaceLocked()
-                && homePackages().contains(packageName)) {
+        if (LauncherPrefs.COMPLETE.equals(prefs.mode()) && isWorkspaceLocked()) {
             showMessage(isIndonesian() ? "Home Screen terkunci. Buka kunci melalui Pengaturan." :
                 "Home Screen is locked. Unlock it from Settings.");
             return;
