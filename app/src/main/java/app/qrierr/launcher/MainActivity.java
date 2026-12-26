@@ -2583,10 +2583,18 @@ public class MainActivity extends Activity {
                 swipeStartPage[0] = Math.max(0, Math.min(workspacePageCount - 1,
                     Math.round(pager.getScrollX() / (float)Math.max(1, pageWidth))));
                 drawerOpened[0] = false;
-            } else if (event.getAction() == android.view.MotionEvent.ACTION_MOVE
-                    && !drawerOpened[0] && swipeStart[0] - event.getY() > dp(24)) {
-                drawerOpened[0] = true;
-                showAppDrawer(textColor);
+            } else if (event.getAction() == android.view.MotionEvent.ACTION_MOVE && !drawerOpened[0]) {
+                float gestureDx = swipeStartX[0] - event.getX();
+                float gestureDy = swipeStart[0] - event.getY();
+                if (Math.abs(gestureDy) > dp(24) && Math.abs(gestureDy) > Math.abs(gestureDx) * 1.2f) {
+                    String key = gestureDy > 0 ? "gesture_swipe_up" : "gesture_swipe_down";
+                    String fallback = "gesture_swipe_up".equals(key) ? "drawer" : "none";
+                    String action = workspaceGestureAction(key, fallback);
+                    if (!"none".equals(action)) {
+                        drawerOpened[0] = true;
+                        runWorkspaceGestureAction(action, textColor);
+                    }
+                }
             } else if (event.getAction() == android.view.MotionEvent.ACTION_UP && !drawerOpened[0]) {
                 float dx = swipeStartX[0] - event.getX();
                 float dy = swipeStart[0] - event.getY();
