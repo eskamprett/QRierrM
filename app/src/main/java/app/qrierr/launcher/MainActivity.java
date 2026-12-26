@@ -8011,21 +8011,21 @@ public class MainActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER);
         actions.setPadding(0, dp(8), 0, dp(2));
-        TextView save = label(isIndonesian() ? "Simpan" : "Save", 13, true, Color.WHITE);
-        TextView importTheme = label("Load", 13, true, Color.WHITE);
-        for (TextView button : new TextView[]{save, importTheme}) {
+        TextView save = label(isIndonesian() ? "Tema" : "Theme", 12, true, Color.WHITE);
+        TextView homepack = label("Homepack", 12, true, Color.WHITE);
+        TextView importTheme = label(isIndonesian() ? "Muat" : "Load", 12, true, Color.WHITE);
+        for (TextView button : new TextView[]{save, homepack, importTheme}) {
             button.setGravity(Gravity.CENTER);
             button.setBackground(round(ACCENT, 12));
         }
-        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(dp(116), dp(44));
-        saveParams.leftMargin = dp(4);
-        saveParams.rightMargin = dp(4);
-        actions.addView(save, saveParams);
-        LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(dp(116), dp(44));
-        importParams.leftMargin = dp(4);
-        importParams.rightMargin = dp(4);
-        actions.addView(importTheme, importParams);
+        for (TextView button : new TextView[]{save, homepack, importTheme}) {
+            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+            actionParams.leftMargin = dp(3);
+            actionParams.rightMargin = dp(3);
+            actions.addView(button, actionParams);
+        }
         save.setOnClickListener(v -> promptThemeExportName());
+        homepack.setOnClickListener(v -> promptHomepackExportName());
         importTheme.setOnClickListener(v -> startThemeImportPicker());
         root.addView(actions);
         if (Build.VERSION.SDK_INT >= 30 && hasSharedStorageAccess()) syncSharedThemesAsync();
@@ -8148,9 +8148,14 @@ public class MainActivity extends Activity {
                 if (builtIn) resetBuiltInTheme();
                 else {
                     applyThemeDirectory(directory);
+                    applyHomepackDirectory(directory);
                     render();
                     showThemeOrganizer();
-                    showMessage(isIndonesian() ? "Tema diterapkan: " + name : "Theme applied: " + name);
+                    JSONObject selectedSettings = ThemeArchive.readManifest(directory).optJSONObject("settings");
+                    boolean isHomepack = selectedSettings != null && selectedSettings.optJSONObject("homepack") != null;
+                    showMessage(isIndonesian()
+                        ? (isHomepack ? "Homepack diterapkan: " : "Tema diterapkan: ") + name
+                        : (isHomepack ? "Homepack applied: " : "Theme applied: ") + name);
                 }
             } catch (Exception error) {
                 showMessage("Could not apply theme: " + error.getMessage());
@@ -8866,9 +8871,13 @@ public class MainActivity extends Activity {
             selectedThemeName = manifest.optString("name", "Unnamed");
             selectedThemeBuiltIn = false;
             applyThemeDirectory(destination);
+            applyHomepackDirectory(destination);
             render();
             showThemeOrganizer();
-            showMessage("Imported and applied theme: " + manifest.optString("name", "Unnamed"));
+            JSONObject importedSettings = manifest.optJSONObject("settings");
+            boolean importedHomepack = importedSettings != null && importedSettings.optJSONObject("homepack") != null;
+            showMessage((importedHomepack ? "Imported and applied Homepack: " : "Imported and applied theme: ")
+                + manifest.optString("name", "Unnamed"));
         } catch (Exception e) {
             showMessage("Theme import rejected: " + e.getMessage());
         } finally {
