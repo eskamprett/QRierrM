@@ -315,8 +315,7 @@ public class MainActivity extends Activity {
         } else if (state != null && state.getBoolean("restore_settings_after_theme_change", false)) {
             showSettings();
         }
-        if (hasSharedStorageAccess()) ensureSharedStorageFolders();
-        else requestSharedStorageAccess();
+        if (hasStorageIntegrationReady()) ensureSharedStorageFolders();
     }
 
     private void closeDrawerAndReturnHomePage() {
@@ -519,9 +518,18 @@ public class MainActivity extends Activity {
         permissionParams.topMargin = dp(16);
         TextView permissionTitle = label(isIndonesian() ? "Integrasi Izin QRierrM" : "QRierrM Permission Setup", 13, true, ink);
         permissionPanel.addView(permissionTitle);
+        boolean storageGranted = hasStorageIntegrationReady();
+        boolean usageGranted = hasUsageStatsAccess();
+        boolean shizukuGranted = false;
+        try { shizukuGranted = isShizukuReady(); } catch (Exception ignored) { }
         TextView permissionHint = label(isIndonesian()
-            ? "Atur akses penyimpanan, Usage Access, dan integrasi opsional dari satu tempat."
-            : "Configure storage access, Usage Access, and optional integrations in one place.", 11, false, dark ? Color.LTGRAY : Color.DKGRAY);
+            ? "Penyimpanan: " + (storageGranted ? "Aktif" : "Belum aktif")
+                + "  •  Usage Access: " + (usageGranted ? "Aktif" : "Belum aktif")
+                + "  •  Shizuku: " + (shizukuGranted ? "Terhubung" : "Opsional")
+            : "Storage: " + (storageGranted ? "Ready" : "Not enabled")
+                + "  •  Usage Access: " + (usageGranted ? "Ready" : "Not enabled")
+                + "  •  Shizuku: " + (shizukuGranted ? "Connected" : "Optional"), 11, false,
+            dark ? Color.LTGRAY : Color.DKGRAY);
         permissionHint.setPadding(0, dp(4), 0, dp(8));
         permissionPanel.addView(permissionHint);
         TextView permissionButton = label(isIndonesian() ? "Periksa & atur izin  ›" : "Review & configure permissions  ›", 12, true, Color.WHITE);
