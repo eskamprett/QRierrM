@@ -2734,19 +2734,29 @@ public class MainActivity extends Activity {
     }
 
     private int homeDropSlot(float x, float y, View overlay) {
+        int columns = workspaceGridColumns();
+        int rows = workspaceGridRows();
         int[] overlayLocation = new int[2];
         int[] workspaceLocation = new int[2];
         overlay.getLocationOnScreen(overlayLocation);
+        int workspaceLeft = 0;
         int workspaceTop = dp(32);
-        int workspaceWidth = overlay.getWidth();
+        int workspaceWidth = launcherPageWidthPx();
         if (workspaceGestureArea != null && workspaceGestureArea.getWidth() > 0) {
             workspaceGestureArea.getLocationOnScreen(workspaceLocation);
-            workspaceTop = workspaceLocation[1] - overlayLocation[1] + dp(8);
-            workspaceWidth = workspaceGestureArea.getWidth();
+            workspaceLeft = workspaceLocation[0] - overlayLocation[0];
+            workspaceTop = workspaceLocation[1] - overlayLocation[1];
+            workspaceWidth = Math.max(1, Math.min(workspaceWidth, workspaceGestureArea.getWidth()));
         }
-        int column = Math.max(0, Math.min(3, (int)(x / Math.max(1f, workspaceWidth / 4f))));
-        int row = Math.max(0, Math.min(4, (int)((y - workspaceTop) / (float)dp(88))));
-        return row * 4 + column;
+        float localX = x - workspaceLeft;
+        float localY = y - workspaceTop;
+        int cellWidth = Math.max(1, workspaceWidth / columns);
+        int cellHeightDp = Math.max(52, Math.min(116,
+            ((int)(getResources().getDisplayMetrics().heightPixels
+                / getResources().getDisplayMetrics().density) - 320) / rows));
+        int column = Math.max(0, Math.min(columns - 1, (int)(localX / cellWidth)));
+        int row = Math.max(0, Math.min(rows - 1, (int)(localY / dp(cellHeightDp))));
+        return row * columns + column;
     }
 
     private void showAppDrawer(int textColor) {
@@ -2762,7 +2772,10 @@ public class MainActivity extends Activity {
                 navigationInset = insets.getSystemWindowInsetBottom();
             }
         }
-        drawer.setPadding(dp(16), Math.max(dp(8), statusInset), dp(16), dp(8) + navigationInset);
+        int drawerLeftInset = "left".equals(prefs.dockPosition()) ? sideDockWidthDp() + 18 : 16;
+        int drawerRightInset = "right".equals(prefs.dockPosition()) ? sideDockWidthDp() + 18 : 16;
+        drawer.setPadding(dp(drawerLeftInset), Math.max(dp(8), statusInset),
+            dp(drawerRightInset), dp(8) + navigationInset);
         drawer.setBackgroundColor(Color.TRANSPARENT);
         TextView heading = label(isIndonesian() ? "Aplikasi" : "Applications", 20, true, textColor);
         drawer.addView(heading);
@@ -4344,8 +4357,8 @@ public class MainActivity extends Activity {
         showingSettings = true;
         showingAppManager = false;
         settingsSubpage = "customicons";
-        int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
-        int surface = prefs.isDark() ? Color.rgb(39,35,31) : Color.WHITE;
+        int page = prefs.uiBackgroundColor();
+        int surface = prefs.uiBackgroundColor();
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
         int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
         root = new LinearLayout(this);
@@ -4462,8 +4475,8 @@ public class MainActivity extends Activity {
         settingsSubpage = "icons";
         showingSettings = true;
         showingAppManager = false;
-        int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
-        int surface = prefs.isDark() ? Color.rgb(39,35,31) : Color.WHITE;
+        int page = prefs.uiBackgroundColor();
+        int surface = prefs.uiBackgroundColor();
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
         int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
         root = new LinearLayout(this);
@@ -4630,7 +4643,7 @@ public class MainActivity extends Activity {
         settingsSubpage = "border";
         showingSettings = true;
         showingAppManager = false;
-        int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int page = prefs.uiBackgroundColor();
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -4687,7 +4700,7 @@ public class MainActivity extends Activity {
         settingsSubpage = "wallpaper";
         showingSettings = true;
         showingAppManager = false;
-        int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int page = prefs.uiBackgroundColor();
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
         int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
         root = new LinearLayout(this);
@@ -7526,8 +7539,8 @@ public class MainActivity extends Activity {
         showingSettings = true;
         showingAppManager = false;
         settingsSubpage = "themes";
-        int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
-        int surface = prefs.isDark() ? Color.rgb(39,35,31) : Color.WHITE;
+        int page = prefs.uiBackgroundColor();
+        int surface = prefs.uiBackgroundColor();
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
         int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
         root = new LinearLayout(this);
@@ -10066,7 +10079,7 @@ public class MainActivity extends Activity {
         showingAppManager = true;
         showingSettings = false;
         loadApps();
-        int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int page = prefs.uiBackgroundColor();
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -10696,7 +10709,7 @@ public class MainActivity extends Activity {
         showingSettings = false;
         showingAppManager = true;
         loadApps();
-        int page = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int page = prefs.uiBackgroundColor();
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
         int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
         root = new LinearLayout(this);
