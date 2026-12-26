@@ -8508,6 +8508,17 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
             }
             homepack.put("widgets", widgets);
+            int exportedPageCount = homePageCount();
+            for (int i = 0; i < shortcuts.length(); i++)
+                exportedPageCount = Math.max(exportedPageCount, shortcuts.optJSONObject(i) == null
+                    ? 1 : shortcuts.optJSONObject(i).optInt("page", 0) + 1);
+            for (int i = 0; i < widgets.length(); i++)
+                exportedPageCount = Math.max(exportedPageCount, widgets.optJSONObject(i) == null
+                    ? 1 : widgets.optJSONObject(i).optInt("page", 0) + 1);
+            exportedPageCount = Math.max(1, Math.min(WorkspaceLayout.MAX_PAGES, exportedPageCount));
+            homepack.put("pageCount", exportedPageCount);
+            homepack.put("currentPage", Math.max(0, Math.min(exportedPageCount - 1,
+                workspace.getInt("home_current_page", 0))));
             homepack.put("widgetRestorePolicy", "provider-and-geometry; Android requires a fresh widget ID and user approval on restore");
             settings.put("homepack", homepack);
 
