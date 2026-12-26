@@ -272,8 +272,10 @@ final class ThemeArchive {
         }
         int columns = homepack.optInt("gridColumns", -1);
         int rows = homepack.optInt("gridRows", -1);
+        int spacing = homepack.optInt("gridSpacing", 3);
         int pages = homepack.optInt("pageCount", -1);
-        if (columns < 2 || columns > 8 || rows < 2 || rows > 10 || pages < 1 || pages > 25) {
+        if (columns < 2 || columns > 8 || rows < 2 || rows > 10
+                || spacing < 0 || spacing > 16 || pages < 1 || pages > 25) {
             throw new IOException("Homepack grid or page settings are out of range.");
         }
         JSONArray shortcuts = homepack.optJSONArray("shortcuts");
@@ -296,7 +298,8 @@ final class ThemeArchive {
                 JSONObject grid = pageGrids.optJSONObject(key);
                 if (page < 0 || page >= pages || grid == null
                         || grid.optInt("columns", -1) < 2 || grid.optInt("columns", -1) > 8
-                        || grid.optInt("rows", -1) < 2 || grid.optInt("rows", -1) > 10) {
+                        || grid.optInt("rows", -1) < 2 || grid.optInt("rows", -1) > 10
+                        || grid.optInt("spacing", spacing) < 0 || grid.optInt("spacing", spacing) > 16) {
                     throw new IOException("Homepack page grid is out of range.");
                 }
             }
