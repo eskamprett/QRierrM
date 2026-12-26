@@ -10482,6 +10482,13 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "▦", isIndonesian() ? "Grid Layar Home" : "Home Screen Grid",
             workspaceGridColumns() + " × " + workspaceGridRows(), surface, ink, muted,
             () -> showWorkspaceGridSettings());
+        if (LauncherPrefs.COMPLETE.equals(prefs.mode())) {
+            addSettingsRow(content, "▤", isIndonesian() ? "Pengelola Halaman Home" : "Home Page Manager",
+                String.valueOf(workspacePageCountIncludingWidgets()) + (isIndonesian() ? " halaman" : " pages"),
+                surface, ink, muted, () -> showWorkspacePageManager());
+            addSettingsRow(content, "↔", isIndonesian() ? "Gestur Home Screen" : "Home Screen Gestures",
+                "", surface, ink, muted, () -> showWorkspaceGestureSettings());
+        }
         addSettingsRow(content, "▧", isIndonesian() ? "Pengelola Wallpaper" : "Wallpaper Manager",
             "", surface, ink, muted, () -> showWallpaperSettings());
         addSettingsRow(content, "✦", "Icon Manager", "",
