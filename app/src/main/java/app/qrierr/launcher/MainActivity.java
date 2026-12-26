@@ -9311,8 +9311,8 @@ public class MainActivity extends Activity {
                 || homepack.optInt("version", -1) != 1) throw new java.io.IOException("Unsupported QRierrM Homepack version.");
         int columns = Math.max(2, Math.min(8, homepack.optInt("gridColumns", 4)));
         int rows = Math.max(2, Math.min(10, homepack.optInt("gridRows", 5)));
-        int capacity = columns * rows;
         int pages = Math.max(1, Math.min(WorkspaceLayout.MAX_PAGES, homepack.optInt("pageCount", 1)));
+        JSONObject pageGrids = homepack.optJSONObject("pageGrids");
         JSONArray shortcuts = homepack.optJSONArray("shortcuts");
         if (shortcuts == null || shortcuts.length() > 500) throw new java.io.IOException("Homepack shortcut list is invalid.");
         android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
@@ -9333,7 +9333,12 @@ public class MainActivity extends Activity {
             if (!packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) continue;
             homeApps.add(packageName);
             int page = Math.max(0, Math.min(pages - 1, item.optInt("page", 0)));
-            int slot = Math.max(0, Math.min(capacity - 1, item.optInt("slot", i % capacity)));
+            JSONObject pageGrid = pageGrids == null ? null : pageGrids.optJSONObject(String.valueOf(page));
+            int pageColumns = pageGrid == null ? columns : Math.max(2, Math.min(8, pageGrid.optInt("columns", columns)));
+            int pageRows = pageGrid == null ? rows : Math.max(2, Math.min(10, pageGrid.optInt("rows", rows)));
+            int pageCapacity = pageColumns * pageRows;
+            int requestedSlot = item.optInt("slot", -1);
+            int slot = requestedSlot < 0 ? -1 : Math.max(0, Math.min(pageCapacity - 1, requestedSlot));
             workspaceEdit.putInt("home_page_" + packageName, page).putInt("home_slot_" + packageName, slot);
             int order = item.optInt("order", i);
             while (homeOrder.size() <= order && homeOrder.size() < 500) homeOrder.add("");
@@ -9370,7 +9375,6 @@ public class MainActivity extends Activity {
                 }
             }
         }
-        JSONObject pageGrids = homepack.optJSONObject("pageGrids");
         if (pageGrids != null) {
             for (java.util.Iterator<String> keys = pageGrids.keys(); keys.hasNext();) {
                 String key = keys.next();
