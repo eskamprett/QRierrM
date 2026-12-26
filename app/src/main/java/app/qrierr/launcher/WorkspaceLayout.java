@@ -6,11 +6,17 @@ import java.util.Set;
 
 /** Pure workspace paging rules shared by the launcher and unit tests. */
 final class WorkspaceLayout {
-    static final int PAGE_CAPACITY = 20;
+    static final int DEFAULT_PAGE_CAPACITY = 20;
+    /** Legacy default retained for callers and tests that use a uniform grid. */
+    static final int PAGE_CAPACITY = DEFAULT_PAGE_CAPACITY;
     static final int MAX_PAGES = 25;
 
     interface PageLookup {
         int pageFor(String packageName);
+    }
+
+    interface PageCapacity {
+        int capacityFor(int page);
     }
 
     private WorkspaceLayout() {}
@@ -28,16 +34,28 @@ final class WorkspaceLayout {
 
     static boolean hasCapacity(Collection<String> packages, String excludedPackage,
                                int page, PageLookup pageLookup) {
-        return countOnPage(packages, excludedPackage, page, pageLookup) < PAGE_CAPACITY;
+        return hasCapacity(packages, excludedPackage, page, pageLookup, DEFAULT_PAGE_CAPACITY);
+    }
+
+    static boolean hasCapacity(Collection<String> packages, String excludedPackage,
+                               int page, PageLookup pageLookup, int capacity) {
+        return countOnPage(packages, excludedPackage, page, pageLookup) < Math.max(0, capacity);
     }
 
     static int findAvailablePage(Set<String> packages, String excludedPackage,
                                  int requestedPage, PageLookup pageLookup) {
-        if (packages == null || pageLookup == null) return -1;
+        return findAvailablePage(packages, excludedPackage, requestedPage, pageLookup,
+            page -> DEFAULT_PAGE_CAPACITY);
+    }
+
+    static int findAvailablePage(Set<String> packages, String excludedPackage,
+                                 int requestedPage, PageLookup pageLookup, PageCapacity pageCapacity) {
+        if (packages == null || pageLookup == null || pageCapacity == null) return -1;
         int start = Math.max(0, Math.min(MAX_PAGES - 1, requestedPage));
         for (int offset = 0; offset < MAX_PAGES; offset++) {
             int candidate = (start + offset) % MAX_PAGES;
-            if (hasCapacity(packages, excludedPackage, candidate, pageLookup)) return candidate;
+            if (hasCapacity(packages, excludedPackage, candidate, pageLookup,
+                    pageCapacity.capacityFor(candidate))) return candidate;
         }
         return -1;
     }
