@@ -169,6 +169,7 @@ public class MainActivity extends Activity {
     private int editingWidgetOriginalWidth;
     private int editingWidgetOriginalHeight;
     private JSONObject pendingHomepackWidgetGeometry;
+    private int pendingPageWallpaperPage = -1;
     private AlertDialog folderDialog;
     private final Runnable refreshPackagesRunnable = () -> {
         if (hasWindowFocus() && !showingSettings && !showingAppManager && !isFinishing()) render();
@@ -917,6 +918,15 @@ public class MainActivity extends Activity {
         }
         if (requestCode == PICK_WALLPAPER_REQUEST) {
             preserveSettingsOnNextResume = false;
+            if (pendingPageWallpaperPage >= 0) {
+                int page = pendingPageWallpaperPage;
+                pendingPageWallpaperPage = -1;
+                if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                    savePageWallpaper(page, data.getData(),
+                        data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                }
+                return;
+            }
             if (resultCode != RESULT_OK || data == null || data.getData() == null) {
                 pendingLockWallpaper = false;
                 pendingLandscapeWallpaper = false;
@@ -2352,6 +2362,7 @@ public class MainActivity extends Activity {
             page.setOrientation(LinearLayout.VERTICAL);
             // The page is already measured to the remaining width beside a side Dock.
             page.setPadding(dp(4), dp(8), dp(4), dp(64));
+            requestPageWallpaper(pageIndex, page);
             int gridColumns = workspaceGridColumns(pageIndex);
             int gridRows = workspaceGridRows(pageIndex);
             int slotCount = gridColumns * gridRows;
@@ -2556,6 +2567,8 @@ public class MainActivity extends Activity {
         String[] actions = new String[] {
             isIndonesian() ? "Jadikan halaman awal" : "Set as default page",
             isIndonesian() ? "Atur grid halaman ini" : "Configure this page's grid",
+            isIndonesian() ? "Atur wallpaper halaman" : "Set page wallpaper",
+            isIndonesian() ? "Hapus wallpaper halaman" : "Clear page wallpaper",
             isIndonesian() ? "Pindah ke kiri" : "Move left",
             isIndonesian() ? "Pindah ke kanan" : "Move right",
             isIndonesian() ? "Hapus halaman kosong" : "Delete empty page"
@@ -2567,9 +2580,11 @@ public class MainActivity extends Activity {
                         .putInt("home_default_page", page).putInt("home_current_page", page).commit();
                     render();
                 } else if (which == 1) showWorkspaceGridSettings(page);
-                else if (which == 2) reorderWorkspacePage(page, page - 1);
-                else if (which == 3) reorderWorkspacePage(page, page + 1);
-                else if (which == 4) deleteEmptyWorkspacePage(page);
+                else if (which == 2) choosePageWallpaper(page);
+                else if (which == 3) clearPageWallpaper(page);
+                else if (which == 4) reorderWorkspacePage(page, page - 1);
+                else if (which == 5) reorderWorkspacePage(page, page + 1);
+                else if (which == 6) deleteEmptyWorkspacePage(page);
             })
             .setPositiveButton(isIndonesian() ? "Tambah Halaman" : "Add Page", (dialog, which) -> addWorkspacePage())
             .setNegativeButton(isIndonesian() ? "Kembali" : "Back", (dialog, which) -> showWorkspacePageManager())
@@ -2727,6 +2742,71 @@ public class MainActivity extends Activity {
                 if (saved) render();
                 else showMessage(isIndonesian() ? "Grid halaman gagal disimpan." : "Could not save page grid.");
             }).show();
+    }
+
+    private void choosePageWallpaper(int page) {
+        pendingPageWallpaperPage = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, page));
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("image/*");
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
+        catch (Exception error) {
+            pendingPageWallpaperPage = -1;
+            showMessage(isIndonesian() ? "Pemilih gambar tidak tersedia." : "Image picker is unavailable.");
+        }
+    }
+
+    private void clearPageWallpaper(int page) {
+        getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            .remove("wallpaper_page_" + page).commit();
+        render();
+    }
+
+    private void requestPageWallpaper(int page, View target) {
+        String saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            .getString("wallpaper_page_" + page, null);
+        if (saved == null || saved.trim().isEmpty()) return;
+        String tag = "qrierr-page-wallpaper:" + page + ":" + saved;
+        target.setTag(tag);
+        final int opacity = Math.max(0, Math.min(100, prefs.wallpaperDimOpacity()));
+        wallpaperExecutor.execute(() -> {
+            Drawable drawable = null;
+            try { drawable = decodeWallpaperPreview(android.net.Uri.parse(saved)); }
+            catch (Exception error) { android.util.Log.w("QRierrM", "Could not load page wallpaper.", error); }
+            final Drawable result = drawable;
+            gestureHandler.post(() -> {
+                if (isFinishing() || !tag.equals(target.getTag()) || result == null) return;
+                result.setAlpha(Math.max(0, Math.min(255, 255 * (100 - opacity) / 100)));
+                target.setBackground(result);
+            });
+        });
+    }
+
+    private void savePageWallpaper(int page, android.net.Uri uri, int grantedFlags) {
+        wallpaperExecutor.execute(() -> {
+            android.net.Uri persistent = null;
+            Exception failure = null;
+            try { persistent = ensurePersistentWallpaperUri(uri, grantedFlags); }
+            catch (Exception error) { failure = error; }
+            final android.net.Uri ready = persistent;
+            final Exception error = failure;
+            gestureHandler.post(() -> {
+                if (isFinishing()) return;
+                if (error != null || ready == null) {
+                    showMessage(isIndonesian() ? "Wallpaper halaman gagal disimpan." : "Could not save page wallpaper.");
+                    return;
+                }
+                boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+                    .putString("wallpaper_page_" + page, ready.toString()).commit();
+                if (!saved) {
+                    showMessage(isIndonesian() ? "Wallpaper halaman gagal disimpan." : "Could not save page wallpaper.");
+                    return;
+                }
+                render();
+                showMessage(isIndonesian() ? "Wallpaper halaman diterapkan." : "Page wallpaper applied.");
+            });
+        });
     }
 
     private void showWorkspaceOptions() {
