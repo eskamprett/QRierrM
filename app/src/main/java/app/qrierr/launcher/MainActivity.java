@@ -2535,7 +2535,6 @@ public class MainActivity extends Activity {
                 }
                 page.addView(folderRow, new LinearLayout.LayoutParams(-1, dp(96)));
             }
-            page.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
             page.setOnDragListener((target, event) -> {
                 if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                         && event.getClipData().getItemCount() > 0) {
