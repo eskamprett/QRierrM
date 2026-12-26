@@ -2636,14 +2636,11 @@ public class MainActivity extends Activity {
             android.net.Uri preparedUri = selectedUri;
             Exception failure = null;
             try {
-                if (grantedFlags == 0) throw new SecurityException("The selected image did not grant read access.");
-                if (landscape || lockScreen) {
-                    if (lockScreen && Build.VERSION.SDK_INT < 24)
-                        throw new UnsupportedOperationException("Lock-screen wallpaper requires Android 7.0 or newer.");
-                    preparedUri = ensurePersistentWallpaperUri(selectedUri, grantedFlags);
-                } else {
-                    preparedUri = ensurePersistentWallpaperUri(selectedUri, grantedFlags);
-                }
+                if (lockScreen && Build.VERSION.SDK_INT < 24)
+                    throw new UnsupportedOperationException("Lock-screen wallpaper requires Android 7.0 or newer.");
+                // ACTION_PICK gallery providers commonly grant temporary read access rather
+                // than a persistable flag. Copy the selected image when persistence is denied.
+                preparedUri = ensurePersistentWallpaperUri(selectedUri, grantedFlags);
             } catch (Exception error) {
                 failure = error;
             }
@@ -2707,13 +2704,19 @@ public class MainActivity extends Activity {
     }
 
     private Intent wallpaperGalleryIntent() {
-        // ACTION_GET_CONTENT targets installed photo/gallery providers (Photos, Gallery,
-        // etc.) instead of sending every wallpaper selection through the Files document UI.
-        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+        // ACTION_PICK with the MediaStore image collection opens the device's photo/gallery
+        // application instead of the generic ACTION_OPEN_DOCUMENT Files browser.
+        Intent pick = new Intent(Intent.ACTION_PICK,
+            android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
         pick.setType("image/*");
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        return Intent.createChooser(pick,
+        if (pick.resolveActivity(getPackageManager()) != null) return pick;
+        // Compatibility fallback for devices without a registered ACTION_PICK gallery.
+        Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
+        fallback.setType("image/*");
+        fallback.addCategory(Intent.CATEGORY_OPENABLE);
+        fallback.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        return Intent.createChooser(fallback,
             isIndonesian() ? "Pilih foto dari Galeri" : "Choose a photo from Gallery");
     }
 
@@ -2764,7 +2767,14 @@ public class MainActivity extends Activity {
         wallpaperPickerFromSettings = showingSettings;
         Intent pick = wallpaperGalleryIntent();
         try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
-        catch (Exception e) { preserveSettingsOnNextResume = false; pendingLockWallpaper = false; showMessage("No image picker is available."); }
+        catch (Exception e) {
+            preserveSettingsOnNextResume = false;
+            pendingLockWallpaper = false;
+            wallpaperPickerFromSettings = false;
+            wallpaperManagerReturnProtected = false;
+            wallpaperOperationFinished = false;
+            showMessage("No image picker is available.");
+        }
     }
 
     private void chooseLandscapeWallpaper() {
@@ -2774,7 +2784,14 @@ public class MainActivity extends Activity {
         wallpaperPickerFromSettings = true;
         Intent pick = wallpaperGalleryIntent();
         try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
-        catch (Exception e) { preserveSettingsOnNextResume = false; pendingLandscapeWallpaper = false; showMessage("No image picker is available."); }
+        catch (Exception e) {
+            preserveSettingsOnNextResume = false;
+            pendingLandscapeWallpaper = false;
+            wallpaperPickerFromSettings = false;
+            wallpaperManagerReturnProtected = false;
+            wallpaperOperationFinished = false;
+            showMessage("No image picker is available.");
+        }
     }
 
     private void renderFull(int textColor, int pageColor) {
@@ -3457,7 +3474,7 @@ public class MainActivity extends Activity {
         int columns = workspaceGridColumns();
         int column = Math.max(0, Math.min(columns - 1, localX * columns / pageWidth));
         int row = Math.max(0, lp.topMargin / Math.max(1, dp(workspaceCellHeightDp())));
-        int available = Math.max(dp(160), pageWidth - dp(32));
+        int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
         int widthPercent = Math.max(0, Math.min(100, (frame.getWidth() * 100 / available - 35) * 100 / 65));
         int heightPercent = Math.max(0, Math.min(100,
             ((int)(frame.getHeight() / getResources().getDisplayMetrics().density) - 100) / 3));
