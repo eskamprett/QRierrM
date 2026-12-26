@@ -8653,11 +8653,12 @@ public class MainActivity extends Activity {
                     android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(selectedVolume);
                     String selection = android.provider.MediaStore.MediaColumns.RELATIVE_PATH + "=? AND ("
                         + android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ? OR "
+                        + android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ? OR "
                         + android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?)";
                     try (android.database.Cursor cursor = getContentResolver().query(collection,
                             new String[]{android.provider.MediaStore.MediaColumns._ID,
                                 android.provider.MediaStore.MediaColumns.DISPLAY_NAME},
-                            selection, new String[]{"QRierr Documents/QRierrM/Themes/", "%.qrierrm.themes", "%.qrierrm.themec"},
+                            selection, new String[]{"QRierr Documents/QRierrM/Themes/", "%.qrierrm.themes", "%.qrierrm.themec", "%.qrierrm.theme"},
                             android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " COLLATE NOCASE ASC")) {
                         if (cursor != null) while (cursor.moveToNext()) {
                             long id = cursor.getLong(0);
