@@ -2458,10 +2458,10 @@ public class MainActivity extends Activity {
                 ResolveInfo candidate = pageApps.get(index);
                 int requestedSlot = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
                     .getInt("home_slot_" + candidate.activityInfo.packageName, -1);
-                int slot = requestedSlot >= 0 && requestedSlot < slotCount && slotApps[requestedSlot] == null
-                    ? requestedSlot : index;
-                while (slot < slotCount && slotApps[slot] != null) slot++;
-                if (slot < slotCount) slotApps[slot] = candidate;
+                boolean[] occupied = new boolean[slotCount];
+                for (int slot = 0; slot < slotCount; slot++) occupied[slot] = slotApps[slot] != null;
+                int slot = WorkspaceLayout.findAvailableSlot(occupied, requestedSlot);
+                if (slot >= 0) slotApps[slot] = candidate;
             }
             for (int slot = 0; slot < slotCount; slot++) {
                 final int targetSlot = slot;
