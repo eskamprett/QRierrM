@@ -2970,7 +2970,7 @@ public class MainActivity extends Activity {
             showMessage(isIndonesian() ? "Status kunci Home gagal disimpan." : "Could not save Home screen lock.");
             return;
         }
-        render();
+        showSettings();
         showMessage(locked
             ? (isIndonesian() ? "Home Screen dikunci." : "Home Screen locked.")
             : (isIndonesian() ? "Home Screen dibuka." : "Home Screen unlocked."));
