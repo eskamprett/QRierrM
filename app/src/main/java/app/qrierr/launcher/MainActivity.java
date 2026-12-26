@@ -8898,6 +8898,12 @@ public class MainActivity extends Activity {
             dock.put("folders", dockFolders);
             dock.put("position", prefs.dockPosition());
             homepack.put("dock", dock);
+            JSONObject gestures = new JSONObject();
+            gestures.put("swipeUp", workspaceGestureAction("gesture_swipe_up", "drawer"));
+            gestures.put("swipeDown", workspaceGestureAction("gesture_swipe_down", "none"));
+            gestures.put("doubleTap", workspaceGestureAction("gesture_double_tap", "none"));
+            gestures.put("longPress", workspaceGestureAction("gesture_long_press", "options"));
+            homepack.put("gestures", gestures);
 
             JSONArray widgets = new JSONArray();
             android.content.SharedPreferences widgetStore = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
@@ -9163,8 +9169,19 @@ public class MainActivity extends Activity {
             if (!"left".equals(dockPosition) && !"right".equals(dockPosition)) dockPosition = "bottom";
             launcherEdit.putString("dock_position", dockPosition);
         }
+        JSONObject gestures = homepack.optJSONObject("gestures");
+        if (gestures != null) {
+            for (String key : new String[]{"swipeUp", "swipeDown", "doubleTap", "longPress"}) {
+                String action = gestures.optString(key, "none");
+                if (!("none".equals(action) || "drawer".equals(action)
+                        || "settings".equals(action) || "options".equals(action))) action = "none";
+                String preferenceKey = "gesture_" + (Character.toLowerCase(key.charAt(0)) + key.substring(1));
+                workspaceEdit.putString(preferenceKey, action);
+            }
+        }
         launcherEdit.putStringSet("dock_apps", dockApps).putStringSet("dock_folders", dockFolders);
-        if (!launcherEdit.commit()) throw new java.io.IOException("Could not restore Homepack folders and dock.");
+        if (!launcherEdit.commit() || !workspaceEdit.commit())
+            throw new java.io.IOException("Could not restore Homepack folders, dock, and gestures.");
         prefs.setMode(LauncherPrefs.COMPLETE);
         JSONArray widgetArray = homepack.optJSONArray("widgets");
         android.content.SharedPreferences.Editor widgetEdit = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit();
