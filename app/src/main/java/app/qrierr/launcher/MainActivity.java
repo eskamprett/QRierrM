@@ -2759,6 +2759,15 @@ public class MainActivity extends Activity {
         return row * columns + column;
     }
 
+    private boolean isDockDropTarget(float x, float y, View overlay) {
+        String position = prefs.dockPosition();
+        if ("left".equals(position))
+            return x <= dp(sideDockWidthDp() + 12);
+        if ("right".equals(position))
+            return x >= overlay.getWidth() - dp(sideDockWidthDp() + 12);
+        return y >= overlay.getHeight() - dp(116);
+    }
+
     private void showAppDrawer(int textColor) {
         filterApps("");
         LinearLayout drawer = new LinearLayout(this);
@@ -2928,7 +2937,7 @@ public class MainActivity extends Activity {
                     && event.getClipData().getItemCount() > 0) {
                 CharSequence dropped = event.getClipData().getItemAt(0).getText();
                 if (dropped != null) {
-                    if (event.getY() >= overlay.getHeight() - dp(116)) {
+                    if (isDockDropTarget(event.getX(), event.getY(), overlay)) {
                         addToDock(dropped.toString());
                     } else {
                         int current = Math.max(0, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
