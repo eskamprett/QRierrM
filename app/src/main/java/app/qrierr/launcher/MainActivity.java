@@ -9067,6 +9067,8 @@ public class MainActivity extends Activity {
             if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create Homepack staging directory.");
             String filename = homepackName.replaceAll("[^A-Za-z0-9._-]", "_");
             pendingThemeExport = new File(directory, filename + ThemeArchive.EXTENSION);
+            JSONObject iconMappings = new JSONObject();
+            java.util.Map<String, File> media = new java.util.HashMap<>();
             JSONObject settings = new JSONObject();
             settings.put("dark", prefs.isDark());
             settings.put("iconShape", prefs.iconShape());
@@ -9230,8 +9232,6 @@ public class MainActivity extends Activity {
             homepack.put("widgetRestorePolicy", "provider-and-geometry; Android requires a fresh widget ID and user approval on restore");
             settings.put("homepack", homepack);
 
-            JSONObject iconMappings = new JSONObject();
-            java.util.Map<String, File> media = new java.util.HashMap<>();
             File iconDirectory = new File(getFilesDir(), "theme-icons");
             java.util.Map<String, ?> savedIcons = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).getAll();
             for (java.util.Map.Entry<String, ?> entry : savedIcons.entrySet()) {
