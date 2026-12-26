@@ -509,6 +509,9 @@ public class MainActivity extends Activity {
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             float w=getWidth(), h=getHeight();
+            // Paint the complete preview bounds; otherwise the card's selected-state
+            // background bleeds through around the inset preview and looks brown.
+            canvas.drawColor(backgroundColor);
             int panel = backgroundColor;
             int accent = accentColor;
             int muted = Color.rgb(
@@ -569,7 +572,7 @@ public class MainActivity extends Activity {
         }
         if ((showingSettings || showingAppManager) && !launchedExternalApp
                 && !preserveSettingsOnNextResume && !wallpaperPickerFromSettings
-                && !wallpaperManagerReturnProtected) {
+                && !wallpaperManagerReturnProtected && !isWallpaperManagerVisible()) {
             exitSettingsOnResume = false;
             settingsAuthenticated = false;
             showingSettings = false;
@@ -599,7 +602,7 @@ public class MainActivity extends Activity {
                 });
             return;
         }
-        if ((wallpaperPickerFromSettings || wallpaperManagerReturnProtected)
+        if ((wallpaperPickerFromSettings || wallpaperManagerReturnProtected || isWallpaperManagerVisible())
                 && intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
                 && intent.hasCategory(Intent.CATEGORY_HOME)) {
             // Do not require showingSettings to still be true here: some Gallery and
@@ -666,7 +669,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (hasSharedStorageAccess()) ensureSharedStorageFolders();
-        if (wallpaperPickerFromSettings || wallpaperManagerReturnProtected) {
+        if (wallpaperPickerFromSettings || wallpaperManagerReturnProtected || isWallpaperManagerVisible()) {
             // The picker/system wallpaper service may recreate the task or deliver HOME
             // while returning. Restore the Wallpaper Manager page before processing any
             // generic external-activity navigation state.
