@@ -8871,7 +8871,10 @@ public class MainActivity extends Activity {
             JSONArray shortcuts = new JSONArray();
             java.util.Set<String> pinned = homePackages();
             java.util.List<String> ordered = orderedHomePackages();
-            java.util.List<String> allPinned = new java.util.ArrayList<>(pinned);
+            java.util.Set<String> allWorkspaceApps = new java.util.HashSet<>(pinned);
+            for (String folder : prefs.folderNames())
+                allWorkspaceApps.addAll(prefs.packagesInFolder(folder));
+            java.util.List<String> allPinned = new java.util.ArrayList<>(allWorkspaceApps);
             java.util.Collections.sort(allPinned);
             for (String packageName : allPinned) {
                 JSONObject item = new JSONObject();
@@ -8898,7 +8901,8 @@ public class MainActivity extends Activity {
             JSONArray dockApps = new JSONArray();
             for (String packageName : new java.util.TreeSet<>(prefs.dockApps())) dockApps.put(packageName);
             JSONArray dockFolders = new JSONArray();
-            for (String folder : new java.util.TreeSet<>(prefs.dockFolders())) dockFolders.put(folder);
+            for (String folder : new java.util.TreeSet<>(prefs.dockFolders()))
+                if (prefs.folderNames().contains(folder)) dockFolders.put(folder);
             dock.put("apps", dockApps);
             dock.put("folders", dockFolders);
             dock.put("position", prefs.dockPosition());
