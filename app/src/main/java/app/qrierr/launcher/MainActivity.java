@@ -3382,6 +3382,123 @@ public class MainActivity extends Activity {
             .commit();
     }
 
+    private void promptRestoreHomepackWidgets() {
+        String raw = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getString("homepack_pending_restore", "");
+        if (raw.isEmpty()) return;
+        try {
+            JSONArray pending = new JSONArray(raw);
+            if (pending.length() == 0) {
+                getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().remove("homepack_pending_restore").apply();
+                return;
+            }
+            java.util.List<AppWidgetProviderInfo> installed = AppWidgetManager.getInstance(this).getInstalledProviders();
+            java.util.List<JSONObject> available = new java.util.ArrayList<>();
+            java.util.List<String> labels = new java.util.ArrayList<>();
+            int missing = 0;
+            for (int i = 0; i < pending.length(); i++) {
+                JSONObject descriptor = pending.optJSONObject(i);
+                if (descriptor == null) continue;
+                String component = descriptor.optString("provider", "");
+                AppWidgetProviderInfo match = null;
+                if (installed != null) for (AppWidgetProviderInfo candidate : installed) {
+                    if (candidate.provider != null && candidate.provider.flattenToString().equals(component)) {
+                        match = candidate;
+                        break;
+                    }
+                }
+                if (match == null) { missing++; continue; }
+                available.add(descriptor);
+                String label = descriptor.optString("label", "");
+                if (label.isEmpty()) label = String.valueOf(match.loadLabel(getPackageManager()));
+                labels.add(label);
+            }
+            if (available.isEmpty()) {
+                showMessage(isIndonesian()
+                    ? "Konfigurasi widget Homepack tersimpan, tetapi provider widget tidak tersedia di perangkat ini."
+                    : "Homepack widget layouts are saved, but their providers are unavailable on this device.");
+                return;
+            }
+            String message = isIndonesian()
+                ? "Pilih widget untuk dibuat ulang. Android akan meminta persetujuan untuk setiap provider. Widget yang tidak tersedia: " + missing
+                : "Choose widgets to recreate. Android will request approval for each provider. Unavailable widgets: " + missing;
+            new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Pulihkan Widget Homepack" : "Restore Homepack Widgets")
+                .setMessage(message)
+                .setItems(labels.toArray(new String[0]), (dialog, which) -> {
+                    JSONObject descriptor = available.get(which);
+                    String componentName = descriptor.optString("provider", "");
+                    AppWidgetProviderInfo provider = null;
+                    java.util.List<AppWidgetProviderInfo> providers = AppWidgetManager.getInstance(this).getInstalledProviders();
+                    if (providers != null) for (AppWidgetProviderInfo candidate : providers) {
+                        if (candidate.provider != null && candidate.provider.flattenToString().equals(componentName)) {
+                            provider = candidate;
+                            break;
+                        }
+                    }
+                    if (provider == null) {
+                        showMessage(isIndonesian() ? "Provider widget tidak ditemukan." : "Widget provider was not found.");
+                        return;
+                    }
+                    pendingHomepackWidgetGeometry = descriptor;
+                    int widgetId = widgetHost.allocateAppWidgetId();
+                    pendingPickWidgetId = widgetId;
+                    try {
+                        boolean bound = Build.VERSION.SDK_INT >= 26
+                            && AppWidgetManager.getInstance(this).bindAppWidgetIdIfAllowed(widgetId, provider.provider);
+                        if (bound) {
+                            pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+                            if (provider.configure != null) {
+                                configuringWidgetId = widgetId;
+                                Intent configure = new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
+                                configure.setComponent(provider.configure);
+                                configure.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+                                startActivityForResult(configure, CONFIGURE_WIDGET_REQUEST);
+                            } else addWidgetView(widgetId);
+                        } else {
+                            Intent bind = new Intent(AppWidgetManager.ACTION_APPWIDGET_BIND);
+                            bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+                            bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider.provider);
+                            startActivityForResult(bind, PICK_WIDGET_REQUEST);
+                        }
+                    } catch (Exception error) {
+                        pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+                        pendingHomepackWidgetGeometry = null;
+                        try { widgetHost.deleteAppWidgetId(widgetId); } catch (Exception ignored) { }
+                        showMessage(isIndonesian() ? "Widget gagal dipulihkan." : "Could not restore this widget.");
+                    }
+                })
+                .setNegativeButton(isIndonesian() ? "Nanti" : "Later", null)
+                .setNeutralButton(isIndonesian() ? "Lewati semua" : "Skip all", (dialog, which) ->
+                    getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().remove("homepack_pending_restore").apply())
+                .show();
+        } catch (Exception error) {
+            getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().remove("homepack_pending_restore").apply();
+            showMessage(isIndonesian() ? "Data widget Homepack tidak valid." : "Homepack widget data is invalid.");
+        }
+    }
+
+    private void consumePendingHomepackWidget(JSONObject restored) {
+        try {
+            String raw = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getString("homepack_pending_restore", "");
+            JSONArray source = raw.isEmpty() ? new JSONArray() : new JSONArray(raw);
+            JSONArray remaining = new JSONArray();
+            boolean removed = false;
+            String target = restored == null ? "" : restored.optString("provider", "");
+            for (int i = 0; i < source.length(); i++) {
+                JSONObject item = source.optJSONObject(i);
+                if (!removed && item != null && target.equals(item.optString("provider", ""))) {
+                    removed = true;
+                    continue;
+                }
+                if (item != null) remaining.put(item);
+            }
+            android.content.SharedPreferences.Editor edit = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit();
+            if (remaining.length() == 0) edit.remove("homepack_pending_restore");
+            else edit.putString("homepack_pending_restore", remaining.toString());
+            edit.commit();
+            if (remaining.length() > 0) gestureHandler.postDelayed(this::promptRestoreHomepackWidgets, 350);
+        } catch (Exception ignored) { }
+    }
+
     private void addWidgetView(int id) {
         try {
             AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
@@ -3392,8 +3509,24 @@ public class MainActivity extends Activity {
             AppWidgetHostView view = widgetHost.createView(this, id, info);
             if (view == null) throw new IllegalStateException("Widget host returned no view.");
             view.setAppWidget(id, info);
+            android.content.SharedPreferences widgetStore = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+            JSONObject homepackGeometry = pendingHomepackWidgetGeometry;
+            if (homepackGeometry != null) {
+                int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, homepackGeometry.optInt("page", 0)));
+                int pageWidth = Math.max(dp(160), launcherPageWidthPx());
+                int availableHeight = Math.max(dp(160), widgetContainer == null ? dp(600) : widgetContainer.getHeight());
+                int localX = Math.round((float)Math.max(0d, Math.min(1d, homepackGeometry.optDouble("xFraction", 0d))) * pageWidth);
+                int top = Math.round((float)Math.max(0d, Math.min(1d, homepackGeometry.optDouble("yFraction", 0d))) * availableHeight);
+                widgetStore.edit().putInt("page_" + id, page)
+                    .putInt("column_" + id, Math.max(0, homepackGeometry.optInt("column", 0)))
+                    .putInt("row_" + id, Math.max(0, homepackGeometry.optInt("row", 0)))
+                    .putInt("x_" + id, page * pageWidth + localX).putInt("y_" + id, top)
+                    .putInt("width_" + id, Math.max(0, Math.min(100, homepackGeometry.optInt("width", 75))))
+                    .putInt("height_" + id, Math.max(0, Math.min(100, homepackGeometry.optInt("height", 60)))).commit();
+                pendingHomepackWidgetGeometry = null;
+            }
             applyStoredWidgetSize(view, id);
-            java.util.Set<String> stored = getSharedPreferences("qrierr_widgets", MODE_PRIVATE)
+            java.util.Set<String> stored = widgetStore
                 .getStringSet("ids", new java.util.HashSet<>());
             java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
             java.util.List<String> order = orderedWidgetIds(ids);
@@ -3412,6 +3545,7 @@ public class MainActivity extends Activity {
             view.requestLayout();
             frame.invalidate();
             if (widgetContainer != null) widgetContainer.requestLayout();
+            if (homepackGeometry != null) consumePendingHomepackWidget(homepackGeometry);
         } catch (Exception error) {
             try { widgetHost.deleteAppWidgetId(id); } catch (Exception ignored) {}
             android.util.Log.e("QRierrM", "Could not add Android widget " + id, error);
