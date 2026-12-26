@@ -9266,7 +9266,10 @@ public class MainActivity extends Activity {
                 workspaceEdit.putString(preferenceKey, action);
             }
         }
-        if (!workspaceEdit.commit()) throw new java.io.IOException("Could not restore Homepack workspace shortcuts and gestures.");
+        if (!workspaceEdit.commit()) {
+            restorePreferenceSnapshot(workspace, workspaceSnapshot);
+            throw new java.io.IOException("Could not restore Homepack workspace shortcuts and gestures.");
+        }
 
         JSONObject folders = homepack.optJSONObject("folders");
         java.util.Map<String, String> assignments = new java.util.HashMap<>();
