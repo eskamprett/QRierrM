@@ -3200,8 +3200,9 @@ public class MainActivity extends Activity {
     }
 
     private int homeDropSlot(float x, float y, View overlay) {
-        int columns = workspaceGridColumns();
-        int rows = workspaceGridRows();
+        int page = currentWorkspacePage();
+        int columns = workspaceGridColumns(page);
+        int rows = workspaceGridRows(page);
         int[] overlayLocation = new int[2];
         int[] workspaceLocation = new int[2];
         overlay.getLocationOnScreen(overlayLocation);
@@ -3217,7 +3218,7 @@ public class MainActivity extends Activity {
         float localX = x - workspaceLeft;
         float localY = y - workspaceTop;
         int cellWidth = Math.max(1, workspaceWidth / columns);
-        int cellHeightDp = workspaceCellHeightDp();
+        int cellHeightDp = workspaceCellHeightDp(rows);
         int column = Math.max(0, Math.min(columns - 1, (int)(localX / cellWidth)));
         int row = Math.max(0, Math.min(rows - 1, (int)(localY / dp(cellHeightDp))));
         return row * columns + column;
@@ -3915,9 +3916,11 @@ public class MainActivity extends Activity {
         int pageWidth = Math.max(dp(160), launcherPageWidthPx());
         int page = Math.max(0, lp.leftMargin / pageWidth);
         int localX = lp.leftMargin - page * pageWidth;
-        int columns = workspaceGridColumns();
+        int columns = workspaceGridColumns(page);
+        int rows = workspaceGridRows(page);
         int column = Math.max(0, Math.min(columns - 1, localX * columns / pageWidth));
-        int row = Math.max(0, lp.topMargin / Math.max(1, dp(workspaceCellHeightDp())));
+        int row = Math.max(0, Math.min(rows - 1,
+            lp.topMargin / Math.max(1, dp(workspaceCellHeightDp(rows)))));
         int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
         int widthPercent = Math.max(0, Math.min(100, (frame.getWidth() * 100 / available - 35) * 100 / 65));
         int heightPercent = Math.max(0, Math.min(100,
@@ -4162,18 +4165,19 @@ public class MainActivity extends Activity {
         int height = dp(100 + hp * 3);
         if (widgetContainer instanceof FrameLayout) {
             int pageWidth = launcherPageWidthPx();
-            int columns = workspaceGridColumns();
-            int rows = workspaceGridRows();
             android.content.SharedPreferences store = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
             java.util.List<String> order = orderedWidgetIds(widgetPrefsIds());
             int defaultIndex = Math.max(0, order.indexOf(String.valueOf(id)));
-            int capacity = columns * rows;
+            int defaultCapacity = workspaceGridCapacity();
             int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
-                store.getInt("page_" + id, defaultIndex / capacity)));
+                store.getInt("page_" + id, defaultIndex / Math.max(1, defaultCapacity))));
+            int columns = workspaceGridColumns(page);
+            int rows = workspaceGridRows(page);
+            int capacity = columns * rows;
             int column = Math.max(0, Math.min(columns - 1, store.getInt("column_" + id, defaultIndex % columns)));
-            int row = Math.max(0, Math.min(rows - 1, store.getInt("row_" + id, (defaultIndex % capacity) / columns)));
+            int row = Math.max(0, Math.min(rows - 1, store.getInt("row_" + id, (defaultIndex % Math.max(1, capacity)) / columns)));
             int cellWidth = Math.max(dp(1), pageWidth / columns);
-            int cellHeightDp = workspaceCellHeightDp();
+            int cellHeightDp = workspaceCellHeightDp(rows);
             int cellHeight = dp(cellHeightDp);
             int defaultLeft = page * pageWidth + column * cellWidth;
             int defaultTop = row * cellHeight;
