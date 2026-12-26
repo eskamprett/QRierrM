@@ -304,6 +304,15 @@ final class ThemeArchive {
                 }
             }
         }
+        JSONArray hiddenApps = homepack.optJSONArray("hiddenApps");
+        if (hiddenApps != null && hiddenApps.length() > 500)
+            throw new IOException("Homepack contains too many hidden app records.");
+        Set<String> hiddenPackages = new HashSet<>();
+        if (hiddenApps != null) for (int i = 0; i < hiddenApps.length(); i++) {
+            String packageName = hiddenApps.optString(i, "");
+            if (!packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+") || !hiddenPackages.add(packageName))
+                throw new IOException("Homepack contains an invalid or duplicate hidden app.");
+        }
         Set<String> packages = new HashSet<>();
         Set<String> occupiedSlots = new HashSet<>();
         Set<Integer> shortcutOrders = new HashSet<>();
@@ -319,17 +328,20 @@ final class ThemeArchive {
             int pageCapacity = (pageGrid == null ? columns : pageGrid.optInt("columns", columns))
                 * (pageGrid == null ? rows : pageGrid.optInt("rows", rows));
             String folder = item.optString("folder", "");
+            boolean hidden = item.optBoolean("hidden", false);
+            if (item.has("hidden") && !(item.opt("hidden") instanceof Boolean))
+                throw new IOException("Homepack shortcut visibility value is invalid.");
             shortcutFolders.put(packageName, folder);
             if (!packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
                     || !packages.add(packageName) || page < 0 || page >= pages
                     || slot < -1 || slot >= pageCapacity || order < -1 || order >= 500
                     || folder.length() > 32 || folder.contains("/") || folder.contains("\\")
-                    || (!folder.isEmpty() && (slot != -1 || order != -1))
-                    || (folder.isEmpty() && order < 0)
-                    || (folder.isEmpty() && !shortcutOrders.add(order))) {
+                    || ((hidden || !folder.isEmpty()) && (slot != -1 || order != -1))
+                    || (!hidden && folder.isEmpty() && order < 0)
+                    || (!hidden && folder.isEmpty() && !shortcutOrders.add(order))) {
                 throw new IOException("Homepack contains an invalid or duplicate shortcut.");
             }
-            if (folder.isEmpty() && slot >= 0 && !occupiedSlots.add(page + ":" + slot))
+            if (!hidden && folder.isEmpty() && slot >= 0 && !occupiedSlots.add(page + ":" + slot))
                 throw new IOException("Homepack contains duplicate shortcut positions.");
         }
         Set<String> folderMembers = new HashSet<>();
