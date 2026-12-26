@@ -993,6 +993,7 @@ public class MainActivity extends Activity {
             if (resultCode != RESULT_OK || data == null) {
                 if (pendingPickWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) widgetHost.deleteAppWidgetId(pendingPickWidgetId);
                 pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+                pendingHomepackWidgetGeometry = null;
                 return;
             }
             int allocatedId = pendingPickWidgetId;
@@ -1016,7 +1017,10 @@ public class MainActivity extends Activity {
             } else addWidgetView(id);
         } else if (requestCode == CONFIGURE_WIDGET_REQUEST) {
             if (resultCode == RESULT_OK && configuringWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) addWidgetView(configuringWidgetId);
-            else if (configuringWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) widgetHost.deleteAppWidgetId(configuringWidgetId);
+            else if (configuringWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                widgetHost.deleteAppWidgetId(configuringWidgetId);
+                pendingHomepackWidgetGeometry = null;
+            }
             configuringWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
         }
     }
@@ -8291,6 +8295,7 @@ public class MainActivity extends Activity {
                     showMessage(isIndonesian()
                         ? (isHomepack ? "Homepack diterapkan: " : "Tema diterapkan: ") + name
                         : (isHomepack ? "Homepack applied: " : "Theme applied: ") + name);
+                    if (isHomepack) gestureHandler.postDelayed(this::promptRestoreHomepackWidgets, 350);
                 }
             } catch (Exception error) {
                 showMessage("Could not apply theme: " + error.getMessage());
@@ -9025,6 +9030,7 @@ public class MainActivity extends Activity {
             boolean importedHomepack = importedSettings != null && importedSettings.optJSONObject("homepack") != null;
             showMessage((importedHomepack ? "Imported and applied Homepack: " : "Imported and applied theme: ")
                 + manifest.optString("name", "Unnamed"));
+            if (importedHomepack) gestureHandler.postDelayed(this::promptRestoreHomepackWidgets, 350);
         } catch (Exception e) {
             showMessage("Theme import rejected: " + e.getMessage());
         } finally {
