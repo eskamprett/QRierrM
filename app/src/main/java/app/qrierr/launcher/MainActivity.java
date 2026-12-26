@@ -8284,7 +8284,15 @@ public class MainActivity extends Activity {
             inUseParams.topMargin = dp(5);
             preview.addView(inUse, inUseParams);
         }
-        TextView title = label(name, 12, true, ink);
+        String cardTitle = name;
+        if (!builtIn && directory != null) {
+            try {
+                JSONObject cardSettings = ThemeArchive.readManifest(directory).optJSONObject("settings");
+                if (cardSettings != null && cardSettings.optJSONObject("homepack") != null)
+                    cardTitle = "Homepack · " + name;
+            } catch (Exception ignored) { }
+        }
+        TextView title = label(cardTitle, 12, true, ink);
         title.setGravity(Gravity.CENTER);
         title.setMaxLines(2);
         title.setPadding(dp(3), dp(7), dp(3), 0);
