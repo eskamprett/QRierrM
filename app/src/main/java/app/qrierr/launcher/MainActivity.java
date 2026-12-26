@@ -168,6 +168,7 @@ public class MainActivity extends Activity {
     private int editingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private int editingWidgetOriginalWidth;
     private int editingWidgetOriginalHeight;
+    private JSONObject pendingHomepackWidgetGeometry;
     private AlertDialog folderDialog;
     private final Runnable refreshPackagesRunnable = () -> {
         if (hasWindowFocus() && !showingSettings && !showingAppManager && !isFinishing()) render();
@@ -8354,8 +8355,12 @@ public class MainActivity extends Activity {
                     widget.put("page", widgetStore.getInt("page_" + id, 0));
                     widget.put("column", widgetStore.getInt("column_" + id, 0));
                     widget.put("row", widgetStore.getInt("row_" + id, 0));
-                    widget.put("x", widgetStore.getInt("x_" + id, 0));
-                    widget.put("y", widgetStore.getInt("y_" + id, 0));
+                    int pageWidth = Math.max(dp(160), launcherPageWidthPx());
+                    int availableHeight = Math.max(dp(160), getResources().getDisplayMetrics().heightPixels - dp(260));
+                    widget.put("xFraction", Math.max(0d, Math.min(1d,
+                        (widgetStore.getInt("x_" + id, 0) % pageWidth) / (double) pageWidth)));
+                    widget.put("yFraction", Math.max(0d, Math.min(1d,
+                        widgetStore.getInt("y_" + id, 0) / (double) availableHeight)));
                     widget.put("width", widgetStore.getInt("width_" + id, 75));
                     widget.put("height", widgetStore.getInt("height_" + id, 60));
                     widgets.put(widget);
@@ -8470,39 +8475,47 @@ public class MainActivity extends Activity {
         if (!workspaceEdit.commit()) throw new java.io.IOException("Could not restore Homepack workspace shortcuts.");
 
         JSONObject folders = homepack.optJSONObject("folders");
+        java.util.Map<String, String> assignments = new java.util.HashMap<>();
         if (folders != null) {
-            java.util.Map<String, String> assignments = new java.util.HashMap<>();
             for (java.util.Iterator<String> keys = folders.keys(); keys.hasNext();) {
                 String folder = keys.next();
                 JSONArray members = folders.optJSONArray(folder);
                 if (members == null || folder.trim().isEmpty() || folder.length() > 32) continue;
                 for (int i = 0; i < members.length(); i++) {
                     String packageName = members.optString(i, "");
-                    if (packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
+                    if (packageName.matches("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+"))
                         assignments.put(packageName, folder);
                 }
             }
-            if (!assignments.isEmpty() && !prefs.setFolderAssignments(assignments))
-                throw new java.io.IOException("Could not restore Homepack folders.");
         }
+        android.content.SharedPreferences launcherStore = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        android.content.SharedPreferences.Editor launcherEdit = launcherStore.edit();
+        for (String key : launcherStore.getAll().keySet()) {
+            if (key.startsWith("folder_app_")) launcherEdit.remove(key);
+        }
+        for (java.util.Map.Entry<String, String> assignment : assignments.entrySet())
+            launcherEdit.putString("folder_app_" + assignment.getKey(), assignment.getValue());
         JSONObject dock = homepack.optJSONObject("dock");
+        java.util.Set<String> dockApps = new java.util.HashSet<>();
+        java.util.Set<String> dockFolders = new java.util.HashSet<>();
         if (dock != null) {
-            java.util.Set<String> dockApps = new java.util.HashSet<>();
             JSONArray appArray = dock.optJSONArray("apps");
             if (appArray != null) for (int i = 0; i < Math.min(8, appArray.length()); i++) {
                 String packageName = appArray.optString(i, "");
-                if (packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) dockApps.add(packageName);
+                if (packageName.matches("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+")) dockApps.add(packageName);
             }
-            prefs.setDockApps(dockApps);
-            java.util.Set<String> dockFolders = new java.util.HashSet<>();
             JSONArray folderArray = dock.optJSONArray("folders");
             if (folderArray != null) for (int i = 0; i < folderArray.length(); i++) {
                 String folder = folderArray.optString(i, "");
                 if (!folder.isEmpty() && folder.length() <= 32) dockFolders.add(folder);
             }
-            getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit().putStringSet("dock_folders", dockFolders)
-                .putString("dock_position", dock.optString("position", "bottom")).commit();
+            String dockPosition = dock.optString("position", "bottom");
+            if (!"left".equals(dockPosition) && !"right".equals(dockPosition)) dockPosition = "bottom";
+            launcherEdit.putString("dock_position", dockPosition);
         }
+        launcherEdit.putStringSet("dock_apps", dockApps).putStringSet("dock_folders", dockFolders);
+        if (!launcherEdit.commit()) throw new java.io.IOException("Could not restore Homepack folders and dock.");
+        prefs.setMode(LauncherPrefs.COMPLETE);
         JSONArray widgetArray = homepack.optJSONArray("widgets");
         if (widgetArray != null && widgetArray.length() > 0) {
             getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
