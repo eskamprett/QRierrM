@@ -2546,10 +2546,12 @@ public class MainActivity extends Activity {
                     if (value != null) {
                         int columns = workspaceGridColumns(targetPage);
                         int rows = workspaceGridRows(targetPage);
-                        int cellWidth = Math.max(1, pageWidth / columns);
+                        int cellWidth = Math.max(1, (pageWidth - dp(8)) / columns);
                         int dropCellHeightDp = workspaceCellHeightDp(rows);
-                        int column = Math.max(0, Math.min(columns - 1, (int)(event.getX() / cellWidth)));
-                        int row = Math.max(0, Math.min(rows - 1, (int)(event.getY() / dp(dropCellHeightDp))));
+                        int column = Math.max(0, Math.min(columns - 1,
+                            (int)((event.getX() - dp(4)) / cellWidth)));
+                        int row = Math.max(0, Math.min(rows - 1,
+                            (int)((event.getY() - dp(8)) / dp(dropCellHeightDp))));
                         moveHomePackageToSlot(value.toString(), targetPage, row * columns + column);
                     }
                     return true;
