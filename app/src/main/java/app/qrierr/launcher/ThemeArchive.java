@@ -75,7 +75,7 @@ final class ThemeArchive {
         File temporary = new File(parent, output.getName() + ".tmp");
         long total = 0;
         try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(temporary)))) {
-            byte[] manifestBytes = manifest.toString().getBytes(StandardCharsets.UTF_8);
+            byte[] manifestBytes = manifest.toString(2).getBytes(StandardCharsets.UTF_8);
             if (manifestBytes.length > 256 * 1024) throw new IOException("Theme manifest exceeds the size limit.");
             total += manifestBytes.length;
             putEntry(zip, MANIFEST, manifestBytes);
@@ -227,6 +227,8 @@ final class ThemeArchive {
             } catch (IOException e) { throw new IOException("Invalid asset reference in manifest.", e); }
         }
         if (!expected.equals(actualAssets)) throw new IOException("Theme asset list does not match archive contents.");
+        JSONObject homepack = settings.optJSONObject("homepack");
+        if (homepack != null) validateHomepack(homepack);
         String wallpaperAsset = settings.optString("wallpaperAsset", "");
         if (!wallpaperAsset.isEmpty()) {
             String normalizedWallpaper = normalizeAssetPath(wallpaperAsset);
@@ -236,6 +238,87 @@ final class ThemeArchive {
             String packageName = keys.next();
             String path = mappings.optString(packageName, "");
             if (!expected.contains(path)) throw new IOException("Icon mapping references a missing asset.");
+        }
+    }
+
+    private static void validateHomepack(JSONObject homepack) throws IOException {
+        if (!"qrierrm-homepack".equals(homepack.optString("format"))
+                || homepack.optInt("version", -1) != 1) {
+            throw new IOException("Unsupported or malformed QRierrM Homepack.");
+        }
+        int columns = homepack.optInt("gridColumns", -1);
+        int rows = homepack.optInt("gridRows", -1);
+        int pages = homepack.optInt("pageCount", -1);
+        if (columns < 2 || columns > 8 || rows < 2 || rows > 10 || pages < 1 || pages > 25) {
+            throw new IOException("Homepack grid or page settings are out of range.");
+        }
+        JSONArray shortcuts = homepack.optJSONArray("shortcuts");
+        JSONArray widgets = homepack.optJSONArray("widgets");
+        JSONObject folders = homepack.optJSONObject("folders");
+        JSONObject dock = homepack.optJSONObject("dock");
+        if (shortcuts == null || shortcuts.length() > 500 || widgets == null || widgets.length() > 100
+                || folders == null || dock == null) {
+            throw new IOException("Homepack workspace data is incomplete or oversized.");
+        }
+        Set<String> packages = new HashSet<>();
+        int capacity = columns * rows;
+        for (int i = 0; i < shortcuts.length(); i++) {
+            JSONObject item = shortcuts.optJSONObject(i);
+            if (item == null) throw new IOException("Homepack contains an invalid shortcut.");
+            String packageName = item.optString("package", "");
+            int page = item.optInt("page", -1);
+            int slot = item.optInt("slot", -1);
+            if (!packageName.matches("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+")
+                    || !packages.add(packageName) || page < 0 || page >= pages
+                    || slot < -1 || slot >= capacity) {
+                throw new IOException("Homepack contains an invalid or duplicate shortcut.");
+            }
+            String folder = item.optString("folder", "");
+            if (folder.length() > 32 || folder.contains("/") || folder.contains("\\\\")) {
+                throw new IOException("Homepack contains an invalid folder name.");
+            }
+        }
+        for (java.util.Iterator<String> keys = folders.keys(); keys.hasNext();) {
+            String folder = keys.next();
+            JSONArray members = folders.optJSONArray(folder);
+            if (folder.trim().isEmpty() || folder.length() > 32 || folder.contains("/") || folder.contains("\\\\")
+                    || members == null || members.length() > 500) {
+                throw new IOException("Homepack contains invalid folder data.");
+            }
+            for (int i = 0; i < members.length(); i++) {
+                String packageName = members.optString(i, "");
+                if (!packageName.matches("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+")) {
+                    throw new IOException("Homepack folder contains an invalid package.");
+                }
+            }
+        }
+        for (int i = 0; i < widgets.length(); i++) {
+            JSONObject widget = widgets.optJSONObject(i);
+            if (widget == null) throw new IOException("Homepack contains an invalid widget descriptor.");
+            String provider = widget.optString("provider", "");
+            if (!provider.matches("[A-Za-z0-9_.$]+/[A-Za-z0-9_.$]+")) {
+                throw new IOException("Homepack contains an invalid widget provider.");
+            }
+            double x = widget.optDouble("xFraction", -1d);
+            double y = widget.optDouble("yFraction", -1d);
+            int width = widget.optInt("width", -1);
+            int height = widget.optInt("height", -1);
+            if (x < 0d || x > 1d || y < 0d || y > 1d
+                    || width < 0 || width > 100 || height < 0 || height > 100) {
+                throw new IOException("Homepack widget geometry is out of range.");
+            }
+        }
+        JSONArray dockApps = dock.optJSONArray("apps");
+        JSONArray dockFolders = dock.optJSONArray("folders");
+        String dockPosition = dock.optString("position", "bottom");
+        if (dockApps == null || dockApps.length() > 8 || dockFolders == null || dockFolders.length() > 100
+                || !("bottom".equals(dockPosition) || "left".equals(dockPosition) || "right".equals(dockPosition))) {
+            throw new IOException("Homepack dock data is invalid.");
+        }
+        for (int i = 0; i < dockApps.length(); i++) {
+            if (!dockApps.optString(i, "").matches("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+")) {
+                throw new IOException("Homepack dock contains an invalid app.");
+            }
         }
     }
 
