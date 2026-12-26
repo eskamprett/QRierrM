@@ -2617,6 +2617,11 @@ public class MainActivity extends Activity {
     }
 
     private void showWorkspacePageActions(int page) {
+        if (isWorkspaceLocked()) {
+            showMessage(isIndonesian() ? "Buka kunci Home Screen sebelum mengubah halaman." :
+                "Unlock the Home Screen before editing pages.");
+            return;
+        }
         int count = workspacePageCountIncludingWidgets();
         String[] actions = new String[] {
             isIndonesian() ? "Jadikan halaman awal" : "Set as default page",
@@ -2646,6 +2651,7 @@ public class MainActivity extends Activity {
     }
 
     private void addWorkspacePage() {
+        if (isWorkspaceLocked()) return;
         int count = workspacePageCountIncludingWidgets();
         if (count >= WorkspaceLayout.MAX_PAGES) {
             showMessage(isIndonesian() ? "Maksimal 25 halaman." : "The workspace supports up to 25 pages.");
@@ -2657,6 +2663,7 @@ public class MainActivity extends Activity {
     }
 
     private void reorderWorkspacePage(int from, int to) {
+        if (isWorkspaceLocked()) return;
         int count = workspacePageCountIncludingWidgets();
         if (from < 0 || to < 0 || from >= count || to >= count || from == to) return;
         android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
@@ -2727,6 +2734,7 @@ public class MainActivity extends Activity {
     }
 
     private void deleteEmptyWorkspacePage(int page) {
+        if (isWorkspaceLocked()) return;
         int count = workspacePageCountIncludingWidgets();
         if (count <= 1 || page < 0 || page >= count) return;
         if (WorkspaceLayout.countOnPage(orderedHomePackages(), null, page, this::homePageFor) > 0) {
@@ -2831,6 +2839,7 @@ public class MainActivity extends Activity {
     }
 
     private void choosePageWallpaper(int page) {
+        if (isWorkspaceLocked()) return;
         pendingPageWallpaperPage = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, page));
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
@@ -2844,6 +2853,7 @@ public class MainActivity extends Activity {
     }
 
     private void clearPageWallpaper(int page) {
+        if (isWorkspaceLocked()) return;
         boolean cleared = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
             .remove("wallpaper_page_" + page).commit();
         if (!cleared) {
@@ -2874,6 +2884,7 @@ public class MainActivity extends Activity {
     }
 
     private void savePageWallpaper(int page, android.net.Uri uri, int grantedFlags) {
+        if (isWorkspaceLocked()) return;
         wallpaperExecutor.execute(() -> {
             android.net.Uri persistent = null;
             Exception failure = null;
