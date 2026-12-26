@@ -29,7 +29,7 @@ import java.util.zip.ZipOutputStream;
  *   media/<asset files>
  *
  * The class deliberately has no dependency on the UI. Callers must gate theme
- * editing/import/export to Extended Mode.
+ * editing/import/export to the relevant launcher mode (Simple Theme or Complete Homepack).
  */
 final class ThemeArchive {
     static final String EXTENSION = ".qrierrm.theme";
