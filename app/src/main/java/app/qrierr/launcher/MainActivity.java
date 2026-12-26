@@ -3941,7 +3941,11 @@ public class MainActivity extends Activity {
             java.util.List<String> order = orderedWidgetIds(ids);
             String newId = String.valueOf(id);
             ids.add(newId);
-            if (!order.contains(newId)) order.add(newId);
+            if (!order.contains(newId)) {
+                int desiredOrder = homepackGeometry == null ? order.size()
+                    : Math.max(0, Math.min(order.size(), homepackGeometry.optInt("order", order.size())));
+                order.add(desiredOrder, newId);
+            }
             if (!saveWidgetIds(ids, order)) {
                 widgetHost.deleteAppWidgetId(id);
                 showMessage("Could not save widget placement. The widget was not added.");
@@ -8908,7 +8912,10 @@ public class MainActivity extends Activity {
             JSONArray widgets = new JSONArray();
             android.content.SharedPreferences widgetStore = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
             java.util.Set<String> widgetIds = widgetStore.getStringSet("ids", new java.util.HashSet<>());
-            if (widgetIds != null) for (String value : orderedWidgetIds(widgetIds)) {
+            java.util.List<String> orderedWidgetIds = widgetIds == null
+                ? new java.util.ArrayList<>() : orderedWidgetIds(widgetIds);
+            for (int widgetOrder = 0; widgetOrder < orderedWidgetIds.size(); widgetOrder++) {
+                String value = orderedWidgetIds.get(widgetOrder);
                 try {
                     int id = Integer.parseInt(value);
                     AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
@@ -8916,6 +8923,7 @@ public class MainActivity extends Activity {
                     JSONObject widget = new JSONObject();
                     widget.put("provider", info.provider.flattenToString());
                     widget.put("label", info.label == null ? "" : info.label.toString());
+                    widget.put("order", widgetOrder);
                     widget.put("page", widgetStore.getInt("page_" + id, 0));
                     widget.put("column", widgetStore.getInt("column_" + id, 0));
                     widget.put("row", widgetStore.getInt("row_" + id, 0));
