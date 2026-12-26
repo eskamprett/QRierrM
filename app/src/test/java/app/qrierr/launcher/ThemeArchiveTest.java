@@ -163,6 +163,16 @@ public class ThemeArchiveTest {
         }
     }
 
+    @Test public void exportAcceptsTwelveByTwelveHomepackGrid() throws Exception {
+        JSONObject homepack = validHomepack().put("gridColumns", 12).put("gridRows", 12)
+                .put("pageGrids", new JSONObject().put("0",
+                    new JSONObject().put("columns", 12).put("rows", 12).put("spacing", 4)));
+        File archive = new File(temporary.getRoot(), "twelve-grid" + ThemeArchive.EXTENSION);
+        ThemeArchive.exportTheme(archive, "Twelve Grid", new JSONObject().put("homepack", homepack),
+                new JSONObject(), Collections.emptyMap());
+        assertTrue(archive.isFile());
+    }
+
     @Test public void exportRejectsInvalidHomepackGrid() throws Exception {
         JSONObject invalid = validHomepack().put("gridColumns", 99);
         try {
