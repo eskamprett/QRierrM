@@ -90,6 +90,30 @@ public class ThemeArchiveTest {
         }
     }
 
+    @Test public void importRejectsMalformedHomepackManifest() throws Exception {
+        File archive = new File(temporary.getRoot(), "bad-homepack" + ThemeArchive.EXTENSION);
+        JSONObject invalidHomepack = validHomepack().put("gridRows", 99);
+        JSONObject settings = new JSONObject().put("homepack", invalidHomepack);
+        JSONObject manifest = new JSONObject().put("format", "qrierrm-theme").put("version", 1)
+                .put("name", "Bad Homepack").put("settings", settings)
+                .put("iconMappings", new JSONObject()).put("assets", new org.json.JSONArray());
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(archive))) {
+            zip.putNextEntry(new ZipEntry("theme.qrrier"));
+            zip.write(manifest.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        File destination = new File(temporary.getRoot(), "BadHomepack");
+        File staging = new File(temporary.getRoot(), "BadHomepack.importing");
+        try {
+            ThemeArchive.importTheme(archive, destination);
+            fail("Expected invalid Homepack metadata to be rejected.");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("Homepack"));
+            assertFalse(destination.exists());
+            assertFalse(staging.exists());
+        }
+    }
+
     @Test public void exportRejectsPathTraversalAsset() throws Exception {
         File asset = temporary.newFile("icon.png");
         Map<String, File> media = Collections.singletonMap("media/../escape.png", asset);
