@@ -6705,12 +6705,14 @@ public class MainActivity extends Activity {
         if ("image/png".equalsIgnoreCase(mime)) return ".png";
         if ("image/jpeg".equalsIgnoreCase(mime) || "image/jpg".equalsIgnoreCase(mime)) return ".jpg";
         if ("image/gif".equalsIgnoreCase(mime)) return ".gif";
+        if ("image/webp".equalsIgnoreCase(mime)) return ".webp";
         if ("image/svg+xml".equalsIgnoreCase(mime)) return ".svg";
         if (path == null) return null;
         String lower = path.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".png")) return ".png";
         if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return ".jpg";
         if (lower.endsWith(".gif")) return ".gif";
+        if (lower.endsWith(".webp")) return ".webp";
         if (lower.endsWith(".svg")) return ".svg";
         return null;
     }
