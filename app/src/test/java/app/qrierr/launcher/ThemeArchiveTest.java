@@ -60,14 +60,18 @@ public class ThemeArchiveTest {
                 .put("apps", new org.json.JSONArray())
                 .put("folders", new org.json.JSONArray())
                 .put("position", "bottom");
-        return new JSONObject().put("format", "qrierrm-homepack").put("version", 1)
+        JSONObject widget = new JSONObject().put("provider", "com.example.app/.WidgetProvider")
+                .put("label", "Example").put("page", 0).put("order", 0)
+                .put("column", 0).put("row", 0).put("xFraction", 0.1).put("yFraction", 0.1)
+                .put("width", 75).put("height", 60);
+        return new JSONObject().put("format", "qrierrm-homepack").put("version", 1).put("mode", "complete")
                 .put("gridColumns", 4).put("gridRows", 5).put("pageCount", 1)
                 .put("currentPage", 0).put("defaultPage", 0)
                 .put("pageGrids", new JSONObject().put("0", new JSONObject().put("columns", 3).put("rows", 4)))
                 .put("pageWallpaperAssets", new JSONObject())
                 .put("shortcuts", new org.json.JSONArray().put(shortcut))
                 .put("folders", new JSONObject()).put("dock", dock)
-                .put("widgets", new org.json.JSONArray());
+                .put("widgets", new org.json.JSONArray().put(widget));
     }
 
     @Test public void exportAndImportPreserveHomepackWorkspaceData() throws Exception {
@@ -80,6 +84,8 @@ public class ThemeArchiveTest {
         assertEquals("qrierrm-homepack", homepack.getString("format"));
         assertEquals(4, homepack.getInt("gridColumns"));
         assertEquals("com.example.app", homepack.getJSONArray("shortcuts").getJSONObject(0).getString("package"));
+        assertEquals("com.example.app/.WidgetProvider",
+                homepack.getJSONArray("widgets").getJSONObject(0).getString("provider"));
     }
 
     @Test public void homepackCanReferencePerPageWallpaperAssets() throws Exception {
