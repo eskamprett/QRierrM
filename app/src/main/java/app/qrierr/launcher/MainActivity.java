@@ -2597,6 +2597,11 @@ public class MainActivity extends Activity {
     }
 
     private void showWorkspacePageManager() {
+        if (isWorkspaceLocked()) {
+            showMessage(isIndonesian() ? "Buka kunci Home Screen sebelum mengubah halaman." :
+                "Unlock the Home Screen before editing pages.");
+            return;
+        }
         int count = workspacePageCountIncludingWidgets();
         String[] pages = new String[count];
         int selected = currentWorkspacePage();
@@ -2773,6 +2778,11 @@ public class MainActivity extends Activity {
     }
 
     private void showWorkspaceGridSettings(int page) {
+        if (isWorkspaceLocked()) {
+            showMessage(isIndonesian() ? "Buka kunci Home Screen sebelum mengubah grid." :
+                "Unlock the Home Screen before changing its grid.");
+            return;
+        }
         int columnsValue = workspaceGridColumns(page);
         int rowsValue = workspaceGridRows(page);
         LinearLayout panel = new LinearLayout(this);
@@ -9061,6 +9071,7 @@ public class MainActivity extends Activity {
             gestures.put("longPress", workspaceGestureAction("gesture_long_press", "options"));
             homepack.put("gestures", gestures);
             homepack.put("pageTransition", workspaceGestureAction("page_transition", "none"));
+            homepack.put("workspaceLocked", isWorkspaceLocked());
 
             JSONArray widgets = new JSONArray();
             android.content.SharedPreferences widgetStore = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
@@ -9375,7 +9386,8 @@ public class MainActivity extends Activity {
         String pageTransition = homepack.optString("pageTransition", "none");
         if (!("none".equals(pageTransition) || "fade".equals(pageTransition) || "zoom".equals(pageTransition)))
             pageTransition = "none";
-        workspaceEdit.putString("page_transition", pageTransition);
+        workspaceEdit.putString("page_transition", pageTransition)
+            .putBoolean("workspace_locked", homepack.optBoolean("workspaceLocked", false));
         if (!workspaceEdit.commit()) {
             restorePreferenceSnapshot(workspace, workspaceSnapshot);
             throw new java.io.IOException("Could not restore Homepack workspace shortcuts and gestures.");
@@ -10405,6 +10417,11 @@ public class MainActivity extends Activity {
     }
 
     private void showWorkspaceGridSettings() {
+        if (isWorkspaceLocked()) {
+            showMessage(isIndonesian() ? "Buka kunci Home Screen sebelum mengubah grid." :
+                "Unlock the Home Screen before changing its grid.");
+            return;
+        }
         int surfaceColor = prefs.uiBackgroundColor();
         int alpha = uiBackgroundAlpha();
         int panelColor = Color.argb(alpha, Color.red(surfaceColor), Color.green(surfaceColor), Color.blue(surfaceColor));
