@@ -258,7 +258,7 @@ public class ThemeArchiveTest {
         File archive = new File(temporary.getRoot(), "bad-homepack" + ThemeArchive.COMPLETE_EXTENSION);
         JSONObject invalidHomepack = validHomepack().put("gridRows", 99);
         JSONObject settings = new JSONObject().put("homepack", invalidHomepack);
-        JSONObject manifest = new JSONObject().put("format", "qrierrm-theme").put("version", 1)
+        JSONObject manifest = new JSONObject().put("format", "qrierrm-themec").put("version", 1)
                 .put("name", "Bad Homepack").put("settings", settings)
                 .put("iconMappings", new JSONObject()).put("assets", new org.json.JSONArray());
         try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(archive))) {
@@ -282,7 +282,7 @@ public class ThemeArchiveTest {
         File asset = temporary.newFile("icon.png");
         Map<String, File> media = Collections.singletonMap("media/../escape.png", asset);
         try {
-            ThemeArchive.exportTheme(new File(temporary.getRoot(), "bad.theme"),
+            ThemeArchive.exportTheme(new File(temporary.getRoot(), "bad" + ThemeArchive.SIMPLE_EXTENSION),
                     "Bad", new JSONObject(), new JSONObject(), media);
             fail("Expected unsafe asset path to be rejected.");
         } catch (IOException expected) {
@@ -294,7 +294,7 @@ public class ThemeArchiveTest {
         File asset = temporary.newFile("wallpaper.webp");
         Map<String, File> media = Collections.singletonMap("media/wallpaper.webp", asset);
         try {
-            ThemeArchive.exportTheme(new File(temporary.getRoot(), "bad.theme"),
+            ThemeArchive.exportTheme(new File(temporary.getRoot(), "bad" + ThemeArchive.SIMPLE_EXTENSION),
                     "Bad", new JSONObject(), new JSONObject(), media);
             fail("Expected unsupported media type to be rejected.");
         } catch (IOException expected) {
