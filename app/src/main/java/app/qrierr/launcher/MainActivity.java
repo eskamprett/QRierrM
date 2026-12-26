@@ -8963,7 +8963,7 @@ public class MainActivity extends Activity {
                     widget.put("provider", info.provider.flattenToString());
                     widget.put("label", info.label == null ? "" : info.label.toString());
                     widget.put("order", widgetOrder);
-                    int widgetPage = Math.max(0, Math.min(exportedPageCount - 1, widgetStore.getInt("page_" + id, 0)));
+                    int widgetPage = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, widgetStore.getInt("page_" + id, 0)));
                     int widgetColumns = workspaceGridColumns(widgetPage);
                     int widgetRows = workspaceGridRows(widgetPage);
                     widget.put("page", widgetPage);
