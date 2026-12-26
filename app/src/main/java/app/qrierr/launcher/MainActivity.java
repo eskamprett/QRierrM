@@ -9128,7 +9128,17 @@ public class MainActivity extends Activity {
                 } catch (NumberFormatException ignored) { }
             }
         }
-        if (!workspaceEdit.commit()) throw new java.io.IOException("Could not restore Homepack workspace shortcuts.");
+        JSONObject gestures = homepack.optJSONObject("gestures");
+        if (gestures != null) {
+            for (String key : new String[]{"swipeUp", "swipeDown", "doubleTap", "longPress"}) {
+                String action = gestures.optString(key, "none");
+                if (!("none".equals(action) || "drawer".equals(action)
+                        || "settings".equals(action) || "options".equals(action))) action = "none";
+                String preferenceKey = "gesture_" + (Character.toLowerCase(key.charAt(0)) + key.substring(1));
+                workspaceEdit.putString(preferenceKey, action);
+            }
+        }
+        if (!workspaceEdit.commit()) throw new java.io.IOException("Could not restore Homepack workspace shortcuts and gestures.");
 
         JSONObject folders = homepack.optJSONObject("folders");
         java.util.Map<String, String> assignments = new java.util.HashMap<>();
@@ -9169,19 +9179,9 @@ public class MainActivity extends Activity {
             if (!"left".equals(dockPosition) && !"right".equals(dockPosition)) dockPosition = "bottom";
             launcherEdit.putString("dock_position", dockPosition);
         }
-        JSONObject gestures = homepack.optJSONObject("gestures");
-        if (gestures != null) {
-            for (String key : new String[]{"swipeUp", "swipeDown", "doubleTap", "longPress"}) {
-                String action = gestures.optString(key, "none");
-                if (!("none".equals(action) || "drawer".equals(action)
-                        || "settings".equals(action) || "options".equals(action))) action = "none";
-                String preferenceKey = "gesture_" + (Character.toLowerCase(key.charAt(0)) + key.substring(1));
-                workspaceEdit.putString(preferenceKey, action);
-            }
-        }
         launcherEdit.putStringSet("dock_apps", dockApps).putStringSet("dock_folders", dockFolders);
-        if (!launcherEdit.commit() || !workspaceEdit.commit())
-            throw new java.io.IOException("Could not restore Homepack folders, dock, and gestures.");
+        if (!launcherEdit.commit())
+            throw new java.io.IOException("Could not restore Homepack folders and dock.");
         prefs.setMode(LauncherPrefs.COMPLETE);
         JSONArray widgetArray = homepack.optJSONArray("widgets");
         android.content.SharedPreferences.Editor widgetEdit = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit();
