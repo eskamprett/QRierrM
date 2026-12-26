@@ -8851,21 +8851,22 @@ public class MainActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER);
         actions.setPadding(0, dp(8), 0, dp(2));
-        TextView save = label(isIndonesian() ? "Tema" : "Theme", 12, true, Color.WHITE);
-        TextView homepack = label("Homepack", 12, true, Color.WHITE);
+        boolean completeMode = LauncherPrefs.COMPLETE.equals(prefs.mode());
+        TextView save = label(completeMode ? "Homepack" : (isIndonesian() ? "Tema" : "Theme"),
+            12, true, Color.WHITE);
         TextView importTheme = label(isIndonesian() ? "Muat" : "Load", 12, true, Color.WHITE);
-        for (TextView button : new TextView[]{save, homepack, importTheme}) {
+        for (TextView button : new TextView[]{save, importTheme}) {
             button.setGravity(Gravity.CENTER);
             button.setBackground(round(ACCENT, 12));
-        }
-        for (TextView button : new TextView[]{save, homepack, importTheme}) {
             LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
             actionParams.leftMargin = dp(3);
             actionParams.rightMargin = dp(3);
             actions.addView(button, actionParams);
         }
-        save.setOnClickListener(v -> promptThemeExportName());
-        homepack.setOnClickListener(v -> promptHomepackExportName());
+        save.setOnClickListener(v -> {
+            if (completeMode) promptHomepackExportName();
+            else promptThemeExportName();
+        });
         importTheme.setOnClickListener(v -> startThemeImportPicker());
         root.addView(actions);
         if (Build.VERSION.SDK_INT >= 30 && hasSharedStorageAccess()) syncSharedThemesAsync();
@@ -9102,6 +9103,11 @@ public class MainActivity extends Activity {
     }
 
     private void promptHomepackExportName() {
+        if (!LauncherPrefs.COMPLETE.equals(prefs.mode())) {
+            showMessage(isIndonesian() ? "Homepack hanya dapat disimpan dari Complete Mode." :
+                "Homepacks can only be saved from Complete Mode.");
+            return;
+        }
         EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setHint(isIndonesian() ? "Nama Homepack" : "Homepack name");
@@ -9631,6 +9637,11 @@ public class MainActivity extends Activity {
     }
 
     private void promptThemeExportName() {
+        if (!LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+            showMessage(isIndonesian() ? "Tema visual Simple Mode disimpan dari Simple Mode." :
+                "Simple Mode themes must be saved from Simple Mode.");
+            return;
+        }
         EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setText("QRierrM Theme");
