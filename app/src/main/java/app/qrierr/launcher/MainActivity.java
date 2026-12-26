@@ -9448,7 +9448,7 @@ public class MainActivity extends Activity {
                 if (members == null || folder.trim().isEmpty() || folder.length() > 32) continue;
                 for (int i = 0; i < members.length(); i++) {
                     String packageName = members.optString(i, "");
-                    if (packageName.matches("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+"))
+                    if (packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
                         assignments.put(packageName, folder);
                 }
             }
@@ -9461,12 +9461,23 @@ public class MainActivity extends Activity {
         }
         for (java.util.Map.Entry<String, String> assignment : assignments.entrySet())
             launcherEdit.putString("folder_app_" + assignment.getKey(), assignment.getValue());
+        java.util.Set<String> restoredHiddenApps = new java.util.HashSet<>();
         JSONArray hiddenApps = homepack.optJSONArray("hiddenApps");
         if (hiddenApps != null) for (int i = 0; i < Math.min(500, hiddenApps.length()); i++) {
             String packageName = hiddenApps.optString(i, "");
             if (packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
-                launcherEdit.putBoolean("hidden_" + packageName, true);
+                restoredHiddenApps.add(packageName);
         }
+        for (int i = 0; i < shortcuts.length(); i++) {
+            JSONObject item = shortcuts.optJSONObject(i);
+            if (item != null && item.optBoolean("hidden", false)) {
+                String packageName = item.optString("package", "");
+                if (packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
+                    restoredHiddenApps.add(packageName);
+            }
+        }
+        for (String packageName : restoredHiddenApps)
+            launcherEdit.putBoolean("hidden_" + packageName, true);
         JSONObject dock = homepack.optJSONObject("dock");
         java.util.Set<String> dockApps = new java.util.HashSet<>();
         java.util.Set<String> dockFolders = new java.util.HashSet<>();
@@ -9474,7 +9485,7 @@ public class MainActivity extends Activity {
             JSONArray appArray = dock.optJSONArray("apps");
             if (appArray != null) for (int i = 0; i < Math.min(8, appArray.length()); i++) {
                 String packageName = appArray.optString(i, "");
-                if (packageName.matches("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+")) dockApps.add(packageName);
+                if (packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) dockApps.add(packageName);
             }
             JSONArray folderArray = dock.optJSONArray("folders");
             if (folderArray != null) for (int i = 0; i < folderArray.length(); i++) {
