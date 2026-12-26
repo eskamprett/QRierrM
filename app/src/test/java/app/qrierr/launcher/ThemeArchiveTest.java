@@ -53,6 +53,43 @@ public class ThemeArchiveTest {
                 manifest.getJSONObject("iconMappings").getString("com.example.app"));
     }
 
+    private JSONObject validHomepack() throws Exception {
+        JSONObject shortcut = new JSONObject().put("package", "com.example.app")
+                .put("page", 0).put("slot", 0).put("folder", "").put("order", 0);
+        JSONObject dock = new JSONObject()
+                .put("apps", new org.json.JSONArray())
+                .put("folders", new org.json.JSONArray())
+                .put("position", "bottom");
+        return new JSONObject().put("format", "qrierrm-homepack").put("version", 1)
+                .put("gridColumns", 4).put("gridRows", 5).put("pageCount", 1)
+                .put("currentPage", 0).put("shortcuts", new org.json.JSONArray().put(shortcut))
+                .put("folders", new JSONObject()).put("dock", dock)
+                .put("widgets", new org.json.JSONArray());
+    }
+
+    @Test public void exportAndImportPreserveHomepackWorkspaceData() throws Exception {
+        JSONObject settings = new JSONObject().put("homepack", validHomepack());
+        File archive = new File(temporary.getRoot(), "homepack" + ThemeArchive.EXTENSION);
+        ThemeArchive.exportTheme(archive, "Home Layout", settings, new JSONObject(), Collections.emptyMap());
+        File destination = new File(temporary.getRoot(), "HomepackImported");
+        JSONObject manifest = ThemeArchive.importTheme(archive, destination);
+        JSONObject homepack = manifest.getJSONObject("settings").getJSONObject("homepack");
+        assertEquals("qrierrm-homepack", homepack.getString("format"));
+        assertEquals(4, homepack.getInt("gridColumns"));
+        assertEquals("com.example.app", homepack.getJSONArray("shortcuts").getJSONObject(0).getString("package"));
+    }
+
+    @Test public void exportRejectsInvalidHomepackGrid() throws Exception {
+        JSONObject invalid = validHomepack().put("gridColumns", 99);
+        try {
+            ThemeArchive.exportTheme(new File(temporary.getRoot(), "invalid-homepack" + ThemeArchive.EXTENSION),
+                    "Invalid", new JSONObject().put("homepack", invalid), new JSONObject(), Collections.emptyMap());
+            fail("Expected invalid Homepack grid to be rejected.");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("grid"));
+        }
+    }
+
     @Test public void exportRejectsPathTraversalAsset() throws Exception {
         File asset = temporary.newFile("icon.png");
         Map<String, File> media = Collections.singletonMap("media/../escape.png", asset);
