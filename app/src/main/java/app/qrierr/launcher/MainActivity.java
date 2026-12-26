@@ -9243,10 +9243,15 @@ public class MainActivity extends Activity {
             throw new java.io.IOException("Could not restore Homepack folders and dock.");
         prefs.setMode(LauncherPrefs.COMPLETE);
         JSONArray widgetArray = homepack.optJSONArray("widgets");
-        android.content.SharedPreferences.Editor widgetEdit = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit();
+        android.content.SharedPreferences widgetStore = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        java.util.Set<String> oldWidgetIds = widgetStore.getStringSet("ids", new java.util.HashSet<>());
+        if (oldWidgetIds != null) for (String oldId : oldWidgetIds) {
+            try { widgetHost.deleteAppWidgetId(Integer.parseInt(oldId)); }
+            catch (Exception error) { android.util.Log.w("QRierrM", "Could not release replaced widget " + oldId, error); }
+        }
+        android.content.SharedPreferences.Editor widgetEdit = widgetStore.edit().clear();
         if (widgetArray != null && widgetArray.length() > 0)
             widgetEdit.putString("homepack_pending_restore", widgetArray.toString());
-        else widgetEdit.remove("homepack_pending_restore");
         if (!widgetEdit.commit()) throw new java.io.IOException("Could not save Homepack widget restore queue.");
     }
 
