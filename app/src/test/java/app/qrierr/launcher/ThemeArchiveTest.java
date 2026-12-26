@@ -81,7 +81,7 @@ public class ThemeArchiveTest {
 
     @Test public void exportAndImportPreserveHomepackWorkspaceData() throws Exception {
         JSONObject settings = new JSONObject().put("homepack", validHomepack());
-        File archive = new File(temporary.getRoot(), "homepack" + ThemeArchive.EXTENSION);
+        File archive = new File(temporary.getRoot(), "homepack" + ThemeArchive.COMPLETE_EXTENSION);
         ThemeArchive.exportTheme(archive, "Home Layout", settings, new JSONObject(), Collections.emptyMap());
         File destination = new File(temporary.getRoot(), "HomepackImported");
         JSONObject manifest = ThemeArchive.importTheme(archive, destination);
@@ -102,7 +102,7 @@ public class ThemeArchiveTest {
                 new JSONObject().put("0", "media/page-wallpaper.png"));
         JSONObject settings = new JSONObject().put("homepack", homepack);
         Map<String, File> media = Collections.singletonMap("media/page-wallpaper.png", wallpaper);
-        File archive = new File(temporary.getRoot(), "page-wallpaper" + ThemeArchive.EXTENSION);
+        File archive = new File(temporary.getRoot(), "page-wallpaper" + ThemeArchive.COMPLETE_EXTENSION);
         ThemeArchive.exportTheme(archive, "Page Wallpaper", settings, new JSONObject(), media);
         File destination = new File(temporary.getRoot(), "PageWallpaperImported");
         JSONObject manifest = ThemeArchive.importTheme(archive, destination);
@@ -127,7 +127,7 @@ public class ThemeArchiveTest {
         JSONObject invalid = validHomepack().put("hiddenApps",
                 new org.json.JSONArray().put("com.example.hidden").put("com.example.hidden"));
         try {
-            ThemeArchive.exportTheme(new File(temporary.getRoot(), "duplicate-hidden" + ThemeArchive.EXTENSION),
+            ThemeArchive.exportTheme(new File(temporary.getRoot(), "duplicate-hidden" + ThemeArchive.COMPLETE_EXTENSION),
                     "Invalid", new JSONObject().put("homepack", invalid), new JSONObject(), Collections.emptyMap());
             fail("Expected duplicate hidden apps to be rejected.");
         } catch (IOException expected) {
@@ -138,7 +138,7 @@ public class ThemeArchiveTest {
     @Test public void exportRejectsMalformedOptionalHomepackMetadata() throws Exception {
         JSONObject invalid = validHomepack().put("pageGrids", "not-an-object");
         try {
-            ThemeArchive.exportTheme(new File(temporary.getRoot(), "bad-page-grid" + ThemeArchive.EXTENSION),
+            ThemeArchive.exportTheme(new File(temporary.getRoot(), "bad-page-grid" + ThemeArchive.COMPLETE_EXTENSION),
                     "Invalid", new JSONObject().put("homepack", invalid), new JSONObject(), Collections.emptyMap());
             fail("Expected malformed page grids to be rejected.");
         } catch (IOException expected) {
@@ -156,7 +156,7 @@ public class ThemeArchiveTest {
                     .put("page", 0).put("slot", -1).put("folder", "").put("order", i + 1));
         }
         try {
-            ThemeArchive.exportTheme(new File(temporary.getRoot(), "overflow" + ThemeArchive.EXTENSION),
+            ThemeArchive.exportTheme(new File(temporary.getRoot(), "overflow" + ThemeArchive.COMPLETE_EXTENSION),
                     "Overflow", new JSONObject().put("homepack", invalid), new JSONObject(), Collections.emptyMap());
             fail("Expected per-page shortcut overflow to be rejected.");
         } catch (IOException expected) {
@@ -168,7 +168,7 @@ public class ThemeArchiveTest {
         JSONObject homepack = validHomepack().put("gridColumns", 12).put("gridRows", 12)
                 .put("pageGrids", new JSONObject().put("0",
                     new JSONObject().put("columns", 12).put("rows", 12).put("spacing", 4)));
-        File archive = new File(temporary.getRoot(), "twelve-grid" + ThemeArchive.EXTENSION);
+        File archive = new File(temporary.getRoot(), "twelve-grid" + ThemeArchive.COMPLETE_EXTENSION);
         ThemeArchive.exportTheme(archive, "Twelve Grid", new JSONObject().put("homepack", homepack),
                 new JSONObject(), Collections.emptyMap());
         assertTrue(archive.isFile());
@@ -177,7 +177,7 @@ public class ThemeArchiveTest {
     @Test public void exportRejectsMalformedHomepackPagingFlags() throws Exception {
         JSONObject invalid = validHomepack().put("infiniteScroll", "yes");
         try {
-            ThemeArchive.exportTheme(new File(temporary.getRoot(), "bad-paging-flags" + ThemeArchive.EXTENSION),
+            ThemeArchive.exportTheme(new File(temporary.getRoot(), "bad-paging-flags" + ThemeArchive.COMPLETE_EXTENSION),
                     "Invalid", new JSONObject().put("homepack", invalid), new JSONObject(), Collections.emptyMap());
             fail("Expected invalid Homepack paging flags to be rejected.");
         } catch (IOException expected) {
@@ -188,7 +188,7 @@ public class ThemeArchiveTest {
     @Test public void exportRejectsInvalidHomepackGrid() throws Exception {
         JSONObject invalid = validHomepack().put("gridColumns", 99);
         try {
-            ThemeArchive.exportTheme(new File(temporary.getRoot(), "invalid-homepack" + ThemeArchive.EXTENSION),
+            ThemeArchive.exportTheme(new File(temporary.getRoot(), "invalid-homepack" + ThemeArchive.COMPLETE_EXTENSION),
                     "Invalid", new JSONObject().put("homepack", invalid), new JSONObject(), Collections.emptyMap());
             fail("Expected invalid Homepack grid to be rejected.");
         } catch (IOException expected) {
@@ -197,7 +197,7 @@ public class ThemeArchiveTest {
     }
 
     @Test public void importRejectsMalformedHomepackManifest() throws Exception {
-        File archive = new File(temporary.getRoot(), "bad-homepack" + ThemeArchive.EXTENSION);
+        File archive = new File(temporary.getRoot(), "bad-homepack" + ThemeArchive.COMPLETE_EXTENSION);
         JSONObject invalidHomepack = validHomepack().put("gridRows", 99);
         JSONObject settings = new JSONObject().put("homepack", invalidHomepack);
         JSONObject manifest = new JSONObject().put("format", "qrierrm-theme").put("version", 1)
