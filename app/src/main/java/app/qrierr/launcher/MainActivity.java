@@ -2151,23 +2151,23 @@ public class MainActivity extends Activity {
     }
 
     private int workspaceGridColumns() {
-        return Math.max(2, Math.min(8, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+        return Math.max(2, Math.min(12, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
             .getInt("grid_columns", 4)));
     }
 
     private int workspaceGridRows() {
-        return Math.max(2, Math.min(10, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+        return Math.max(2, Math.min(12, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
             .getInt("grid_rows", 5)));
     }
 
     private int workspaceGridCapacity() { return workspaceGridColumns() * workspaceGridRows(); }
     private int workspaceGridColumns(int page) {
-        return Math.max(2, Math.min(8, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+        return Math.max(2, Math.min(12, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
             .getInt("grid_columns_" + Math.max(0, page), workspaceGridColumns())));
     }
 
     private int workspaceGridRows(int page) {
-        return Math.max(2, Math.min(10, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+        return Math.max(2, Math.min(12, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
             .getInt("grid_rows_" + Math.max(0, page), workspaceGridRows())));
     }
 
@@ -2852,9 +2852,9 @@ public class MainActivity extends Activity {
         LinearLayout pickers = new LinearLayout(this);
         pickers.setGravity(Gravity.CENTER);
         NumberPicker columns = new NumberPicker(this);
-        columns.setMinValue(2); columns.setMaxValue(8); columns.setValue(columnsValue);
+        columns.setMinValue(2); columns.setMaxValue(12); columns.setValue(columnsValue);
         NumberPicker rows = new NumberPicker(this);
-        rows.setMinValue(2); rows.setMaxValue(10); rows.setValue(rowsValue);
+        rows.setMinValue(2); rows.setMaxValue(12); rows.setValue(rowsValue);
         pickers.addView(columns, new LinearLayout.LayoutParams(dp(92), dp(132)));
         pickers.addView(label("×", 22, true, ACCENT), new LinearLayout.LayoutParams(dp(34), dp(132)));
         pickers.addView(rows, new LinearLayout.LayoutParams(dp(92), dp(132)));
@@ -9385,8 +9385,8 @@ public class MainActivity extends Activity {
         if (homepack == null) return;
         if (!"qrierrm-homepack".equals(homepack.optString("format"))
                 || homepack.optInt("version", -1) != 1) throw new java.io.IOException("Unsupported QRierrM Homepack version.");
-        int columns = Math.max(2, Math.min(8, homepack.optInt("gridColumns", 4)));
-        int rows = Math.max(2, Math.min(10, homepack.optInt("gridRows", 5)));
+        int columns = Math.max(2, Math.min(12, homepack.optInt("gridColumns", 4)));
+        int rows = Math.max(2, Math.min(12, homepack.optInt("gridRows", 5)));
         int pages = Math.max(1, Math.min(WorkspaceLayout.MAX_PAGES, homepack.optInt("pageCount", 1)));
         JSONObject pageGrids = homepack.optJSONObject("pageGrids");
         JSONArray shortcuts = homepack.optJSONArray("shortcuts");
@@ -9410,8 +9410,8 @@ public class MainActivity extends Activity {
             homeApps.add(packageName);
             int page = Math.max(0, Math.min(pages - 1, item.optInt("page", 0)));
             JSONObject pageGrid = pageGrids == null ? null : pageGrids.optJSONObject(String.valueOf(page));
-            int pageColumns = pageGrid == null ? columns : Math.max(2, Math.min(8, pageGrid.optInt("columns", columns)));
-            int pageRows = pageGrid == null ? rows : Math.max(2, Math.min(10, pageGrid.optInt("rows", rows)));
+            int pageColumns = pageGrid == null ? columns : Math.max(2, Math.min(12, pageGrid.optInt("columns", columns)));
+            int pageRows = pageGrid == null ? rows : Math.max(2, Math.min(12, pageGrid.optInt("rows", rows)));
             int pageCapacity = pageColumns * pageRows;
             int requestedSlot = item.optInt("slot", -1);
             int slot = requestedSlot < 0 ? -1 : Math.max(0, Math.min(pageCapacity - 1, requestedSlot));
@@ -9459,9 +9459,9 @@ public class MainActivity extends Activity {
                     JSONObject grid = pageGrids.optJSONObject(key);
                     if (page >= 0 && page < pages && grid != null) {
                         workspaceEdit.putInt("grid_columns_" + page,
-                            Math.max(2, Math.min(8, grid.optInt("columns", columns))));
+                            Math.max(2, Math.min(12, grid.optInt("columns", columns))));
                         workspaceEdit.putInt("grid_rows_" + page,
-                            Math.max(2, Math.min(10, grid.optInt("rows", rows))))
+                            Math.max(2, Math.min(12, grid.optInt("rows", rows))))
                             .putInt("grid_spacing_" + page,
                                 Math.max(0, Math.min(16, grid.optInt("spacing", homepack.optInt("gridSpacing", 3)))));
                     }
@@ -9533,7 +9533,7 @@ public class MainActivity extends Activity {
         java.util.Set<String> dockFolders = new java.util.HashSet<>();
         if (dock != null) {
             JSONArray appArray = dock.optJSONArray("apps");
-            if (appArray != null) for (int i = 0; i < Math.min(8, appArray.length()); i++) {
+            if (appArray != null) for (int i = 0; i < Math.min(12, appArray.length()); i++) {
                 String packageName = appArray.optString(i, "");
                 if (packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) dockApps.add(packageName);
             }
@@ -10555,9 +10555,9 @@ public class MainActivity extends Activity {
         LinearLayout pickers = new LinearLayout(this);
         pickers.setGravity(Gravity.CENTER);
         NumberPicker columns = new NumberPicker(this);
-        columns.setMinValue(2); columns.setMaxValue(8); columns.setValue(workspaceGridColumns());
+        columns.setMinValue(2); columns.setMaxValue(12); columns.setValue(workspaceGridColumns());
         NumberPicker rows = new NumberPicker(this);
-        rows.setMinValue(2); rows.setMaxValue(10); rows.setValue(workspaceGridRows());
+        rows.setMinValue(2); rows.setMaxValue(12); rows.setValue(workspaceGridRows());
         TextView multiply = label("×", 22, true, ACCENT);
         multiply.setGravity(Gravity.CENTER);
         pickers.addView(columns, new LinearLayout.LayoutParams(dp(92), dp(132)));
@@ -10598,14 +10598,14 @@ public class MainActivity extends Activity {
             int page = 0;
             int slot = 0;
             for (String packageName : order) {
-                int pageColumns = Math.max(2, Math.min(8, workspace.getInt("grid_columns_" + page, cols)));
-                int pageRows = Math.max(2, Math.min(10, workspace.getInt("grid_rows_" + page, rowCount)));
+                int pageColumns = Math.max(2, Math.min(12, workspace.getInt("grid_columns_" + page, cols)));
+                int pageRows = Math.max(2, Math.min(12, workspace.getInt("grid_rows_" + page, rowCount)));
                 int capacity = pageColumns * pageRows;
                 if (slot >= capacity) {
                     page++;
                     slot = 0;
-                    pageColumns = Math.max(2, Math.min(8, workspace.getInt("grid_columns_" + page, cols)));
-                    pageRows = Math.max(2, Math.min(10, workspace.getInt("grid_rows_" + page, rowCount)));
+                    pageColumns = Math.max(2, Math.min(12, workspace.getInt("grid_columns_" + page, cols)));
+                    pageRows = Math.max(2, Math.min(12, workspace.getInt("grid_rows_" + page, rowCount)));
                     capacity = pageColumns * pageRows;
                 }
                 if (page >= WorkspaceLayout.MAX_PAGES) {
