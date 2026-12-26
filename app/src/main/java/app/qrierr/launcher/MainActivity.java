@@ -277,6 +277,12 @@ public class MainActivity extends Activity {
             }
         }
         if (LauncherPrefs.EXTENDED.equals(prefs.mode())) prefs.setMode(LauncherPrefs.COMPLETE);
+        if (state == null && LauncherPrefs.COMPLETE.equals(prefs.mode())) {
+            android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+            int defaultPage = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
+                workspace.getInt("home_default_page", 0)));
+            workspace.edit().putInt("home_current_page", defaultPage).apply();
+        }
         if (!LauncherPrefs.SIMPLE.equals(prefs.mode()) && !LauncherPrefs.COMPLETE.equals(prefs.mode())) {
             showModePicker(true); return;
         }
