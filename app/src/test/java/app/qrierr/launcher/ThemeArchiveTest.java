@@ -62,7 +62,10 @@ public class ThemeArchiveTest {
                 .put("position", "bottom");
         return new JSONObject().put("format", "qrierrm-homepack").put("version", 1)
                 .put("gridColumns", 4).put("gridRows", 5).put("pageCount", 1)
-                .put("currentPage", 0).put("shortcuts", new org.json.JSONArray().put(shortcut))
+                .put("currentPage", 0).put("defaultPage", 0)
+                .put("pageGrids", new JSONObject().put("0", new JSONObject().put("columns", 3).put("rows", 4)))
+                .put("pageWallpaperAssets", new JSONObject())
+                .put("shortcuts", new org.json.JSONArray().put(shortcut))
                 .put("folders", new JSONObject()).put("dock", dock)
                 .put("widgets", new org.json.JSONArray());
     }
@@ -77,6 +80,25 @@ public class ThemeArchiveTest {
         assertEquals("qrierrm-homepack", homepack.getString("format"));
         assertEquals(4, homepack.getInt("gridColumns"));
         assertEquals("com.example.app", homepack.getJSONArray("shortcuts").getJSONObject(0).getString("package"));
+    }
+
+    @Test public void homepackCanReferencePerPageWallpaperAssets() throws Exception {
+        File wallpaper = temporary.newFile("page-wallpaper.png");
+        try (FileOutputStream out = new FileOutputStream(wallpaper)) {
+            out.write(new byte[]{(byte) 0x89, 'P', 'N', 'G'});
+        }
+        JSONObject homepack = validHomepack().put("pageWallpaperAssets",
+                new JSONObject().put("0", "media/page-wallpaper.png"));
+        JSONObject settings = new JSONObject().put("homepack", homepack);
+        Map<String, File> media = Collections.singletonMap("media/page-wallpaper.png", wallpaper);
+        File archive = new File(temporary.getRoot(), "page-wallpaper" + ThemeArchive.EXTENSION);
+        ThemeArchive.exportTheme(archive, "Page Wallpaper", settings, new JSONObject(), media);
+        File destination = new File(temporary.getRoot(), "PageWallpaperImported");
+        JSONObject manifest = ThemeArchive.importTheme(archive, destination);
+        assertEquals("media/page-wallpaper.png",
+                manifest.getJSONObject("settings").getJSONObject("homepack")
+                    .getJSONObject("pageWallpaperAssets").getString("0"));
+        assertTrue(new File(destination, "media/page-wallpaper.png").isFile());
     }
 
     @Test public void exportRejectsInvalidHomepackGrid() throws Exception {
