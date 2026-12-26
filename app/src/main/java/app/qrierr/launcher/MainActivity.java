@@ -10349,6 +10349,12 @@ public class MainActivity extends Activity {
         pickers.addView(multiply, new LinearLayout.LayoutParams(dp(34), dp(132)));
         pickers.addView(rows, new LinearLayout.LayoutParams(dp(92), dp(132)));
         panel.addView(pickers);
+        TextView spacingLabel = label(isIndonesian() ? "Jarak ikon default" : "Default icon spacing", 12, true, ink);
+        spacingLabel.setPadding(0, dp(4), 0, 0);
+        panel.addView(spacingLabel);
+        NumberPicker spacing = new NumberPicker(this);
+        spacing.setMinValue(0); spacing.setMaxValue(16); spacing.setValue(workspaceGridSpacing());
+        panel.addView(spacing, new LinearLayout.LayoutParams(dp(92), dp(112)));
         LinearLayout buttons = new LinearLayout(this);
         buttons.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         TextView cancel = label(isIndonesian() ? "Batal" : "Cancel", 13, true, ink);
@@ -10372,7 +10378,8 @@ public class MainActivity extends Activity {
             java.util.List<String> order = orderedHomePackages();
             android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
             android.content.SharedPreferences.Editor edit = workspace.edit()
-                .putInt("grid_columns", cols).putInt("grid_rows", rowCount);
+                .putInt("grid_columns", cols).putInt("grid_rows", rowCount)
+                .putInt("grid_spacing", spacing.getValue());
             int page = 0;
             int slot = 0;
             for (String packageName : order) {
