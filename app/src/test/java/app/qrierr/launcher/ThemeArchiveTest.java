@@ -79,6 +79,36 @@ public class ThemeArchiveTest {
                 .put("widgets", new org.json.JSONArray().put(widget));
     }
 
+    @Test public void completeHomepackUsesDistinctManifestFormatAndExtension() throws Exception {
+        File archive = new File(temporary.getRoot(), "distinct" + ThemeArchive.COMPLETE_EXTENSION);
+        ThemeArchive.exportTheme(archive, "Distinct", new JSONObject().put("homepack", validHomepack()),
+                new JSONObject(), Collections.emptyMap());
+        File destination = new File(temporary.getRoot(), "DistinctImported");
+        JSONObject manifest = ThemeArchive.importTheme(archive, destination);
+        assertEquals("qrierrm-themec", manifest.getString("format"));
+        assertTrue(archive.getName().endsWith(".qrierrm.themec"));
+    }
+
+    @Test public void simpleThemeCannotBeExportedWithCompleteExtension() throws Exception {
+        try {
+            ThemeArchive.exportTheme(new File(temporary.getRoot(), "wrong" + ThemeArchive.COMPLETE_EXTENSION),
+                    "Wrong", new JSONObject(), new JSONObject(), Collections.emptyMap());
+            fail("Expected Simple Theme extension mismatch to be rejected.");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("filename"));
+        }
+    }
+
+    @Test public void completeHomepackCannotBeExportedWithSimpleExtension() throws Exception {
+        try {
+            ThemeArchive.exportTheme(new File(temporary.getRoot(), "wrong" + ThemeArchive.SIMPLE_EXTENSION),
+                    "Wrong", new JSONObject().put("homepack", validHomepack()), new JSONObject(), Collections.emptyMap());
+            fail("Expected Complete Homepack extension mismatch to be rejected.");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("filename"));
+        }
+    }
+
     @Test public void exportAndImportPreserveHomepackWorkspaceData() throws Exception {
         JSONObject settings = new JSONObject().put("homepack", validHomepack());
         File archive = new File(temporary.getRoot(), "homepack" + ThemeArchive.COMPLETE_EXTENSION);
