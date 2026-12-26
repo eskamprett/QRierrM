@@ -50,6 +50,6 @@ Android AppWidget IDs are local to an installation and are never copied between 
 
 ## Compatibility and limits
 
-Version 1 currently supports up to 25 workspace pages, an 8×10 grid, 500 app shortcuts, 100 widget descriptors, 128 archive entries, a 20 MiB total archive, and 5 MiB per asset. Unknown or malformed Homepack versions are rejected before application. App package names and widget provider components are identifiers, not APKs; QRierrM does not bundle or install third-party apps.
+Version 1 currently supports up to 25 workspace pages, a 12×12 grid, 500 app shortcuts, 100 widget descriptors, 128 archive entries, a 20 MiB total archive, and 5 MiB per asset. Unknown or malformed Homepack versions are rejected before application. App package names and widget provider components are identifiers, not APKs; QRierrM does not bundle or install third-party apps.
 
 Homepacks are offline files. They do not depend on Buzz Launcher servers, cloud accounts, or community services.
