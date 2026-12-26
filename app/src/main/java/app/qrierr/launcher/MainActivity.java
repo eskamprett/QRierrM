@@ -2652,12 +2652,15 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) { }
         }
         java.util.Map<Integer, int[]> grids = new java.util.HashMap<>();
+        java.util.Map<Integer, String> pageWallpapers = new java.util.HashMap<>();
         for (int i = 0; i < count; i++) {
             if (workspace.contains("grid_columns_" + i) || workspace.contains("grid_rows_" + i)) {
                 grids.put(i, new int[]{workspace.getInt("grid_columns_" + i, workspaceGridColumns()),
                     workspace.getInt("grid_rows_" + i, workspaceGridRows())});
             }
-            edit.remove("grid_columns_" + i).remove("grid_rows_" + i);
+            if (workspace.contains("wallpaper_page_" + i))
+                pageWallpapers.put(i, workspace.getString("wallpaper_page_" + i, ""));
+            edit.remove("grid_columns_" + i).remove("grid_rows_" + i).remove("wallpaper_page_" + i);
         }
         for (java.util.Map.Entry<Integer, int[]> item : grids.entrySet()) {
             int page = item.getKey();
@@ -2666,6 +2669,14 @@ public class MainActivity extends Activity {
             else if (from < to && page > from && page <= to) next = page - 1;
             else if (from > to && page >= to && page < from) next = page + 1;
             edit.putInt("grid_columns_" + next, item.getValue()[0]).putInt("grid_rows_" + next, item.getValue()[1]);
+        }
+        for (java.util.Map.Entry<Integer, String> item : pageWallpapers.entrySet()) {
+            int page = item.getKey();
+            int next = page;
+            if (page == from) next = to;
+            else if (from < to && page > from && page <= to) next = page - 1;
+            else if (from > to && page >= to && page < from) next = page + 1;
+            edit.putString("wallpaper_page_" + next, item.getValue());
         }
         int current = currentWorkspacePage();
         if (current == from) current = to;
@@ -2706,12 +2717,14 @@ public class MainActivity extends Activity {
             if (oldPage > page) edit.putInt("home_page_" + packageName, oldPage - 1);
         }
         for (int i = page; i < count; i++) {
-            edit.remove("grid_columns_" + i).remove("grid_rows_" + i);
+            edit.remove("grid_columns_" + i).remove("grid_rows_" + i).remove("wallpaper_page_" + i);
             if (i + 1 < count) {
                 if (workspace.contains("grid_columns_" + (i + 1)))
                     edit.putInt("grid_columns_" + i, workspace.getInt("grid_columns_" + (i + 1), workspaceGridColumns()));
                 if (workspace.contains("grid_rows_" + (i + 1)))
                     edit.putInt("grid_rows_" + i, workspace.getInt("grid_rows_" + (i + 1), workspaceGridRows()));
+                if (workspace.contains("wallpaper_page_" + (i + 1)))
+                    edit.putString("wallpaper_page_" + i, workspace.getString("wallpaper_page_" + (i + 1), ""));
             }
         }
         int current = currentWorkspacePage();
