@@ -171,11 +171,11 @@ public class ThemeArchiveTest {
     }
 
     @Test public void exportAndImportAcceptWebpAssets() throws Exception {
-        File asset = temporary.newFile("wallpaper.bmp");
+        File asset = temporary.newFile("wallpaper.webp");
         try (FileOutputStream out = new FileOutputStream(asset)) { out.write(new byte[]{'R', 'I', 'F', 'F'}); }
         File archive = new File(temporary.getRoot(), "webp" + ThemeArchive.EXTENSION);
         ThemeArchive.exportTheme(archive, "WebP", new JSONObject(), new JSONObject(),
-                Collections.singletonMap("media/wallpaper.bmp", asset));
+                Collections.singletonMap("media/wallpaper.webp", asset));
         File destination = new File(temporary.getRoot(), "WebpImported");
         ThemeArchive.importTheme(archive, destination);
         assertTrue(new File(destination, "media/wallpaper.webp").isFile());
@@ -291,8 +291,8 @@ public class ThemeArchiveTest {
     }
 
     @Test public void exportRejectsUnsupportedMediaExtension() throws Exception {
-        File asset = temporary.newFile("wallpaper.webp");
-        Map<String, File> media = Collections.singletonMap("media/wallpaper.webp", asset);
+        File asset = temporary.newFile("wallpaper.bmp");
+        Map<String, File> media = Collections.singletonMap("media/wallpaper.bmp", asset);
         try {
             ThemeArchive.exportTheme(new File(temporary.getRoot(), "bad" + ThemeArchive.SIMPLE_EXTENSION),
                     "Bad", new JSONObject(), new JSONObject(), media);
