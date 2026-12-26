@@ -48,6 +48,12 @@ public class WorkspaceLayoutTest {
         assertEquals(0, WorkspaceLayout.findAvailablePage(pinned, null, 24, lookup));
     }
 
+    @Test public void slotFallbackFindsEarlierFreeCellAfterPreferredSlotCollision() {
+        assertEquals(0, WorkspaceLayout.findAvailableSlot(new boolean[]{false, true, true, true}, 3));
+        assertEquals(2, WorkspaceLayout.findAvailableSlot(new boolean[]{true, true, false}, 2));
+        assertEquals(-1, WorkspaceLayout.findAvailableSlot(new boolean[]{true, true}, 1));
+    }
+
     @Test public void infinitePageNavigationWrapsAtBothEnds() {
         assertEquals(3, WorkspaceLayout.nextPage(0, -1, 4, true));
         assertEquals(0, WorkspaceLayout.nextPage(3, 1, 4, true));
