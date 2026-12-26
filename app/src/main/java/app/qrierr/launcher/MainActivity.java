@@ -3423,9 +3423,15 @@ public class MainActivity extends Activity {
                 labels.add(label);
             }
             if (available.isEmpty()) {
-                showMessage(isIndonesian()
-                    ? "Konfigurasi widget Homepack tersimpan, tetapi provider widget tidak tersedia di perangkat ini."
-                    : "Homepack widget layouts are saved, but their providers are unavailable on this device.");
+                new AnimatedAlertDialogBuilder()
+                    .setTitle(isIndonesian() ? "Widget belum tersedia" : "Widgets unavailable")
+                    .setMessage(isIndonesian()
+                        ? "Konfigurasi widget tersimpan, tetapi provider-nya belum terpasang atau tidak tersedia. Kamu dapat memasang aplikasinya lalu mencoba lagi."
+                        : "Widget layouts are preserved, but their provider apps are not installed or available. Install those apps and try again.")
+                    .setPositiveButton(isIndonesian() ? "Tutup" : "Close", null)
+                    .setNeutralButton(isIndonesian() ? "Hapus antrean" : "Clear queue", (dialog, which) ->
+                        getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().remove("homepack_pending_restore").apply())
+                    .show();
                 return;
             }
             String message = isIndonesian()
@@ -3527,12 +3533,13 @@ public class MainActivity extends Activity {
                 int availableHeight = Math.max(dp(160), widgetContainer == null ? dp(600) : widgetContainer.getHeight());
                 int localX = Math.round((float)Math.max(0d, Math.min(1d, homepackGeometry.optDouble("xFraction", 0d))) * pageWidth);
                 int top = Math.round((float)Math.max(0d, Math.min(1d, homepackGeometry.optDouble("yFraction", 0d))) * availableHeight);
-                widgetStore.edit().putInt("page_" + id, page)
+                boolean geometrySaved = widgetStore.edit().putInt("page_" + id, page)
                     .putInt("column_" + id, Math.max(0, homepackGeometry.optInt("column", 0)))
                     .putInt("row_" + id, Math.max(0, homepackGeometry.optInt("row", 0)))
-                    .putInt("x_" + id, page * pageWidth + localX).putInt("y_" + id, top)
+                    .putInt("x_" + id, page * pageWidth + Math.min(pageWidth - dp(140), localX)).putInt("y_" + id, top)
                     .putInt("width_" + id, Math.max(0, Math.min(100, homepackGeometry.optInt("width", 75))))
                     .putInt("height_" + id, Math.max(0, Math.min(100, homepackGeometry.optInt("height", 60)))).commit();
+                if (!geometrySaved) throw new java.io.IOException("Could not save restored widget geometry.");
             }
             applyStoredWidgetSize(view, id);
             java.util.Set<String> stored = widgetStore
@@ -8675,10 +8682,11 @@ public class MainActivity extends Activity {
         if (!launcherEdit.commit()) throw new java.io.IOException("Could not restore Homepack folders and dock.");
         prefs.setMode(LauncherPrefs.COMPLETE);
         JSONArray widgetArray = homepack.optJSONArray("widgets");
-        if (widgetArray != null && widgetArray.length() > 0) {
-            getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
-                .putString("homepack_pending_restore", widgetArray.toString()).commit();
-        }
+        android.content.SharedPreferences.Editor widgetEdit = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit();
+        if (widgetArray != null && widgetArray.length() > 0)
+            widgetEdit.putString("homepack_pending_restore", widgetArray.toString());
+        else widgetEdit.remove("homepack_pending_restore");
+        if (!widgetEdit.commit()) throw new java.io.IOException("Could not save Homepack widget restore queue.");
     }
 
     private void promptThemeExportName() {
