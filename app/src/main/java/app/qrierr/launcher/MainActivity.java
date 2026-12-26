@@ -9393,14 +9393,15 @@ public class MainActivity extends Activity {
             }
         }
         JSONObject gestures = homepack.optJSONObject("gestures");
-        if (gestures != null) {
-            for (String key : new String[]{"swipeUp", "swipeDown", "doubleTap", "longPress"}) {
-                String action = gestures.optString(key, "none");
-                if (!("none".equals(action) || "drawer".equals(action)
-                        || "settings".equals(action) || "options".equals(action))) action = "none";
-                String preferenceKey = "gesture_" + (Character.toLowerCase(key.charAt(0)) + key.substring(1));
-                workspaceEdit.putString(preferenceKey, action);
-            }
+        String[] gestureKeys = new String[]{"swipeUp", "swipeDown", "doubleTap", "longPress"};
+        String[] gestureDefaults = new String[]{"drawer", "none", "none", "options"};
+        for (int i = 0; i < gestureKeys.length; i++) {
+            String key = gestureKeys[i];
+            String action = gestures == null ? gestureDefaults[i] : gestures.optString(key, gestureDefaults[i]);
+            if (!("none".equals(action) || "drawer".equals(action)
+                    || "settings".equals(action) || "options".equals(action))) action = gestureDefaults[i];
+            String preferenceKey = "gesture_" + (Character.toLowerCase(key.charAt(0)) + key.substring(1));
+            workspaceEdit.putString(preferenceKey, action);
         }
         String pageTransition = homepack.optString("pageTransition", "none");
         if (!("none".equals(pageTransition) || "fade".equals(pageTransition) || "zoom".equals(pageTransition)))
