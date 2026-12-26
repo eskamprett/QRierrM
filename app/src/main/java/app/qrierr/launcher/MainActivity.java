@@ -2834,8 +2834,12 @@ public class MainActivity extends Activity {
     }
 
     private void clearPageWallpaper(int page) {
-        getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+        boolean cleared = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
             .remove("wallpaper_page_" + page).commit();
+        if (!cleared) {
+            showMessage(isIndonesian() ? "Wallpaper halaman gagal dihapus." : "Could not clear page wallpaper.");
+            return;
+        }
         render();
     }
 
