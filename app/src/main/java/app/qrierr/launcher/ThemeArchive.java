@@ -266,7 +266,8 @@ final class ThemeArchive {
 
     private static void validateHomepack(JSONObject homepack) throws IOException {
         if (!"qrierrm-homepack".equals(homepack.optString("format"))
-                || homepack.optInt("version", -1) != 1) {
+                || homepack.optInt("version", -1) != 1
+                || !"complete".equals(homepack.optString("mode", "complete"))) {
             throw new IOException("Unsupported or malformed QRierrM Homepack.");
         }
         int columns = homepack.optInt("gridColumns", -1);
@@ -302,7 +303,6 @@ final class ThemeArchive {
         }
         Set<String> packages = new HashSet<>();
         Set<String> occupiedSlots = new HashSet<>();
-        int capacity = columns * rows;
         for (int i = 0; i < shortcuts.length(); i++) {
             JSONObject item = shortcuts.optJSONObject(i);
             if (item == null) throw new IOException("Homepack contains an invalid shortcut.");
@@ -310,10 +310,13 @@ final class ThemeArchive {
             int page = item.optInt("page", -1);
             int slot = item.optInt("slot", -1);
             int order = item.optInt("order", -1);
+            JSONObject pageGrid = pageGrids == null ? null : pageGrids.optJSONObject(String.valueOf(page));
+            int pageCapacity = (pageGrid == null ? columns : pageGrid.optInt("columns", columns))
+                * (pageGrid == null ? rows : pageGrid.optInt("rows", rows));
             String folder = item.optString("folder", "");
             if (!packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
                     || !packages.add(packageName) || page < 0 || page >= pages
-                    || slot < -1 || slot >= capacity || order < -1 || order >= 500
+                    || slot < -1 || slot >= pageCapacity || order < -1 || order >= 500
                     || folder.length() > 32 || folder.contains("/") || folder.contains("\\")
                     || (!folder.isEmpty() && slot != -1)) {
                 throw new IOException("Homepack contains an invalid or duplicate shortcut.");
@@ -350,9 +353,15 @@ final class ThemeArchive {
             int height = widget.optInt("height", -1);
             int page = widget.optInt("page", -1);
             int order = widget.optInt("order", -1);
+            JSONObject pageGrid = pageGrids == null ? null : pageGrids.optJSONObject(String.valueOf(page));
+            int pageColumns = pageGrid == null ? columns : pageGrid.optInt("columns", columns);
+            int pageRows = pageGrid == null ? rows : pageGrid.optInt("rows", rows);
+            int column = widget.optInt("column", -1);
+            int row = widget.optInt("row", -1);
             if (x < 0d || x > 1d || y < 0d || y > 1d
                     || width < 0 || width > 100 || height < 0 || height > 100
-                    || page < 0 || page >= pages || order < 0 || order >= 100) {
+                    || page < 0 || page >= pages || order < 0 || order >= 100
+                    || column < 0 || column >= pageColumns || row < 0 || row >= pageRows) {
                 throw new IOException("Homepack widget geometry is out of range.");
             }
         }
