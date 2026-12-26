@@ -8869,6 +8869,15 @@ public class MainActivity extends Activity {
                 }
             }
             homepack.put("pageGrids", pageGrids);
+            JSONObject pageWallpaperAssets = new JSONObject();
+            for (int page = 0; page < exportedPageCount; page++) {
+                String pageWallpaper = workspace.getString("wallpaper_page_" + page, null);
+                if (pageWallpaper != null && !pageWallpaper.isEmpty()) {
+                    String assetPath = copyHomepackAsset(pageWallpaper, "page-wallpaper-" + page, directory, media);
+                    pageWallpaperAssets.put(String.valueOf(page), assetPath);
+                }
+            }
+            homepack.put("pageWallpaperAssets", pageWallpaperAssets);
             homepack.put("widgetRestorePolicy", "provider-and-geometry; Android requires a fresh widget ID and user approval on restore");
             settings.put("homepack", homepack);
 
@@ -8934,6 +8943,27 @@ public class MainActivity extends Activity {
         settings.put(settingKey, path);
     }
 
+    private String copyHomepackAsset(String uriValue, String baseName, File directory,
+            java.util.Map<String, File> media) throws Exception {
+        android.net.Uri uri = android.net.Uri.parse(uriValue);
+        String extension = wallpaperExtension(getContentResolver().getType(uri), uri.getLastPathSegment());
+        if (extension == null) throw new java.io.IOException("Unsupported Homepack image asset.");
+        File asset = new File(directory, baseName + extension);
+        try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+             java.io.OutputStream out = new java.io.FileOutputStream(asset)) {
+            if (in == null) throw new java.io.IOException("Cannot read Homepack image asset.");
+            byte[] buffer = new byte[8192]; int count; long total = 0;
+            while ((count = in.read(buffer)) != -1) {
+                total += count;
+                if (total > 5L * 1024L * 1024L) throw new java.io.IOException("Homepack image asset exceeds 5 MB.");
+                out.write(buffer, 0, count);
+            }
+        }
+        String path = "media/" + baseName + extension;
+        media.put(path, asset);
+        return path;
+    }
+
     private void applyHomepackDirectory(File directory) throws Exception {
         JSONObject manifest = ThemeArchive.readManifest(directory);
         JSONObject settings = manifest.optJSONObject("settings");
@@ -8952,7 +8982,7 @@ public class MainActivity extends Activity {
         for (String key : workspace.getAll().keySet()) {
             if ("home_apps".equals(key) || "home_app_order".equals(key) || key.startsWith("home_page_")
                     || key.startsWith("home_slot_") || key.startsWith("grid_columns_")
-                    || key.startsWith("grid_rows_")) workspaceEdit.remove(key);
+                    || key.startsWith("grid_rows_") || key.startsWith("wallpaper_page_")) workspaceEdit.remove(key);
         }
         java.util.Set<String> homeApps = new java.util.HashSet<>();
         java.util.List<String> homeOrder = new java.util.ArrayList<>();
@@ -8976,6 +9006,29 @@ public class MainActivity extends Activity {
             .putInt("home_page_count", pages)
             .putInt("home_current_page", Math.max(0, Math.min(pages - 1, homepack.optInt("currentPage", 0))))
             .putInt("home_default_page", Math.max(0, Math.min(pages - 1, homepack.optInt("defaultPage", 0))));
+        JSONObject pageWallpaperAssets = homepack.optJSONObject("pageWallpaperAssets");
+        if (pageWallpaperAssets != null && pageWallpaperAssets.length() > 0) {
+            File wallpaperDirectory = new File(getFilesDir(), "wallpapers");
+            if (!wallpaperDirectory.exists() && !wallpaperDirectory.mkdirs())
+                throw new java.io.IOException("Cannot create page wallpaper storage.");
+            File themeRoot = directory.getCanonicalFile();
+            for (java.util.Iterator<String> keys = pageWallpaperAssets.keys(); keys.hasNext();) {
+                String key = keys.next();
+                try {
+                    int page = Integer.parseInt(key);
+                    String relative = pageWallpaperAssets.optString(key, "");
+                    File source = new File(directory, relative).getCanonicalFile();
+                    if (page < 0 || page >= pages || !source.getPath().startsWith(themeRoot.getPath() + File.separator)
+                            || !source.isFile()) throw new java.io.IOException("Homepack page wallpaper asset is invalid.");
+                    String filename = "homepack-page-" + page + "-" + System.currentTimeMillis() + "-" + source.getName();
+                    File installed = new File(wallpaperDirectory, filename);
+                    copyFile(source, installed);
+                    workspaceEdit.putString("wallpaper_page_" + page, android.net.Uri.fromFile(installed).toString());
+                } catch (NumberFormatException invalid) {
+                    throw new java.io.IOException("Homepack page wallpaper index is invalid.");
+                }
+            }
+        }
         JSONObject pageGrids = homepack.optJSONObject("pageGrids");
         if (pageGrids != null) {
             for (java.util.Iterator<String> keys = pageGrids.keys(); keys.hasNext();) {
