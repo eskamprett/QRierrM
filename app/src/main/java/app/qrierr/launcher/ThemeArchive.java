@@ -287,7 +287,11 @@ final class ThemeArchive {
             throw new IOException("Homepack workspace data is incomplete or oversized.");
         }
         int defaultPage = homepack.optInt("defaultPage", 0);
-        if (defaultPage < 0 || defaultPage >= pages) throw new IOException("Homepack default page is out of range.");
+        int currentPage = homepack.optInt("currentPage", 0);
+        if (defaultPage < 0 || defaultPage >= pages || currentPage < 0 || currentPage >= pages)
+            throw new IOException("Homepack current or default page is out of range.");
+        if (homepack.has("pageGrids") && homepack.optJSONObject("pageGrids") == null)
+            throw new IOException("Homepack page grid data is invalid.");
         JSONObject pageGrids = homepack.optJSONObject("pageGrids");
         if (pageGrids != null) {
             for (java.util.Iterator<String> keys = pageGrids.keys(); keys.hasNext();) {
@@ -304,6 +308,8 @@ final class ThemeArchive {
                 }
             }
         }
+        if (homepack.has("hiddenApps") && homepack.optJSONArray("hiddenApps") == null)
+            throw new IOException("Homepack hidden app data is invalid.");
         JSONArray hiddenApps = homepack.optJSONArray("hiddenApps");
         if (hiddenApps != null && hiddenApps.length() > 500)
             throw new IOException("Homepack contains too many hidden app records.");
@@ -394,6 +400,10 @@ final class ThemeArchive {
         }
         if (homepack.has("workspaceLocked") && !(homepack.opt("workspaceLocked") instanceof Boolean))
             throw new IOException("Homepack workspace lock value is invalid.");
+        if (homepack.has("pageWallpaperAssets") && homepack.optJSONObject("pageWallpaperAssets") == null)
+            throw new IOException("Homepack page wallpaper data is invalid.");
+        if (homepack.has("gestures") && homepack.optJSONObject("gestures") == null)
+            throw new IOException("Homepack gesture data is invalid.");
         String pageTransition = homepack.optString("pageTransition", "none");
         if (!("none".equals(pageTransition) || "fade".equals(pageTransition) || "zoom".equals(pageTransition)))
             throw new IOException("Homepack contains an unsupported page transition.");
@@ -421,10 +431,12 @@ final class ThemeArchive {
                 throw new IOException("Homepack dock contains an invalid or duplicate app.");
             }
         }
+        Set<String> dockFolderNames = new HashSet<>();
         for (int i = 0; i < dockFolders.length(); i++) {
             String folder = dockFolders.optString(i, "");
             if (folder.trim().isEmpty() || folder.length() > 32 || folder.contains("/") || folder.contains("\\")
-                    || !folders.has(folder)) throw new IOException("Homepack dock contains an invalid folder.");
+                    || !folders.has(folder) || !dockFolderNames.add(folder))
+                throw new IOException("Homepack dock contains an invalid or duplicate folder.");
         }
     }
 
