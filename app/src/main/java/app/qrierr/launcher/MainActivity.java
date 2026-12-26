@@ -9533,7 +9533,7 @@ public class MainActivity extends Activity {
         java.util.Set<String> dockFolders = new java.util.HashSet<>();
         if (dock != null) {
             JSONArray appArray = dock.optJSONArray("apps");
-            if (appArray != null) for (int i = 0; i < Math.min(12, appArray.length()); i++) {
+            if (appArray != null) for (int i = 0; i < Math.min(8, appArray.length()); i++) {
                 String packageName = appArray.optString(i, "");
                 if (packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) dockApps.add(packageName);
             }
