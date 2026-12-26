@@ -11,10 +11,11 @@ QRierrM is a native Android launcher with two experiences: **Simple Mode** and *
 - Hidden-app recovery controls and app grouping.
 
 ### Complete Mode
-- Home workspace with app shortcuts, groups, widgets and horizontally paged content.
-- Separate app drawer with search, grid/list presentation and sorting.
-- Swipe-up opens the app drawer.
-- Landscape wallpaper is shown on Home pages and moves with horizontal page scrolling.
+- Multi-page Home workspace with app shortcuts, folders, Android widgets and a separate app drawer.
+- Per-page grid dimensions, icon spacing, wallpapers, page ordering and default-page selection.
+- Configurable swipe-up, swipe-down, double-tap and long-press actions.
+- Fade and zoom page transitions; landscape wallpaper panorama remains supported.
+- Theme Manager supports visual themes and offline Complete Mode Homepacks using the `.qrierrm.theme` archive.
 
 ## Shared features
 - Dark and light appearance; accent color `#A47449`.
@@ -24,6 +25,7 @@ QRierrM is a native Android launcher with two experiences: **Simple Mode** and *
 - Settings backup/import under `QRierr Documents/QRierrM/Setting Backups`.
 - Wallpaper selection for Home and Lock Screen, plus Complete Mode landscape wallpaper.
 - User-selected `QRierr Documents` storage root via Android Storage Access Framework.
+- First-run permission integration panel for storage, Usage Access and optional Shizuku setup.
 
 ## Platform and design constraints
 - Native Android implementation (Java + Android Views).
@@ -37,12 +39,12 @@ QRierrM is a native Android launcher with two experiences: **Simple Mode** and *
 
 ## Implementation and verification status
 
-The current implementation branch contains the two-mode launcher foundation, app discovery and sorting, grouping/hiding, Home workspace and widget foundations, wallpaper controls, App Manager, native device-authentication gates, and settings backup/import.
+The current implementation branch contains the two-mode launcher foundation, app discovery and sorting, grouping/hiding, multi-page Complete Mode workspace, per-page grid/wallpaper controls, configurable gestures and transitions, widget management, Theme Manager, offline Homepack import/export, permission onboarding, App Manager, native device-authentication gates, and settings backup/import.
 
 The following remain incomplete or require verification:
 - Additional interface languages beyond English and Bahasa Indonesia. A third language must cover the complete UI; it must not be exposed as a partial or misleading translation.
-- Full source compatibility/build verification on the current staging revision.
-- Android device testing for wallpaper positioning/system application, landscape page parallax, biometric/device-credential flows, uninstall flow, Usage Access sorting, Dock/group behavior, and lock recovery.
+- Full source compatibility/build verification on the current revision.
+- Android device testing for Homepack round-trip and widget re-binding, per-page wallpaper/grid behavior, wallpaper positioning/system application, landscape page parallax, biometric/device-credential flows, uninstall flow, Usage Access sorting, Dock/group behavior, and lock recovery.
 - Device Owner provisioning and freezer runtime verification.
 - Accessibility, lifecycle, performance and broader security review.
 - Actual APK compilation, installation and release APK size measurement.
@@ -51,4 +53,4 @@ The following remain incomplete or require verification:
 
 Do not run intermediate APK builds while implementation and audit work are in progress. The manual GitHub Actions workflow builds debug and release APKs and runs JVM unit tests; it also enforces the release APK size target. Run one final build only after the implementation and static audit are complete and the staging changes are explicitly moved to the workflow-enabled build branch.
 
-Implementation work remains isolated on `work/launcher-completion-staging`. Do not merge to `main` without explicit approval.
+Implementation work remains isolated on `fix/wallpaper-widget-regressions`. Do not merge to `main` without explicit approval.
