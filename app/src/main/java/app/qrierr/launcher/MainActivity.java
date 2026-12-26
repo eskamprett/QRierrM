@@ -2889,6 +2889,24 @@ public class MainActivity extends Activity {
         });
     }
 
+    private boolean isWorkspaceLocked() {
+        return getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getBoolean("workspace_locked", false);
+    }
+
+    private void toggleWorkspaceLock() {
+        boolean locked = !isWorkspaceLocked();
+        boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            .putBoolean("workspace_locked", locked).commit();
+        if (!saved) {
+            showMessage(isIndonesian() ? "Status kunci Home gagal disimpan." : "Could not save Home screen lock.");
+            return;
+        }
+        render();
+        showMessage(locked
+            ? (isIndonesian() ? "Home Screen dikunci." : "Home Screen locked.")
+            : (isIndonesian() ? "Home Screen dibuka." : "Home Screen unlocked."));
+    }
+
     private String workspaceGestureAction(String key, String fallback) {
         return getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getString(key, fallback);
     }
@@ -2946,6 +2964,11 @@ public class MainActivity extends Activity {
     }
 
     private void showWorkspaceOptions() {
+        if (isWorkspaceLocked()) {
+            showMessage(isIndonesian() ? "Home Screen terkunci. Buka kunci melalui Pengaturan." :
+                "Home Screen is locked. Unlock it from Settings.");
+            return;
+        }
         int surface = prefs.isDark() ? Color.rgb(34, 30, 27) : Color.rgb(250, 248, 245);
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(40, 34, 29);
         LinearLayout panel = new LinearLayout(this);
@@ -4093,7 +4116,7 @@ public class MainActivity extends Activity {
     }
 
     private void showWidgetEditControls(FrameLayout selected) {
-        if (widgetContainer == null || selected == null) return;
+        if (isWorkspaceLocked() || widgetContainer == null || selected == null) return;
         for (int i = 0; i < widgetContainer.getChildCount(); i++) {
             View child = widgetContainer.getChildAt(i);
             if (!(child instanceof FrameLayout) || child.getTag() == null
@@ -4554,6 +4577,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean startWidgetDrag(FrameLayout frame, int id) {
+        if (isWorkspaceLocked()) return false;
         android.content.ClipData data = android.content.ClipData.newPlainText("qrierr-widget", String.valueOf(id));
         View.DragShadowBuilder shadow = new View.DragShadowBuilder(frame);
         if (Build.VERSION.SDK_INT >= 24) return frame.startDragAndDrop(data, shadow, null, 0);
@@ -4561,6 +4585,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean handleWidgetCanvasDrag(View target, android.view.DragEvent event, int pageWidth) {
+        if (isWorkspaceLocked()) return false;
         boolean widgetDrag = event.getClipDescription() != null
             && "qrierr-widget".contentEquals(event.getClipDescription().getLabel());
         if (event.getAction() == android.view.DragEvent.ACTION_DRAG_STARTED) return widgetDrag;
@@ -5321,6 +5346,13 @@ public class MainActivity extends Activity {
                 down[0] = event.getRawX();
                 down[1] = event.getRawY();
                 downTime[0] = event.getEventTime();
+                dragging[0] = false;
+                return true;
+            }
+            if (isWorkspaceLocked()) {
+                if (event.getAction() == android.view.MotionEvent.ACTION_UP
+                        && event.getEventTime() - downTime[0] < android.view.ViewConfiguration.getLongPressTimeout())
+                    launch(app);
                 dragging[0] = false;
                 return true;
             }
@@ -10625,6 +10657,10 @@ public class MainActivity extends Activity {
             addSettingsRow(content, "⇆", isIndonesian() ? "Transisi Halaman Home" : "Home Page Transition",
                 getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getString("page_transition", "none"),
                 surface, ink, muted, () -> showWorkspacePageTransitionPicker());
+            addSettingsRow(content, "🔒", isIndonesian() ? "Kunci Home Screen" : "Lock Home Screen",
+                isWorkspaceLocked() ? (isIndonesian() ? "Terkunci" : "Locked")
+                    : (isIndonesian() ? "Tidak terkunci" : "Unlocked"),
+                surface, ink, muted, () -> toggleWorkspaceLock());
         }
         addSettingsRow(content, "▧", isIndonesian() ? "Pengelola Wallpaper" : "Wallpaper Manager",
             "", surface, ink, muted, () -> showWallpaperSettings());
