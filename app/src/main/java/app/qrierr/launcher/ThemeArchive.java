@@ -299,6 +299,7 @@ final class ThemeArchive {
             }
         }
         Set<String> packages = new HashSet<>();
+        Set<String> occupiedSlots = new HashSet<>();
         int capacity = columns * rows;
         for (int i = 0; i < shortcuts.length(); i++) {
             JSONObject item = shortcuts.optJSONObject(i);
@@ -306,16 +307,19 @@ final class ThemeArchive {
             String packageName = item.optString("package", "");
             int page = item.optInt("page", -1);
             int slot = item.optInt("slot", -1);
+            int order = item.optInt("order", -1);
+            String folder = item.optString("folder", "");
             if (!packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
                     || !packages.add(packageName) || page < 0 || page >= pages
-                    || slot < -1 || slot >= capacity) {
+                    || slot < -1 || slot >= capacity || order < -1 || order >= 500
+                    || folder.length() > 32 || folder.contains("/") || folder.contains("\\")
+                    || (!folder.isEmpty() && slot != -1)) {
                 throw new IOException("Homepack contains an invalid or duplicate shortcut.");
             }
-            String folder = item.optString("folder", "");
-            if (folder.length() > 32 || folder.contains("/") || folder.contains("\\")) {
-                throw new IOException("Homepack contains an invalid folder name.");
-            }
+            if (folder.isEmpty() && slot >= 0 && !occupiedSlots.add(page + ":" + slot))
+                throw new IOException("Homepack contains duplicate shortcut positions.");
         }
+        Set<String> folderMembers = new HashSet<>();
         for (java.util.Iterator<String> keys = folders.keys(); keys.hasNext();) {
             String folder = keys.next();
             JSONArray members = folders.optJSONArray(folder);
@@ -325,8 +329,9 @@ final class ThemeArchive {
             }
             for (int i = 0; i < members.length(); i++) {
                 String packageName = members.optString(i, "");
-                if (!packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) {
-                    throw new IOException("Homepack folder contains an invalid package.");
+                if (!packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
+                        || !packages.contains(packageName) || !folderMembers.add(packageName)) {
+                    throw new IOException("Homepack folder contains an invalid or duplicate package.");
                 }
             }
         }
@@ -341,8 +346,11 @@ final class ThemeArchive {
             double y = widget.optDouble("yFraction", -1d);
             int width = widget.optInt("width", -1);
             int height = widget.optInt("height", -1);
+            int page = widget.optInt("page", -1);
+            int order = widget.optInt("order", -1);
             if (x < 0d || x > 1d || y < 0d || y > 1d
-                    || width < 0 || width > 100 || height < 0 || height > 100) {
+                    || width < 0 || width > 100 || height < 0 || height > 100
+                    || page < 0 || page >= pages || order < 0 || order >= 100) {
                 throw new IOException("Homepack widget geometry is out of range.");
             }
         }
@@ -367,6 +375,11 @@ final class ThemeArchive {
             if (!dockApps.optString(i, "").matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) {
                 throw new IOException("Homepack dock contains an invalid app.");
             }
+        }
+        for (int i = 0; i < dockFolders.length(); i++) {
+            String folder = dockFolders.optString(i, "");
+            if (folder.trim().isEmpty() || folder.length() > 32 || folder.contains("/") || folder.contains("\\")
+                    || !folders.has(folder)) throw new IOException("Homepack dock contains an invalid folder.");
         }
     }
 
