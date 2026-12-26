@@ -5812,26 +5812,20 @@ public class MainActivity extends Activity {
             if (bitmap == null || bitmap.isRecycled()) return;
             android.graphics.Rect bounds = getBounds();
             if (bounds.isEmpty()) return;
-            // Render one continuous image over a two-screen virtual canvas, then reveal it as pages move.
+            // Match the previously accepted two-page panorama: cover the full virtual
+            // workspace, then move by one screen width as the user changes Home pages.
             float virtualWidth = bounds.width() * 2f;
-            canvas.save();
-            canvas.clipRect(bounds);
-            // The same source fills the backdrop so portrait/square images never expose
-            // black halves; the foreground image below is always drawn without cropping.
-            Paint backdrop = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            backdrop.setAlpha(150);
-            canvas.drawBitmap(bitmap, null, new RectF(bounds), backdrop);
-            float scale = Math.min(virtualWidth / (float) bitmap.getWidth(),
+            float scale = Math.max(virtualWidth / (float) bitmap.getWidth(),
                 bounds.height() / (float) bitmap.getHeight()) * zoom;
             float width = bitmap.getWidth() * scale;
             float height = bitmap.getHeight() * scale;
-            float horizontalSpace = bounds.width() - width;
-            float left = horizontalSpace >= 0f
-                ? bounds.left + horizontalSpace * (0.5f - panFraction)
-                : bounds.left + horizontalSpace * panFraction;
-            left -= horizontalSpace * offsetX * 0.12f;
-            float top = bounds.top + (bounds.height() - height) / 2f
-                - (bounds.height() - height) * offsetY * 0.12f;
+            float overflowX = Math.max(0f, width - bounds.width());
+            float overflowY = Math.max(0f, height - bounds.height());
+            float pageTravel = Math.min(overflowX, (float) bounds.width());
+            float left = bounds.left - pageTravel * panFraction - overflowX * offsetX * 0.25f;
+            float top = bounds.top + (bounds.height() - height) / 2f - overflowY * offsetY * 0.5f;
+            canvas.save();
+            canvas.clipRect(bounds);
             canvas.drawBitmap(bitmap, null, new RectF(left, top, left + width, top + height), paint);
             canvas.restore();
         }
