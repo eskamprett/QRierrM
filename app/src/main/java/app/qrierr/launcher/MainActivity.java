@@ -1235,7 +1235,7 @@ public class MainActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(4), dp(3), dp(4), dp(3));
-        int rowIconSize = Math.max(36, Math.min(iconSize, 56));
+        int rowIconSize = Math.max(24, iconSize);
         FrameLayout icon = createFolderIconPreview(folder, rowIconSize);
         row.addView(icon, new LinearLayout.LayoutParams(dp(rowIconSize), dp(rowIconSize)));
         TextView name = label(folder, 12, false, textColor);
@@ -9552,7 +9552,10 @@ public class MainActivity extends Activity {
                 ? (prefs.isDark() ? Color.rgb(57, 43, 32) : Color.rgb(250, 241, 231)) : surface, 14);
             cardBackground.setStroke(uiOutlineStroke(), selected ? ACCENT : muted);
             card.setBackground(cardBackground);
-            card.addView(new ModePreview(this, simple ? 0 : 1, prefs.isDark()),
+            int previewBackground = prefs.uiBackgroundColor();
+            int previewAccent = ACCENT;
+            try { previewAccent = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { }
+            card.addView(new ModePreview(this, simple ? 0 : 1, previewBackground, previewAccent),
                 new LinearLayout.LayoutParams(-1, dp(82)));
             TextView title = label(simple ? "Simple Mode" : "Complete Mode", 13, true, ink);
             title.setGravity(Gravity.CENTER);
