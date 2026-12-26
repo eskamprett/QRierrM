@@ -60,6 +60,8 @@ final class ThemeArchive {
             throw new IOException("Theme name and output file are required.");
         }
         if (media != null && media.size() > MAX_ENTRIES - 1) throw new IOException("Too many theme assets.");
+        if (settings != null && settings.has("homepack") && settings.optJSONObject("homepack") == null)
+            throw new IOException("Complete Homepack payload must be a JSON object.");
         JSONObject homepackData = settings == null ? null : settings.optJSONObject("homepack");
         String expectedExtension = homepackData == null ? SIMPLE_EXTENSION : COMPLETE_EXTENSION;
         if (!output.getName().toLowerCase(java.util.Locale.ROOT).endsWith(expectedExtension)) {
@@ -235,17 +237,21 @@ final class ThemeArchive {
         String format = manifest.optString("format");
         JSONObject settings = manifest.optJSONObject("settings");
         JSONObject homepack = settings == null ? null : settings.optJSONObject("homepack");
-        boolean complete = COMPLETE_FORMAT.equals(format);
-        boolean simple = SIMPLE_FORMAT.equals(format);
+        String lowerName = archiveName == null ? "" : archiveName.toLowerCase(java.util.Locale.ROOT);
+        boolean legacyName = lowerName.endsWith(LEGACY_EXTENSION);
+        boolean stagedZip = lowerName.endsWith(".zip");
+        boolean legacyComplete = legacyName && SIMPLE_FORMAT.equals(format) && homepack != null;
+        boolean complete = COMPLETE_FORMAT.equals(format) || legacyComplete;
+        boolean simple = SIMPLE_FORMAT.equals(format) && homepack == null;
         if ((!simple && !complete) || manifest.optInt("version", -1) != 1
                 || manifest.optString("name").trim().isEmpty()
                 || (complete != (homepack != null))) {
             throw new IOException("Unsupported or malformed QRierrM theme/Homepack archive.");
         }
-        String lowerName = archiveName == null ? "" : archiveName.toLowerCase(java.util.Locale.ROOT);
         boolean extensionMatches = complete
             ? lowerName.endsWith(COMPLETE_EXTENSION) : lowerName.endsWith(SIMPLE_EXTENSION);
-        if (!extensionMatches && !lowerName.endsWith(LEGACY_EXTENSION)) {
+        // Import staging uses a neutral .zip filename; the manifest still determines and validates the archive type.
+        if (!extensionMatches && !legacyName && !stagedZip) {
             throw new IOException("Archive extension does not match its QRierrM format.");
         }
         JSONObject mappings = manifest.optJSONObject("iconMappings");
