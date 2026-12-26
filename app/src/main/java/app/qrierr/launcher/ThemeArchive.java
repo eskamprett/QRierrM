@@ -346,6 +346,16 @@ final class ThemeArchive {
                 throw new IOException("Homepack widget geometry is out of range.");
             }
         }
+        JSONObject gestures = homepack.optJSONObject("gestures");
+        if (gestures != null) {
+            for (String key : new String[]{"swipeUp", "swipeDown", "doubleTap", "longPress"}) {
+                String action = gestures.optString(key, "");
+                if (!("none".equals(action) || "drawer".equals(action)
+                        || "settings".equals(action) || "options".equals(action))) {
+                    throw new IOException("Homepack contains an unsupported workspace gesture.");
+                }
+            }
+        }
         JSONArray dockApps = dock.optJSONArray("apps");
         JSONArray dockFolders = dock.optJSONArray("folders");
         String dockPosition = dock.optString("position", "bottom");
