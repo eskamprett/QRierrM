@@ -48,6 +48,18 @@ public class WorkspaceLayoutTest {
         assertEquals(0, WorkspaceLayout.findAvailablePage(pinned, null, 24, lookup));
     }
 
+    @Test public void infinitePageNavigationWrapsAtBothEnds() {
+        assertEquals(3, WorkspaceLayout.nextPage(0, -1, 4, true));
+        assertEquals(0, WorkspaceLayout.nextPage(3, 1, 4, true));
+        assertEquals(1, WorkspaceLayout.nextPage(0, 1, 4, true));
+    }
+
+    @Test public void boundedPageNavigationStopsAtBothEnds() {
+        assertEquals(0, WorkspaceLayout.nextPage(0, -1, 4, false));
+        assertEquals(3, WorkspaceLayout.nextPage(3, 1, 4, false));
+        assertEquals(2, WorkspaceLayout.nextPage(2, 0, 4, true));
+    }
+
     @Test public void perPageCapacityCanDifferAcrossWorkspacePages() {
         Set<String> pinned = new HashSet<>(Arrays.asList("a", "b", "c", "d", "e"));
         Map<String, Integer> pages = new HashMap<>();
