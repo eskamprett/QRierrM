@@ -78,7 +78,9 @@ final class ThemeArchive {
         File temporary = new File(parent, output.getName() + ".tmp");
         long total = 0;
         try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(temporary)))) {
-            byte[] manifestBytes = manifest.toString(2).getBytes(StandardCharsets.UTF_8);
+            byte[] manifestBytes;
+            try { manifestBytes = manifest.toString(2).getBytes(StandardCharsets.UTF_8); }
+            catch (JSONException error) { throw new IOException("Could not serialize theme manifest.", error); }
             if (manifestBytes.length > 256 * 1024) throw new IOException("Theme manifest exceeds the size limit.");
             total += manifestBytes.length;
             putEntry(zip, MANIFEST, manifestBytes);
