@@ -8622,7 +8622,7 @@ public class MainActivity extends Activity {
                         throw new java.io.IOException("Cannot create local theme library.");
                     android.content.SharedPreferences synced = getSharedPreferences("qrierr_theme_sync", MODE_PRIVATE);
                     File[] archives = sharedThemes.listFiles((dir, name) ->
-                        name != null && name.toLowerCase(Locale.ROOT).endsWith(ThemeArchive.EXTENSION));
+                        ThemeArchive.isSupportedArchiveName(name));
                     if (archives != null) for (File archive : archives) {
                         if (!archive.isFile() || archive.length() > 20L * 1024L * 1024L) continue;
                         String key = "file_" + Integer.toHexString(archive.getAbsolutePath().hashCode());
@@ -8667,12 +8667,13 @@ public class MainActivity extends Activity {
                     android.content.SharedPreferences synced =
                         getSharedPreferences("qrierr_theme_sync", MODE_PRIVATE);
                     android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(selectedVolume);
-                    String selection = android.provider.MediaStore.MediaColumns.RELATIVE_PATH + "=? AND "
-                        + android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?";
+                    String selection = android.provider.MediaStore.MediaColumns.RELATIVE_PATH + "=? AND ("
+                        + android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ? OR "
+                        + android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?)";
                     try (android.database.Cursor cursor = getContentResolver().query(collection,
                             new String[]{android.provider.MediaStore.MediaColumns._ID,
                                 android.provider.MediaStore.MediaColumns.DISPLAY_NAME},
-                            selection, new String[]{"QRierr Documents/QRierrM/Themes/", "%.qrierrm.theme"},
+                            selection, new String[]{"QRierr Documents/QRierrM/Themes/", "%.qrierrm.themes or .qrierrm.themecs", "%.qrierrm.themec"},
                             android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " COLLATE NOCASE ASC")) {
                         if (cursor != null) while (cursor.moveToNext()) {
                             long id = cursor.getLong(0);
@@ -8746,7 +8747,7 @@ public class MainActivity extends Activity {
                         if (!library.exists()) library.mkdirs();
                         for (androidx.documentfile.provider.DocumentFile file : themes.listFiles()) {
                             if (!file.isFile() || file.getName() == null
-                                    || !file.getName().toLowerCase(Locale.ROOT).endsWith(ThemeArchive.EXTENSION)) continue;
+                                    || !ThemeArchive.isSupportedArchiveName(file.getName())) continue;
                             String key = "uri_" + Integer.toHexString(file.getUri().toString().hashCode());
                             if (synced.getBoolean(key, false)) continue;
                             File temporary = new File(getCacheDir(), "theme-sync-" + System.nanoTime());
@@ -8809,8 +8810,8 @@ public class MainActivity extends Activity {
         header.setOnClickListener(v -> showSettings());
         root.addView(header);
         TextView hint = label(isIndonesian()
-            ? "Tema menyimpan tampilan. Homepack menyimpan seluruh susunan Complete Mode—halaman, grid, wallpaper, folder, dock, shortcut, dan konfigurasi widget. Keduanya memakai arsip .qrierrm.theme."
-            : "Themes save appearance. Homepacks save the Complete Mode workspace—pages, grids, wallpapers, folders, dock, shortcuts, and widget layouts. Both use the .qrierrm.theme archive.",
+            ? "Tema Simple Mode memakai .qrierrm.themes. Homepack Complete Mode memakai .qrierrm.themec dan menyimpan halaman, grid, wallpaper, folder, dock, shortcut, gesture, serta tata letak widget."
+            : "Simple Mode themes use .qrierrm.themes. Complete Mode Homepacks use .qrierrm.themec and save pages, grids, wallpapers, folders, dock, shortcuts, gestures, and widget layouts.",
             12, false, muted);
         hint.setPadding(dp(3), 0, dp(3), dp(10));
         root.addView(hint);
@@ -9137,7 +9138,7 @@ public class MainActivity extends Activity {
         try {
             if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create Homepack staging directory.");
             String filename = homepackName.replaceAll("[^A-Za-z0-9._-]", "_");
-            pendingThemeExport = new File(directory, filename + ThemeArchive.EXTENSION);
+            pendingThemeExport = new File(directory, filename + ThemeArchive.COMPLETE_EXTENSION);
             JSONObject iconMappings = new JSONObject();
             java.util.Map<String, File> media = new java.util.HashMap<>();
             JSONObject settings = new JSONObject();
@@ -9690,7 +9691,7 @@ public class MainActivity extends Activity {
             File directory = new File(getCacheDir(), "theme-export");
             if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create export directory.");
             String filename = themeName.replaceAll("[^A-Za-z0-9._-]", "_");
-            pendingThemeExport = new File(directory, filename + ThemeArchive.EXTENSION);
+            pendingThemeExport = new File(directory, filename + ThemeArchive.SIMPLE_EXTENSION);
             org.json.JSONObject iconMappings = new org.json.JSONObject();
             java.util.Map<String, File> media = new java.util.HashMap<>();
             java.io.File iconDirectory = new File(getFilesDir(), "theme-icons");
