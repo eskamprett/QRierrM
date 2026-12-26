@@ -79,6 +79,34 @@ public class ThemeArchiveTest {
                 .put("widgets", new org.json.JSONArray().put(widget));
     }
 
+    @Test public void documentPickerStagingZipCanImportSimpleTheme() throws Exception {
+        File archive = new File(temporary.getRoot(), "staged" + ThemeArchive.SIMPLE_EXTENSION);
+        ThemeArchive.exportTheme(archive, "Staged", new JSONObject(), new JSONObject(), Collections.emptyMap());
+        File stagedZip = new File(temporary.getRoot(), "incoming-theme.zip");
+        try (java.io.InputStream in = new java.io.FileInputStream(archive);
+             java.io.OutputStream out = new FileOutputStream(stagedZip)) {
+            byte[] buffer = new byte[4096]; int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+        }
+        JSONObject manifest = ThemeArchive.importTheme(stagedZip, new File(temporary.getRoot(), "StagedImport"));
+        assertEquals("qrierrm-theme", manifest.getString("format"));
+    }
+
+    @Test public void legacyHomepackArchiveRemainsImportable() throws Exception {
+        File legacy = new File(temporary.getRoot(), "old-homepack" + ThemeArchive.LEGACY_EXTENSION);
+        JSONObject manifest = new JSONObject().put("format", "qrierrm-theme").put("version", 1)
+                .put("name", "Old Homepack")
+                .put("settings", new JSONObject().put("homepack", validHomepack()))
+                .put("iconMappings", new JSONObject()).put("assets", new org.json.JSONArray());
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(legacy))) {
+            zip.putNextEntry(new ZipEntry("theme.qrrier"));
+            zip.write(manifest.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        JSONObject imported = ThemeArchive.importTheme(legacy, new File(temporary.getRoot(), "LegacyHomepack"));
+        assertTrue(imported.getJSONObject("settings").has("homepack"));
+    }
+
     @Test public void completeHomepackUsesDistinctManifestFormatAndExtension() throws Exception {
         File archive = new File(temporary.getRoot(), "distinct" + ThemeArchive.COMPLETE_EXTENSION);
         ThemeArchive.exportTheme(archive, "Distinct", new JSONObject().put("homepack", validHomepack()),
