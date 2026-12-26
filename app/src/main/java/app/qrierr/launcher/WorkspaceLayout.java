@@ -21,6 +21,15 @@ final class WorkspaceLayout {
 
     private WorkspaceLayout() {}
 
+    static int findAvailableSlot(boolean[] occupied, int preferredSlot) {
+        if (occupied == null || occupied.length == 0) return -1;
+        if (preferredSlot >= 0 && preferredSlot < occupied.length && !occupied[preferredSlot])
+            return preferredSlot;
+        for (int slot = 0; slot < occupied.length; slot++)
+            if (!occupied[slot]) return slot;
+        return -1;
+    }
+
     static int nextPage(int currentPage, int direction, int pageCount, boolean infinite) {
         if (pageCount <= 0) return 0;
         int current = Math.max(0, Math.min(pageCount - 1, currentPage));
