@@ -2575,10 +2575,13 @@ public class MainActivity extends Activity {
         final float[] swipeStart = new float[1];
         final boolean[] drawerOpened = {false};
         final float[] swipeStartX = new float[1];
+        final int[] swipeStartPage = new int[1];
         pager.setOnTouchListener((view, event) -> {
             if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
                 swipeStart[0] = event.getY();
                 swipeStartX[0] = event.getX();
+                swipeStartPage[0] = Math.max(0, Math.min(workspacePageCount - 1,
+                    Math.round(pager.getScrollX() / (float)Math.max(1, pageWidth))));
                 drawerOpened[0] = false;
             } else if (event.getAction() == android.view.MotionEvent.ACTION_MOVE
                     && !drawerOpened[0] && swipeStart[0] - event.getY() > dp(24)) {
@@ -2588,8 +2591,7 @@ public class MainActivity extends Activity {
                 float dx = swipeStartX[0] - event.getX();
                 float dy = swipeStart[0] - event.getY();
                 if (Math.abs(dx) > dp(28) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
-                    int current = Math.max(0, Math.min(workspacePageCount - 1,
-                        Math.round(pager.getScrollX() / (float)Math.max(1, pageWidth))));
+                    int current = swipeStartPage[0];
                     boolean infinite = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
                         .getBoolean("infinite_scroll", false);
                     int next = WorkspaceLayout.nextPage(current, dx > 0 ? 1 : -1,
