@@ -35,6 +35,7 @@ The manifest is UTF-8 JSON, written with indentation for inspection and troubles
 - `pageWallpaperAssets{}`: optional page-index-to-image asset mapping.
 - `gestures{}`: configured swipe-up, swipe-down, double-tap, and long-press actions.
 - `pageTransition`: Complete Mode page transition (`none`, `fade`, or `zoom`).
+- `workspaceLocked`: whether Home Screen editing was locked when the Homepack was saved.
 - `shortcuts[]`: package name, page, slot, folder, and relative order.
 - `folders{}`: folder names mapped to member package names.
 - `dock`: dock app packages, dock folders, and dock position.
