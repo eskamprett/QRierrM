@@ -68,7 +68,7 @@ public class ThemeArchiveTest {
                 .put("width", 75).put("height", 60);
         return new JSONObject().put("format", "qrierrm-homepack").put("version", 1).put("mode", "complete")
                 .put("gridColumns", 4).put("gridRows", 5).put("pageCount", 1)
-                .put("currentPage", 0).put("defaultPage", 0)
+                .put("currentPage", 0).put("defaultPage", 0).put("workspaceLocked", false)
                 .put("pageGrids", new JSONObject().put("0", new JSONObject().put("columns", 3).put("rows", 4)))
                 .put("pageWallpaperAssets", new JSONObject())
                 .put("shortcuts", new org.json.JSONArray().put(shortcut).put(folderShortcut))
