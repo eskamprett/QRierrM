@@ -29,9 +29,9 @@ The manifest is UTF-8 JSON, written with indentation for inspection and troubles
 
 - `format`, `version`: payload identifier and schema version.
 - `mode`: the intended launcher mode (`complete`).
-- `gridColumns`, `gridRows`: Complete Mode default workspace grid.
+- `gridColumns`, `gridRows`, `gridSpacing`: Complete Mode default workspace grid and icon gap.
 - `pageCount`, `currentPage`, `defaultPage`: workspace page count, active page, and preferred start page.
-- `pageGrids{}`: optional per-page column and row overrides.
+- `pageGrids{}`: optional per-page column, row, and icon-spacing overrides.
 - `pageWallpaperAssets{}`: optional page-index-to-image asset mapping.
 - `gestures{}`: configured swipe-up, swipe-down, double-tap, and long-press actions.
 - `shortcuts[]`: package name, page, slot, folder, and relative order.
