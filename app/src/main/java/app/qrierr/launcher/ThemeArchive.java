@@ -405,8 +405,10 @@ final class ThemeArchive {
                 throw new IOException("Homepack widget geometry is out of range.");
             }
         }
-        if (homepack.has("workspaceLocked") && !(homepack.opt("workspaceLocked") instanceof Boolean))
-            throw new IOException("Homepack workspace lock value is invalid.");
+        for (String key : new String[]{"workspaceLocked", "infiniteScroll", "showPageIndicator"}) {
+            if (homepack.has(key) && !(homepack.opt(key) instanceof Boolean))
+                throw new IOException("Homepack boolean setting is invalid: " + key);
+        }
         if (homepack.has("pageWallpaperAssets") && homepack.optJSONObject("pageWallpaperAssets") == null)
             throw new IOException("Homepack page wallpaper data is invalid.");
         if (homepack.has("gestures") && homepack.optJSONObject("gestures") == null)
