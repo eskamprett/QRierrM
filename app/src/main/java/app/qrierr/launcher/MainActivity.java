@@ -10469,6 +10469,8 @@ public class MainActivity extends Activity {
                 ? (isIndonesian() ? "Aktif sebagai Home default" : "Currently active as default Home")
                 : (isIndonesian() ? "Belum menjadi Home default" : "Not currently the default Home app"),
             surface, ink, muted, () -> showDefaultLauncherDialog());
+        addSettingsRow(content, "✓", isIndonesian() ? "Integrasi Izin Aplikasi" : "App Permission Integration",
+            "", surface, ink, muted, () -> showFirstRunPermissionSetup());
         LinearLayout appearanceMode = new LinearLayout(this);
         appearanceMode.setOrientation(LinearLayout.HORIZONTAL);
         appearanceMode.setPadding(dp(5), dp(5), dp(5), dp(5));
