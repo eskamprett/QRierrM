@@ -8963,9 +8963,12 @@ public class MainActivity extends Activity {
                     widget.put("provider", info.provider.flattenToString());
                     widget.put("label", info.label == null ? "" : info.label.toString());
                     widget.put("order", widgetOrder);
-                    widget.put("page", widgetStore.getInt("page_" + id, 0));
-                    widget.put("column", widgetStore.getInt("column_" + id, 0));
-                    widget.put("row", widgetStore.getInt("row_" + id, 0));
+                    int widgetPage = Math.max(0, Math.min(exportedPageCount - 1, widgetStore.getInt("page_" + id, 0)));
+                    int widgetColumns = workspaceGridColumns(widgetPage);
+                    int widgetRows = workspaceGridRows(widgetPage);
+                    widget.put("page", widgetPage);
+                    widget.put("column", Math.max(0, Math.min(widgetColumns - 1, widgetStore.getInt("column_" + id, 0))));
+                    widget.put("row", Math.max(0, Math.min(widgetRows - 1, widgetStore.getInt("row_" + id, 0))));
                     int pageWidth = Math.max(dp(160), launcherPageWidthPx());
                     int availableHeight = Math.max(dp(160), getResources().getDisplayMetrics().heightPixels - dp(260));
                     widget.put("xFraction", Math.max(0d, Math.min(1d,
