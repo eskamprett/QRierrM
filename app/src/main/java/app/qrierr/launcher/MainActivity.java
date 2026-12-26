@@ -2367,6 +2367,23 @@ public class MainActivity extends Activity {
                 super.onScrollChanged(l, t, oldl, oldt);
                 updateLandscapeWallpaperPan(l, pageWidth);
                 int activePage = Math.max(0, Math.round(l / (float) Math.max(1, pageWidth)));
+                ViewGroup pageContainer = getChildCount() > 0 && getChildAt(0) instanceof ViewGroup
+                    ? (ViewGroup) getChildAt(0) : null;
+                String transition = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                    .getString("page_transition", "none");
+                if (pageContainer != null) for (int i = 0; i < pageContainer.getChildCount(); i++) {
+                    View child = pageContainer.getChildAt(i);
+                    float distance = Math.min(1f, Math.abs(child.getLeft() - l) / (float)Math.max(1, pageWidth));
+                    if ("fade".equals(transition)) {
+                        child.setAlpha(Math.max(0.25f, 1f - distance * 0.75f));
+                        child.setScaleX(1f); child.setScaleY(1f);
+                    } else if ("zoom".equals(transition)) {
+                        float scale = 1f - distance * 0.08f;
+                        child.setScaleX(scale); child.setScaleY(scale); child.setAlpha(1f);
+                    } else {
+                        child.setAlpha(1f); child.setScaleX(1f); child.setScaleY(1f);
+                    }
+                }
                 if (activePage != lastPersistedPage[0]) {
                     lastPersistedPage[0] = activePage;
                     getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
@@ -2876,6 +2893,23 @@ public class MainActivity extends Activity {
         if ("drawer".equals(action)) showAppDrawer(textColor);
         else if ("settings".equals(action)) showSettings();
         else if ("options".equals(action)) showWorkspaceOptions();
+    }
+
+    private void showWorkspacePageTransitionPicker() {
+        String[] values = new String[]{"none", "fade", "zoom"};
+        String[] labels = isIndonesian()
+            ? new String[]{"Tanpa efek", "Fade", "Zoom"}
+            : new String[]{"No effect", "Fade", "Zoom"};
+        android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        String current = store.getString("page_transition", "none");
+        int selected = 0;
+        for (int i = 0; i < values.length; i++) if (values[i].equals(current)) selected = i;
+        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Transisi Halaman Home" : "Home Page Transition")
+            .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                store.edit().putString("page_transition", values[which]).apply();
+                dialog.dismiss();
+                render();
+            }).setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).show();
     }
 
     private void showWorkspaceGestureSettings() {
@@ -10576,6 +10610,9 @@ public class MainActivity extends Activity {
                 surface, ink, muted, () -> showWorkspacePageManager());
             addSettingsRow(content, "↔", isIndonesian() ? "Gestur Home Screen" : "Home Screen Gestures",
                 "", surface, ink, muted, () -> showWorkspaceGestureSettings());
+            addSettingsRow(content, "⇆", isIndonesian() ? "Transisi Halaman Home" : "Home Page Transition",
+                getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getString("page_transition", "none"),
+                surface, ink, muted, () -> showWorkspacePageTransitionPicker());
         }
         addSettingsRow(content, "▧", isIndonesian() ? "Pengelola Wallpaper" : "Wallpaper Manager",
             "", surface, ink, muted, () -> showWallpaperSettings());
