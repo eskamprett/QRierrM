@@ -2144,7 +2144,12 @@ public class MainActivity extends Activity {
 
 
     private boolean hasWorkspaceCapacity(java.util.Collection<String> packages, String excluded, int page) {
-        return WorkspaceLayout.countOnPage(packages, excluded, page, this::homePageFor)
+        java.util.List<String> visible = new java.util.ArrayList<>();
+        if (packages != null) for (String packageName : packages) {
+            if (packageName != null && prefs.folderFor(packageName).isEmpty() && !prefs.isHidden(packageName))
+                visible.add(packageName);
+        }
+        return WorkspaceLayout.countOnPage(visible, excluded, page, this::homePageFor)
             < workspaceGridCapacity(page);
     }
 
@@ -2640,7 +2645,7 @@ public class MainActivity extends Activity {
     private void deleteEmptyWorkspacePage(int page) {
         int count = workspacePageCountIncludingWidgets();
         if (count <= 1 || page < 0 || page >= count) return;
-        if (WorkspaceLayout.countOnPage(homePackages(), null, page, this::homePageFor) > 0) {
+        if (WorkspaceLayout.countOnPage(orderedHomePackages(), null, page, this::homePageFor) > 0) {
             showMessage(isIndonesian() ? "Pindahkan atau hapus aplikasi dari halaman ini terlebih dahulu." :
                 "Move or remove the apps on this page first.");
             return;
@@ -9964,17 +9969,32 @@ public class MainActivity extends Activity {
             int cols = columns.getValue();
             int rowCount = rows.getValue();
             java.util.List<String> order = orderedHomePackages();
-            android.content.SharedPreferences.Editor edit = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+            android.content.SharedPreferences.Editor edit = workspace.edit()
                 .putInt("grid_columns", cols).putInt("grid_rows", rowCount);
-            int capacity = cols * rowCount;
-            for (int i = 0; i < order.size(); i++) {
-                String packageName = order.get(i);
-                edit.putInt("home_page_" + packageName, i / capacity)
-                    .putInt("home_slot_" + packageName, i % capacity);
+            int page = 0;
+            int slot = 0;
+            for (String packageName : order) {
+                int pageColumns = Math.max(2, Math.min(8, workspace.getInt("grid_columns_" + page, cols)));
+                int pageRows = Math.max(2, Math.min(10, workspace.getInt("grid_rows_" + page, rowCount)));
+                int capacity = pageColumns * pageRows;
+                if (slot >= capacity) {
+                    page++;
+                    slot = 0;
+                    pageColumns = Math.max(2, Math.min(8, workspace.getInt("grid_columns_" + page, cols)));
+                    pageRows = Math.max(2, Math.min(10, workspace.getInt("grid_rows_" + page, rowCount)));
+                    capacity = pageColumns * pageRows;
+                }
+                if (page >= WorkspaceLayout.MAX_PAGES) {
+                    showMessage(isIndonesian() ? "Terlalu banyak aplikasi untuk 25 halaman." :
+                        "Too many apps to fit within 25 pages.");
+                    return;
+                }
+                edit.putInt("home_page_" + packageName, page).putInt("home_slot_" + packageName, slot++);
             }
-            int pages = Math.max(1, (order.size() + capacity - 1) / capacity);
+            int pages = Math.max(1, page + (slot > 0 ? 1 : 0));
             edit.putInt("home_page_count", Math.min(WorkspaceLayout.MAX_PAGES, pages))
-                .putInt("home_current_page", 0);
+                .putInt("home_current_page", 0).putInt("home_default_page", 0);
             if (!edit.commit()) {
                 showMessage(isIndonesian() ? "Ukuran grid gagal disimpan." : "Grid size could not be saved.");
                 return;
