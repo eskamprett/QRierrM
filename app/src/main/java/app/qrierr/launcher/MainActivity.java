@@ -7775,6 +7775,7 @@ public class MainActivity extends Activity {
     }
 
     private void removeFromDock(String packageName) {
+        if (isWorkspaceLocked()) return;
         java.util.List<String> order = orderedDockApps();
         if (!order.remove(packageName)) return;
         if (!saveDockApps(order)) { showMessage("Could not save Dock."); return; }
@@ -7782,6 +7783,7 @@ public class MainActivity extends Activity {
     }
 
     private void reorderDockApp(String source, String target) {
+        if (isWorkspaceLocked()) return;
         java.util.List<String> order = orderedDockApps();
         if (!order.contains(source) || !order.contains(target) || source.equals(target)) return;
         order.remove(source);
