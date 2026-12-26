@@ -8248,6 +8248,263 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void promptHomepackExportName() {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint(isIndonesian() ? "Nama Homepack" : "Homepack name");
+        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Simpan Homepack" : "Save Homepack")
+            .setView(input)
+            .setPositiveButton(isIndonesian() ? "Simpan" : "Save", (dialog, which) -> {
+                String name = input.getText().toString().trim();
+                if (name.isEmpty() || name.length() > 48) {
+                    showMessage(isIndonesian() ? "Nama harus berisi 1–48 karakter." : "Name must contain 1–48 characters.");
+                    return;
+                }
+                exportCurrentHomepack(name);
+            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+    }
+
+    private void exportCurrentHomepack(String homepackName) {
+        File directory = new File(getCacheDir(), "homepack-export");
+        try {
+            if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create Homepack staging directory.");
+            String filename = homepackName.replaceAll("[^A-Za-z0-9._-]", "_");
+            pendingThemeExport = new File(directory, filename + ThemeArchive.EXTENSION);
+            JSONObject settings = new JSONObject();
+            settings.put("dark", prefs.isDark());
+            settings.put("iconShape", prefs.iconShape());
+            settings.put("iconBorderEnabled", prefs.iconBorderEnabled());
+            settings.put("iconBorderColor", prefs.iconBorderColor());
+            settings.put("uiColor", prefs.uiColor());
+            settings.put("uiBackgroundColor", prefs.uiBackgroundColor());
+            settings.put("uiBackgroundOpacity", prefs.uiBackgroundOpacity());
+            settings.put("presentation", prefs.presentation());
+            settings.put("sorting", prefs.sorting());
+            settings.put("orientation", prefs.orientation());
+            settings.put("wallpaperDimOpacity", prefs.wallpaperDimOpacity());
+            settings.put("wallpaperSolidColor", prefs.wallpaperSolidColor());
+            settings.put("iconSizeDp", prefs.iconSizeDp());
+            settings.put("dockPosition", prefs.dockPosition());
+            settings.put("dockSurfaceColor", prefs.dockSurfaceColor());
+            settings.put("dockSurfaceOpacity", prefs.dockSurfaceOpacity());
+            settings.put("searchSurfaceColor", prefs.searchSurfaceColor());
+            settings.put("searchSurfaceOpacity", prefs.searchSurfaceOpacity());
+            settings.put("groupStackStyle", getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false));
+
+            JSONObject homepack = new JSONObject();
+            homepack.put("format", "qrierrm-homepack");
+            homepack.put("version", 1);
+            homepack.put("mode", LauncherPrefs.COMPLETE);
+            android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+            homepack.put("gridColumns", workspaceGridColumns());
+            homepack.put("gridRows", workspaceGridRows());
+            homepack.put("pageCount", homePageCount());
+            homepack.put("currentPage", workspace.getInt("home_current_page", 0));
+            JSONArray shortcuts = new JSONArray();
+            java.util.Set<String> pinned = homePackages();
+            java.util.List<String> ordered = orderedHomePackages();
+            java.util.List<String> allPinned = new java.util.ArrayList<>(pinned);
+            java.util.Collections.sort(allPinned);
+            for (String packageName : allPinned) {
+                JSONObject item = new JSONObject();
+                item.put("package", packageName);
+                item.put("page", workspace.getInt("home_page_" + packageName, 0));
+                item.put("slot", workspace.getInt("home_slot_" + packageName, -1));
+                item.put("folder", prefs.folderFor(packageName));
+                item.put("order", ordered.indexOf(packageName));
+                shortcuts.put(item);
+            }
+            homepack.put("shortcuts", shortcuts);
+
+            JSONObject folders = new JSONObject();
+            for (String folder : new java.util.TreeSet<>(prefs.folderNames())) {
+                JSONArray members = new JSONArray();
+                java.util.List<String> names = new java.util.ArrayList<>(prefs.packagesInFolder(folder));
+                java.util.Collections.sort(names);
+                for (String packageName : names) members.put(packageName);
+                folders.put(folder, members);
+            }
+            homepack.put("folders", folders);
+            JSONObject dock = new JSONObject();
+            JSONArray dockApps = new JSONArray();
+            for (String packageName : new java.util.TreeSet<>(prefs.dockApps())) dockApps.put(packageName);
+            JSONArray dockFolders = new JSONArray();
+            for (String folder : new java.util.TreeSet<>(prefs.dockFolders())) dockFolders.put(folder);
+            dock.put("apps", dockApps);
+            dock.put("folders", dockFolders);
+            dock.put("position", prefs.dockPosition());
+            homepack.put("dock", dock);
+
+            JSONArray widgets = new JSONArray();
+            android.content.SharedPreferences widgetStore = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+            java.util.Set<String> widgetIds = widgetStore.getStringSet("ids", new java.util.HashSet<>());
+            if (widgetIds != null) for (String value : widgetIds) {
+                try {
+                    int id = Integer.parseInt(value);
+                    AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
+                    if (info == null || info.provider == null) continue;
+                    JSONObject widget = new JSONObject();
+                    widget.put("provider", info.provider.flattenToString());
+                    widget.put("label", info.label == null ? "" : info.label.toString());
+                    widget.put("page", widgetStore.getInt("page_" + id, 0));
+                    widget.put("column", widgetStore.getInt("column_" + id, 0));
+                    widget.put("row", widgetStore.getInt("row_" + id, 0));
+                    widget.put("x", widgetStore.getInt("x_" + id, 0));
+                    widget.put("y", widgetStore.getInt("y_" + id, 0));
+                    widget.put("width", widgetStore.getInt("width_" + id, 75));
+                    widget.put("height", widgetStore.getInt("height_" + id, 60));
+                    widgets.put(widget);
+                } catch (Exception ignored) { }
+            }
+            homepack.put("widgets", widgets);
+            homepack.put("widgetRestorePolicy", "provider-and-geometry; Android requires a fresh widget ID and user approval on restore");
+            settings.put("homepack", homepack);
+
+            JSONObject iconMappings = new JSONObject();
+            java.util.Map<String, File> media = new java.util.HashMap<>();
+            File iconDirectory = new File(getFilesDir(), "theme-icons");
+            java.util.Map<String, ?> savedIcons = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).getAll();
+            for (java.util.Map.Entry<String, ?> entry : savedIcons.entrySet()) {
+                if (!(entry.getValue() instanceof String)) continue;
+                File asset = new File(iconDirectory, (String) entry.getValue());
+                if (asset.isFile() && asset.length() <= 5L * 1024L * 1024L) {
+                    String path = "media/icons/" + asset.getName();
+                    media.put(path, asset);
+                    iconMappings.put(entry.getKey(), path);
+                }
+            }
+            copyHomepackWallpaper(prefs.wallpaperUri(), "wallpaper", settings, "wallpaperAsset", directory, media);
+            copyHomepackWallpaper(prefs.landscapeWallpaperUri(), "landscape-wallpaper", settings,
+                "landscapeWallpaperAsset", directory, media);
+            if (prefs.iconBorderImageUri() != null) {
+                copyHomepackWallpaper(prefs.iconBorderImageUri(), "custom-border", settings,
+                    "iconBorderAsset", directory, media);
+            }
+            ThemeArchive.exportTheme(pendingThemeExport, homepackName, settings, iconMappings, media);
+            File library = new File(getFilesDir(), "themes");
+            if (!library.exists() && !library.mkdirs()) throw new java.io.IOException("Cannot create Homepack library.");
+            File local = new File(library, filename + "-homepack-" + Long.toHexString(System.nanoTime()));
+            ThemeArchive.importTheme(pendingThemeExport, local);
+            selectedThemeDirectory = local;
+            selectedThemeName = homepackName;
+            selectedThemeBuiltIn = false;
+            String storageChoice = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getString("backup_storage", "internal");
+            if ("sd".equals(storageChoice) && Build.VERSION.SDK_INT < 29) {
+                if (getDocumentsTreeUriForSelectedStorage() != null) savePendingThemeToDocuments();
+                else requestDocumentsRootForStorage(selectedRemovableStorageUuid());
+            } else savePendingThemeToMediaStore();
+        } catch (Exception error) {
+            if (pendingThemeExport != null) pendingThemeExport.delete();
+            pendingThemeExport = null;
+            showMessage((isIndonesian() ? "Homepack gagal disiapkan: " : "Could not prepare Homepack: ") + error.getMessage());
+        }
+    }
+
+    private void copyHomepackWallpaper(String uriValue, String baseName, JSONObject settings, String settingKey,
+            File directory, java.util.Map<String, File> media) throws Exception {
+        if (uriValue == null || uriValue.trim().isEmpty()) return;
+        android.net.Uri uri = android.net.Uri.parse(uriValue);
+        String extension = wallpaperExtension(getContentResolver().getType(uri), uri.getLastPathSegment());
+        if (extension == null) throw new java.io.IOException("Unsupported Homepack image asset.");
+        File asset = new File(directory, baseName + extension);
+        try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+             java.io.OutputStream out = new java.io.FileOutputStream(asset)) {
+            if (in == null) throw new java.io.IOException("Cannot read Homepack image asset.");
+            byte[] buffer = new byte[8192]; int count; long total = 0;
+            while ((count = in.read(buffer)) != -1) {
+                total += count;
+                if (total > 5L * 1024L * 1024L) throw new java.io.IOException("Homepack image asset exceeds 5 MB.");
+                out.write(buffer, 0, count);
+            }
+        }
+        String path = "media/" + baseName + extension;
+        media.put(path, asset);
+        settings.put(settingKey, path);
+    }
+
+    private void applyHomepackDirectory(File directory) throws Exception {
+        JSONObject manifest = ThemeArchive.readManifest(directory);
+        JSONObject settings = manifest.optJSONObject("settings");
+        JSONObject homepack = settings == null ? null : settings.optJSONObject("homepack");
+        if (homepack == null) return;
+        if (!"qrierrm-homepack".equals(homepack.optString("format"))
+                || homepack.optInt("version", -1) != 1) throw new java.io.IOException("Unsupported QRierrM Homepack version.");
+        int columns = Math.max(2, Math.min(8, homepack.optInt("gridColumns", 4)));
+        int rows = Math.max(2, Math.min(10, homepack.optInt("gridRows", 5)));
+        int capacity = columns * rows;
+        int pages = Math.max(1, Math.min(WorkspaceLayout.MAX_PAGES, homepack.optInt("pageCount", 1)));
+        JSONArray shortcuts = homepack.optJSONArray("shortcuts");
+        if (shortcuts == null || shortcuts.length() > 500) throw new java.io.IOException("Homepack shortcut list is invalid.");
+        android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        android.content.SharedPreferences.Editor workspaceEdit = workspace.edit();
+        for (String key : workspace.getAll().keySet()) {
+            if ("home_apps".equals(key) || "home_app_order".equals(key) || key.startsWith("home_page_")
+                    || key.startsWith("home_slot_")) workspaceEdit.remove(key);
+        }
+        java.util.Set<String> homeApps = new java.util.HashSet<>();
+        java.util.List<String> homeOrder = new java.util.ArrayList<>();
+        for (int i = 0; i < shortcuts.length(); i++) {
+            JSONObject item = shortcuts.optJSONObject(i);
+            if (item == null) continue;
+            String packageName = item.optString("package", "");
+            if (!packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) continue;
+            homeApps.add(packageName);
+            int page = Math.max(0, Math.min(pages - 1, item.optInt("page", 0)));
+            int slot = Math.max(0, Math.min(capacity - 1, item.optInt("slot", i % capacity)));
+            workspaceEdit.putInt("home_page_" + packageName, page).putInt("home_slot_" + packageName, slot);
+            int order = item.optInt("order", i);
+            while (homeOrder.size() <= order && homeOrder.size() < 500) homeOrder.add("");
+            if (order >= 0 && order < 500) homeOrder.set(order, packageName);
+        }
+        homeOrder.removeAll(java.util.Collections.singleton(""));
+        workspaceEdit.putStringSet("home_apps", homeApps)
+            .putString("home_app_order", android.text.TextUtils.join("\n", homeOrder))
+            .putInt("grid_columns", columns).putInt("grid_rows", rows)
+            .putInt("home_page_count", pages)
+            .putInt("home_current_page", Math.max(0, Math.min(pages - 1, homepack.optInt("currentPage", 0))));
+        if (!workspaceEdit.commit()) throw new java.io.IOException("Could not restore Homepack workspace shortcuts.");
+
+        JSONObject folders = homepack.optJSONObject("folders");
+        if (folders != null) {
+            java.util.Map<String, String> assignments = new java.util.HashMap<>();
+            for (java.util.Iterator<String> keys = folders.keys(); keys.hasNext();) {
+                String folder = keys.next();
+                JSONArray members = folders.optJSONArray(folder);
+                if (members == null || folder.trim().isEmpty() || folder.length() > 32) continue;
+                for (int i = 0; i < members.length(); i++) {
+                    String packageName = members.optString(i, "");
+                    if (packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
+                        assignments.put(packageName, folder);
+                }
+            }
+            if (!assignments.isEmpty() && !prefs.setFolderAssignments(assignments))
+                throw new java.io.IOException("Could not restore Homepack folders.");
+        }
+        JSONObject dock = homepack.optJSONObject("dock");
+        if (dock != null) {
+            java.util.Set<String> dockApps = new java.util.HashSet<>();
+            JSONArray appArray = dock.optJSONArray("apps");
+            if (appArray != null) for (int i = 0; i < Math.min(8, appArray.length()); i++) {
+                String packageName = appArray.optString(i, "");
+                if (packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) dockApps.add(packageName);
+            }
+            prefs.setDockApps(dockApps);
+            java.util.Set<String> dockFolders = new java.util.HashSet<>();
+            JSONArray folderArray = dock.optJSONArray("folders");
+            if (folderArray != null) for (int i = 0; i < folderArray.length(); i++) {
+                String folder = folderArray.optString(i, "");
+                if (!folder.isEmpty() && folder.length() <= 32) dockFolders.add(folder);
+            }
+            getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit().putStringSet("dock_folders", dockFolders)
+                .putString("dock_position", dock.optString("position", "bottom")).commit();
+        }
+        JSONArray widgetArray = homepack.optJSONArray("widgets");
+        if (widgetArray != null && widgetArray.length() > 0) {
+            getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
+                .putString("homepack_pending_restore", widgetArray.toString()).commit();
+        }
+    }
+
     private void promptThemeExportName() {
         EditText input = new EditText(this);
         input.setSingleLine(true);
