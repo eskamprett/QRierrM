@@ -231,7 +231,24 @@ final class ThemeArchive {
         }
         if (!expected.equals(actualAssets)) throw new IOException("Theme asset list does not match archive contents.");
         JSONObject homepack = settings.optJSONObject("homepack");
-        if (homepack != null) validateHomepack(homepack);
+        if (homepack != null) {
+            validateHomepack(homepack);
+            JSONObject pageWallpapers = homepack.optJSONObject("pageWallpaperAssets");
+            if (pageWallpapers != null) {
+                for (java.util.Iterator<String> keys = pageWallpapers.keys(); keys.hasNext();) {
+                    String page = keys.next();
+                    try {
+                        int index = Integer.parseInt(page);
+                        if (index < 0 || index >= homepack.optInt("pageCount", 0)
+                                || !expected.contains(normalizeAssetPath(pageWallpapers.optString(page, "")))) {
+                            throw new IOException("Homepack page wallpaper asset is invalid.");
+                        }
+                    } catch (NumberFormatException invalid) {
+                        throw new IOException("Homepack page wallpaper index is invalid.");
+                    }
+                }
+            }
+        }
         for (String assetKey : new String[]{"wallpaperAsset", "landscapeWallpaperAsset", "iconBorderAsset"}) {
             String assetPath = settings.optString(assetKey, "");
             if (!assetPath.isEmpty() && !expected.contains(normalizeAssetPath(assetPath))) {
