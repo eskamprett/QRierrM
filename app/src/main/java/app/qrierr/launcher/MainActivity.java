@@ -3901,9 +3901,12 @@ public class MainActivity extends Activity {
             JSONArray remaining = new JSONArray();
             boolean removed = false;
             String target = restored == null ? "" : restored.optString("provider", "");
+            int targetOrder = restored == null ? -1 : restored.optInt("order", -1);
             for (int i = 0; i < source.length(); i++) {
                 JSONObject item = source.optJSONObject(i);
-                if (!removed && item != null && target.equals(item.optString("provider", ""))) {
+                boolean sameDescriptor = item != null && target.equals(item.optString("provider", ""))
+                    && (targetOrder < 0 || targetOrder == item.optInt("order", -1));
+                if (!removed && sameDescriptor) {
                     removed = true;
                     continue;
                 }
