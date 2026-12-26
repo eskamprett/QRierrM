@@ -264,6 +264,23 @@ final class ThemeArchive {
                 || folders == null || dock == null) {
             throw new IOException("Homepack workspace data is incomplete or oversized.");
         }
+        int defaultPage = homepack.optInt("defaultPage", 0);
+        if (defaultPage < 0 || defaultPage >= pages) throw new IOException("Homepack default page is out of range.");
+        JSONObject pageGrids = homepack.optJSONObject("pageGrids");
+        if (pageGrids != null) {
+            for (java.util.Iterator<String> keys = pageGrids.keys(); keys.hasNext();) {
+                String key = keys.next();
+                int page;
+                try { page = Integer.parseInt(key); }
+                catch (NumberFormatException invalid) { throw new IOException("Homepack page grid key is invalid."); }
+                JSONObject grid = pageGrids.optJSONObject(key);
+                if (page < 0 || page >= pages || grid == null
+                        || grid.optInt("columns", -1) < 2 || grid.optInt("columns", -1) > 8
+                        || grid.optInt("rows", -1) < 2 || grid.optInt("rows", -1) > 10) {
+                    throw new IOException("Homepack page grid is out of range.");
+                }
+            }
+        }
         Set<String> packages = new HashSet<>();
         int capacity = columns * rows;
         for (int i = 0; i < shortcuts.length(); i++) {
