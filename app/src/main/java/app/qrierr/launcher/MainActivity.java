@@ -8939,6 +8939,7 @@ public class MainActivity extends Activity {
             android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
             homepack.put("gridColumns", workspaceGridColumns());
             homepack.put("gridRows", workspaceGridRows());
+            homepack.put("gridSpacing", workspaceGridSpacing());
             homepack.put("pageCount", homePageCount());
             homepack.put("currentPage", workspace.getInt("home_current_page", 0));
             JSONArray shortcuts = new JSONArray();
@@ -9035,9 +9036,11 @@ public class MainActivity extends Activity {
                 workspace.getInt("home_default_page", 0))));
             JSONObject pageGrids = new JSONObject();
             for (int page = 0; page < exportedPageCount; page++) {
-                if (workspace.contains("grid_columns_" + page) || workspace.contains("grid_rows_" + page)) {
+                if (workspace.contains("grid_columns_" + page) || workspace.contains("grid_rows_" + page)
+                        || workspace.contains("grid_spacing_" + page)) {
                     pageGrids.put(String.valueOf(page), new JSONObject()
-                        .put("columns", workspaceGridColumns(page)).put("rows", workspaceGridRows(page)));
+                        .put("columns", workspaceGridColumns(page)).put("rows", workspaceGridRows(page))
+                        .put("spacing", workspaceGridSpacing(page)));
                 }
             }
             homepack.put("pageGrids", pageGrids);
@@ -9218,7 +9221,8 @@ public class MainActivity extends Activity {
         for (String key : workspace.getAll().keySet()) {
             if ("home_apps".equals(key) || "home_app_order".equals(key) || key.startsWith("home_page_")
                     || key.startsWith("home_slot_") || key.startsWith("grid_columns_")
-                    || key.startsWith("grid_rows_") || key.startsWith("wallpaper_page_")) workspaceEdit.remove(key);
+                    || key.startsWith("grid_rows_") || key.startsWith("grid_spacing_")
+                    || key.startsWith("wallpaper_page_")) workspaceEdit.remove(key);
         }
         java.util.Set<String> homeApps = new java.util.HashSet<>();
         java.util.List<String> homeOrder = new java.util.ArrayList<>();
@@ -9239,6 +9243,7 @@ public class MainActivity extends Activity {
         workspaceEdit.putStringSet("home_apps", homeApps)
             .putString("home_app_order", android.text.TextUtils.join("\n", homeOrder))
             .putInt("grid_columns", columns).putInt("grid_rows", rows)
+            .putInt("grid_spacing", Math.max(0, Math.min(16, homepack.optInt("gridSpacing", 3))))
             .putInt("home_page_count", pages)
             .putInt("home_current_page", Math.max(0, Math.min(pages - 1, homepack.optInt("currentPage", 0))))
             .putInt("home_default_page", Math.max(0, Math.min(pages - 1, homepack.optInt("defaultPage", 0))));
@@ -9276,7 +9281,9 @@ public class MainActivity extends Activity {
                         workspaceEdit.putInt("grid_columns_" + page,
                             Math.max(2, Math.min(8, grid.optInt("columns", columns))));
                         workspaceEdit.putInt("grid_rows_" + page,
-                            Math.max(2, Math.min(10, grid.optInt("rows", rows))));
+                            Math.max(2, Math.min(10, grid.optInt("rows", rows))))
+                            .putInt("grid_spacing_" + page,
+                                Math.max(0, Math.min(16, grid.optInt("spacing", homepack.optInt("gridSpacing", 3))));
                     }
                 } catch (NumberFormatException ignored) { }
             }
