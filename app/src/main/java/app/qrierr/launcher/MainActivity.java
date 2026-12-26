@@ -10835,7 +10835,7 @@ public class MainActivity extends Activity {
                 surface, ink, muted, () -> {
                     android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
                     store.edit().putBoolean("show_page_indicator", !store.getBoolean("show_page_indicator", true)).commit();
-                    render();
+                    showSettings();
                 });
             addSettingsRow(content, "🔒", isIndonesian() ? "Kunci Home Screen" : "Lock Home Screen",
                 isWorkspaceLocked() ? (isIndonesian() ? "Terkunci" : "Locked")
