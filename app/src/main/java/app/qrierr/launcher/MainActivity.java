@@ -8548,6 +8548,32 @@ public class MainActivity extends Activity {
             12, false, muted);
         hint.setPadding(dp(3), 0, dp(3), dp(10));
         root.addView(hint);
+        String pendingWidgetJson = getSharedPreferences("qrierr_widgets", MODE_PRIVATE)
+            .getString("homepack_pending_restore", "");
+        if (!pendingWidgetJson.isEmpty()) {
+            try {
+                int pendingCount = new JSONArray(pendingWidgetJson).length();
+                if (pendingCount > 0) {
+                    LinearLayout pendingRow = new LinearLayout(this);
+                    pendingRow.setGravity(Gravity.CENTER_VERTICAL);
+                    pendingRow.setPadding(dp(10), dp(8), dp(10), dp(8));
+                    pendingRow.setBackground(round(prefs.isDark() ? Color.rgb(44, 39, 34) : Color.rgb(241, 235, 228), 12));
+                    TextView pendingLabel = label((isIndonesian()
+                        ? pendingCount + " konfigurasi widget menunggu dipulihkan"
+                        : pendingCount + " widget layouts pending restoration"), 11, true, ink);
+                    pendingRow.addView(pendingLabel, new LinearLayout.LayoutParams(0, -2, 1f));
+                    TextView retryWidgets = label(isIndonesian() ? "Pulihkan" : "Restore", 11, true, Color.WHITE);
+                    retryWidgets.setGravity(Gravity.CENTER);
+                    retryWidgets.setPadding(dp(12), dp(8), dp(12), dp(8));
+                    retryWidgets.setBackground(round(ACCENT, 9));
+                    pendingRow.addView(retryWidgets);
+                    retryWidgets.setOnClickListener(v -> promptRestoreHomepackWidgets());
+                    LinearLayout.LayoutParams pendingParams = new LinearLayout.LayoutParams(-1, -2);
+                    pendingParams.bottomMargin = dp(10);
+                    root.addView(pendingRow, pendingParams);
+                }
+            } catch (Exception ignored) { }
+        }
 
         ScrollView scroll = new ScrollView(this);
         android.widget.GridLayout grid = new android.widget.GridLayout(this);
