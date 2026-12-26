@@ -8673,7 +8673,7 @@ public class MainActivity extends Activity {
                     try (android.database.Cursor cursor = getContentResolver().query(collection,
                             new String[]{android.provider.MediaStore.MediaColumns._ID,
                                 android.provider.MediaStore.MediaColumns.DISPLAY_NAME},
-                            selection, new String[]{"QRierr Documents/QRierrM/Themes/", "%.qrierrm.themes or .qrierrm.themecs", "%.qrierrm.themec"},
+                            selection, new String[]{"QRierr Documents/QRierrM/Themes/", "%.qrierrm.themes", "%.qrierrm.themec"},
                             android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " COLLATE NOCASE ASC")) {
                         if (cursor != null) while (cursor.moveToNext()) {
                             long id = cursor.getLong(0);
@@ -11135,7 +11135,7 @@ public class MainActivity extends Activity {
                 "Pilih gambar, geser gambar di dalam bingkai ukuran layar, lalu Confirm. Atur Dim untuk menggelapkan wallpaper Home. Solid Color menerapkan warna ke wallpaper sistem Home dan Lock Screen. Wallpaper lanskap mengisi area dua halaman Home, ikut bergeser saat layar digeser ke kanan, dan juga diterapkan sebagai wallpaper sistem Home.",
                 "Icon Shape mengubah bentuk ikon. Icon Border mengaktifkan border ikon. Tepat di bawahnya, UI Outline Thickness mengatur ketebalan seluruh outline UI (1–8 dp). UI Corner Shape di atas UI Color mengubah sudut seluruh panel antara Rounded dan Square. UI Color mengatur warna teks dan outline; UI Background Color mengatur latar komponen UI; Popup Animation mengatur animasi dialog. Custom Border menerima PNG.",
                 "Buka Custom Icon untuk melihat daftar aplikasi. Gunakan Change untuk memilih gambar ikon sendiri dan Clear untuk mengembalikan ikon asli. Berlaku di Simple dan Complete Mode.",
-                "Theme Manager menyimpan tema bawaan dan tema buatan sendiri. Pilih kartu untuk menerapkan tema. Save menyimpan tema otomatis ke QRierr Documents/QRierrM/Themes; Import memasukkan berkas .qrierrm.theme.",
+                "Theme Manager menyimpan tema bawaan dan tema buatan sendiri. Pilih kartu untuk menerapkan tema. Save menyimpan tema otomatis ke QRierr Documents/QRierrM/Themes; Import memasukkan .qrierrm.themes atau .qrierrm.themec.",
                 "App Lock mengunci aplikasi ketika dibuka melalui QRierrM. Penguncian ini adalah proteksi launcher, bukan pemblokiran sistem untuk semua launcher.",
                 "Freeze mendukung Shizuku/Sui (instal dan jalankan terpisah, lalu berikan izin QRierrM) atau Device Owner/Profile Owner. Android 11+: gunakan Wireless debugging. Android 10 ke bawah: jalankan di ADB komputer: adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh. Lalu pilih Hubungkan Shizuku di Freezer.",
                 "Pilih Internal Storage atau SD Card melalui Storage Location. Backup otomatis tersimpan di QRierr Documents/QRierrM/Backup Settings; tema tersimpan di QRierr Documents/QRierrM/Themes. Save dan Export tidak meminta lokasi folder lagi.",
@@ -11155,7 +11155,7 @@ public class MainActivity extends Activity {
                 "Choose an image, drag it inside the screen-sized frame, then Confirm. Dim darkens the Home wallpaper. Solid Color applies to both Android system Home and Lock Screen wallpapers. Landscape wallpaper fills the two-page Home area, pans as you swipe right, and is also applied as the Android system Home wallpaper.",
                 "Icon Shape changes app icon geometry. Icon Border enables icon borders. The UI Outline Thickness control directly below it adjusts all UI outlines (1–8 dp). UI Corner Shape above UI Color switches panels between Rounded and Square. UI Color controls text and outlines; UI Background Color controls UI surfaces; Popup Animation controls dialog motion. Custom Border accepts a PNG image.",
                 "Open Custom Icon to view installed apps. Use Change to choose a replacement image and Clear to restore the original icon. Works in Simple and Complete Mode.",
-                "Theme Manager lists the built-in theme and user themes. Select a card to apply it. Save automatically stores themes in QRierr Documents/QRierrM/Themes; Import loads .qrierrm.theme files.",
+                "Theme Manager lists the built-in theme and user themes. Select a card to apply it. Save automatically stores themes in QRierr Documents/QRierrM/Themes; Import loads .qrierrm.themes or .qrierrm.themec files.",
                 "App Lock protects apps when launched through QRierrM. It is launcher-level protection, not system-wide blocking across every launcher.",
                 "Freeze supports Shizuku/Sui (install and start it separately, then grant QRierrM permission) or Device Owner/Profile Owner. Android 11+: use Wireless debugging. Android 10 and below: run in a computer ADB terminal: adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh. Then choose Connect Shizuku in Freezer.",
                 "Export settings automatically to QRierr Documents/QRierrM/Backup Settings. Themes are saved automatically to QRierr Documents/QRierrM/Themes. Choose Internal Storage or SD Card once in Storage Location; saving does not ask for a destination folder.",
