@@ -2128,10 +2128,24 @@ public class MainActivity extends Activity {
     }
 
     private int workspaceGridCapacity() { return workspaceGridColumns() * workspaceGridRows(); }
+    private int workspaceGridColumns(int page) {
+        return Math.max(2, Math.min(8, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            .getInt("grid_columns_" + Math.max(0, page), workspaceGridColumns())));
+    }
+
+    private int workspaceGridRows(int page) {
+        return Math.max(2, Math.min(10, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            .getInt("grid_rows_" + Math.max(0, page), workspaceGridRows())));
+    }
+
+    private int workspaceGridCapacity(int page) {
+        return workspaceGridColumns(page) * workspaceGridRows(page);
+    }
+
 
     private boolean hasWorkspaceCapacity(java.util.Collection<String> packages, String excluded, int page) {
         return WorkspaceLayout.countOnPage(packages, excluded, page, this::homePageFor)
-            < workspaceGridCapacity();
+            < workspaceGridCapacity(page);
     }
 
     private int findAvailableWorkspacePage(java.util.Set<String> packages, String excluded, int requestedPage) {
@@ -2262,7 +2276,7 @@ public class MainActivity extends Activity {
     private void moveHomePackageToSlot(String packageName, int page, int slot) {
         if (findApp(packageName) == null) return;
         int safePage = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, page));
-        int safeSlot = Math.max(0, Math.min(workspaceGridCapacity() - 1, slot));
+        int safeSlot = Math.max(0, Math.min(workspaceGridCapacity(safePage) - 1, slot));
         android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
         java.util.Set<String> pinned = homePackages();
         java.util.List<String> order = orderedHomePackages();
@@ -2333,10 +2347,10 @@ public class MainActivity extends Activity {
             page.setOrientation(LinearLayout.VERTICAL);
             // The page is already measured to the remaining width beside a side Dock.
             page.setPadding(dp(4), dp(8), dp(4), dp(64));
-            int gridColumns = workspaceGridColumns();
-            int gridRows = workspaceGridRows();
+            int gridColumns = workspaceGridColumns(pageIndex);
+            int gridRows = workspaceGridRows(pageIndex);
             int slotCount = gridColumns * gridRows;
-            int cellHeightDp = workspaceCellHeightDp();
+            int cellHeightDp = workspaceCellHeightDp(gridRows);
             ResolveInfo[] slotApps = new ResolveInfo[slotCount];
             java.util.List<ResolveInfo> pageApps = new java.util.ArrayList<>();
             for (ResolveInfo candidate : pinned)
@@ -2434,8 +2448,8 @@ public class MainActivity extends Activity {
                         && event.getClipData().getItemCount() > 0) {
                     CharSequence value = event.getClipData().getItemAt(0).getText();
                     if (value != null) {
-                        int columns = workspaceGridColumns();
-                        int rows = workspaceGridRows();
+                        int columns = workspaceGridColumns(targetPage);
+                        int rows = workspaceGridRows(targetPage);
                         int cellWidth = Math.max(1, pageWidth / columns);
                         int dropCellHeightDp = Math.max(52, Math.min(116,
                             ((int)(getResources().getDisplayMetrics().heightPixels
@@ -2961,7 +2975,10 @@ public class MainActivity extends Activity {
     }
 
     private int workspaceCellHeightDp() {
-        int rows = workspaceGridRows();
+        return workspaceCellHeightDp(workspaceGridRows());
+    }
+
+    private int workspaceCellHeightDp(int rows) {
         int screenHeightDp = (int)(getResources().getDisplayMetrics().heightPixels
             / getResources().getDisplayMetrics().density);
         int available = Math.max(52, Math.min(116, (screenHeightDp - 320) / Math.max(1, rows)));
