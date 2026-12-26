@@ -1,0 +1,49 @@
+# QRierrM Homepack format
+
+Homepacks use the same ZIP container and filename extension as Theme Manager:
+
+- File extension: `.qrierrm.theme`
+- Archive manifest: `theme.qrrier`
+- Container format: `qrierrm-theme`, version 1
+- Homepack payload: `settings.homepack`, format `qrierrm-homepack`, version 1
+
+This keeps Theme and Homepack files compatible with the same archive library, import picker, storage locations, and Theme Manager library. A normal theme has no `settings.homepack` object and changes appearance only. A Homepack also restores the Complete Mode workspace.
+
+## Archive layout
+
+```
+theme.qrrier
+media/
+  wallpaper.jpg
+  landscape-wallpaper.jpg
+  custom-border.png
+  icons/
+    <icon-assets>
+```
+
+The manifest is UTF-8 JSON, written with indentation for inspection and troubleshooting. Assets are referenced by safe relative paths below `media/`. The archive reader rejects path traversal, duplicate entries, undeclared assets, missing references, unsupported media extensions, excessive entry counts, and oversized content.
+
+## Homepack payload
+
+`settings.homepack` stores:
+
+- `format`, `version`: payload identifier and schema version.
+- `mode`: the intended launcher mode (`complete`).
+- `gridColumns`, `gridRows`: Complete Mode workspace grid.
+- `pageCount`, `currentPage`: workspace page count and active page.
+- `shortcuts[]`: package name, page, slot, folder, and relative order.
+- `folders{}`: folder names mapped to member package names.
+- `dock`: dock app packages, dock folders, and dock position.
+- `widgets[]`: provider component, label, page, grid coordinates, normalized position, and size percentages.
+
+Theme appearance settings and supported image assets remain in the outer `settings` object and `media/` entries, so a Homepack can reuse the existing theme appearance importer.
+
+## Widget restoration
+
+Android AppWidget IDs are local to an installation and are never copied between devices. Homepacks store the provider component and layout only. During restore, QRierrM finds the matching installed provider, allocates a fresh widget ID, and asks Android for binding/configuration approval. If the provider app is missing or the user declines, the descriptor remains queued so it can be retried later.
+
+## Compatibility and limits
+
+Version 1 currently supports up to 25 workspace pages, an 8×10 grid, 500 app shortcuts, 100 widget descriptors, 128 archive entries, a 20 MiB total archive, and 5 MiB per asset. Unknown or malformed Homepack versions are rejected before application. App package names and widget provider components are identifiers, not APKs; QRierrM does not bundle or install third-party apps.
+
+Homepacks are offline files. They do not depend on Buzz Launcher servers, cloud accounts, or community services.
