@@ -9021,6 +9021,7 @@ public class MainActivity extends Activity {
             gestures.put("doubleTap", workspaceGestureAction("gesture_double_tap", "none"));
             gestures.put("longPress", workspaceGestureAction("gesture_long_press", "options"));
             homepack.put("gestures", gestures);
+            homepack.put("pageTransition", workspaceGestureAction("page_transition", "none"));
 
             JSONArray widgets = new JSONArray();
             android.content.SharedPreferences widgetStore = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
@@ -9332,6 +9333,10 @@ public class MainActivity extends Activity {
                 workspaceEdit.putString(preferenceKey, action);
             }
         }
+        String pageTransition = homepack.optString("pageTransition", "none");
+        if (!("none".equals(pageTransition) || "fade".equals(pageTransition) || "zoom".equals(pageTransition)))
+            pageTransition = "none";
+        workspaceEdit.putString("page_transition", pageTransition);
         if (!workspaceEdit.commit()) {
             restorePreferenceSnapshot(workspace, workspaceSnapshot);
             throw new java.io.IOException("Could not restore Homepack workspace shortcuts and gestures.");
