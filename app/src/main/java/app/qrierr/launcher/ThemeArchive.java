@@ -47,6 +47,13 @@ final class ThemeArchive {
 
     private ThemeArchive() {}
 
+    static boolean isSupportedArchiveName(String name) {
+        if (name == null) return false;
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        return lower.endsWith(SIMPLE_EXTENSION) || lower.endsWith(COMPLETE_EXTENSION)
+            || lower.endsWith(LEGACY_EXTENSION);
+    }
+
     static void exportTheme(File output, String themeName, JSONObject settings,
                             JSONObject iconMappings, Map<String, File> media) throws IOException {
         if (output == null || themeName == null || themeName.trim().isEmpty()) {
