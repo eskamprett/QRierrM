@@ -2759,19 +2759,6 @@ public class MainActivity extends Activity {
         int count = workspacePageCountIncludingWidgets();
         if (from < 0 || to < 0 || from >= count || to >= count || from == to) return;
         android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
-        java.util.Map<String, ?> widgetSnapshot = new java.util.HashMap<>(widgetStore.getAll());
-        android.content.SharedPreferences.Editor widgetEdit = widgetStore.edit();
-        if (ids != null) for (String value : ids) {
-            try {
-                int id = Integer.parseInt(value);
-                int oldPage = widgetStore.getInt("page_" + id, 0);
-                if (oldPage > page) widgetEdit.putInt("page_" + id, oldPage - 1);
-            } catch (Exception ignored) { }
-        }
-        if (!widgetEdit.commit()) {
-            showMessage(isIndonesian() ? "Posisi widget gagal diperbarui." : "Could not update widget pages.");
-            return;
-        }
         android.content.SharedPreferences.Editor edit = workspace.edit();
         for (String packageName : allWorkspacePackages()) {
             int page = homePageFor(packageName);
@@ -2896,10 +2883,7 @@ public class MainActivity extends Activity {
         edit.putInt("home_page_count", count - 1).putInt("home_current_page", current)
             .putInt("home_default_page", defaultPage);
         if (edit.commit()) render();
-        else {
-            restorePreferenceSnapshot(widgetStore, widgetSnapshot);
-            showMessage(isIndonesian() ? "Halaman gagal dihapus." : "Could not delete page.");
-        }
+        else showMessage(isIndonesian() ? "Halaman gagal dihapus." : "Could not delete page.");
     }
 
     private void showWorkspaceGridSettings(int page) {
