@@ -405,8 +405,13 @@ public class MainActivity extends Activity {
 
     private int pendingModeSelection = -1;
 
+    private boolean hasStorageIntegrationReady() {
+        if (Build.VERSION.SDK_INT == 29) return getDocumentsTreeUriForSelectedStorage() != null;
+        return hasSharedStorageAccess();
+    }
+
     private void showFirstRunPermissionSetup() {
-        boolean storageReady = hasSharedStorageAccess();
+        boolean storageReady = hasStorageIntegrationReady();
         boolean usageReady = hasUsageStatsAccess();
         boolean shizukuReady = false;
         try { shizukuReady = isShizukuReady(); } catch (Exception ignored) { }
@@ -432,8 +437,9 @@ public class MainActivity extends Activity {
                 : "Choose which access to enable. Android still requires direct user approval for each special access."))
             .setItems(actions, (dialog, which) -> {
                 if (which == 0) {
-                    if (!hasSharedStorageAccess()) requestSharedStorageAccess();
-                    else showMessage(isIndonesian() ? "Akses penyimpanan sudah aktif." : "Storage access is already enabled.");
+                    if (Build.VERSION.SDK_INT == 29 && !hasStorageIntegrationReady()) requestDocumentsRoot();
+                    else if (!hasStorageIntegrationReady()) requestSharedStorageAccess();
+                    else showMessage(isIndonesian() ? "Integrasi penyimpanan sudah aktif." : "Storage integration is already enabled.");
                 } else if (which == 1) {
                     if (!hasUsageStatsAccess()) requestUsageStatsAccess();
                     else showMessage(isIndonesian() ? "Usage Access sudah aktif." : "Usage Access is already enabled.");
