@@ -11539,6 +11539,12 @@ public class MainActivity extends Activity {
 
     private void appOptions(ResolveInfo app, View anchor) {
         String packageName = app.activityInfo.packageName;
+        if (LauncherPrefs.COMPLETE.equals(prefs.mode()) && isWorkspaceLocked()
+                && homePackages().contains(packageName)) {
+            showMessage(isIndonesian() ? "Home Screen terkunci. Buka kunci melalui Pengaturan." :
+                "Home Screen is locked. Unlock it from Settings.");
+            return;
+        }
         boolean fullMode = !LauncherPrefs.SIMPLE.equals(prefs.mode());
         java.util.List<String> actions = new ArrayList<>();
         java.util.List<Runnable> handlers = new ArrayList<>();
