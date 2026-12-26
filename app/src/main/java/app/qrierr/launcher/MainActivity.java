@@ -2490,9 +2490,7 @@ public class MainActivity extends Activity {
                         int columns = workspaceGridColumns(targetPage);
                         int rows = workspaceGridRows(targetPage);
                         int cellWidth = Math.max(1, pageWidth / columns);
-                        int dropCellHeightDp = Math.max(52, Math.min(116,
-                            ((int)(getResources().getDisplayMetrics().heightPixels
-                                / getResources().getDisplayMetrics().density) - 320) / rows));
+                        int dropCellHeightDp = workspaceCellHeightDp(rows);
                         int column = Math.max(0, Math.min(columns - 1, (int)(event.getX() / cellWidth)));
                         int row = Math.max(0, Math.min(rows - 1, (int)(event.getY() / dp(dropCellHeightDp))));
                         moveHomePackageToSlot(value.toString(), targetPage, row * columns + column);
