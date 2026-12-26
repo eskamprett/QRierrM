@@ -34,6 +34,7 @@ The manifest is UTF-8 JSON, written with indentation for inspection and troubles
 - `pageGrids{}`: optional per-page column, row, and icon-spacing overrides.
 - `pageWallpaperAssets{}`: optional page-index-to-image asset mapping.
 - `pageTransition`: Complete Mode page transition (`none`, `fade`, or `zoom`).
+- `infiniteScroll`, `showPageIndicator`: whether horizontal page navigation wraps at the ends and whether page dots are shown.
 - `workspaceLocked`: whether Home Screen editing was locked when the Homepack was saved.
 - `shortcuts[]`: package name, page, slot, folder, relative order, and per-shortcut hidden state.
 - `hiddenApps[]`: launcher-wide hidden package list, including apps not currently pinned to Home.
