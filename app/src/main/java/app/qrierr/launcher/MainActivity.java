@@ -2386,9 +2386,11 @@ public class MainActivity extends Activity {
             @Override protected void onScrollChanged(int l, int t, int oldl, int oldt) {
                 super.onScrollChanged(l, t, oldl, oldt);
                 updateLandscapeWallpaperPan(l, pageWidth);
-                int activePage = Math.max(0, Math.round(l / (float) Math.max(1, pageWidth)));
                 ViewGroup pageContainer = getChildCount() > 0 && getChildAt(0) instanceof ViewGroup
                     ? (ViewGroup) getChildAt(0) : null;
+                int totalPages = pageContainer == null ? 1 : Math.max(1, pageContainer.getChildCount());
+                int activePage = Math.max(0, Math.min(totalPages - 1,
+                    Math.round(l / (float) Math.max(1, pageWidth))));
                 String transition = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
                     .getString("page_transition", "none");
                 if (pageContainer != null) for (int i = 0; i < pageContainer.getChildCount(); i++) {
@@ -2591,8 +2593,13 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 @Override public void onLongPress(android.view.MotionEvent event) {
-                    if (!drawerOpened[0] && widgetResizeOverlay == null)
-                        runWorkspaceGestureAction(workspaceGestureAction("gesture_long_press", "options"), textColor);
+                    if (!drawerOpened[0] && widgetResizeOverlay == null) {
+                        String action = workspaceGestureAction("gesture_long_press", "options");
+                        if (!"none".equals(action)) {
+                            drawerOpened[0] = true;
+                            runWorkspaceGestureAction(action, textColor);
+                        }
+                    }
                 }
             });
         pager.setOnTouchListener((view, event) -> {
@@ -2613,6 +2620,7 @@ public class MainActivity extends Activity {
                     if (!"none".equals(action)) {
                         drawerOpened[0] = true;
                         runWorkspaceGestureAction(action, textColor);
+                        return true;
                     }
                 }
             } else if (event.getAction() == android.view.MotionEvent.ACTION_UP && !drawerOpened[0]) {
