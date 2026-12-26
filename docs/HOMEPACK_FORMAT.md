@@ -1,56 +1,45 @@
-# QRierrM Homepack format
+# QRierrM Theme and Homepack archive formats
 
-Homepacks use the same ZIP container and filename extension as Theme Manager:
+QRierrM uses one compact, readable ZIP container implementation with **two distinct file extensions and manifest formats**:
 
-- File extension: `.qrierrm.theme`
-- Archive manifest: `theme.qrrier`
-- Container format: `qrierrm-theme`, version 1
-- Homepack payload: `settings.homepack`, format `qrierrm-homepack`, version 1
+| Launcher mode | File extension | Manifest format | Payload |
+|---|---|---|---|
+| Simple Mode | `.qrierrm.themes` | `qrierrm-theme`, version 1 | Appearance, wallpaper, icon mappings and theme assets |
+| Complete Mode | `.qrierrm.themec` | `qrierrm-themec`, version 1 | Complete Mode appearance plus an offline Buzz-style Homepack |
 
-This keeps Theme and Homepack files compatible with the same archive library, import picker, storage locations, and Theme Manager library. A normal theme has no `settings.homepack` object and changes appearance only. A Homepack also restores the Complete Mode workspace.
+Both archives use the UTF-8, indented JSON manifest `theme.qrrier`, with media stored under safe relative `media/` paths. This keeps the format human-readable and avoids duplicating archive code. New exports must use the extension matching their manifest and payload. The former `.qrierrm.theme` extension remains import-only for compatibility with older QRierrM archives.
 
-## Archive layout
+## Simple Mode theme payload
 
-```
-theme.qrrier
-media/
-  wallpaper.jpg
-  landscape-wallpaper.jpg
-  custom-border.png
-  icons/
-    <icon-assets>
-```
+A Simple Mode theme has no `settings.homepack` object. Its outer `settings` object stores supported appearance settings; `iconMappings` maps installed package names to bundled icon assets. Wallpaper and custom icon-border images are copied into the archive when available.
 
-The manifest is UTF-8 JSON, written with indentation for inspection and troubleshooting. Assets are referenced by safe relative paths below `media/`. The archive reader rejects path traversal, duplicate entries, undeclared assets, missing references, unsupported media extensions; supported image assets are PNG, JPEG, GIF, SVG, and WebP, excessive entry counts, and oversized content.
+## Complete Mode Homepack payload
 
-## Homepack payload
+A Complete Mode archive includes `settings.homepack`, format `qrierrm-homepack`, version 1. It stores:
 
-`settings.homepack` stores:
-
-- `format`, `version`: payload identifier and schema version.
-- `mode`: the intended launcher mode (`complete`).
-- `gridColumns`, `gridRows`, `gridSpacing`: Complete Mode default workspace grid and icon gap.
-- `pageCount`, `currentPage`, `defaultPage`: workspace page count, active page, and preferred start page.
-- `pageGrids{}`: optional per-page column, row, and icon-spacing overrides.
-- `pageWallpaperAssets{}`: optional page-index-to-image asset mapping.
-- `pageTransition`: Complete Mode page transition (`none`, `fade`, or `zoom`).
-- `infiniteScroll`, `showPageIndicator`: whether horizontal page navigation wraps at the ends and whether page dots are shown.
-- `workspaceLocked`: whether Home Screen editing was locked when the Homepack was saved.
-- `shortcuts[]`: package name, page, slot, folder, relative order, and per-shortcut hidden state.
-- `hiddenApps[]`: launcher-wide hidden package list, including apps not currently pinned to Home.
+- `mode`: intended launcher mode (`complete`).
+- `gridColumns`, `gridRows`, `gridSpacing`: default workspace grid and icon gap.
+- `pageCount`, `currentPage`, `defaultPage`: workspace pages and initial page.
+- `pageGrids{}`: optional per-page column, row, and spacing overrides.
+- `pageWallpaperAssets{}`: optional page-index-to-wallpaper asset mapping.
+- `pageTransition`: page transition (`none`, `fade`, or `zoom`).
+- `infiniteScroll`, `showPageIndicator`: wraparound paging and page-dot visibility.
+- `workspaceLocked`: whether Home Screen editing was locked.
+- `shortcuts[]`: app package, page, slot, folder, order, and visibility.
+- `hiddenApps[]`: hidden package names, including apps not pinned to Home.
 - `folders{}`: folder names mapped to member package names.
-- `dock`: dock app packages, dock folders, and dock position.
-- `gestures`: offline workspace actions (`none`, `drawer`, `settings`, or `options`) for supported gestures.
-- `widgets[]`: provider component, label, page, grid coordinates, normalized position, and size percentages.
+- `dock`: dock apps, folders, and position.
+- `gestures`: offline actions (`none`, `drawer`, `settings`, or `options`).
+- `widgets[]`: provider component, label, page, grid coordinates, normalized position, and size.
 
-Theme appearance settings and supported image assets remain in the outer `settings` object and `media/` entries. Page-specific wallpaper images are listed in `pageWallpaperAssets` and use the same safe media asset mechanism.
+The outer `settings` object also stores the supported theme appearance and the archive's referenced image assets. The reader rejects path traversal, duplicate entries, undeclared or missing assets, unsupported media extensions, excessive entry counts, and oversized content.
 
 ## Widget restoration
 
-Android AppWidget IDs are local to an installation and are never copied between devices. Homepacks store the provider component and layout only. During restore, QRierrM finds the matching installed provider, allocates a fresh widget ID, and asks Android for binding/configuration approval. If the provider app is missing or the user declines, the descriptor remains queued so it can be retried later.
+Android AppWidget IDs belong to a particular installation and are never copied between devices. Homepacks store the provider component and layout only. During restore, QRierrM finds the matching installed provider, allocates a fresh widget ID, and asks Android for binding/configuration approval. If the provider app is missing or the user declines, the descriptor remains queued so it can be retried later.
 
 ## Compatibility and limits
 
-Version 1 currently supports up to 25 workspace pages, a 12×12 grid, 500 app shortcuts, 100 widget descriptors, 128 archive entries, a 20 MiB total archive, and 5 MiB per asset. Unknown or malformed Homepack versions are rejected before application. App package names and widget provider components are identifiers, not APKs; QRierrM does not bundle or install third-party apps.
+Version 1 supports up to 25 workspace pages, a 12×12 grid, 500 app shortcuts, 100 widget descriptors, 128 archive entries, a 20 MiB total archive, and 5 MiB per asset. Unknown or malformed versions are rejected before application. Package names and widget provider components are identifiers, not APKs; QRierrM does not bundle or install third-party apps.
 
-Homepacks are offline files. They do not depend on Buzz Launcher servers, cloud accounts, or community services.
+Complete Mode Homepacks are offline files. They do not depend on Buzz Launcher servers, cloud accounts, network synchronization, or community services.
