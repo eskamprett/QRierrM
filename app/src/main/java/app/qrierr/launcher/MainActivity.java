@@ -3684,6 +3684,37 @@ public class MainActivity extends Activity {
         }
     }
 
+    private int workspaceSlotForPackage(String packageName, int page) {
+        int columns = workspaceGridColumns();
+        int capacity = columns * workspaceGridRows();
+        android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        java.util.List<String> pagePackages = new java.util.ArrayList<>();
+        for (String candidate : homePackages())
+            if (homePageFor(candidate) == page) pagePackages.add(candidate);
+        java.util.List<String> order = orderedHomePackages();
+        java.util.Collections.sort(pagePackages, (left, right) -> {
+            int leftSlot = store.getInt("home_slot_" + left, -1);
+            int rightSlot = store.getInt("home_slot_" + right, -1);
+            if (leftSlot >= 0 && rightSlot >= 0 && leftSlot != rightSlot)
+                return Integer.compare(leftSlot, rightSlot);
+            if (leftSlot >= 0) return -1;
+            if (rightSlot >= 0) return 1;
+            return Integer.compare(order.indexOf(left), order.indexOf(right));
+        });
+        String[] slots = new String[capacity];
+        for (int index = 0; index < pagePackages.size(); index++) {
+            String candidate = pagePackages.get(index);
+            int requested = store.getInt("home_slot_" + candidate, -1);
+            int slot = requested >= 0 && requested < capacity && slots[requested] == null
+                ? requested : index;
+            while (slot < capacity && slots[slot] != null) slot++;
+            if (slot < capacity) slots[slot] = candidate;
+        }
+        for (int slot = 0; slot < slots.length; slot++)
+            if (packageName.equals(slots[slot])) return slot;
+        return -1;
+    }
+
     private boolean isWidgetPlacementFree(int left, int top, int width, int height, int excludedWidgetId) {
         if (widgetContainer == null || width <= 0 || height <= 0) return false;
         int pageWidth = launcherPageWidthPx();
@@ -3698,18 +3729,19 @@ public class MainActivity extends Activity {
             ViewGroup.LayoutParams raw = child.getLayoutParams();
             if (!(raw instanceof FrameLayout.LayoutParams)) continue;
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) raw;
+            int occupiedWidth = child.getWidth() > 0 ? child.getWidth() : lp.width;
+            int occupiedHeight = child.getHeight() > 0 ? child.getHeight() : lp.height;
             android.graphics.Rect occupied = new android.graphics.Rect(lp.leftMargin, lp.topMargin,
-                lp.leftMargin + child.getWidth(), lp.topMargin + child.getHeight());
+                lp.leftMargin + occupiedWidth, lp.topMargin + occupiedHeight);
             if (android.graphics.Rect.intersects(candidate, occupied)) return false;
         }
         int columns = workspaceGridColumns();
         int rows = workspaceGridRows();
         int cellWidth = Math.max(1, pageWidth / columns);
         int cellHeight = dp(workspaceCellHeightDp());
-        android.content.SharedPreferences home = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
         for (String packageName : homePackages()) {
-            int appPage = home.getInt("home_page_" + packageName, homePageFor(packageName));
-            int slot = home.getInt("home_slot_" + packageName, -1);
+            int appPage = homePageFor(packageName);
+            int slot = workspaceSlotForPackage(packageName, appPage);
             if (slot < 0) continue;
             int appColumn = slot % columns;
             int appRow = slot / columns;
