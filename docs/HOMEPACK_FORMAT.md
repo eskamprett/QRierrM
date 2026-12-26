@@ -21,7 +21,7 @@ media/
     <icon-assets>
 ```
 
-The manifest is UTF-8 JSON, written with indentation for inspection and troubleshooting. Assets are referenced by safe relative paths below `media/`. The archive reader rejects path traversal, duplicate entries, undeclared assets, missing references, unsupported media extensions (except supported WebP), excessive entry counts, and oversized content.
+The manifest is UTF-8 JSON, written with indentation for inspection and troubleshooting. Assets are referenced by safe relative paths below `media/`. The archive reader rejects path traversal, duplicate entries, undeclared assets, missing references, unsupported media extensions; supported image assets are PNG, JPEG, GIF, SVG, and WebP, excessive entry counts, and oversized content.
 
 ## Homepack payload
 
