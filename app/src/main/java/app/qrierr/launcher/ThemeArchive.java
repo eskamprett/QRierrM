@@ -376,6 +376,9 @@ final class ThemeArchive {
                 throw new IOException("Homepack widget geometry is out of range.");
             }
         }
+        String pageTransition = homepack.optString("pageTransition", "none");
+        if (!("none".equals(pageTransition) || "fade".equals(pageTransition) || "zoom".equals(pageTransition)))
+            throw new IOException("Homepack contains an unsupported page transition.");
         JSONObject gestures = homepack.optJSONObject("gestures");
         if (gestures != null) {
             for (String key : new String[]{"swipeUp", "swipeDown", "doubleTap", "longPress"}) {
