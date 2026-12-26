@@ -2769,13 +2769,19 @@ public class MainActivity extends Activity {
         pickers.addView(label("×", 22, true, ACCENT), new LinearLayout.LayoutParams(dp(34), dp(132)));
         pickers.addView(rows, new LinearLayout.LayoutParams(dp(92), dp(132)));
         panel.addView(pickers);
+        TextView spacingLabel = label(isIndonesian() ? "Jarak ikon" : "Icon spacing", 12, true,
+            prefs.isDark() ? Color.WHITE : Color.DKGRAY);
+        panel.addView(spacingLabel);
+        NumberPicker spacing = new NumberPicker(this);
+        spacing.setMinValue(0); spacing.setMaxValue(16); spacing.setValue(workspaceGridSpacing(page));
+        panel.addView(spacing, new LinearLayout.LayoutParams(dp(92), dp(112)));
         new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Ukuran Grid" : "Grid Size")
             .setView(panel)
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
             .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", (dialog, which) -> {
                 int cols = columns.getValue();
                 int rowCount = rows.getValue();
-                int countOnPage = WorkspaceLayout.countOnPage(homePackages(), null, page, this::homePageFor);
+                int countOnPage = WorkspaceLayout.countOnPage(orderedHomePackages(), null, page, this::homePageFor);
                 if (countOnPage > cols * rowCount) {
                     showMessage(isIndonesian()
                         ? "Jumlah aplikasi melebihi kapasitas grid baru. Pindahkan beberapa aplikasi terlebih dahulu."
@@ -2783,7 +2789,8 @@ public class MainActivity extends Activity {
                     return;
                 }
                 boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
-                    .putInt("grid_columns_" + page, cols).putInt("grid_rows_" + page, rowCount).commit();
+                    .putInt("grid_columns_" + page, cols).putInt("grid_rows_" + page, rowCount)
+                    .putInt("grid_spacing_" + page, spacing.getValue()).commit();
                 if (saved) render();
                 else showMessage(isIndonesian() ? "Grid halaman gagal disimpan." : "Could not save page grid.");
             }).show();
