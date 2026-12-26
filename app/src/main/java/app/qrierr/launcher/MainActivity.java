@@ -3768,6 +3768,7 @@ public class MainActivity extends Activity {
     }
 
     private void pickAndroidWidget() {
+        pendingHomepackWidgetGeometry = null;
         java.util.List<AppWidgetProviderInfo> providers=AppWidgetManager.getInstance(this).getInstalledProviders();
         if(providers==null||providers.isEmpty()){showMessage(isIndonesian()?"Tidak ada widget yang tersedia.":"No widgets are available.");return;}
         int surface=prefs.uiBackgroundColor();
@@ -4029,6 +4030,7 @@ public class MainActivity extends Activity {
                 order.add(desiredOrder, newId);
             }
             if (!saveWidgetIds(ids, order)) {
+                pendingHomepackWidgetGeometry = null;
                 widgetHost.deleteAppWidgetId(id);
                 showMessage("Could not save widget placement. The widget was not added.");
                 return;
@@ -4045,6 +4047,7 @@ public class MainActivity extends Activity {
                 consumePendingHomepackWidget(homepackGeometry);
             }
         } catch (Exception error) {
+            pendingHomepackWidgetGeometry = null;
             try { widgetHost.deleteAppWidgetId(id); } catch (Exception ignored) {}
             android.util.Log.e("QRierrM", "Could not add Android widget " + id, error);
             showMessage("Could not add this Android widget.");
