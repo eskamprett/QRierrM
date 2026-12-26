@@ -9283,7 +9283,7 @@ public class MainActivity extends Activity {
                         workspaceEdit.putInt("grid_rows_" + page,
                             Math.max(2, Math.min(10, grid.optInt("rows", rows))))
                             .putInt("grid_spacing_" + page,
-                                Math.max(0, Math.min(16, grid.optInt("spacing", homepack.optInt("gridSpacing", 3))));
+                                Math.max(0, Math.min(16, grid.optInt("spacing", homepack.optInt("gridSpacing", 3)))));
                     }
                 } catch (NumberFormatException ignored) { }
             }
