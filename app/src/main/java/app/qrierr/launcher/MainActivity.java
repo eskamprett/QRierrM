@@ -2396,8 +2396,8 @@ public class MainActivity extends Activity {
                     Math.round(l / (float) Math.max(1, pageWidth))));
                 String transition = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
                     .getString("page_transition", "none");
-                if (pageContainer != null) for (int i = 0; i < pageContainer.getChildCount(); i++) {
-                    View child = pageContainer.getChildAt(i);
+                if (pageStrip != null) for (int i = 0; i < pageStrip.getChildCount(); i++) {
+                    View child = pageStrip.getChildAt(i);
                     float distance = Math.min(1f, Math.abs(child.getLeft() - l) / (float)Math.max(1, pageWidth));
                     if ("fade".equals(transition)) {
                         child.setAlpha(Math.max(0.25f, 1f - distance * 0.75f));
