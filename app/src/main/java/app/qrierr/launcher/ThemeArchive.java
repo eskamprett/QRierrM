@@ -322,6 +322,7 @@ final class ThemeArchive {
         Set<String> packages = new HashSet<>();
         Set<String> occupiedSlots = new HashSet<>();
         Set<Integer> shortcutOrders = new HashSet<>();
+        Map<Integer, Integer> visibleShortcutCounts = new java.util.HashMap<>();
         Map<String, String> shortcutFolders = new java.util.HashMap<>();
         for (int i = 0; i < shortcuts.length(); i++) {
             JSONObject item = shortcuts.optJSONObject(i);
@@ -347,8 +348,14 @@ final class ThemeArchive {
                     || (!hidden && folder.isEmpty() && !shortcutOrders.add(order))) {
                 throw new IOException("Homepack contains an invalid or duplicate shortcut.");
             }
-            if (!hidden && folder.isEmpty() && slot >= 0 && !occupiedSlots.add(page + ":" + slot))
-                throw new IOException("Homepack contains duplicate shortcut positions.");
+            if (!hidden && folder.isEmpty()) {
+                int countOnPage = visibleShortcutCounts.containsKey(page) ? visibleShortcutCounts.get(page) + 1 : 1;
+                visibleShortcutCounts.put(page, countOnPage);
+                if (countOnPage > pageCapacity)
+                    throw new IOException("Homepack contains more shortcuts than the page grid can display.");
+                if (slot >= 0 && !occupiedSlots.add(page + ":" + slot))
+                    throw new IOException("Homepack contains duplicate shortcut positions.");
+            }
         }
         Set<String> folderMembers = new HashSet<>();
         for (java.util.Iterator<String> keys = folders.keys(); keys.hasNext();) {
