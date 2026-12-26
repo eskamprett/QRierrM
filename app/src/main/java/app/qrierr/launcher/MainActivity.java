@@ -3805,6 +3805,11 @@ public class MainActivity extends Activity {
     }
 
     private void pickAndroidWidget() {
+        if (isWorkspaceLocked()) {
+            showMessage(isIndonesian() ? "Buka kunci Home Screen untuk menambah widget." :
+                "Unlock the Home Screen to add widgets.");
+            return;
+        }
         pendingHomepackWidgetGeometry = null;
         java.util.List<AppWidgetProviderInfo> providers=AppWidgetManager.getInstance(this).getInstalledProviders();
         if(providers==null||providers.isEmpty()){showMessage(isIndonesian()?"Tidak ada widget yang tersedia.":"No widgets are available.");return;}
@@ -4159,6 +4164,7 @@ public class MainActivity extends Activity {
             int startWidth, startHeight, startLeft, startTop;
             public boolean onTouch(View v, android.view.MotionEvent event) {
                 if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    if (isWorkspaceLocked()) return false;
                     startX = event.getRawX(); startY = event.getRawY();
                     startWidth = frame.getWidth(); startHeight = frame.getHeight();
                     ViewGroup.LayoutParams raw = frame.getLayoutParams();
@@ -4199,7 +4205,7 @@ public class MainActivity extends Activity {
     }
 
     private void persistWidgetGeometry(FrameLayout frame, int id) {
-        if (frame == null || !(frame.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
+        if (isWorkspaceLocked() || frame == null || !(frame.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) frame.getLayoutParams();
         int pageWidth = Math.max(dp(160), launcherPageWidthPx());
         int page = Math.max(0, lp.leftMargin / pageWidth);
@@ -4236,6 +4242,7 @@ public class MainActivity extends Activity {
     }
 
     private void removeWidget(int id) {
+        if (isWorkspaceLocked()) return;
         android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
         java.util.Set<String> stored = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
         java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
