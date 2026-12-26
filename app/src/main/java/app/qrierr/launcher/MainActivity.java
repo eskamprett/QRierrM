@@ -254,9 +254,25 @@ public class MainActivity extends Activity {
         else registerReceiver(packageChangeReceiver, packageFilter);
         packageReceiverRegistered = true;
         widgetHost = new AppWidgetHost(this, WIDGET_HOST_ID);
+        boolean restoreWallpaperManager = state != null
+            && state.getBoolean("wallpaper_manager_visible", false);
+        boolean restoreWallpaperPickerGuard = state != null
+            && state.getBoolean("wallpaper_picker_from_settings", false);
+        boolean restoreWallpaperReturnGuard = state != null
+            && state.getBoolean("wallpaper_manager_return_protected", false);
+        boolean restoreWallpaperPreserve = state != null
+            && state.getBoolean("preserve_settings_on_resume", false);
         if (state != null) {
             pendingPickWidgetId = state.getInt("pending_widget_pick_id", AppWidgetManager.INVALID_APPWIDGET_ID);
             configuringWidgetId = state.getInt("configuring_widget_id", AppWidgetManager.INVALID_APPWIDGET_ID);
+            pendingLockWallpaper = state.getBoolean("pending_lock_wallpaper", false);
+            pendingLandscapeWallpaper = state.getBoolean("pending_landscape_wallpaper", false);
+            wallpaperOperationFinished = state.getBoolean("wallpaper_operation_finished", false);
+            if (restoreWallpaperManager) {
+                settingsSubpage = "wallpaper";
+                showingSettings = true;
+                showingAppManager = false;
+            }
         }
         if (LauncherPrefs.EXTENDED.equals(prefs.mode())) prefs.setMode(LauncherPrefs.COMPLETE);
         if (!LauncherPrefs.SIMPLE.equals(prefs.mode()) && !LauncherPrefs.COMPLETE.equals(prefs.mode())) {
@@ -278,6 +294,16 @@ public class MainActivity extends Activity {
                     if (target != null) openFreezeControls(target);
                     else showMessage(isIndonesian() ? "Aplikasi tidak ditemukan." : "Application was not found.");
                 });
+        } else if (restoreWallpaperManager) {
+            // MainActivity can be killed while an external document picker is visible.
+            // Recreate Wallpaper Manager before the picker result or HOME intent returns.
+            showWallpaperSettings();
+            wallpaperPickerFromSettings = restoreWallpaperPickerGuard;
+            wallpaperManagerReturnProtected = restoreWallpaperReturnGuard;
+            preserveSettingsOnNextResume = restoreWallpaperPreserve;
+            pendingLockWallpaper = state.getBoolean("pending_lock_wallpaper", false);
+            pendingLandscapeWallpaper = state.getBoolean("pending_landscape_wallpaper", false);
+            wallpaperOperationFinished = state.getBoolean("wallpaper_operation_finished", false);
         } else if (state != null && state.getBoolean("restore_settings_after_theme_change", false)) {
             showSettings();
         }
@@ -364,6 +390,13 @@ public class MainActivity extends Activity {
         outState.putInt("configuring_widget_id", configuringWidgetId);
         outState.putBoolean("restore_settings_after_theme_change",
             showingSettings && settingsSubpage.isEmpty());
+        outState.putBoolean("wallpaper_manager_visible", isWallpaperManagerVisible());
+        outState.putBoolean("wallpaper_picker_from_settings", wallpaperPickerFromSettings);
+        outState.putBoolean("wallpaper_manager_return_protected", wallpaperManagerReturnProtected);
+        outState.putBoolean("preserve_settings_on_resume", preserveSettingsOnNextResume);
+        outState.putBoolean("pending_lock_wallpaper", pendingLockWallpaper);
+        outState.putBoolean("pending_landscape_wallpaper", pendingLandscapeWallpaper);
+        outState.putBoolean("wallpaper_operation_finished", wallpaperOperationFinished);
         super.onSaveInstanceState(outState);
     }
 
