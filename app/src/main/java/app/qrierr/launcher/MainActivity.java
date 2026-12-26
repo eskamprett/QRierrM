@@ -3527,7 +3527,6 @@ public class MainActivity extends Activity {
                     .putInt("x_" + id, page * pageWidth + localX).putInt("y_" + id, top)
                     .putInt("width_" + id, Math.max(0, Math.min(100, homepackGeometry.optInt("width", 75))))
                     .putInt("height_" + id, Math.max(0, Math.min(100, homepackGeometry.optInt("height", 60)))).commit();
-                pendingHomepackWidgetGeometry = null;
             }
             applyStoredWidgetSize(view, id);
             java.util.Set<String> stored = widgetStore
@@ -3549,7 +3548,10 @@ public class MainActivity extends Activity {
             view.requestLayout();
             frame.invalidate();
             if (widgetContainer != null) widgetContainer.requestLayout();
-            if (homepackGeometry != null) consumePendingHomepackWidget(homepackGeometry);
+            if (homepackGeometry != null) {
+                pendingHomepackWidgetGeometry = null;
+                consumePendingHomepackWidget(homepackGeometry);
+            }
         } catch (Exception error) {
             try { widgetHost.deleteAppWidgetId(id); } catch (Exception ignored) {}
             android.util.Log.e("QRierrM", "Could not add Android widget " + id, error);
