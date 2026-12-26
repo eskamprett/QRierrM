@@ -2211,6 +2211,25 @@ public class MainActivity extends Activity {
                 .getInt("home_page_" + packageName, 0)));
     }
 
+    private java.util.Set<String> allWorkspacePackages() {
+        java.util.Set<String> packages = homePackages();
+        for (String folder : prefs.folderNames()) packages.addAll(prefs.packagesInFolder(folder));
+        return packages;
+    }
+
+    private int workspaceFolderPage(String folder) {
+        int page = 0;
+        boolean found = false;
+        java.util.List<String> members = new java.util.ArrayList<>(prefs.packagesInFolder(folder));
+        java.util.Collections.sort(members);
+        for (String packageName : members) {
+            int memberPage = homePageFor(packageName);
+            if (!found || memberPage < page) page = memberPage;
+            found = true;
+        }
+        return page;
+    }
+
     private int homePageCount() {
         return Math.max(1, Math.min(WorkspaceLayout.MAX_PAGES,
             getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
@@ -2498,11 +2517,15 @@ public class MainActivity extends Activity {
                 ((LinearLayout) page.getChildAt(page.getChildCount() - 1)).addView(cell,
                     new LinearLayout.LayoutParams(0, dp(cellHeightDp), 1f));
             }
-            if (pageIndex == 0 && !prefs.folderNames().isEmpty()) {
+            java.util.List<String> pageFolders = new java.util.ArrayList<>();
+            for (String folder : new java.util.TreeSet<>(prefs.folderNames())) {
+                if (workspaceFolderPage(folder) == pageIndex && !visiblePackagesInFolder(folder).isEmpty())
+                    pageFolders.add(folder);
+            }
+            if (!pageFolders.isEmpty()) {
                 LinearLayout folderRow = new LinearLayout(this);
                 folderRow.setGravity(Gravity.CENTER_VERTICAL);
-                for (String folder : new java.util.TreeSet<>(prefs.folderNames())) {
-                    if (visiblePackagesInFolder(folder).isEmpty()) continue;
+                for (String folder : pageFolders) {
                     LinearLayout.LayoutParams folderLp = new LinearLayout.LayoutParams(dp(76), dp(92));
                     folderLp.rightMargin = dp(6);
                     folderRow.addView(folderIconView(folder, 52, textColor), folderLp);
@@ -2586,7 +2609,7 @@ public class MainActivity extends Activity {
 
     private int workspacePageCountIncludingWidgets() {
         int count = homePageCount();
-        for (String packageName : homePackages()) count = Math.max(count, homePageFor(packageName) + 1);
+        for (String packageName : allWorkspacePackages()) count = Math.max(count, homePageFor(packageName) + 1);
         android.content.SharedPreferences widgets = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
         java.util.Set<String> ids = widgets.getStringSet("ids", new java.util.HashSet<>());
         if (ids != null) for (String value : ids) {
@@ -2668,7 +2691,7 @@ public class MainActivity extends Activity {
         if (from < 0 || to < 0 || from >= count || to >= count || from == to) return;
         android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
         android.content.SharedPreferences.Editor edit = workspace.edit();
-        for (String packageName : homePackages()) {
+        for (String packageName : allWorkspacePackages()) {
             int page = homePageFor(packageName);
             int next = page;
             if (page == from) next = to;
@@ -2737,7 +2760,7 @@ public class MainActivity extends Activity {
         if (isWorkspaceLocked()) return;
         int count = workspacePageCountIncludingWidgets();
         if (count <= 1 || page < 0 || page >= count) return;
-        if (WorkspaceLayout.countOnPage(orderedHomePackages(), null, page, this::homePageFor) > 0) {
+        if (WorkspaceLayout.countOnPage(allWorkspacePackages(), null, page, this::homePageFor) > 0) {
             showMessage(isIndonesian() ? "Pindahkan atau hapus aplikasi dari halaman ini terlebih dahulu." :
                 "Move or remove the apps on this page first.");
             return;
