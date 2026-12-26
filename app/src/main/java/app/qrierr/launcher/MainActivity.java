@@ -160,6 +160,7 @@ public class MainActivity extends Activity {
     private boolean wallpaperPickerFromSettings;
     private boolean wallpaperManagerReturnProtected;
     private boolean wallpaperOperationFinished;
+    private long wallpaperManagerReturnGuardUntil;
     private Runnable wallpaperManagerProtectionRelease;
     private AlertDialog appOptionsDialog;
     private View appOptionsOutsideLayer;
@@ -572,7 +573,7 @@ public class MainActivity extends Activity {
         }
         if ((showingSettings || showingAppManager) && !launchedExternalApp
                 && !preserveSettingsOnNextResume && !wallpaperPickerFromSettings
-                && !wallpaperManagerReturnProtected && !isWallpaperManagerVisible()) {
+                && !wallpaperManagerReturnProtected) {
             exitSettingsOnResume = false;
             settingsAuthenticated = false;
             showingSettings = false;
@@ -602,15 +603,13 @@ public class MainActivity extends Activity {
                 });
             return;
         }
-        if ((wallpaperPickerFromSettings || wallpaperManagerReturnProtected || isWallpaperManagerVisible())
-                && intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
+        if ((wallpaperPickerFromSettings || wallpaperManagerReturnProtected)
+                && isWallpaperManagerVisible() && intent != null
+                && Intent.ACTION_MAIN.equals(intent.getAction())
                 && intent.hasCategory(Intent.CATEGORY_HOME)) {
-            // Do not require showingSettings to still be true here: some Gallery and
-            // wallpaper providers deliver HOME after changing/recreating the task state.
-            // The explicit Wallpaper Manager Back/header action clears both guards.
-            showingSettings = true;
-            showingAppManager = false;
-            settingsSubpage = "wallpaper";
+            // Ignore only the HOME handoff caused by the active picker/apply operation.
+            // Never reconstruct or force the Wallpaper Manager page here: its current
+            // view hierarchy and scroll position are already the state to preserve.
             exitSettingsOnResume = false;
             return;
         }
@@ -669,13 +668,10 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (hasSharedStorageAccess()) ensureSharedStorageFolders();
-        if (wallpaperPickerFromSettings || wallpaperManagerReturnProtected || isWallpaperManagerVisible()) {
-            // The picker/system wallpaper service may recreate the task or deliver HOME
-            // while returning. Restore the Wallpaper Manager page before processing any
-            // generic external-activity navigation state.
-            showingSettings = true;
-            showingAppManager = false;
-            settingsSubpage = "wallpaper";
+        if ((wallpaperPickerFromSettings || wallpaperManagerReturnProtected)
+                && isWallpaperManagerVisible()) {
+            // Keep the already-attached Wallpaper Manager hierarchy in place while the
+            // picker/apply handoff completes. Do not reset its page or scroll layout.
             exitSettingsOnResume = false;
             launchedExternalApp = false;
             return;
@@ -860,6 +856,12 @@ public class MainActivity extends Activity {
                 pendingLandscapeWallpaper = false;
                 boolean returnToWallpaperSettings = wallpaperPickerFromSettings && showingSettings;
                 wallpaperPickerFromSettings = false;
+                wallpaperManagerReturnProtected = false;
+                wallpaperOperationFinished = false;
+                wallpaperManagerReturnGuardUntil = 0L;
+                if (wallpaperManagerProtectionRelease != null)
+                    gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
+                wallpaperManagerProtectionRelease = null;
                 preserveSettingsOnNextResume = false;
                 if (returnToWallpaperSettings) {
                     showingSettings = true;
@@ -2707,12 +2709,14 @@ public class MainActivity extends Activity {
     }
 
     private Intent wallpaperGalleryIntent() {
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        // ACTION_GET_CONTENT targets installed photo/gallery providers (Photos, Gallery,
+        // etc.) instead of sending every wallpaper selection through the Files document UI.
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
         pick.setType("image/*");
         pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        return pick;
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        return Intent.createChooser(pick,
+            isIndonesian() ? "Pilih foto dari Galeri" : "Choose a photo from Gallery");
     }
 
     private boolean isWallpaperManagerVisible() {
@@ -2722,28 +2726,41 @@ public class MainActivity extends Activity {
     private void protectWallpaperManagerReturn() {
         wallpaperManagerReturnProtected = true;
         wallpaperOperationFinished = false;
+        wallpaperManagerReturnGuardUntil = 0L;
         preserveSettingsOnNextResume = true;
         wallpaperPickerFromSettings = true;
         if (wallpaperManagerProtectionRelease != null)
             gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
         wallpaperManagerProtectionRelease = null;
-        // The guard is released after WallpaperManager's asynchronous operation completes,
-        // not by a short timer that could expire while the system is still applying it.
     }
 
     private void releaseWallpaperManagerReturnProtectionAfterApply() {
-        // Android/Gallery can send delayed HOME intents after the wallpaper operation.
-        // Keep the manager protected until the user explicitly navigates away.
-        if (isWallpaperManagerVisible()) {
-            wallpaperOperationFinished = true;
+        if (!isWallpaperManagerVisible()) {
+            wallpaperManagerReturnProtected = false;
+            wallpaperOperationFinished = false;
+            preserveSettingsOnNextResume = false;
+            wallpaperPickerFromSettings = false;
+            wallpaperManagerReturnGuardUntil = 0L;
             wallpaperManagerProtectionRelease = null;
             return;
         }
-        wallpaperManagerReturnProtected = false;
-        wallpaperOperationFinished = false;
-        preserveSettingsOnNextResume = false;
+        // The page is already attached. Ignore only a short delayed HOME callback from
+        // WallpaperManager; after that, the user's own Home action works normally.
+        wallpaperOperationFinished = true;
         wallpaperPickerFromSettings = false;
-        wallpaperManagerProtectionRelease = null;
+        preserveSettingsOnNextResume = false;
+        wallpaperManagerReturnGuardUntil = android.os.SystemClock.elapsedRealtime() + 1800L;
+        if (wallpaperManagerProtectionRelease != null)
+            gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
+        wallpaperManagerProtectionRelease = () -> {
+            wallpaperManagerReturnProtected = false;
+            wallpaperOperationFinished = false;
+            preserveSettingsOnNextResume = false;
+            wallpaperPickerFromSettings = false;
+            wallpaperManagerReturnGuardUntil = 0L;
+            wallpaperManagerProtectionRelease = null;
+        };
+        gestureHandler.postDelayed(wallpaperManagerProtectionRelease, 1800L);
     }
 
     private void chooseWorkspaceWallpaper(boolean lockScreen) {
@@ -3339,18 +3356,23 @@ public class MainActivity extends Activity {
         frame.setBackground(round(Color.TRANSPARENT, 12));
         frame.setClipChildren(false);
         frame.setClipToPadding(false);
-        frame.setOnLongClickListener(v -> startWidgetDrag(frame, id));
-        widget.setOnLongClickListener(v -> startWidgetDrag(frame, id));
-        TextView resizeHandle = label("↘", 18, true, Color.WHITE);
-        resizeHandle.setGravity(Gravity.CENTER);
-        resizeHandle.setBackground(round(ACCENT, 8));
-        FrameLayout.LayoutParams handleParams = new FrameLayout.LayoutParams(dp(30), dp(30),
-            Gravity.RIGHT | Gravity.BOTTOM);
-        frame.addView(resizeHandle, handleParams);
-        resizeHandle.setOnClickListener(v -> beginWidgetResize(frame, id));
+        frame.setOnLongClickListener(v -> {
+            showWidgetEditControls(frame);
+            return startWidgetDrag(frame, id);
+        });
+        widget.setOnLongClickListener(v -> {
+            showWidgetEditControls(frame);
+            return startWidgetDrag(frame, id);
+        });
+        addWidgetResizeHandle(frame, id, Gravity.LEFT | Gravity.TOP);
+        addWidgetResizeHandle(frame, id, Gravity.RIGHT | Gravity.TOP);
+        addWidgetResizeHandle(frame, id, Gravity.LEFT | Gravity.BOTTOM);
+        addWidgetResizeHandle(frame, id, Gravity.RIGHT | Gravity.BOTTOM);
         TextView removeHandle = label("×", 20, true, Color.WHITE);
         removeHandle.setGravity(Gravity.CENTER);
         removeHandle.setBackground(round(Color.rgb(190, 55, 55), 8));
+        removeHandle.setTag("qrierr_widget_control");
+        removeHandle.setVisibility(View.GONE);
         FrameLayout.LayoutParams removeParams = new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.RIGHT | Gravity.TOP);
         removeParams.topMargin = dp(3); removeParams.rightMargin = dp(3);
         frame.addView(removeHandle, removeParams);
@@ -3359,52 +3381,111 @@ public class MainActivity extends Activity {
         return frame;
     }
 
+    private void showWidgetEditControls(FrameLayout selected) {
+        if (widgetContainer == null || selected == null) return;
+        for (int i = 0; i < widgetContainer.getChildCount(); i++) {
+            View child = widgetContainer.getChildAt(i);
+            if (!(child instanceof FrameLayout) || child.getTag() == null
+                    || !String.valueOf(child.getTag()).startsWith("qrierr_widget_")) continue;
+            FrameLayout widgetFrame = (FrameLayout) child;
+            boolean visible = widgetFrame == selected;
+            for (int j = 1; j < widgetFrame.getChildCount(); j++) {
+                View control = widgetFrame.getChildAt(j);
+                if ("qrierr_widget_control".equals(control.getTag()))
+                    control.setVisibility(visible ? View.VISIBLE : View.GONE);
+            }
+        }
+    }
+
     private void addWidgetResizeHandle(FrameLayout frame, int id, int gravity) {
         View handle = new View(this);
         GradientDrawable marker = new GradientDrawable();
-        marker.setShape(GradientDrawable.RECTANGLE);
+        marker.setShape(GradientDrawable.OVAL);
         marker.setColor(Color.WHITE);
-        marker.setStroke(uiOutlineStroke(), ACCENT);
-        marker.setCornerRadius(dp(prefs.uiCornerShape() == 1 ? 0 : 4));
+        marker.setStroke(Math.max(dp(1), uiOutlineStroke()), ACCENT);
         handle.setBackground(marker);
-        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(dp(18), dp(18), gravity);
+        handle.setTag("qrierr_widget_control");
+        handle.setVisibility(View.GONE);
+        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(dp(20), dp(20), gravity);
         hp.setMargins(dp(3), dp(3), dp(3), dp(3));
         frame.addView(handle, hp);
+        handle.setContentDescription(isIndonesian() ? "Ubah ukuran widget" : "Resize widget");
         handle.setOnTouchListener(new View.OnTouchListener() {
             float startX, startY;
-            int startWidth, startHeight;
+            int startWidth, startHeight, startLeft, startTop;
             public boolean onTouch(View v, android.view.MotionEvent event) {
-                if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
                     startX = event.getRawX(); startY = event.getRawY();
                     startWidth = frame.getWidth(); startHeight = frame.getHeight();
+                    ViewGroup.LayoutParams raw = frame.getLayoutParams();
+                    if (raw instanceof FrameLayout.LayoutParams) {
+                        startLeft = ((FrameLayout.LayoutParams) raw).leftMargin;
+                        startTop = ((FrameLayout.LayoutParams) raw).topMargin;
+                    }
                     return true;
                 }
-                if (event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
                     float dx = event.getRawX() - startX, dy = event.getRawY() - startY;
                     boolean left = (gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.LEFT;
                     boolean top = (gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.TOP;
-                    int width = Math.max(dp(140), Math.min(getResources().getDisplayMetrics().widthPixels - dp(24),
-                        startWidth + (int)(left ? -dx : dx)));
-                    int height = Math.max(dp(100), Math.min(dp(900),
-                        startHeight + (int)(top ? -dy : dy)));
-                    ViewGroup.LayoutParams lp = frame.getLayoutParams();
-                    lp.width = width; lp.height = height; frame.setLayoutParams(lp);
+                    int pageWidth = Math.max(dp(160), launcherPageWidthPx());
+                    int pageLeft = (startLeft / pageWidth) * pageWidth;
+                    int maxWidth = Math.max(dp(140), pageWidth - dp(12));
+                    int maxHeight = Math.max(dp(100), widgetContainer == null ? dp(900) : widgetContainer.getHeight() - dp(12));
+                    int width = Math.max(dp(140), Math.min(maxWidth, startWidth + (int)(left ? -dx : dx)));
+                    int height = Math.max(dp(100), Math.min(maxHeight, startHeight + (int)(top ? -dy : dy)));
+                    int newLeft = startLeft + (left ? startWidth - width : 0);
+                    int newTop = startTop + (top ? startHeight - height : 0);
+                    newLeft = Math.max(pageLeft, Math.min(pageLeft + pageWidth - width, newLeft));
+                    newTop = Math.max(0, Math.min(maxHeight + startTop - startHeight, newTop));
+                    FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) frame.getLayoutParams();
+                    lp.width = width; lp.height = height; lp.leftMargin = newLeft; lp.topMargin = newTop;
+                    frame.setLayoutParams(lp);
                     return true;
                 }
-                if (event.getAction() == android.view.MotionEvent.ACTION_UP
-                        || event.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
-                    int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
-                    int wp = Math.max(0, Math.min(100, (frame.getWidth() * 100 / available - 35) * 100 / 65));
-                    int hp = Math.max(0, Math.min(100, ((int)(frame.getHeight() / getResources().getDisplayMetrics().density) - 100) / 3));
-                    if (!getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
-                            .putInt("width_" + id, wp).putInt("height_" + id, hp).commit()) {
-                        showMessage(isIndonesian() ? "Ukuran widget gagal disimpan." : "Widget size could not be saved.");
-                    }
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                        || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                    persistWidgetGeometry(frame, id);
                     return true;
                 }
                 return true;
             }
         });
+    }
+
+    private void persistWidgetGeometry(FrameLayout frame, int id) {
+        if (frame == null || !(frame.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) frame.getLayoutParams();
+        int pageWidth = Math.max(dp(160), launcherPageWidthPx());
+        int page = Math.max(0, lp.leftMargin / pageWidth);
+        int localX = lp.leftMargin - page * pageWidth;
+        int columns = workspaceGridColumns();
+        int column = Math.max(0, Math.min(columns - 1, localX * columns / pageWidth));
+        int row = Math.max(0, lp.topMargin / Math.max(1, dp(workspaceCellHeightDp())));
+        int available = Math.max(dp(160), pageWidth - dp(32));
+        int widthPercent = Math.max(0, Math.min(100, (frame.getWidth() * 100 / available - 35) * 100 / 65));
+        int heightPercent = Math.max(0, Math.min(100,
+            ((int)(frame.getHeight() / getResources().getDisplayMetrics().density) - 100) / 3));
+        boolean saved = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
+            .putInt("page_" + id, page).putInt("column_" + id, column).putInt("row_" + id, row)
+            .putInt("x_" + id, lp.leftMargin).putInt("y_" + id, lp.topMargin)
+            .putInt("width_" + id, widthPercent).putInt("height_" + id, heightPercent).commit();
+        if (!saved) {
+            showMessage(isIndonesian() ? "Ukuran widget gagal disimpan." : "Widget size could not be saved.");
+            return;
+        }
+        if (frame.getChildAt(0) instanceof AppWidgetHostView && Build.VERSION.SDK_INT >= 16) {
+            float density = getResources().getDisplayMetrics().density;
+            int widthDp = Math.max(1, Math.round(frame.getWidth() / density));
+            int heightDp = Math.max(1, Math.round(frame.getHeight() / density));
+            Bundle options = new Bundle();
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, widthDp);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, heightDp);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, heightDp);
+            ((AppWidgetHostView) frame.getChildAt(0)).updateAppWidgetSize(options,
+                widthDp, heightDp, widthDp, heightDp);
+        }
     }
 
     private void removeWidget(int id) {
@@ -3808,6 +3889,7 @@ public class MainActivity extends Activity {
             frame.setLayoutParams(params);
             frame.requestLayout();
             widgetContainer.requestLayout();
+            showWidgetEditControls(frame);
             return true;
         }
         return widgetDrag;
@@ -4531,7 +4613,9 @@ public class MainActivity extends Activity {
                 float dx = event.getRawX() - down[0];
                 float dy = event.getRawY() - down[1];
                 float threshold = android.view.ViewConfiguration.get(this).getScaledTouchSlop() * 2.5f;
-                if ((dx * dx) + (dy * dy) > threshold * threshold) {
+                if ((dx * dx) + (dy * dy) > threshold * threshold
+                        && event.getEventTime() - downTime[0]
+                            >= android.view.ViewConfiguration.getLongPressTimeout()) {
                     dragging[0] = true;
                     android.content.ClipData data = android.content.ClipData.newPlainText("qrierr-package", app.activityInfo.packageName);
                     if (Build.VERSION.SDK_INT >= 24) view.startDragAndDrop(data, new View.DragShadowBuilder(view), null, 0);
@@ -4960,6 +5044,10 @@ public class MainActivity extends Activity {
     private void showWallpaperSettings() {
         wallpaperManagerReturnProtected = false;
         wallpaperOperationFinished = false;
+        wallpaperManagerReturnGuardUntil = 0L;
+        if (wallpaperManagerProtectionRelease != null)
+            gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
+        wallpaperManagerProtectionRelease = null;
         wallpaperPickerFromSettings = false;
         preserveSettingsOnNextResume = false;
         settingsSubpage = "wallpaper";
@@ -5301,8 +5389,9 @@ public class MainActivity extends Activity {
         }
         final String key = (lock ? "lock:" : "home:") + (saved == null ? "system" : saved);
         view.setTag(key);
-        view.setImageDrawable(null);
-        view.setBackgroundColor(prefs.isDark() ? Color.rgb(48,43,39) : Color.rgb(225,219,211));
+        // Keep the last rendered frame until the replacement drawable is ready. Clearing
+        // the ImageView first produced a visible brown flash during Clear Wallpaper.
+        view.setBackgroundColor(prefs.uiBackgroundColor());
         wallpaperExecutor.execute(() -> {
             Drawable decoded = null;
             try {
@@ -5318,9 +5407,14 @@ public class MainActivity extends Activity {
             }
             final Drawable result = decoded;
             gestureHandler.post(() -> {
-                if (!isFinishing() && key.equals(view.getTag()) && result != null) {
-                    view.setImageDrawable(result);
-                    if (!lock) view.clearColorFilter();
+                if (!isFinishing() && key.equals(view.getTag())) {
+                    if (result != null) {
+                        view.setImageDrawable(result);
+                        if (!lock) view.clearColorFilter();
+                    } else {
+                        view.setImageDrawable(null);
+                        view.setBackgroundColor(prefs.uiBackgroundColor());
+                    }
                 }
             });
         });
@@ -6474,7 +6568,8 @@ public class MainActivity extends Activity {
             .apply();
         cachedWallpaperBitmapUri = null;
         cachedWallpaperBitmap = null;
-        if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
+        // clearSystemWallpaperSilently refreshes the preview once the system operation
+        // finishes; rebinding it here as well caused a blank-frame flicker.
         if (showingSettings && "wallpaper".equals(settingsSubpage)) {
             showingAppManager = false;
             wallpaperPickerFromSettings = true;
@@ -9605,6 +9700,14 @@ public class MainActivity extends Activity {
         root.addView(credits, new LinearLayout.LayoutParams(-1, -2));
     }
 
+    private int blendUiSurface(int surface, int accent, float amount) {
+        float t = Math.max(0f, Math.min(1f, amount));
+        return Color.rgb(
+            Math.round(Color.red(surface) * (1f - t) + Color.red(accent) * t),
+            Math.round(Color.green(surface) * (1f - t) + Color.green(accent) * t),
+            Math.round(Color.blue(surface) * (1f - t) + Color.blue(accent) * t));
+    }
+
     private void addModeSelector(LinearLayout parent, int surface, int ink, int muted) {
         LinearLayout choices = new LinearLayout(this);
         choices.setOrientation(LinearLayout.HORIZONTAL);
@@ -9617,7 +9720,7 @@ public class MainActivity extends Activity {
             card.setGravity(Gravity.CENTER);
             card.setPadding(dp(8), dp(8), dp(8), dp(8));
             GradientDrawable cardBackground = round(selected
-                ? (prefs.isDark() ? Color.rgb(57, 43, 32) : Color.rgb(250, 241, 231)) : surface, 14);
+                ? blendUiSurface(surface, ACCENT, prefs.isDark() ? 0.22f : 0.12f) : surface, 14);
             cardBackground.setStroke(uiOutlineStroke(), selected ? ACCENT : muted);
             card.setBackground(cardBackground);
             int previewBackground = prefs.uiBackgroundColor();
