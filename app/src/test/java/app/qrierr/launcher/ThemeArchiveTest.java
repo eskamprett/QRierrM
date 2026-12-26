@@ -145,6 +145,24 @@ public class ThemeArchiveTest {
         }
     }
 
+    @Test public void exportRejectsShortcutsBeyondPerPageGridCapacity() throws Exception {
+        JSONObject invalid = validHomepack()
+                .put("gridColumns", 2).put("gridRows", 2)
+                .put("pageGrids", new JSONObject().put("0", new JSONObject().put("columns", 2).put("rows", 2)));
+        org.json.JSONArray shortcuts = invalid.getJSONArray("shortcuts");
+        for (int i = 0; i < 4; i++) {
+            shortcuts.put(new JSONObject().put("package", "com.example.extra" + i)
+                    .put("page", 0).put("slot", -1).put("folder", "").put("order", i + 1));
+        }
+        try {
+            ThemeArchive.exportTheme(new File(temporary.getRoot(), "overflow" + ThemeArchive.EXTENSION),
+                    "Overflow", new JSONObject().put("homepack", invalid), new JSONObject(), Collections.emptyMap());
+            fail("Expected per-page shortcut overflow to be rejected.");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("more shortcuts"));
+        }
+    }
+
     @Test public void exportRejectsInvalidHomepackGrid() throws Exception {
         JSONObject invalid = validHomepack().put("gridColumns", 99);
         try {
