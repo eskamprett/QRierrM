@@ -2234,7 +2234,17 @@ public class MainActivity extends Activity {
                 if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
                         && event.getClipData().getItemCount() > 0) {
                     CharSequence value = event.getClipData().getItemAt(0).getText();
-                    if (value != null) moveHomePackageToSlot(value.toString(), targetPage, workspaceGridCapacity() - 1);
+                    if (value != null) {
+                        int columns = workspaceGridColumns();
+                        int rows = workspaceGridRows();
+                        int cellWidth = Math.max(1, pageWidth / columns);
+                        int cellHeightDp = Math.max(52, Math.min(116,
+                            ((int)(getResources().getDisplayMetrics().heightPixels
+                                / getResources().getDisplayMetrics().density) - 320) / rows));
+                        int column = Math.max(0, Math.min(columns - 1, (int)(event.getX() / cellWidth)));
+                        int row = Math.max(0, Math.min(rows - 1, (int)(event.getY() / dp(cellHeightDp))));
+                        moveHomePackageToSlot(value.toString(), targetPage, row * columns + column);
+                    }
                     return true;
                 }
                 return true;
@@ -2383,8 +2393,8 @@ public class MainActivity extends Activity {
                 if(item instanceof String){
                     tile.setGravity(Gravity.CENTER_VERTICAL);
                     tile.setOrientation(LinearLayout.HORIZONTAL);
-                    ImageView icon = new ImageView(MainActivity.this);
-                    icon.setImageDrawable(makeFolderDrawable(ACCENT));
+                    TextView icon = label("▦", 30, true, ACCENT);
+                    icon.setGravity(Gravity.CENTER);
                     tile.addView(icon,new LinearLayout.LayoutParams(dp(42),dp(42)));
                     TextView name=label((String)item,10,true,ink); name.setGravity(Gravity.CENTER_VERTICAL);
                     name.setMaxLines(2);
