@@ -2238,11 +2238,11 @@ public class MainActivity extends Activity {
                         int columns = workspaceGridColumns();
                         int rows = workspaceGridRows();
                         int cellWidth = Math.max(1, pageWidth / columns);
-                        int cellHeightDp = Math.max(52, Math.min(116,
+                        int dropCellHeightDp = Math.max(52, Math.min(116,
                             ((int)(getResources().getDisplayMetrics().heightPixels
                                 / getResources().getDisplayMetrics().density) - 320) / rows));
                         int column = Math.max(0, Math.min(columns - 1, (int)(event.getX() / cellWidth)));
-                        int row = Math.max(0, Math.min(rows - 1, (int)(event.getY() / dp(cellHeightDp))));
+                        int row = Math.max(0, Math.min(rows - 1, (int)(event.getY() / dp(dropCellHeightDp))));
                         moveHomePackageToSlot(value.toString(), targetPage, row * columns + column);
                     }
                     return true;
