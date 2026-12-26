@@ -4854,7 +4854,7 @@ public class MainActivity extends Activity {
         LinearLayout solidRow = new LinearLayout(this);
         solidRow.setGravity(Gravity.CENTER_VERTICAL);
         solidRow.setPadding(dp(14), dp(8), dp(12), dp(8));
-        GradientDrawable solidBackground = round(prefs.isDark() ? Color.rgb(40,35,31) : Color.WHITE, 13);
+        GradientDrawable solidBackground = round(prefs.uiBackgroundColor(), 13);
         solidBackground.setStroke(uiOutlineStroke(), ACCENT);
         solidRow.setBackground(solidBackground);
         TextView solid = label(isIndonesian() ? "Warna Solid" : "Solid Color", 13, true, ink);
@@ -4937,7 +4937,7 @@ public class MainActivity extends Activity {
         TextView action = label(titleCaseMenuLabel(text), 13, true, ink);
         action.setGravity(Gravity.CENTER);
         action.setPadding(dp(8), dp(8), dp(8), dp(8));
-        GradientDrawable bg = round(prefs.isDark() ? Color.rgb(40,35,31) : Color.WHITE, 13);
+        GradientDrawable bg = round(prefs.uiBackgroundColor(), 13);
         bg.setStroke(uiOutlineStroke(), ACCENT);
         action.setBackground(bg);
         return action;
