@@ -2229,9 +2229,7 @@ public class MainActivity extends Activity {
             int gridColumns = workspaceGridColumns();
             int gridRows = workspaceGridRows();
             int slotCount = gridColumns * gridRows;
-            int cellHeightDp = Math.max(52, Math.min(116,
-                ((int)(getResources().getDisplayMetrics().heightPixels
-                    / getResources().getDisplayMetrics().density) - 320) / gridRows));
+            int cellHeightDp = workspaceCellHeightDp();
             ResolveInfo[] slotApps = new ResolveInfo[slotCount];
             java.util.List<ResolveInfo> pageApps = new java.util.ArrayList<>();
             for (ResolveInfo candidate : pinned)
@@ -2827,6 +2825,15 @@ public class MainActivity extends Activity {
         }
     }
 
+    private int workspaceCellHeightDp() {
+        int rows = workspaceGridRows();
+        int screenHeightDp = (int)(getResources().getDisplayMetrics().heightPixels
+            / getResources().getDisplayMetrics().density);
+        int available = Math.max(52, Math.min(116, (screenHeightDp - 320) / Math.max(1, rows)));
+        int iconFit = Math.max(52, Math.min(116, prefs.iconSizeDp() + 32));
+        return Math.max(52, Math.min(available, iconFit));
+    }
+
     private int homeDropSlot(float x, float y, View overlay) {
         int columns = workspaceGridColumns();
         int rows = workspaceGridRows();
@@ -2845,9 +2852,7 @@ public class MainActivity extends Activity {
         float localX = x - workspaceLeft;
         float localY = y - workspaceTop;
         int cellWidth = Math.max(1, workspaceWidth / columns);
-        int cellHeightDp = Math.max(52, Math.min(116,
-            ((int)(getResources().getDisplayMetrics().heightPixels
-                / getResources().getDisplayMetrics().density) - 320) / rows));
+        int cellHeightDp = workspaceCellHeightDp();
         int column = Math.max(0, Math.min(columns - 1, (int)(localX / cellWidth)));
         int row = Math.max(0, Math.min(rows - 1, (int)(localY / dp(cellHeightDp))));
         return row * columns + column;
@@ -3595,13 +3600,40 @@ public class MainActivity extends Activity {
             int column = Math.max(0, Math.min(columns - 1, store.getInt("column_" + id, defaultIndex % columns)));
             int row = Math.max(0, Math.min(rows - 1, store.getInt("row_" + id, (defaultIndex % capacity) / columns)));
             int cellWidth = Math.max(dp(1), pageWidth / columns);
-            int cellHeightDp = Math.max(52, (int)(getResources().getDisplayMetrics().heightPixels
-                / getResources().getDisplayMetrics().density - 320) / rows);
+            int cellHeightDp = workspaceCellHeightDp();
             int cellHeight = dp(cellHeightDp);
             int defaultLeft = page * pageWidth + column * cellWidth;
             int defaultTop = row * cellHeight;
             int left = store.contains("x_" + id) ? store.getInt("x_" + id, defaultLeft) : defaultLeft;
             int top = store.contains("y_" + id) ? store.getInt("y_" + id, defaultTop) : defaultTop;
+            if (!store.contains("x_" + id) && widgetContainer.getWidth() > 0
+                    && widgetContainer.getHeight() > 0) {
+                boolean foundFreeSpot = false;
+                int pageCount = Math.max(1, widgetContainer.getWidth() / Math.max(1, pageWidth));
+                for (int candidatePage = 0; candidatePage < pageCount && !foundFreeSpot; candidatePage++) {
+                    for (int candidateRow = 0; candidateRow < rows && !foundFreeSpot; candidateRow++) {
+                        for (int candidateColumn = 0; candidateColumn < columns; candidateColumn++) {
+                            int candidateLeft = candidatePage * pageWidth + candidateColumn * cellWidth;
+                            int candidateTop = dp(8) + candidateRow * cellHeight;
+                            if (candidateLeft + width <= (candidatePage + 1) * pageWidth
+                                    && candidateTop + height <= widgetContainer.getHeight()
+                                    && isWidgetPlacementFree(candidateLeft, candidateTop, width, height, id)) {
+                                left = candidateLeft;
+                                top = candidateTop;
+                                page = candidatePage;
+                                column = candidateColumn;
+                                row = candidateRow;
+                                foundFreeSpot = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (foundFreeSpot) {
+                    store.edit().putInt("page_" + id, page).putInt("column_" + id, column)
+                        .putInt("row_" + id, row).putInt("x_" + id, left).putInt("y_" + id, top).apply();
+                }
+            }
             left = Math.max(page * pageWidth, Math.min((page + 1) * pageWidth - width, left));
             top = Math.max(0, Math.min(Math.max(0, widgetContainer.getHeight() - height), top));
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height);
@@ -3640,9 +3672,7 @@ public class MainActivity extends Activity {
         int columns = workspaceGridColumns();
         int rows = workspaceGridRows();
         int cellWidth = Math.max(1, pageWidth / columns);
-        int cellHeight = dp(Math.max(52, Math.min(116,
-            ((int)(getResources().getDisplayMetrics().heightPixels
-                / getResources().getDisplayMetrics().density) - 320) / rows)));
+        int cellHeight = dp(workspaceCellHeightDp());
         android.content.SharedPreferences home = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
         for (String packageName : homePackages()) {
             int appPage = home.getInt("home_page_" + packageName, homePageFor(packageName));
@@ -3682,9 +3712,7 @@ public class MainActivity extends Activity {
             int columns = workspaceGridColumns();
             int rows = workspaceGridRows();
             int cellWidth = Math.max(1, pageWidth / columns);
-            int cellHeightDp = Math.max(52,
-                (int)(getResources().getDisplayMetrics().heightPixels
-                    / getResources().getDisplayMetrics().density - 320) / rows);
+            int cellHeightDp = workspaceCellHeightDp();
             int maxX = Math.max(0, widgetContainer.getWidth() - frame.getWidth());
             int maxY = Math.max(0, widgetContainer.getHeight() - frame.getHeight());
             int left = Math.max(0, Math.min(maxX, Math.round(event.getX() - frame.getWidth() / 2f)));
