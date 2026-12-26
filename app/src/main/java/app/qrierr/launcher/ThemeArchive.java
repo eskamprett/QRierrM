@@ -232,10 +232,11 @@ final class ThemeArchive {
         if (!expected.equals(actualAssets)) throw new IOException("Theme asset list does not match archive contents.");
         JSONObject homepack = settings.optJSONObject("homepack");
         if (homepack != null) validateHomepack(homepack);
-        String wallpaperAsset = settings.optString("wallpaperAsset", "");
-        if (!wallpaperAsset.isEmpty()) {
-            String normalizedWallpaper = normalizeAssetPath(wallpaperAsset);
-            if (!expected.contains(normalizedWallpaper)) throw new IOException("Wallpaper asset is missing from the archive.");
+        for (String assetKey : new String[]{"wallpaperAsset", "landscapeWallpaperAsset", "iconBorderAsset"}) {
+            String assetPath = settings.optString(assetKey, "");
+            if (!assetPath.isEmpty() && !expected.contains(normalizeAssetPath(assetPath))) {
+                throw new IOException("Theme asset is missing from the archive: " + assetKey);
+            }
         }
         for (java.util.Iterator<String> keys = mappings.keys(); keys.hasNext();) {
             String packageName = keys.next();
