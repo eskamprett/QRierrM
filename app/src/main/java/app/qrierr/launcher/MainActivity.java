@@ -160,7 +160,6 @@ public class MainActivity extends Activity {
     private boolean wallpaperPickerFromSettings;
     private boolean wallpaperManagerReturnProtected;
     private boolean wallpaperOperationFinished;
-    private long wallpaperManagerReturnGuardUntil;
     private Runnable wallpaperManagerProtectionRelease;
     private AlertDialog appOptionsDialog;
     private View appOptionsOutsideLayer;
@@ -858,7 +857,6 @@ public class MainActivity extends Activity {
                 wallpaperPickerFromSettings = false;
                 wallpaperManagerReturnProtected = false;
                 wallpaperOperationFinished = false;
-                wallpaperManagerReturnGuardUntil = 0L;
                 if (wallpaperManagerProtectionRelease != null)
                     gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
                 wallpaperManagerProtectionRelease = null;
@@ -2726,7 +2724,6 @@ public class MainActivity extends Activity {
     private void protectWallpaperManagerReturn() {
         wallpaperManagerReturnProtected = true;
         wallpaperOperationFinished = false;
-        wallpaperManagerReturnGuardUntil = 0L;
         preserveSettingsOnNextResume = true;
         wallpaperPickerFromSettings = true;
         if (wallpaperManagerProtectionRelease != null)
@@ -2740,7 +2737,6 @@ public class MainActivity extends Activity {
             wallpaperOperationFinished = false;
             preserveSettingsOnNextResume = false;
             wallpaperPickerFromSettings = false;
-            wallpaperManagerReturnGuardUntil = 0L;
             wallpaperManagerProtectionRelease = null;
             return;
         }
@@ -2749,7 +2745,6 @@ public class MainActivity extends Activity {
         wallpaperOperationFinished = true;
         wallpaperPickerFromSettings = false;
         preserveSettingsOnNextResume = false;
-        wallpaperManagerReturnGuardUntil = android.os.SystemClock.elapsedRealtime() + 1800L;
         if (wallpaperManagerProtectionRelease != null)
             gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
         wallpaperManagerProtectionRelease = () -> {
@@ -2757,7 +2752,6 @@ public class MainActivity extends Activity {
             wallpaperOperationFinished = false;
             preserveSettingsOnNextResume = false;
             wallpaperPickerFromSettings = false;
-            wallpaperManagerReturnGuardUntil = 0L;
             wallpaperManagerProtectionRelease = null;
         };
         gestureHandler.postDelayed(wallpaperManagerProtectionRelease, 1800L);
@@ -3373,8 +3367,8 @@ public class MainActivity extends Activity {
         removeHandle.setBackground(round(Color.rgb(190, 55, 55), 8));
         removeHandle.setTag("qrierr_widget_control");
         removeHandle.setVisibility(View.GONE);
-        FrameLayout.LayoutParams removeParams = new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.RIGHT | Gravity.TOP);
-        removeParams.topMargin = dp(3); removeParams.rightMargin = dp(3);
+        FrameLayout.LayoutParams removeParams = new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        removeParams.topMargin = dp(3);
         frame.addView(removeHandle, removeParams);
         removeHandle.setContentDescription(isIndonesian() ? "Hapus widget" : "Remove widget");
         removeHandle.setOnClickListener(v -> removeWidget(id));
@@ -3437,7 +3431,8 @@ public class MainActivity extends Activity {
                     int newLeft = startLeft + (left ? startWidth - width : 0);
                     int newTop = startTop + (top ? startHeight - height : 0);
                     newLeft = Math.max(pageLeft, Math.min(pageLeft + pageWidth - width, newLeft));
-                    newTop = Math.max(0, Math.min(maxHeight + startTop - startHeight, newTop));
+                    int containerHeight = widgetContainer == null ? maxHeight : widgetContainer.getHeight();
+                    newTop = Math.max(0, Math.min(Math.max(0, containerHeight - height), newTop));
                     FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) frame.getLayoutParams();
                     lp.width = width; lp.height = height; lp.leftMargin = newLeft; lp.topMargin = newTop;
                     frame.setLayoutParams(lp);
@@ -5044,7 +5039,6 @@ public class MainActivity extends Activity {
     private void showWallpaperSettings() {
         wallpaperManagerReturnProtected = false;
         wallpaperOperationFinished = false;
-        wallpaperManagerReturnGuardUntil = 0L;
         if (wallpaperManagerProtectionRelease != null)
             gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
         wallpaperManagerProtectionRelease = null;
