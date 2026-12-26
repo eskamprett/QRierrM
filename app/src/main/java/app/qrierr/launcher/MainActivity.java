@@ -2388,7 +2388,10 @@ public class MainActivity extends Activity {
                 updateLandscapeWallpaperPan(l, pageWidth);
                 ViewGroup pageContainer = getChildCount() > 0 && getChildAt(0) instanceof ViewGroup
                     ? (ViewGroup) getChildAt(0) : null;
-                int totalPages = pageContainer == null ? 1 : Math.max(1, pageContainer.getChildCount());
+                ViewGroup pageStrip = pageContainer != null && pageContainer.getChildCount() > 0
+                    && pageContainer.getChildAt(0) instanceof ViewGroup
+                    ? (ViewGroup) pageContainer.getChildAt(0) : null;
+                int totalPages = pageStrip == null ? 1 : Math.max(1, pageStrip.getChildCount());
                 int activePage = Math.max(0, Math.min(totalPages - 1,
                     Math.round(l / (float) Math.max(1, pageWidth))));
                 String transition = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
