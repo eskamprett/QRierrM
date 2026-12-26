@@ -8908,7 +8908,7 @@ public class MainActivity extends Activity {
             JSONArray widgets = new JSONArray();
             android.content.SharedPreferences widgetStore = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
             java.util.Set<String> widgetIds = widgetStore.getStringSet("ids", new java.util.HashSet<>());
-            if (widgetIds != null) for (String value : widgetIds) {
+            if (widgetIds != null) for (String value : orderedWidgetIds(widgetIds)) {
                 try {
                     int id = Integer.parseInt(value);
                     AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
