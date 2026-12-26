@@ -404,6 +404,46 @@ public class MainActivity extends Activity {
 
     private int pendingModeSelection = -1;
 
+    private void showFirstRunPermissionSetup() {
+        boolean storageReady = hasSharedStorageAccess();
+        boolean usageReady = hasUsageStatsAccess();
+        boolean shizukuReady = false;
+        try { shizukuReady = isShizukuReady(); } catch (Exception ignored) { }
+        String status = (isIndonesian() ? "Status izin QRierrM" : "QRierrM permission status")
+            + "\n\n"
+            + (storageReady ? "✓ " : "○ ")
+            + (isIndonesian() ? "Akses penyimpanan bersama" : "Shared storage access")
+            + "\n"
+            + (usageReady ? "✓ " : "○ ")
+            + (isIndonesian() ? "Akses penggunaan aplikasi (untuk sortir aktivitas)" : "App Usage Access (activity-based sorting)")
+            + "\n"
+            + (shizukuReady ? "✓ " : "○ ")
+            + (isIndonesian() ? "Shizuku (opsional, untuk fitur Freeze)" : "Shizuku (optional, for Freeze)");
+        String[] actions = new String[] {
+            (storageReady ? "✓ " : "○ ") + (isIndonesian() ? "Atur akses penyimpanan" : "Set up storage access"),
+            (usageReady ? "✓ " : "○ ") + (isIndonesian() ? "Atur Usage Access" : "Set up Usage Access"),
+            (shizukuReady ? "✓ " : "○ ") + (isIndonesian() ? "Panduan Shizuku (opsional)" : "Shizuku setup guide (optional)")
+        };
+        new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Integrasi Izin QRierrM" : "QRierrM Permission Setup")
+            .setMessage(status + "\n\n" + (isIndonesian()
+                ? "Pilih izin yang ingin diaktifkan. Android tetap meminta persetujuan langsung untuk setiap akses khusus."
+                : "Choose which access to enable. Android still requires direct user approval for each special access."))
+            .setItems(actions, (dialog, which) -> {
+                if (which == 0) {
+                    if (!hasSharedStorageAccess()) requestSharedStorageAccess();
+                    else showMessage(isIndonesian() ? "Akses penyimpanan sudah aktif." : "Storage access is already enabled.");
+                } else if (which == 1) {
+                    if (!hasUsageStatsAccess()) requestUsageStatsAccess();
+                    else showMessage(isIndonesian() ? "Usage Access sudah aktif." : "Usage Access is already enabled.");
+                } else if (which == 2) {
+                    showShizukuSetupHelp();
+                }
+            })
+            .setPositiveButton(isIndonesian() ? "Selesai" : "Done", null)
+            .show();
+    }
+
     private void showModePicker(boolean firstRun) {
         boolean dark = prefs.isDark();
         int ink = dark ? Color.WHITE : Color.rgb(35,31,27);
@@ -457,6 +497,26 @@ public class MainActivity extends Activity {
             });
         }
         content.addView(choices, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout permissionPanel = new LinearLayout(this);
+        permissionPanel.setOrientation(LinearLayout.VERTICAL);
+        permissionPanel.setPadding(dp(12), dp(10), dp(12), dp(10));
+        permissionPanel.setBackground(round(dark ? Color.rgb(25, 25, 25) : Color.rgb(246, 243, 239), 14));
+        LinearLayout.LayoutParams permissionParams = new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT);
+        permissionParams.topMargin = dp(16);
+        TextView permissionTitle = label(isIndonesian() ? "Integrasi Izin QRierrM" : "QRierrM Permission Setup", 13, true, ink);
+        permissionPanel.addView(permissionTitle);
+        TextView permissionHint = label(isIndonesian()
+            ? "Atur akses penyimpanan, Usage Access, dan integrasi opsional dari satu tempat."
+            : "Configure storage access, Usage Access, and optional integrations in one place.", 11, false, dark ? Color.LTGRAY : Color.DKGRAY);
+        permissionHint.setPadding(0, dp(4), 0, dp(8));
+        permissionPanel.addView(permissionHint);
+        TextView permissionButton = label(isIndonesian() ? "Periksa & atur izin  ›" : "Review & configure permissions  ›", 12, true, Color.WHITE);
+        permissionButton.setGravity(Gravity.CENTER);
+        permissionButton.setPadding(dp(12), dp(10), dp(12), dp(10));
+        permissionButton.setBackground(round(ACCENT, 10));
+        permissionPanel.addView(permissionButton, new LinearLayout.LayoutParams(-1, dp(42)));
+        permissionButton.setOnClickListener(v -> showFirstRunPermissionSetup());
+        content.addView(permissionPanel, permissionParams);
         confirm.setGravity(Gravity.CENTER);
         confirm.setBackground(round(ACCENT, 24));
         confirm.setPadding(dp(28), dp(13), dp(28), dp(13));
