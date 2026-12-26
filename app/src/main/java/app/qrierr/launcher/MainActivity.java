@@ -2824,15 +2824,28 @@ public class MainActivity extends Activity {
         GradientDrawable outline = round(surface, 22);
         outline.setStroke(uiOutlineStroke(), ACCENT);
         panel.setBackground(outline);
-        TextView title = label(isIndonesian() ? "Tambahkan ke Home" : "Add to Home", 18, true, ACCENT);
+        TextView title = label(isIndonesian() ? "Opsi Home Screen" : "Home Screen Options", 18, true, ACCENT);
         title.setPadding(0, 0, 0, dp(10));
         panel.addView(title);
-        addWorkspaceAction(panel, isIndonesian() ? "＋  Tambah Widget" : "＋  Add Widget", ink, ACCENT, this::pickAndroidWidget);
-        addWorkspaceAction(panel, isIndonesian() ? "▦  Tambah Aplikasi" : "▦  Add Apps", ink, ACCENT, this::showAddAppPicker);
-        addWorkspaceAction(panel, isIndonesian() ? "▤  Kelola Halaman" : "▤  Manage Pages", ink, ACCENT, this::showWorkspacePageManager);
-        addWorkspaceAction(panel, isIndonesian() ? "▦  Grid Halaman Ini" : "▦  This Page's Grid", ink, ACCENT,
-            () -> showWorkspaceGridSettings(currentWorkspacePage()));
+        final AlertDialog[] dialogHolder = new AlertDialog[1];
+        addWorkspaceAction(panel, isIndonesian() ? "＋  Tambah Widget" : "＋  Add Widget", ink, ACCENT, () -> {
+            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+            pickAndroidWidget();
+        });
+        addWorkspaceAction(panel, isIndonesian() ? "▦  Tambah Aplikasi" : "▦  Add Apps", ink, ACCENT, () -> {
+            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+            showAddAppPicker();
+        });
+        addWorkspaceAction(panel, isIndonesian() ? "▤  Kelola Halaman" : "▤  Manage Pages", ink, ACCENT, () -> {
+            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+            showWorkspacePageManager();
+        });
+        addWorkspaceAction(panel, isIndonesian() ? "▦  Grid Halaman Ini" : "▦  This Page's Grid", ink, ACCENT, () -> {
+            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+            showWorkspaceGridSettings(currentWorkspacePage());
+        });
         AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
+        dialogHolder[0] = dialog;
         dialog.setOnShowListener(d -> {
             if (dialog.getWindow() != null) {
                 dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
