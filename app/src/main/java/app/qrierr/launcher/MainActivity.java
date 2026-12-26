@@ -267,6 +267,12 @@ public class MainActivity extends Activity {
         if (state != null) {
             pendingPickWidgetId = state.getInt("pending_widget_pick_id", AppWidgetManager.INVALID_APPWIDGET_ID);
             configuringWidgetId = state.getInt("configuring_widget_id", AppWidgetManager.INVALID_APPWIDGET_ID);
+            pendingPageWallpaperPage = state.getInt("pending_page_wallpaper_page", -1);
+            String savedWidgetGeometry = state.getString("pending_homepack_widget_geometry", null);
+            if (savedWidgetGeometry != null) {
+                try { pendingHomepackWidgetGeometry = new JSONObject(savedWidgetGeometry); }
+                catch (Exception ignored) { pendingHomepackWidgetGeometry = null; }
+            }
             pendingLockWallpaper = state.getBoolean("pending_lock_wallpaper", false);
             pendingLandscapeWallpaper = state.getBoolean("pending_landscape_wallpaper", false);
             wallpaperOperationFinished = state.getBoolean("wallpaper_operation_finished", false);
@@ -395,6 +401,9 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle outState) {
         outState.putInt("pending_widget_pick_id", pendingPickWidgetId);
         outState.putInt("configuring_widget_id", configuringWidgetId);
+        outState.putInt("pending_page_wallpaper_page", pendingPageWallpaperPage);
+        if (pendingHomepackWidgetGeometry != null)
+            outState.putString("pending_homepack_widget_geometry", pendingHomepackWidgetGeometry.toString());
         outState.putBoolean("restore_settings_after_theme_change",
             showingSettings && settingsSubpage.isEmpty());
         outState.putBoolean("wallpaper_manager_visible", isWallpaperManagerVisible());
