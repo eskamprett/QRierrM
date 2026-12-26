@@ -21,6 +21,16 @@ final class WorkspaceLayout {
 
     private WorkspaceLayout() {}
 
+    static int nextPage(int currentPage, int direction, int pageCount, boolean infinite) {
+        if (pageCount <= 0) return 0;
+        int current = Math.max(0, Math.min(pageCount - 1, currentPage));
+        if (direction == 0) return current;
+        int next = current + (direction > 0 ? 1 : -1);
+        if (infinite && next < 0) return pageCount - 1;
+        if (infinite && next >= pageCount) return 0;
+        return Math.max(0, Math.min(pageCount - 1, next));
+    }
+
     static int countOnPage(Collection<String> packages, String excludedPackage,
                            int page, PageLookup pageLookup) {
         if (packages == null || pageLookup == null) return 0;
