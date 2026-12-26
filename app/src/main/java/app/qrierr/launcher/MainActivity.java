@@ -8877,8 +8877,9 @@ public class MainActivity extends Activity {
                 JSONObject item = new JSONObject();
                 item.put("package", packageName);
                 item.put("page", workspace.getInt("home_page_" + packageName, 0));
-                item.put("slot", workspace.getInt("home_slot_" + packageName, -1));
-                item.put("folder", prefs.folderFor(packageName));
+                String folder = prefs.folderFor(packageName);
+                item.put("slot", folder.isEmpty() ? workspace.getInt("home_slot_" + packageName, -1) : -1);
+                item.put("folder", folder);
                 item.put("order", ordered.indexOf(packageName));
                 shortcuts.put(item);
             }
