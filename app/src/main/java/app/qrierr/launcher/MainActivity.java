@@ -9158,6 +9158,22 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean restorePreferenceSnapshot(android.content.SharedPreferences store, java.util.Map<String, ?> snapshot) {
+        android.content.SharedPreferences.Editor edit = store.edit().clear();
+        for (java.util.Map.Entry<String, ?> item : snapshot.entrySet()) {
+            Object value = item.getValue();
+            String key = item.getKey();
+            if (value instanceof String) edit.putString(key, (String) value);
+            else if (value instanceof Boolean) edit.putBoolean(key, (Boolean) value);
+            else if (value instanceof Integer) edit.putInt(key, (Integer) value);
+            else if (value instanceof Long) edit.putLong(key, (Long) value);
+            else if (value instanceof Float) edit.putFloat(key, (Float) value);
+            else if (value instanceof java.util.Set)
+                edit.putStringSet(key, new java.util.HashSet<>((java.util.Set<String>) value));
+        }
+        return edit.commit();
+    }
+
     private void applyHomepackDirectory(File directory) throws Exception {
         JSONObject manifest = ThemeArchive.readManifest(directory);
         JSONObject settings = manifest.optJSONObject("settings");
@@ -9172,6 +9188,7 @@ public class MainActivity extends Activity {
         JSONArray shortcuts = homepack.optJSONArray("shortcuts");
         if (shortcuts == null || shortcuts.length() > 500) throw new java.io.IOException("Homepack shortcut list is invalid.");
         android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        java.util.Map<String, ?> workspaceSnapshot = new java.util.HashMap<>(workspace.getAll());
         android.content.SharedPreferences.Editor workspaceEdit = workspace.edit();
         for (String key : workspace.getAll().keySet()) {
             if ("home_apps".equals(key) || "home_app_order".equals(key) || key.startsWith("home_page_")
@@ -9266,6 +9283,7 @@ public class MainActivity extends Activity {
             }
         }
         android.content.SharedPreferences launcherStore = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        java.util.Map<String, ?> launcherSnapshot = new java.util.HashMap<>(launcherStore.getAll());
         android.content.SharedPreferences.Editor launcherEdit = launcherStore.edit();
         for (String key : launcherStore.getAll().keySet()) {
             if (key.startsWith("folder_app_")) launcherEdit.remove(key);
@@ -9291,20 +9309,29 @@ public class MainActivity extends Activity {
             launcherEdit.putString("dock_position", dockPosition);
         }
         launcherEdit.putStringSet("dock_apps", dockApps).putStringSet("dock_folders", dockFolders);
-        if (!launcherEdit.commit())
+        if (!launcherEdit.commit()) {
+            restorePreferenceSnapshot(workspace, workspaceSnapshot);
+            restorePreferenceSnapshot(launcherStore, launcherSnapshot);
             throw new java.io.IOException("Could not restore Homepack folders and dock.");
-        prefs.setMode(LauncherPrefs.COMPLETE);
+        }
         JSONArray widgetArray = homepack.optJSONArray("widgets");
         android.content.SharedPreferences widgetStore = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        java.util.Map<String, ?> widgetSnapshot = new java.util.HashMap<>(widgetStore.getAll());
         java.util.Set<String> oldWidgetIds = widgetStore.getStringSet("ids", new java.util.HashSet<>());
+        android.content.SharedPreferences.Editor widgetEdit = widgetStore.edit().clear();
+        if (widgetArray != null && widgetArray.length() > 0)
+            widgetEdit.putString("homepack_pending_restore", widgetArray.toString());
+        if (!widgetEdit.commit()) {
+            restorePreferenceSnapshot(workspace, workspaceSnapshot);
+            restorePreferenceSnapshot(launcherStore, launcherSnapshot);
+            restorePreferenceSnapshot(widgetStore, widgetSnapshot);
+            throw new java.io.IOException("Could not save Homepack widget restore queue.");
+        }
         if (oldWidgetIds != null) for (String oldId : oldWidgetIds) {
             try { widgetHost.deleteAppWidgetId(Integer.parseInt(oldId)); }
             catch (Exception error) { android.util.Log.w("QRierrM", "Could not release replaced widget " + oldId, error); }
         }
-        android.content.SharedPreferences.Editor widgetEdit = widgetStore.edit().clear();
-        if (widgetArray != null && widgetArray.length() > 0)
-            widgetEdit.putString("homepack_pending_restore", widgetArray.toString());
-        if (!widgetEdit.commit()) throw new java.io.IOException("Could not save Homepack widget restore queue.");
+        prefs.setMode(LauncherPrefs.COMPLETE);
     }
 
     private void promptThemeExportName() {
