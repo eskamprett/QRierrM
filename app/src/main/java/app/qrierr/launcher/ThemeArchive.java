@@ -70,6 +70,9 @@ final class ThemeArchive {
             throw new IOException("Could not create theme manifest.", e);
         }
 
+        JSONObject homepackData = settings == null ? null : settings.optJSONObject("homepack");
+        if (homepackData != null) validateHomepack(homepackData);
+
         File parent = output.getAbsoluteFile().getParentFile();
         if (parent != null && !parent.exists() && !parent.mkdirs()) throw new IOException("Cannot create output directory.");
         File temporary = new File(parent, output.getName() + ".tmp");
