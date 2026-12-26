@@ -4463,9 +4463,8 @@ public class MainActivity extends Activity {
             android.content.SharedPreferences store = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
             java.util.List<String> order = orderedWidgetIds(widgetPrefsIds());
             int defaultIndex = Math.max(0, order.indexOf(String.valueOf(id)));
-            int defaultCapacity = workspaceGridCapacity();
             int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
-                store.getInt("page_" + id, defaultIndex / Math.max(1, defaultCapacity))));
+                store.getInt("page_" + id, currentWorkspacePage())));
             int columns = workspaceGridColumns(page);
             int rows = workspaceGridRows(page);
             int capacity = columns * rows;
@@ -4524,11 +4523,11 @@ public class MainActivity extends Activity {
     }
 
     private int workspaceSlotForPackage(String packageName, int page) {
-        int columns = workspaceGridColumns();
-        int capacity = columns * workspaceGridRows();
+        int columns = workspaceGridColumns(page);
+        int capacity = workspaceGridCapacity(page);
         android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
         java.util.List<String> pagePackages = new java.util.ArrayList<>();
-        for (String candidate : homePackages())
+        for (String candidate : orderedHomePackages())
             if (homePageFor(candidate) == page) pagePackages.add(candidate);
         java.util.List<String> order = orderedHomePackages();
         java.util.Collections.sort(pagePackages, (left, right) -> {
@@ -4574,14 +4573,14 @@ public class MainActivity extends Activity {
                 lp.leftMargin + occupiedWidth, lp.topMargin + occupiedHeight);
             if (android.graphics.Rect.intersects(candidate, occupied)) return false;
         }
-        int columns = workspaceGridColumns();
-        int rows = workspaceGridRows();
-        int cellWidth = Math.max(1, pageWidth / columns);
-        int cellHeight = dp(workspaceCellHeightDp());
-        for (String packageName : homePackages()) {
+        for (String packageName : orderedHomePackages()) {
             int appPage = homePageFor(packageName);
+            int columns = workspaceGridColumns(appPage);
+            int rows = workspaceGridRows(appPage);
             int slot = workspaceSlotForPackage(packageName, appPage);
             if (slot < 0) continue;
+            int cellWidth = Math.max(1, pageWidth / columns);
+            int cellHeight = dp(workspaceCellHeightDp(rows));
             int appColumn = slot % columns;
             int appRow = slot / columns;
             int appLeft = appPage * pageWidth + appColumn * cellWidth;
@@ -4615,15 +4614,15 @@ public class MainActivity extends Activity {
             View frameView = widgetContainer == null ? null : widgetContainer.findViewWithTag("qrierr_widget_" + id);
             if (!(frameView instanceof FrameLayout)) return false;
             FrameLayout frame = (FrameLayout) frameView;
-            int columns = workspaceGridColumns();
-            int rows = workspaceGridRows();
-            int cellWidth = Math.max(1, pageWidth / columns);
-            int cellHeightDp = workspaceCellHeightDp();
             int maxX = Math.max(0, widgetContainer.getWidth() - frame.getWidth());
             int maxY = Math.max(0, widgetContainer.getHeight() - frame.getHeight());
             int left = Math.max(0, Math.min(maxX, Math.round(event.getX() - frame.getWidth() / 2f)));
             int top = Math.max(0, Math.min(maxY, Math.round(event.getY() - frame.getHeight() / 2f)));
             int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, left / pageWidth));
+            int columns = workspaceGridColumns(page);
+            int rows = workspaceGridRows(page);
+            int cellWidth = Math.max(1, pageWidth / columns);
+            int cellHeightDp = workspaceCellHeightDp(rows);
             int localX = left - page * pageWidth;
             if (localX + frame.getWidth() > pageWidth
                     || !isWidgetPlacementFree(left, top, frame.getWidth(), frame.getHeight(), id)) {
