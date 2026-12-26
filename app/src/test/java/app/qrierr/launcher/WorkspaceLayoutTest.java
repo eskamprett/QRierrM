@@ -48,6 +48,40 @@ public class WorkspaceLayoutTest {
         assertEquals(0, WorkspaceLayout.findAvailablePage(pinned, null, 24, lookup));
     }
 
+    @Test public void perPageCapacityCanDifferAcrossWorkspacePages() {
+        Set<String> pinned = new HashSet<>(Arrays.asList("a", "b", "c", "d", "e"));
+        Map<String, Integer> pages = new HashMap<>();
+        pages.put("a", 0);
+        pages.put("b", 0);
+        pages.put("c", 1);
+        pages.put("d", 1);
+        pages.put("e", 1);
+        WorkspaceLayout.PageLookup lookup = name -> pages.get(name);
+        WorkspaceLayout.PageCapacity capacity = page -> page == 0 ? 2 : 4;
+
+        assertFalse(WorkspaceLayout.hasCapacity(pinned, null, 0, lookup, capacity.capacityFor(0)));
+        assertTrue(WorkspaceLayout.hasCapacity(pinned, "a", 0, lookup, capacity.capacityFor(0)));
+        assertTrue(WorkspaceLayout.hasCapacity(pinned, null, 1, lookup, capacity.capacityFor(1)));
+    }
+
+    @Test public void availablePageSearchUsesEachPagesOwnCapacity() {
+        Set<String> pinned = new HashSet<>();
+        Map<String, Integer> pages = new HashMap<>();
+        WorkspaceLayout.PageCapacity capacity = page -> page == 0 ? 2 : 3;
+        for (int i = 0; i < 2; i++) {
+            String name = "zero." + i;
+            pinned.add(name);
+            pages.put(name, 0);
+        }
+        for (int i = 0; i < 3; i++) {
+            String name = "one." + i;
+            pinned.add(name);
+            pages.put(name, 1);
+        }
+        WorkspaceLayout.PageLookup lookup = name -> pages.get(name);
+        assertEquals(2, WorkspaceLayout.findAvailablePage(pinned, null, 0, lookup, capacity));
+    }
+
     @Test public void insertionFollowsTheLastShortcutOnItsPageNotAnArbitraryPageOffset() {
         List<String> order = new ArrayList<>(Arrays.asList("a", "b", "c", "d"));
         Map<String, Integer> pages = new HashMap<>();
