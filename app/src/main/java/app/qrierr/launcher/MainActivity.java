@@ -8774,6 +8774,16 @@ public class MainActivity extends Activity {
             homepack.put("pageCount", exportedPageCount);
             homepack.put("currentPage", Math.max(0, Math.min(exportedPageCount - 1,
                 workspace.getInt("home_current_page", 0))));
+            homepack.put("defaultPage", Math.max(0, Math.min(exportedPageCount - 1,
+                workspace.getInt("home_default_page", 0))));
+            JSONObject pageGrids = new JSONObject();
+            for (int page = 0; page < exportedPageCount; page++) {
+                if (workspace.contains("grid_columns_" + page) || workspace.contains("grid_rows_" + page)) {
+                    pageGrids.put(String.valueOf(page), new JSONObject()
+                        .put("columns", workspaceGridColumns(page)).put("rows", workspaceGridRows(page)));
+                }
+            }
+            homepack.put("pageGrids", pageGrids);
             homepack.put("widgetRestorePolicy", "provider-and-geometry; Android requires a fresh widget ID and user approval on restore");
             settings.put("homepack", homepack);
 
@@ -8856,7 +8866,8 @@ public class MainActivity extends Activity {
         android.content.SharedPreferences.Editor workspaceEdit = workspace.edit();
         for (String key : workspace.getAll().keySet()) {
             if ("home_apps".equals(key) || "home_app_order".equals(key) || key.startsWith("home_page_")
-                    || key.startsWith("home_slot_")) workspaceEdit.remove(key);
+                    || key.startsWith("home_slot_") || key.startsWith("grid_columns_")
+                    || key.startsWith("grid_rows_")) workspaceEdit.remove(key);
         }
         java.util.Set<String> homeApps = new java.util.HashSet<>();
         java.util.List<String> homeOrder = new java.util.ArrayList<>();
@@ -8878,7 +8889,24 @@ public class MainActivity extends Activity {
             .putString("home_app_order", android.text.TextUtils.join("\n", homeOrder))
             .putInt("grid_columns", columns).putInt("grid_rows", rows)
             .putInt("home_page_count", pages)
-            .putInt("home_current_page", Math.max(0, Math.min(pages - 1, homepack.optInt("currentPage", 0))));
+            .putInt("home_current_page", Math.max(0, Math.min(pages - 1, homepack.optInt("currentPage", 0))))
+            .putInt("home_default_page", Math.max(0, Math.min(pages - 1, homepack.optInt("defaultPage", 0))));
+        JSONObject pageGrids = homepack.optJSONObject("pageGrids");
+        if (pageGrids != null) {
+            for (java.util.Iterator<String> keys = pageGrids.keys(); keys.hasNext();) {
+                String key = keys.next();
+                try {
+                    int page = Integer.parseInt(key);
+                    JSONObject grid = pageGrids.optJSONObject(key);
+                    if (page >= 0 && page < pages && grid != null) {
+                        workspaceEdit.putInt("grid_columns_" + page,
+                            Math.max(2, Math.min(8, grid.optInt("columns", columns))));
+                        workspaceEdit.putInt("grid_rows_" + page,
+                            Math.max(2, Math.min(10, grid.optInt("rows", rows))));
+                    }
+                } catch (NumberFormatException ignored) { }
+            }
+        }
         if (!workspaceEdit.commit()) throw new java.io.IOException("Could not restore Homepack workspace shortcuts.");
 
         JSONObject folders = homepack.optJSONObject("folders");
