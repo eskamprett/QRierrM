@@ -8793,13 +8793,15 @@ public class MainActivity extends Activity {
             preview.addView(inUse, inUseParams);
         }
         String cardTitle = name;
+        boolean detectedHomepack = false;
         if (!builtIn && directory != null) {
             try {
                 JSONObject cardSettings = ThemeArchive.readManifest(directory).optJSONObject("settings");
-                if (cardSettings != null && cardSettings.optJSONObject("homepack") != null)
-                    cardTitle = "Homepack · " + name;
+                detectedHomepack = cardSettings != null && cardSettings.optJSONObject("homepack") != null;
+                if (detectedHomepack) cardTitle = "Homepack · " + name;
             } catch (Exception ignored) { }
         }
+        final boolean homepackCard = detectedHomepack;
         TextView title = label(cardTitle, 12, true, ink);
         title.setGravity(Gravity.CENTER);
         title.setMaxLines(2);
@@ -8817,9 +8819,7 @@ public class MainActivity extends Activity {
             try {
                 if (builtIn) resetBuiltInTheme();
                 else {
-                    JSONObject selectedSettings = ThemeArchive.readManifest(directory).optJSONObject("settings");
-                    boolean isHomepack = selectedSettings != null && selectedSettings.optJSONObject("homepack") != null;
-                    if (isHomepack) confirmApplyHomepack(directory, name);
+                    if (homepackCard) confirmApplyHomepack(directory, name);
                     else {
                         applyThemeDirectory(directory);
                         render();
