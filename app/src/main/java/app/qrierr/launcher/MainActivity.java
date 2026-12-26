@@ -2174,6 +2174,16 @@ public class MainActivity extends Activity {
     private int workspaceGridCapacity(int page) {
         return workspaceGridColumns(page) * workspaceGridRows(page);
     }
+    private int workspaceGridSpacing() {
+        return Math.max(0, Math.min(16, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            .getInt("grid_spacing", 3)));
+    }
+
+    private int workspaceGridSpacing(int page) {
+        return Math.max(0, Math.min(16, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            .getInt("grid_spacing_" + Math.max(0, page), workspaceGridSpacing())));
+    }
+
 
 
     private boolean hasWorkspaceCapacity(java.util.Collection<String> packages, String excluded, int page) {
@@ -2420,7 +2430,8 @@ public class MainActivity extends Activity {
                 LinearLayout cell = new LinearLayout(this);
                 cell.setGravity(Gravity.CENTER);
                 cell.setOrientation(LinearLayout.VERTICAL);
-                cell.setPadding(dp(3), dp(6), dp(3), dp(6));
+                int cellGap = workspaceGridSpacing(pageIndex);
+                cell.setPadding(dp(cellGap), dp(cellGap * 2), dp(cellGap), dp(cellGap * 2));
                 if (app == null) {
                     cell.setClickable(false);
                     cell.setLongClickable(false);
