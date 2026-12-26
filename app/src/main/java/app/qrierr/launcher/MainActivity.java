@@ -6388,12 +6388,15 @@ public class MainActivity extends Activity {
         wallpaperExecutor.execute(() -> {
             android.graphics.Bitmap bitmap = null;
             try {
-                // Android system wallpaper is one device screen. QRierrM performs the
-                // two-page panorama itself with the original Landscape bitmap.
-                // Apply a bounded decode of the original Landscape source. Do not crop it
-                // to the phone's portrait aspect ratio before handing it to Android.
-                bitmap = loadLandscapeWallpaperBitmap(uri.toString());
-                if (bitmap == null) throw new java.io.IOException("Landscape wallpaper could not be decoded.");
+                // Android's system wallpaper surface is one device screen, while the
+                // QRierrM Home workspace uses the original source as a two-page panorama.
+                // Keep those rendering paths separate: crop the system copy to the exact
+                // device-screen aspect ratio and honor the same saved position/zoom controls.
+                // The original source remains untouched for LandscapeWallpaperDrawable.
+                int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
+                int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+                bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY, zoom);
+                if (bitmap == null) throw new java.io.IOException("Landscape wallpaper could not be decoded for the device screen.");
                 android.app.WallpaperManager.getInstance(this).setBitmap(
                     bitmap, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
                 gestureHandler.post(() -> {
