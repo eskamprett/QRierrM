@@ -58,8 +58,10 @@ public class ThemeArchiveTest {
                 .put("page", 0).put("slot", 0).put("folder", "").put("order", 0);
         JSONObject dock = new JSONObject()
                 .put("apps", new org.json.JSONArray())
-                .put("folders", new org.json.JSONArray())
+                .put("folders", new org.json.JSONArray().put("Utilities"))
                 .put("position", "bottom");
+        JSONObject folderShortcut = new JSONObject().put("package", "com.example.folderapp")
+                .put("page", 0).put("slot", -1).put("folder", "Utilities").put("order", -1);
         JSONObject widget = new JSONObject().put("provider", "com.example.app/.WidgetProvider")
                 .put("label", "Example").put("page", 0).put("order", 0)
                 .put("column", 0).put("row", 0).put("xFraction", 0.1).put("yFraction", 0.1)
@@ -69,8 +71,9 @@ public class ThemeArchiveTest {
                 .put("currentPage", 0).put("defaultPage", 0)
                 .put("pageGrids", new JSONObject().put("0", new JSONObject().put("columns", 3).put("rows", 4)))
                 .put("pageWallpaperAssets", new JSONObject())
-                .put("shortcuts", new org.json.JSONArray().put(shortcut))
-                .put("folders", new JSONObject()).put("dock", dock)
+                .put("shortcuts", new org.json.JSONArray().put(shortcut).put(folderShortcut))
+                .put("folders", new JSONObject().put("Utilities", new org.json.JSONArray().put("com.example.folderapp")))
+                .put("dock", dock)
                 .put("widgets", new org.json.JSONArray().put(widget));
     }
 
