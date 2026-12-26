@@ -33,9 +33,11 @@ The manifest is UTF-8 JSON, written with indentation for inspection and troubles
 - `pageCount`, `currentPage`, `defaultPage`: workspace page count, active page, and preferred start page.
 - `pageGrids{}`: optional per-page column and row overrides.
 - `pageWallpaperAssets{}`: optional page-index-to-image asset mapping.
+- `gestures{}`: configured swipe-up, swipe-down, double-tap, and long-press actions.
 - `shortcuts[]`: package name, page, slot, folder, and relative order.
 - `folders{}`: folder names mapped to member package names.
 - `dock`: dock app packages, dock folders, and dock position.
+- `gestures`: offline workspace actions (`none`, `drawer`, `settings`, or `options`) for supported gestures.
 - `widgets[]`: provider component, label, page, grid coordinates, normalized position, and size percentages.
 
 Theme appearance settings and supported image assets remain in the outer `settings` object and `media/` entries. Page-specific wallpaper images are listed in `pageWallpaperAssets` and use the same safe media asset mechanism.
