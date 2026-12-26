@@ -2590,12 +2590,10 @@ public class MainActivity extends Activity {
                 if (Math.abs(dx) > dp(28) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
                     int current = Math.max(0, Math.min(workspacePageCount - 1,
                         Math.round(pager.getScrollX() / (float)Math.max(1, pageWidth))));
-                    int next = current + (dx > 0 ? 1 : -1);
                     boolean infinite = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
                         .getBoolean("infinite_scroll", false);
-                    if (infinite && next < 0) next = workspacePageCount - 1;
-                    else if (infinite && next >= workspacePageCount) next = 0;
-                    else next = Math.max(0, Math.min(workspacePageCount - 1, next));
+                    int next = WorkspaceLayout.nextPage(current, dx > 0 ? 1 : -1,
+                        workspacePageCount, infinite);
                     int target = next * pageWidth;
                     getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
                         .putInt("home_current_page", next).apply();
