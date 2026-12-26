@@ -112,11 +112,11 @@ public class ThemeArchiveTest {
     }
 
     @Test public void exportAndImportAcceptWebpAssets() throws Exception {
-        File asset = temporary.newFile("wallpaper.webp");
+        File asset = temporary.newFile("wallpaper.bmp");
         try (FileOutputStream out = new FileOutputStream(asset)) { out.write(new byte[]{'R', 'I', 'F', 'F'}); }
         File archive = new File(temporary.getRoot(), "webp" + ThemeArchive.EXTENSION);
         ThemeArchive.exportTheme(archive, "WebP", new JSONObject(), new JSONObject(),
-                Collections.singletonMap("media/wallpaper.webp", asset));
+                Collections.singletonMap("media/wallpaper.bmp", asset));
         File destination = new File(temporary.getRoot(), "WebpImported");
         ThemeArchive.importTheme(archive, destination);
         assertTrue(new File(destination, "media/wallpaper.webp").isFile());
