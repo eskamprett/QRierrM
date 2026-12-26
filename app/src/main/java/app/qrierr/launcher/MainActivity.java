@@ -2823,6 +2823,45 @@ public class MainActivity extends Activity {
         });
     }
 
+    private String workspaceGestureAction(String key, String fallback) {
+        return getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getString(key, fallback);
+    }
+
+    private void runWorkspaceGestureAction(String action, int textColor) {
+        if ("drawer".equals(action)) showAppDrawer(textColor);
+        else if ("settings".equals(action)) showSettings();
+        else if ("options".equals(action)) showWorkspaceOptions();
+    }
+
+    private void showWorkspaceGestureSettings() {
+        String[] gestures = isIndonesian()
+            ? new String[]{"Geser ke atas", "Geser ke bawah", "Ketuk dua kali", "Tekan lama"}
+            : new String[]{"Swipe up", "Swipe down", "Double tap", "Long press"};
+        String[] keys = new String[]{"gesture_swipe_up", "gesture_swipe_down", "gesture_double_tap", "gesture_long_press"};
+        showWorkspaceGestureRow(gestures, keys, 0);
+    }
+
+    private void showWorkspaceGestureRow(String[] gestures, String[] keys, int index) {
+        if (index >= gestures.length) return;
+        android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        String[] values = new String[]{"none", "drawer", "settings", "options"};
+        String[] labels = isIndonesian()
+            ? new String[]{"Tidak ada", "Buka App Drawer", "Buka Pengaturan", "Opsi Home Screen"}
+            : new String[]{"None", "Open App Drawer", "Open Settings", "Home Screen Options"};
+        String fallback = index == 0 ? "drawer" : index == 3 ? "options" : "none";
+        String current = store.getString(keys[index], fallback);
+        int selected = 0;
+        for (int i = 0; i < values.length; i++) if (values[i].equals(current)) selected = i;
+        new AnimatedAlertDialogBuilder().setTitle(gestures[index])
+            .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                store.edit().putString(keys[index], values[which]).commit();
+                dialog.dismiss();
+                showWorkspaceGestureRow(gestures, keys, index + 1);
+            })
+            .setNegativeButton(isIndonesian() ? "Selesai" : "Done", null)
+            .show();
+    }
+
     private void showWorkspaceOptions() {
         int surface = prefs.isDark() ? Color.rgb(34, 30, 27) : Color.rgb(250, 248, 245);
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(40, 34, 29);
@@ -2851,6 +2890,10 @@ public class MainActivity extends Activity {
         addWorkspaceAction(panel, isIndonesian() ? "▦  Grid Halaman Ini" : "▦  This Page's Grid", ink, ACCENT, () -> {
             if (dialogHolder[0] != null) dialogHolder[0].dismiss();
             showWorkspaceGridSettings(currentWorkspacePage());
+        });
+        addWorkspaceAction(panel, isIndonesian() ? "↔  Atur Gestur" : "↔  Configure Gestures", ink, ACCENT, () -> {
+            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+            showWorkspaceGestureSettings();
         });
         AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
         dialogHolder[0] = dialog;
@@ -3232,8 +3275,15 @@ public class MainActivity extends Activity {
         final android.view.GestureDetector workspaceGestures =
             new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
                 @Override public boolean onDown(android.view.MotionEvent event) { return true; }
+                @Override public boolean onDoubleTap(android.view.MotionEvent event) {
+                    String action = workspaceGestureAction("gesture_double_tap", "none");
+                    if ("none".equals(action)) return false;
+                    runWorkspaceGestureAction(action, textColor);
+                    return true;
+                }
                 @Override public void onLongPress(android.view.MotionEvent event) {
-                    if (!drawerOpened[0] && widgetResizeOverlay == null) showWorkspaceOptions();
+                    if (drawerOpened[0] || widgetResizeOverlay != null) return;
+                    runWorkspaceGestureAction(workspaceGestureAction("gesture_long_press", "options"), textColor);
                 }
             });
         workspaceGestureArea.setOnTouchListener((view, event) -> {
@@ -3243,17 +3293,17 @@ public class MainActivity extends Activity {
                 drawerOpened[0] = false;
                 return true;
             }
-            if (event.getAction() == android.view.MotionEvent.ACTION_MOVE
-                    && !drawerOpened[0] && touchStartY[0] - event.getY() > dp(24)) {
-                drawerOpened[0] = true;
-                showAppDrawer(textColor);
-                return true;
-            }
-            if (event.getAction() == android.view.MotionEvent.ACTION_UP
-                    && !drawerOpened[0] && touchStartY[0] - event.getY() > dp(24)) {
-                drawerOpened[0] = true;
-                showAppDrawer(textColor);
-                return true;
+            if ((event.getAction() == android.view.MotionEvent.ACTION_MOVE
+                    || event.getAction() == android.view.MotionEvent.ACTION_UP) && !drawerOpened[0]
+                    && Math.abs(touchStartY[0] - event.getY()) > dp(24)) {
+                String key = touchStartY[0] - event.getY() > 0 ? "gesture_swipe_up" : "gesture_swipe_down";
+                String fallback = "gesture_swipe_up".equals(key) ? "drawer" : "none";
+                String action = workspaceGestureAction(key, fallback);
+                if (!"none".equals(action)) {
+                    drawerOpened[0] = true;
+                    runWorkspaceGestureAction(action, textColor);
+                    return true;
+                }
             }
             return true;
         });
