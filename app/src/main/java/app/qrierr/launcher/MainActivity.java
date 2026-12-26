@@ -2381,10 +2381,16 @@ public class MainActivity extends Activity {
                 tile.setGravity(Gravity.CENTER); tile.setPadding(dp(4),dp(8),dp(4),dp(8));
                 tile.setBackground(round(prefs.isDark()?Color.rgb(48,42,37):Color.rgb(242,238,232),12));
                 if(item instanceof String){
-                    TextView icon=label("▦",30,true,ACCENT); icon.setGravity(Gravity.CENTER);
-                    tile.addView(icon,new LinearLayout.LayoutParams(-1,dp(48)));
-                    TextView name=label((String)item,10,true,ink); name.setGravity(Gravity.CENTER); name.setMaxLines(2);
-                    tile.addView(name,new LinearLayout.LayoutParams(-1,-2));
+                    tile.setGravity(Gravity.CENTER_VERTICAL);
+                    tile.setOrientation(LinearLayout.HORIZONTAL);
+                    ImageView icon = new ImageView(MainActivity.this);
+                    icon.setImageDrawable(makeFolderDrawable(ACCENT));
+                    tile.addView(icon,new LinearLayout.LayoutParams(dp(42),dp(42)));
+                    TextView name=label((String)item,10,true,ink); name.setGravity(Gravity.CENTER_VERTICAL);
+                    name.setMaxLines(2);
+                    LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(0,-2,1f);
+                    nameLp.leftMargin = dp(6);
+                    tile.addView(name,nameLp);
                 }else{
                     ResolveInfo app=(ResolveInfo)item;
                     tile.addView(appIcon(app,42),new LinearLayout.LayoutParams(dp(48),dp(48)));
@@ -2413,17 +2419,57 @@ public class MainActivity extends Activity {
     }
 
     private void showAddGroupContents(String folder) {
-        java.util.Set<String> members=prefs.packagesInFolder(folder);
-        java.util.List<ResolveInfo> choices=new java.util.ArrayList<>();
-        for(ResolveInfo app:apps) if(app!=null&&app.activityInfo!=null&&members.contains(app.activityInfo.packageName)
-                &&!prefs.isHidden(app.activityInfo.packageName)) choices.add(app);
-        java.util.Collections.sort(choices,(a,b)->appLabel(a).compareToIgnoreCase(appLabel(b)));
-        if(choices.isEmpty()){showMessage(isIndonesian()?"Grup ini tidak memiliki aplikasi yang tersedia.":"This group has no available apps.");return;}
-        String[] labels=new String[choices.size()];
-        for(int i=0;i<choices.size();i++) labels[i]=appLabel(choices.get(i));
-        new AnimatedAlertDialogBuilder().setTitle(folder).setItems(labels,(d,w)->{
-            if(w>=0&&w<choices.size()) addPackageToHome(choices.get(w).activityInfo.packageName);
-        }).show();
+        java.util.Set<String> members = prefs.packagesInFolder(folder);
+        java.util.List<ResolveInfo> choices = new java.util.ArrayList<>();
+        for (ResolveInfo app : apps) if (app != null && app.activityInfo != null
+                && members.contains(app.activityInfo.packageName)
+                && !prefs.isHidden(app.activityInfo.packageName)) choices.add(app);
+        java.util.Collections.sort(choices, (a, b) -> appLabel(a).compareToIgnoreCase(appLabel(b)));
+        if (choices.isEmpty()) {
+            showMessage(isIndonesian() ? "Grup ini tidak memiliki aplikasi yang tersedia." :
+                "This group has no available apps.");
+            return;
+        }
+        GridView grid = new GridView(this);
+        grid.setNumColumns(4);
+        grid.setHorizontalSpacing(dp(7));
+        grid.setVerticalSpacing(dp(7));
+        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        grid.setSelector(android.R.color.transparent);
+        grid.setPadding(dp(10), dp(10), dp(10), dp(10));
+        grid.setAdapter(new BaseAdapter() {
+            @Override public int getCount() { return choices.size(); }
+            @Override public Object getItem(int position) { return choices.get(position); }
+            @Override public long getItemId(int position) { return position; }
+            @Override public View getView(int position, View recycled, ViewGroup parent) {
+                ResolveInfo app = choices.get(position);
+                LinearLayout tile = new LinearLayout(MainActivity.this);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setGravity(Gravity.CENTER);
+                tile.setPadding(dp(4), dp(7), dp(4), dp(7));
+                tile.setBackground(round(prefs.uiBackgroundColor(), 12));
+                tile.addView(appIcon(app, 42), new LinearLayout.LayoutParams(dp(48), dp(48)));
+                TextView name = label(appLabel(app), 10, false, foreground);
+                name.setGravity(Gravity.CENTER);
+                name.setMaxLines(2);
+                tile.addView(name, new LinearLayout.LayoutParams(-1, -2));
+                return tile;
+            }
+        });
+        AlertDialog dialog = new AnimatedAlertDialogBuilder().setTitle(folder).setView(grid).create();
+        grid.setOnItemClickListener((parent, view, position, id) -> {
+            if (position >= 0 && position < choices.size()) {
+                addPackageToHome(choices.get(position).activityInfo.packageName);
+                dialog.dismiss();
+            }
+        });
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(460)),
+                Math.min(getResources().getDisplayMetrics().heightPixels - dp(100), dp(520)));
+        }
+        enableOutsideTapDismiss(dialog);
     }
 
     private void addWorkspaceAction(LinearLayout parent, String title, int ink, int muted, Runnable action) {
@@ -4213,13 +4259,9 @@ public class MainActivity extends Activity {
                 dragging[0] = false;
                 if (!wasDragging && event.getAction() == android.view.MotionEvent.ACTION_UP) {
                     if (held >= android.view.ViewConfiguration.getLongPressTimeout()) {
-                        if (!view.performLongClick()) {
-                            View parent = (View) view.getParent();
-                            parent.performLongClick();
-                        }
+                        appOptions(app, view);
                     } else {
-                        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) appOptions(app, view);
-                        else launch(app);
+                        launch(app);
                     }
                 }
                 return true;
@@ -8788,11 +8830,17 @@ public class MainActivity extends Activity {
     }
 
     private void showSettings() {
-        if (wallpaperManagerProtectionRelease != null)
-            gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
-        wallpaperManagerProtectionRelease = null;
-        wallpaperManagerReturnProtected = false;
-        wallpaperPickerFromSettings = false;
+        boolean keepWallpaperManagerPage = wallpaperManagerReturnProtected
+            && showingSettings && "wallpaper".equals(settingsSubpage);
+        if (!keepWallpaperManagerPage) {
+            if (wallpaperManagerProtectionRelease != null)
+                gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
+            wallpaperManagerProtectionRelease = null;
+            wallpaperManagerReturnProtected = false;
+            wallpaperPickerFromSettings = false;
+        } else {
+            wallpaperPickerFromSettings = true;
+        }
         preserveSettingsOnNextResume = false;
         try { ACCENT = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
         if (prefs.isSettingsLockEnabled() && !settingsAuthenticated) {
@@ -8801,19 +8849,19 @@ public class MainActivity extends Activity {
         }
         final int restoreSettingsScrollY = settingsScrollView != null
             ? settingsScrollView.getScrollY() : settingsScrollY;
-        settingsSubpage = "";
+        if (!keepWallpaperManagerPage) settingsSubpage = "";
         customBorderStatusView = null;
         boolean dark = prefs.isDark();
-        background = dark ? Color.rgb(23,21,19) : Color.rgb(247,244,240);
+        background = prefs.uiBackgroundColor();
         foreground = dark ? Color.WHITE : Color.rgb(35,31,27);
-        int page = dark ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int page = prefs.uiBackgroundColor();
         getWindow().setStatusBarColor(page);
         getWindow().setNavigationBarColor(page);
         getWindow().getDecorView().setSystemUiVisibility(dark ? 0 :
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        int surface = dark ? Color.rgb(39,35,31) : Color.WHITE;
+        int surface = page;
         int ink = dark ? Color.WHITE : Color.rgb(38,33,29);
-        int muted = dark ? Color.rgb(184,174,164) : Color.rgb(117,108,99);
+        int muted = dark ? Color.rgb(210,198,186) : Color.rgb(92,82,72);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(20), dp(18), dp(12));
