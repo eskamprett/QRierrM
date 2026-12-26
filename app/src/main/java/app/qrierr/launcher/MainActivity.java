@@ -2470,18 +2470,22 @@ public class MainActivity extends Activity {
                 cell.setGravity(Gravity.CENTER);
                 cell.setOrientation(LinearLayout.VERTICAL);
                 int cellGap = workspaceGridSpacing(pageIndex);
-                cell.setPadding(dp(cellGap), dp(cellGap * 2), dp(cellGap), dp(cellGap * 2));
+                int iconSizeDp = Math.min(prefs.iconSizeDp(), Math.max(24, cellHeightDp - (gridRows >= 10 ? 21 : 32)));
+                int titleHeightDp = gridRows >= 10 ? 12 : 24;
+                int verticalPaddingDp = Math.min(cellGap * 2,
+                    Math.max(0, (cellHeightDp - iconSizeDp - titleHeightDp) / 2));
+                cell.setPadding(dp(cellGap), dp(verticalPaddingDp), dp(cellGap), dp(verticalPaddingDp));
                 if (app == null) {
                     cell.setClickable(false);
                     cell.setLongClickable(false);
                 }
                 if (app != null) {
-                    ImageView shortcutIcon = appIcon(app, prefs.iconSizeDp());
+                    ImageView shortcutIcon = appIcon(app, iconSizeDp);
                     attachAppDragGesture(shortcutIcon, app);
                     cell.addView(shortcutIcon);
-                    TextView title = label(appLabel(app), 11, false, textColor);
+                    TextView title = label(appLabel(app), gridRows >= 10 ? 9 : 11, false, textColor);
                     title.setGravity(Gravity.CENTER);
-                    title.setMaxLines(2);
+                    title.setMaxLines(gridRows >= 10 ? 1 : 2);
                     attachAppDragGesture(title, app);
                     cell.addView(title, new LinearLayout.LayoutParams(-1, -2));
                     cell.setOnClickListener(v -> {
@@ -3583,9 +3587,9 @@ public class MainActivity extends Activity {
     private int workspaceCellHeightDp(int rows) {
         int screenHeightDp = (int)(getResources().getDisplayMetrics().heightPixels
             / getResources().getDisplayMetrics().density);
-        int available = Math.max(52, Math.min(116, (screenHeightDp - 320) / Math.max(1, rows)));
-        int iconFit = Math.max(52, Math.min(116, prefs.iconSizeDp() + 32));
-        return Math.max(52, Math.min(available, iconFit));
+        int available = Math.max(36, Math.min(116, (screenHeightDp - 260) / Math.max(1, rows)));
+        int iconFit = Math.max(36, Math.min(116, prefs.iconSizeDp() + 28));
+        return Math.max(36, Math.min(available, iconFit));
     }
 
     private int homeDropSlot(float x, float y, View overlay) {
