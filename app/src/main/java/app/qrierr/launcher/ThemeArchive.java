@@ -376,6 +376,8 @@ final class ThemeArchive {
                 throw new IOException("Homepack widget geometry is out of range.");
             }
         }
+        if (homepack.has("workspaceLocked") && !(homepack.opt("workspaceLocked") instanceof Boolean))
+            throw new IOException("Homepack workspace lock value is invalid.");
         String pageTransition = homepack.optString("pageTransition", "none");
         if (!("none".equals(pageTransition) || "fade".equals(pageTransition) || "zoom".equals(pageTransition)))
             throw new IOException("Homepack contains an unsupported page transition.");
