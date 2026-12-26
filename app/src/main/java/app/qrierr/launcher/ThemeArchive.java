@@ -303,6 +303,7 @@ final class ThemeArchive {
         }
         Set<String> packages = new HashSet<>();
         Set<String> occupiedSlots = new HashSet<>();
+        Map<String, String> shortcutFolders = new java.util.HashMap<>();
         for (int i = 0; i < shortcuts.length(); i++) {
             JSONObject item = shortcuts.optJSONObject(i);
             if (item == null) throw new IOException("Homepack contains an invalid shortcut.");
@@ -314,6 +315,7 @@ final class ThemeArchive {
             int pageCapacity = (pageGrid == null ? columns : pageGrid.optInt("columns", columns))
                 * (pageGrid == null ? rows : pageGrid.optInt("rows", rows));
             String folder = item.optString("folder", "");
+            shortcutFolders.put(packageName, folder);
             if (!packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
                     || !packages.add(packageName) || page < 0 || page >= pages
                     || slot < -1 || slot >= pageCapacity || order < -1 || order >= 500
@@ -335,9 +337,15 @@ final class ThemeArchive {
             for (int i = 0; i < members.length(); i++) {
                 String packageName = members.optString(i, "");
                 if (!packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
-                        || !packages.contains(packageName) || !folderMembers.add(packageName)) {
-                    throw new IOException("Homepack folder contains an invalid or duplicate package.");
+                        || !packages.contains(packageName) || !folderMembers.add(packageName)
+                        || !folder.equals(shortcutFolders.get(packageName))) {
+                    throw new IOException("Homepack folder contains an invalid, duplicate, or mismatched package.");
                 }
+            }
+        }
+        for (Map.Entry<String, String> item : shortcutFolders.entrySet()) {
+            if (!item.getValue().isEmpty() && !folderMembers.contains(item.getKey())) {
+                throw new IOException("Homepack shortcut references a missing folder.");
             }
         }
         for (int i = 0; i < widgets.length(); i++) {
