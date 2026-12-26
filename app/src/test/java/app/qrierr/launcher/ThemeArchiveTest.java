@@ -71,6 +71,7 @@ public class ThemeArchiveTest {
                 .put("currentPage", 0).put("defaultPage", 0).put("workspaceLocked", false)
                 .put("pageGrids", new JSONObject().put("0", new JSONObject().put("columns", 3).put("rows", 4)))
                 .put("pageWallpaperAssets", new JSONObject())
+                .put("hiddenApps", new org.json.JSONArray())
                 .put("shortcuts", new org.json.JSONArray().put(shortcut).put(folderShortcut))
                 .put("folders", new JSONObject().put("Utilities", new org.json.JSONArray().put("com.example.folderapp")))
                 .put("dock", dock)
