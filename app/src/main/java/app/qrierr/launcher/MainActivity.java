@@ -9047,17 +9047,33 @@ public class MainActivity extends Activity {
                 allWorkspaceApps.addAll(prefs.packagesInFolder(folder));
             java.util.List<String> allPinned = new java.util.ArrayList<>(allWorkspaceApps);
             java.util.Collections.sort(allPinned);
+            int nextMissingOrder = ordered.size();
             for (String packageName : allPinned) {
                 JSONObject item = new JSONObject();
                 item.put("package", packageName);
                 item.put("page", workspace.getInt("home_page_" + packageName, 0));
                 String folder = prefs.folderFor(packageName);
-                item.put("slot", folder.isEmpty() ? workspace.getInt("home_slot_" + packageName, -1) : -1);
+                boolean hidden = prefs.isHidden(packageName);
+                item.put("slot", folder.isEmpty() && !hidden
+                    ? workspace.getInt("home_slot_" + packageName, -1) : -1);
                 item.put("folder", folder);
-                item.put("order", ordered.indexOf(packageName));
+                int appOrder = folder.isEmpty() && !hidden ? ordered.indexOf(packageName) : -1;
+                if (folder.isEmpty() && !hidden && appOrder < 0) appOrder = nextMissingOrder++;
+                item.put("order", appOrder);
+                item.put("hidden", hidden);
                 shortcuts.put(item);
             }
             homepack.put("shortcuts", shortcuts);
+            JSONArray hiddenApps = new JSONArray();
+            java.util.Map<String, ?> launcherValues = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getAll();
+            java.util.List<String> hiddenPackages = new java.util.ArrayList<>();
+            for (java.util.Map.Entry<String, ?> entry : launcherValues.entrySet()) {
+                if (entry.getKey().startsWith("hidden_") && Boolean.TRUE.equals(entry.getValue()))
+                    hiddenPackages.add(entry.getKey().substring("hidden_".length()));
+            }
+            java.util.Collections.sort(hiddenPackages);
+            for (String packageName : hiddenPackages) hiddenApps.put(packageName);
+            homepack.put("hiddenApps", hiddenApps);
 
             JSONObject folders = new JSONObject();
             for (String folder : new java.util.TreeSet<>(prefs.folderNames())) {
@@ -9430,10 +9446,16 @@ public class MainActivity extends Activity {
         java.util.Map<String, ?> launcherSnapshot = new java.util.HashMap<>(launcherStore.getAll());
         android.content.SharedPreferences.Editor launcherEdit = launcherStore.edit();
         for (String key : launcherStore.getAll().keySet()) {
-            if (key.startsWith("folder_app_")) launcherEdit.remove(key);
+            if (key.startsWith("folder_app_") || key.startsWith("hidden_")) launcherEdit.remove(key);
         }
         for (java.util.Map.Entry<String, String> assignment : assignments.entrySet())
             launcherEdit.putString("folder_app_" + assignment.getKey(), assignment.getValue());
+        JSONArray hiddenApps = homepack.optJSONArray("hiddenApps");
+        if (hiddenApps != null) for (int i = 0; i < Math.min(500, hiddenApps.length()); i++) {
+            String packageName = hiddenApps.optString(i, "");
+            if (packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
+                launcherEdit.putBoolean("hidden_" + packageName, true);
+        }
         JSONObject dock = homepack.optJSONObject("dock");
         java.util.Set<String> dockApps = new java.util.HashSet<>();
         java.util.Set<String> dockFolders = new java.util.HashSet<>();
