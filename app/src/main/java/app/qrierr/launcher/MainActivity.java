@@ -2381,6 +2381,7 @@ public class MainActivity extends Activity {
         }
         final int pageWidth = launcherPageWidthPx();
         final int[] lastPersistedPage = {-1};
+        final java.util.List<TextView> pageDots = new java.util.ArrayList<>();
         HorizontalScrollView pager = new HorizontalScrollView(this) {
             @Override protected void onScrollChanged(int l, int t, int oldl, int oldt) {
                 super.onScrollChanged(l, t, oldl, oldt);
@@ -2403,6 +2404,8 @@ public class MainActivity extends Activity {
                         child.setAlpha(1f); child.setScaleX(1f); child.setScaleY(1f);
                     }
                 }
+                for (int i = 0; i < pageDots.size(); i++)
+                    pageDots.get(i).setText(i == activePage ? "●" : "○");
                 if (activePage != lastPersistedPage[0]) {
                     lastPersistedPage[0] = activePage;
                     getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
@@ -2585,11 +2588,17 @@ public class MainActivity extends Activity {
                 float dx = swipeStartX[0] - event.getX();
                 float dy = swipeStart[0] - event.getY();
                 if (Math.abs(dx) > dp(28) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
-                    int width = Math.max(1, pager.getWidth());
-                    int target = Math.max(0, Math.min((workspacePageCount - 1) * pageWidth,
-                        pager.getScrollX() + (dx > 0 ? width : -width)));
+                    int current = Math.max(0, Math.min(workspacePageCount - 1,
+                        Math.round(pager.getScrollX() / (float)Math.max(1, pageWidth))));
+                    int next = current + (dx > 0 ? 1 : -1);
+                    boolean infinite = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                        .getBoolean("infinite_scroll", false);
+                    if (infinite && next < 0) next = workspacePageCount - 1;
+                    else if (infinite && next >= workspacePageCount) next = 0;
+                    else next = Math.max(0, Math.min(workspacePageCount - 1, next));
+                    int target = next * pageWidth;
                     getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
-                        .putInt("home_current_page", Math.max(0, target / pageWidth)).apply();
+                        .putInt("home_current_page", next).apply();
                     navigateSimplePage(pager, target);
                     return true;
                 }
@@ -2600,6 +2609,27 @@ public class MainActivity extends Activity {
         pagerParams.bottomMargin = dp(58);
         host.setVisibility(View.VISIBLE);
         host.addView(pager, pagerParams);
+        if (workspacePageCount > 1 && getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                .getBoolean("show_page_indicator", true)) {
+            LinearLayout indicator = new LinearLayout(this);
+            indicator.setGravity(Gravity.CENTER);
+            indicator.setOrientation(LinearLayout.HORIZONTAL);
+            indicator.setPadding(dp(10), dp(2), dp(10), dp(2));
+            indicator.setBackground(round(Color.argb(110, 20, 20, 20), 16));
+            for (int page = 0; page < workspacePageCount; page++) {
+                final int target = page;
+                TextView dot = label(page == currentPage ? "●" : "○", 10, true, Color.WHITE);
+                dot.setGravity(Gravity.CENTER);
+                dot.setPadding(dp(5), 0, dp(5), 0);
+                dot.setOnClickListener(v -> navigateSimplePage(pager, target * pageWidth));
+                pageDots.add(dot);
+                indicator.addView(dot, new LinearLayout.LayoutParams(-2, dp(18)));
+            }
+            FrameLayout.LayoutParams indicatorParams = new FrameLayout.LayoutParams(-2, dp(22),
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            indicatorParams.bottomMargin = dp(32);
+            host.addView(indicator, indicatorParams);
+        }
     }
 
     private int currentWorkspacePage() {
@@ -9164,6 +9194,8 @@ public class MainActivity extends Activity {
             gestures.put("longPress", workspaceGestureAction("gesture_long_press", "options"));
             homepack.put("gestures", gestures);
             homepack.put("pageTransition", workspaceGestureAction("page_transition", "none"));
+            homepack.put("infiniteScroll", workspace.getBoolean("infinite_scroll", false));
+            homepack.put("showPageIndicator", workspace.getBoolean("show_page_indicator", true));
             homepack.put("workspaceLocked", isWorkspaceLocked());
 
             JSONArray widgets = new JSONArray();
@@ -9483,6 +9515,8 @@ public class MainActivity extends Activity {
         if (!("none".equals(pageTransition) || "fade".equals(pageTransition) || "zoom".equals(pageTransition)))
             pageTransition = "none";
         workspaceEdit.putString("page_transition", pageTransition)
+            .putBoolean("infinite_scroll", homepack.optBoolean("infiniteScroll", false))
+            .putBoolean("show_page_indicator", homepack.optBoolean("showPageIndicator", true))
             .putBoolean("workspace_locked", homepack.optBoolean("workspaceLocked", false));
         if (!workspaceEdit.commit()) {
             restorePreferenceSnapshot(workspace, workspaceSnapshot);
@@ -10787,6 +10821,22 @@ public class MainActivity extends Activity {
             addSettingsRow(content, "⇆", isIndonesian() ? "Transisi Halaman Home" : "Home Page Transition",
                 getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getString("page_transition", "none"),
                 surface, ink, muted, () -> showWorkspacePageTransitionPicker());
+            addSettingsRow(content, "∞", isIndonesian() ? "Scroll Halaman Tanpa Batas" : "Infinite Page Scrolling",
+                getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getBoolean("infinite_scroll", false)
+                    ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"),
+                surface, ink, muted, () -> {
+                    android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+                    store.edit().putBoolean("infinite_scroll", !store.getBoolean("infinite_scroll", false)).commit();
+                    showSettings();
+                });
+            addSettingsRow(content, "●", isIndonesian() ? "Indikator Halaman" : "Page Indicator",
+                getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getBoolean("show_page_indicator", true)
+                    ? (isIndonesian() ? "Tampil" : "Visible") : (isIndonesian() ? "Tersembunyi" : "Hidden"),
+                surface, ink, muted, () -> {
+                    android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+                    store.edit().putBoolean("show_page_indicator", !store.getBoolean("show_page_indicator", true)).commit();
+                    render();
+                });
             addSettingsRow(content, "🔒", isIndonesian() ? "Kunci Home Screen" : "Lock Home Screen",
                 isWorkspaceLocked() ? (isIndonesian() ? "Terkunci" : "Locked")
                     : (isIndonesian() ? "Tidak terkunci" : "Unlocked"),
