@@ -2778,7 +2778,7 @@ public class MainActivity extends Activity {
         }
         android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
         android.content.SharedPreferences.Editor edit = workspace.edit();
-        for (String packageName : homePackages()) {
+        for (String packageName : allWorkspacePackages()) {
             int oldPage = homePageFor(packageName);
             if (oldPage > page) edit.putInt("home_page_" + packageName, oldPage - 1);
         }
