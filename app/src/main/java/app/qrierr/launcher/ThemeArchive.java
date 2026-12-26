@@ -271,26 +271,26 @@ final class ThemeArchive {
             String packageName = item.optString("package", "");
             int page = item.optInt("page", -1);
             int slot = item.optInt("slot", -1);
-            if (!packageName.matches("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+")
+            if (!packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
                     || !packages.add(packageName) || page < 0 || page >= pages
                     || slot < -1 || slot >= capacity) {
                 throw new IOException("Homepack contains an invalid or duplicate shortcut.");
             }
             String folder = item.optString("folder", "");
-            if (folder.length() > 32 || folder.contains("/") || folder.contains("\\\\")) {
+            if (folder.length() > 32 || folder.contains("/") || folder.contains("\\")) {
                 throw new IOException("Homepack contains an invalid folder name.");
             }
         }
         for (java.util.Iterator<String> keys = folders.keys(); keys.hasNext();) {
             String folder = keys.next();
             JSONArray members = folders.optJSONArray(folder);
-            if (folder.trim().isEmpty() || folder.length() > 32 || folder.contains("/") || folder.contains("\\\\")
+            if (folder.trim().isEmpty() || folder.length() > 32 || folder.contains("/") || folder.contains("\\")
                     || members == null || members.length() > 500) {
                 throw new IOException("Homepack contains invalid folder data.");
             }
             for (int i = 0; i < members.length(); i++) {
                 String packageName = members.optString(i, "");
-                if (!packageName.matches("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+")) {
+                if (!packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) {
                     throw new IOException("Homepack folder contains an invalid package.");
                 }
             }
@@ -319,7 +319,7 @@ final class ThemeArchive {
             throw new IOException("Homepack dock data is invalid.");
         }
         for (int i = 0; i < dockApps.length(); i++) {
-            if (!dockApps.optString(i, "").matches("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+")) {
+            if (!dockApps.optString(i, "").matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) {
                 throw new IOException("Homepack dock contains an invalid app.");
             }
         }
