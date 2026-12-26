@@ -8709,16 +8709,15 @@ public class MainActivity extends Activity {
             try {
                 if (builtIn) resetBuiltInTheme();
                 else {
-                    applyThemeDirectory(directory);
-                    applyHomepackDirectory(directory);
-                    render();
-                    showThemeOrganizer();
                     JSONObject selectedSettings = ThemeArchive.readManifest(directory).optJSONObject("settings");
                     boolean isHomepack = selectedSettings != null && selectedSettings.optJSONObject("homepack") != null;
-                    showMessage(isIndonesian()
-                        ? (isHomepack ? "Homepack diterapkan: " : "Tema diterapkan: ") + name
-                        : (isHomepack ? "Homepack applied: " : "Theme applied: ") + name);
-                    if (isHomepack) gestureHandler.postDelayed(this::promptRestoreHomepackWidgets, 350);
+                    if (isHomepack) confirmApplyHomepack(directory, name);
+                    else {
+                        applyThemeDirectory(directory);
+                        render();
+                        showThemeOrganizer();
+                        showMessage(isIndonesian() ? "Tema diterapkan: " + name : "Theme applied: " + name);
+                    }
                 }
             } catch (Exception error) {
                 showMessage("Could not apply theme: " + error.getMessage());
@@ -9058,6 +9057,53 @@ public class MainActivity extends Activity {
         String path = "media/" + baseName + extension;
         media.put(path, asset);
         return path;
+    }
+
+    private void confirmApplyHomepack(File directory, String name) {
+        try {
+            JSONObject manifest = ThemeArchive.readManifest(directory);
+            JSONObject settings = manifest.optJSONObject("settings");
+            JSONObject homepack = settings == null ? null : settings.optJSONObject("homepack");
+            if (homepack == null) {
+                applyThemeDirectory(directory);
+                render();
+                showThemeOrganizer();
+                return;
+            }
+            JSONArray shortcuts = homepack.optJSONArray("shortcuts");
+            JSONArray widgets = homepack.optJSONArray("widgets");
+            int shortcutCount = shortcuts == null ? 0 : shortcuts.length();
+            int widgetCount = widgets == null ? 0 : widgets.length();
+            int pages = homepack.optInt("pageCount", 1);
+            new AnimatedAlertDialogBuilder()
+                .setTitle(isIndonesian() ? "Terapkan Homepack?" : "Apply Homepack?")
+                .setMessage(isIndonesian()
+                    ? "Homepack ini berisi " + pages + " halaman, " + shortcutCount
+                        + " shortcut/folder, dan " + widgetCount + " widget. Susunan Home Screen dan widget yang sekarang akan diganti. Android akan meminta persetujuan saat widget dipulihkan."
+                    : "This Homepack contains " + pages + " pages, " + shortcutCount
+                        + " shortcuts/folder entries, and " + widgetCount + " widgets. Your current Home Screen layout and widgets will be replaced. Android will ask permission when widgets are restored.")
+                .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", (dialog, which) -> {
+                    showThemeOrganizer();
+                })
+                .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", (dialog, which) -> {
+                    try {
+                        applyThemeDirectory(directory);
+                        applyHomepackDirectory(directory);
+                        selectedThemeDirectory = directory;
+                        selectedThemeName = name;
+                        selectedThemeBuiltIn = false;
+                        render();
+                        showThemeOrganizer();
+                        showMessage(isIndonesian() ? "Homepack diterapkan: " + name : "Homepack applied: " + name);
+                        gestureHandler.postDelayed(this::promptRestoreHomepackWidgets, 350);
+                    } catch (Exception error) {
+                        showMessage((isIndonesian() ? "Homepack gagal diterapkan: " : "Could not apply Homepack: ")
+                            + error.getMessage());
+                    }
+                }).show();
+        } catch (Exception error) {
+            showMessage((isIndonesian() ? "Homepack tidak valid: " : "Invalid Homepack: ") + error.getMessage());
+        }
     }
 
     private void applyHomepackDirectory(File directory) throws Exception {
@@ -9564,15 +9610,18 @@ public class MainActivity extends Activity {
             selectedThemeDirectory = destination;
             selectedThemeName = manifest.optString("name", "Unnamed");
             selectedThemeBuiltIn = false;
-            applyThemeDirectory(destination);
-            applyHomepackDirectory(destination);
-            render();
-            showThemeOrganizer();
             JSONObject importedSettings = manifest.optJSONObject("settings");
             boolean importedHomepack = importedSettings != null && importedSettings.optJSONObject("homepack") != null;
-            showMessage((importedHomepack ? "Imported and applied Homepack: " : "Imported and applied theme: ")
-                + manifest.optString("name", "Unnamed"));
-            if (importedHomepack) gestureHandler.postDelayed(this::promptRestoreHomepackWidgets, 350);
+            String importedName = manifest.optString("name", "Unnamed");
+            if (importedHomepack) {
+                showThemeOrganizer();
+                confirmApplyHomepack(destination, importedName);
+            } else {
+                applyThemeDirectory(destination);
+                render();
+                showThemeOrganizer();
+                showMessage("Imported and applied theme: " + importedName);
+            }
         } catch (Exception e) {
             showMessage("Theme import rejected: " + e.getMessage());
         } finally {
