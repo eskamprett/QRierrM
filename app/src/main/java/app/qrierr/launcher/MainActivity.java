@@ -11,6 +11,7 @@ import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.drawable.PictureDrawable;
 import com.caverock.androidsvg.SVG;
@@ -30,6 +31,7 @@ import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.text.InputType;
+import android.text.InputFilter;
 import android.widget.ArrayAdapter;
 import android.widget.GridView;
 import android.widget.HorizontalScrollView;
@@ -38,103 +40,469 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.NumberPicker;
 import android.widget.SeekBar;
 import android.text.Editable;
 import android.text.TextWatcher;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class MainActivity extends Activity {
-    private static final int ACCENT = Color.rgb(164, 116, 73);
+    private static int ACCENT = Color.rgb(164, 116, 73);
     private LauncherPrefs prefs;
+    private Typeface customLauncherTypeface;
     private AppLock appLock;
     private static final int WIDGET_HOST_ID = 2048;
     private static final int PICK_WIDGET_REQUEST = 4101;
     private static final int CONFIGURE_WIDGET_REQUEST = 4102;
     private AppWidgetHost widgetHost;
-    private FrameLayout widgetContainer;
+    private boolean widgetHostListening;
+    private ViewGroup widgetContainer;
     private int configuringWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private int pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private LinearLayout root;
+    private LinearLayout homeShell;
+    private FrameLayout screenRoot;
+    private FrameLayout drawerOverlay;
     private LinearLayout simplePanel;
     private final List<ResolveInfo> apps = new ArrayList<>();
+    private boolean appsLoaded;
+    private String lastAppliedSorting;
     private final List<ResolveInfo> visibleApps = new ArrayList<>();
+    private final List<Object> simpleEntries = new ArrayList<>();
+    private final java.util.Map<String, String> appLabelCache = new java.util.HashMap<>();
+    private final android.util.LruCache<String, Drawable.ConstantState> appIconCache =
+        new android.util.LruCache<>(128);
+    private final java.util.Set<String> pendingAppIconLoads = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+    private final android.util.LruCache<String, Drawable.ConstantState> customIconCache =
+        new android.util.LruCache<>(48);
+    private final java.util.Set<String> pendingCustomIconLoads =
+        java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+    private final java.util.concurrent.ExecutorService iconExecutor = java.util.concurrent.Executors.newFixedThreadPool(2, runnable -> {
+        Thread thread = new Thread(runnable, "QRierrM-AppIcons");
+        thread.setPriority(Thread.NORM_PRIORITY - 1);
+        return thread;
+    });
     private BaseAdapter appAdapter;
     private EditText searchField;
     private static final int PICK_CUSTOM_ICON_REQUEST = 4103;
     private static final int PICK_WALLPAPER_REQUEST = 4104;
+    private static final int IMPORT_THEME_REQUEST = 4105;
+    private static final int EXPORT_THEME_REQUEST = 4106;
+    private static final int PICK_DOCUMENTS_ROOT_REQUEST = 4107;
+    private static final int PICK_BORDER_IMAGE_REQUEST = 4108;
+    private static final int PICK_LAUNCHER_FONT_REQUEST = 4109;
+    private static final String DOCUMENTS_TREE_PREFS = "qrierr_storage";
+    private static final String DOCUMENTS_TREE_KEY = "documents_tree_uri";
+    private static final String DOCUMENTS_TREE_STORAGE_KEY = "documents_tree_storage";
+    private String pendingStorageVolumeId;
+    private File pendingThemeExport;
+    private boolean pendingSettingsBackup;
     private String pendingCustomIconPackage;
     private int foreground;
     private int background;
+    private android.graphics.Bitmap cachedBorderBitmap;
+    private String cachedBorderUri;
+    private final java.util.Set<String> pendingBorderBitmapLoads =
+        java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+    private View homeWallpaperDimOverlay;
+    private boolean showingSettings;
+    private String settingsSubpage = "";
+    private boolean showingAppManager;
+    private boolean showingHiddenSimpleApps;
+    private boolean hiddenRefreshInProgress;
+    private boolean temporaryHideAll;
+    private View appDockFrame;
+    private View simpleBottomBar;
+    private View completeBottomBar;
+    private View workspacePagerView;
+    private ScrollView settingsScrollView;
+    private TextView customBorderStatusView;
+    private static final int SHIZUKU_FREEZE_PERMISSION_REQUEST = 7412;
+    private String pendingShizukuPackage;
+    private boolean pendingShizukuSuspend;
+    private boolean shizukuBinding;
+    private boolean shizukuServiceBound;
+    private android.os.IBinder shizukuFreezeBinder;
+    // Keep Shizuku optional on Android 5/6: API classes are loaded reflectively only on API 24+.
+    private Class<?> shizukuApiClass;
+    private Object shizukuPermissionListener;
+    private Object shizukuBinderListener;
+    private Object shizukuUserServiceArgs;
+    private final java.util.concurrent.ExecutorService shizukuExecutor =
+        java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final android.content.ServiceConnection shizukuServiceConnection =
+        new android.content.ServiceConnection() {
+            @Override public void onServiceConnected(android.content.ComponentName name, android.os.IBinder service) {
+                shizukuFreezeBinder = service;
+                shizukuBinding = false;
+                shizukuServiceBound = true;
+                if (!isFinishing() && !isDestroyed()) executePendingShizukuFreeze();
+            }
+            @Override public void onServiceDisconnected(android.content.ComponentName name) {
+                shizukuFreezeBinder = null;
+                shizukuBinding = false;
+                shizukuServiceBound = false;
+            }
+        };
+    private long hiddenControlFirstTap;
+    private int hiddenControlTapCount;
+    private Runnable hiddenControlTapAction;
+    private boolean pendingLockWallpaper;
+    private boolean pendingLandscapeWallpaper;
+    private boolean wallpaperPickerFromSettings;
+    private boolean wallpaperManagerReturnProtected;
+    private boolean wallpaperOperationFinished;
+    private long wallpaperManagerReturnGuardUntil;
+    private Runnable wallpaperManagerProtectionRelease;
+    private AlertDialog appOptionsDialog;
+    private View appOptionsOutsideLayer;
+    private FrameLayout widgetResizeOverlay;
+    private FrameLayout editingWidgetFrame;
+    private int editingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+    private int editingWidgetOriginalWidth;
+    private int editingWidgetOriginalHeight;
+    private AlertDialog folderDialog;
+    private final Runnable refreshPackagesRunnable = () -> {
+        if (hasWindowFocus() && !showingSettings && !showingAppManager && !isFinishing()) render();
+    };
+    private final android.content.BroadcastReceiver packageChangeReceiver = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context context, Intent intent) {
+            appsLoaded = false;
+            appIconCache.evictAll();
+            appLabelCache.clear();
+            gestureHandler.removeCallbacks(refreshPackagesRunnable);
+            gestureHandler.postDelayed(refreshPackagesRunnable, 450);
+        }
+    };
+    private boolean packageReceiverRegistered;
+    private final android.os.Handler gestureHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final java.util.concurrent.ExecutorService wallpaperExecutor =
+        java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "QRierrM-Wallpaper");
+            thread.setPriority(Thread.NORM_PRIORITY - 1);
+            return thread;
+        });
+    private java.util.concurrent.Future<?> wallpaperLoadTask;
+    private int wallpaperLoadGeneration;
+    private android.graphics.Bitmap cachedWallpaperBitmap;
+    private String cachedWallpaperBitmapUri;
+    private android.graphics.Bitmap cachedLandscapeWallpaperBitmap;
+    private String cachedLandscapeWallpaperUri;
+    private int landscapeWallpaperGeneration;
+    private android.animation.ValueAnimator simplePageTransitionAnimator;
+    private ImageView wallpaperHomePreview;
+    private ImageView wallpaperLockPreview;
+    private ImageView wallpaperLandscapePreview;
+
+    private boolean wallpaperPickerForLock;
+    private static final int EXPORT_SETTINGS_REQUEST = 4112;
+    private static final int IMPORT_SETTINGS_REQUEST = 4113;
+    private boolean showAllFreezerApps;
+    private String drawerSearchQuery = "";
+    private String simpleSearchQuery = "";
+    private boolean simpleStartOnAppsPage;
+    private TextView drawerSortToggle;
+    private int gearTapCount;
+    private Runnable gearTapAction;
+    private String pendingUninstallPackage;
+    private String pendingLaunchPackage;
+    private String pendingUnlockPackage;
+    private boolean settingsAuthenticated;
+    private boolean launchedExternalApp;
+    private boolean exitSettingsOnResume;
+    private boolean preserveSettingsOnNextResume;
+    private int settingsScrollY;
+    private File selectedThemeDirectory;
+    private String selectedThemeName = "QRierrM Default";
+    private boolean selectedThemeBuiltIn = true;
+    private volatile boolean themeSyncInProgress;
+    private final java.util.concurrent.ExecutorService themeExecutor =
+        java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "QRierrM-ThemeSync");
+            thread.setPriority(Thread.NORM_PRIORITY - 1);
+            return thread;
+        });
+    private FrameLayout workspaceGestureArea;
+    private LinearLayout simpleActionControls;
+    private FrameLayout simpleAppListHost;
 
     @Override public void onCreate(Bundle state) {
+        boolean darkTheme = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("dark", true);
+        setTheme(darkTheme ? app.qrierr.launcher.R.style.AppThemeDark : app.qrierr.launcher.R.style.AppThemeLight);
         super.onCreate(state);
+        // Keep the wallpaper surface at a stable screen size when Search opens the IME.
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+        CrashLogger.install(this);
+        initializeShizukuIntegration();
         prefs = new LauncherPrefs(this);
+        loadCustomLauncherTypeface();
         appLock = new AppLock(this);
+        android.content.IntentFilter packageFilter = new android.content.IntentFilter();
+        packageFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
+        packageFilter.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        packageFilter.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        packageFilter.addAction(Intent.ACTION_PACKAGE_REPLACED);
+        packageFilter.addDataScheme("package");
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(packageChangeReceiver, packageFilter, android.content.Context.RECEIVER_EXPORTED);
+        else registerReceiver(packageChangeReceiver, packageFilter);
+        packageReceiverRegistered = true;
         widgetHost = new AppWidgetHost(this, WIDGET_HOST_ID);
-        if (prefs.mode().isEmpty()) { showModePicker(true); return; }
+        boolean restoreWallpaperManager = state != null
+            && state.getBoolean("wallpaper_manager_visible", false);
+        boolean restoreWallpaperPickerGuard = state != null
+            && state.getBoolean("wallpaper_picker_from_settings", false);
+        boolean restoreWallpaperReturnGuard = state != null
+            && state.getBoolean("wallpaper_manager_return_protected", false);
+        boolean restoreWallpaperPreserve = state != null
+            && state.getBoolean("preserve_settings_on_resume", false);
+        if (state != null) {
+            pendingPickWidgetId = state.getInt("pending_widget_pick_id", AppWidgetManager.INVALID_APPWIDGET_ID);
+            configuringWidgetId = state.getInt("configuring_widget_id", AppWidgetManager.INVALID_APPWIDGET_ID);
+            pendingLockWallpaper = state.getBoolean("pending_lock_wallpaper", false);
+            pendingLandscapeWallpaper = state.getBoolean("pending_landscape_wallpaper", false);
+            wallpaperOperationFinished = state.getBoolean("wallpaper_operation_finished", false);
+            if (restoreWallpaperManager) {
+                settingsSubpage = "wallpaper";
+                showingSettings = true;
+                showingAppManager = false;
+            }
+        }
+        if (LauncherPrefs.EXTENDED.equals(prefs.mode())) prefs.setMode(LauncherPrefs.COMPLETE);
+        if (!LauncherPrefs.SIMPLE.equals(prefs.mode()) && !LauncherPrefs.COMPLETE.equals(prefs.mode())) {
+            showModePicker(true); return;
+        }
         render();
+        if (getIntent() != null && getIntent().getBooleanExtra("open_freezer", false)) {
+            Intent launchIntent = getIntent();
+            launchIntent.removeExtra("open_freezer");
+            String freezePackage = launchIntent.getStringExtra("freeze_package");
+            boolean shizukuHelp = launchIntent.getBooleanExtra("open_shizuku_help", false);
+            launchIntent.removeExtra("freeze_package");
+            launchIntent.removeExtra("open_shizuku_help");
+            showFreezerLimits();
+            if (shizukuHelp) gestureHandler.post(this::showShizukuSetupHelp);
+            if (freezePackage != null && !freezePackage.isEmpty())
+                gestureHandler.post(() -> {
+                    ResolveInfo target = findApp(freezePackage);
+                    if (target != null) openFreezeControls(target);
+                    else showMessage(isIndonesian() ? "Aplikasi tidak ditemukan." : "Application was not found.");
+                });
+        } else if (restoreWallpaperManager) {
+            // MainActivity can be killed while an external document picker is visible.
+            // Recreate Wallpaper Manager before the picker result or HOME intent returns.
+            showWallpaperSettings();
+            wallpaperPickerFromSettings = restoreWallpaperPickerGuard;
+            wallpaperManagerReturnProtected = restoreWallpaperReturnGuard;
+            preserveSettingsOnNextResume = restoreWallpaperPreserve;
+            pendingLockWallpaper = state.getBoolean("pending_lock_wallpaper", false);
+            pendingLandscapeWallpaper = state.getBoolean("pending_landscape_wallpaper", false);
+            wallpaperOperationFinished = state.getBoolean("wallpaper_operation_finished", false);
+        } else if (state != null && state.getBoolean("restore_settings_after_theme_change", false)) {
+            showSettings();
+        }
+        if (hasSharedStorageAccess()) ensureSharedStorageFolders();
+        else requestSharedStorageAccess();
+    }
+
+    private void closeDrawerAndReturnHomePage() {
+        // Persist the currently visible workspace page before dismissing the drawer.
+        if (workspacePagerView instanceof HorizontalScrollView) {
+            int width = Math.max(1, launcherPageWidthPx());
+            int page = Math.max(0, Math.round(
+                ((HorizontalScrollView) workspacePagerView).getScrollX() / (float) width));
+            getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+                .putInt("home_current_page", page).apply();
+        }
+        if (drawerOverlay != null && screenRoot != null) {
+            screenRoot.removeView(drawerOverlay);
+            drawerOverlay = null;
+        }
+        drawerSortToggle = null;
+    }
+
+    private void clearSearchState(boolean closeDrawer) {
+        EditText active = searchField;
+        if (active != null) {
+            try {
+                ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE))
+                    .hideSoftInputFromWindow(active.getWindowToken(), 0);
+                active.setText("");
+                active.clearFocus();
+            } catch (Exception ignored) { }
+        }
+        simpleSearchQuery = "";
+        drawerSearchQuery = "";
+        searchField = null;
+        if (closeDrawer && drawerOverlay != null && screenRoot != null)
+            closeDrawerAndReturnHomePage();
+    }
+
+    @Override public void onBackPressed() {
+        if (widgetResizeOverlay != null) {
+            finishWidgetResize();
+            return;
+        }
+        if (searchField != null && (searchField.hasFocus()
+                || searchField.length() > 0 || !simpleSearchQuery.isEmpty() || !drawerSearchQuery.isEmpty())) {
+            clearSearchState(true);
+            if (LauncherPrefs.SIMPLE.equals(prefs.mode()) && !showingSettings && !showingAppManager) {
+                filterSimpleApps();
+                if (appAdapter != null) appAdapter.notifyDataSetChanged();
+            }
+            return;
+        }
+        if (drawerOverlay != null && screenRoot != null) {
+            clearSearchState(false);
+            closeDrawerAndReturnHomePage();
+            return;
+        }
+        if ((showingSettings || showingAppManager) && !settingsSubpage.isEmpty()) {
+            if (isWallpaperManagerVisible()) {
+                wallpaperManagerReturnProtected = false;
+                wallpaperOperationFinished = false;
+                preserveSettingsOnNextResume = false;
+                wallpaperPickerFromSettings = false;
+            }
+            settingsSubpage = "";
+            showSettings();
+            return;
+        }
+        if (showingSettings || showingAppManager) {
+            settingsSubpage = "";
+            showingSettings = false;
+            showingAppManager = false;
+            settingsAuthenticated = false;
+            render();
+            return;
+        }
+        // A launcher home surface must not finish and expose a different HOME app.
+    }
+
+    @Override protected void onSaveInstanceState(Bundle outState) {
+        outState.putInt("pending_widget_pick_id", pendingPickWidgetId);
+        outState.putInt("configuring_widget_id", configuringWidgetId);
+        outState.putBoolean("restore_settings_after_theme_change",
+            showingSettings && settingsSubpage.isEmpty());
+        outState.putBoolean("wallpaper_manager_visible", isWallpaperManagerVisible());
+        outState.putBoolean("wallpaper_picker_from_settings", wallpaperPickerFromSettings);
+        outState.putBoolean("wallpaper_manager_return_protected", wallpaperManagerReturnProtected);
+        outState.putBoolean("preserve_settings_on_resume", preserveSettingsOnNextResume);
+        outState.putBoolean("pending_lock_wallpaper", pendingLockWallpaper);
+        outState.putBoolean("pending_landscape_wallpaper", pendingLandscapeWallpaper);
+        outState.putBoolean("wallpaper_operation_finished", wallpaperOperationFinished);
+        super.onSaveInstanceState(outState);
     }
 
     private AlertDialog modeDialog;
 
+    private int pendingModeSelection = -1;
+
     private void showModePicker(boolean firstRun) {
         boolean dark = prefs.isDark();
         int ink = dark ? Color.WHITE : Color.rgb(35,31,27);
-        int surface = dark ? Color.rgb(38,34,30) : Color.WHITE;
-        LinearLayout choices = new LinearLayout(this);
-        choices.setOrientation(LinearLayout.HORIZONTAL);
-        choices.setPadding(dp(12), dp(12), dp(12), dp(12));
-        TextView intro = label(isIndonesian() ? "Pilih tampilan launcher" : "Choose your launcher experience", 13, false, ACCENT);
-        intro.setGravity(Gravity.CENTER);
-        intro.setPadding(0, dp(4), 0, dp(10));
+        int surface = dark ? Color.BLACK : Color.WHITE;
+        int selectedSurface = dark ? Color.rgb(43,31,22) : Color.rgb(250,243,235);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(12), dp(8), dp(12), dp(12));
+        TextView intro = label(isIndonesian() ? "Pilih satu mode untuk melanjutkan" : "Select one mode to continue", 13, false, ACCENT);
+        intro.setGravity(Gravity.CENTER);
+        intro.setPadding(0, dp(4), 0, dp(18));
         content.addView(intro);
-        String[] names = new String[]{"Simple Mode", "Complete Mode", "Extended Mode"};
-        for (int i = 0; i < 3; i++) {
+        LinearLayout choices = new LinearLayout(this);
+        choices.setOrientation(LinearLayout.HORIZONTAL);
+        choices.setGravity(Gravity.CENTER);
+        String[] names = new String[]{"Simple", "Complete"};
+        String[] descriptions = isIndonesian() ? new String[]{"Ringkas", "Workspace"} : new String[]{"Minimal", "Workspace"};
+        LinearLayout[] cards = new LinearLayout[2];
+        TextView confirm = label(isIndonesian() ? "Konfirmasi pilihan" : "Confirm selection", 14, true, Color.WHITE);
+        for (int i = 0; i < 2; i++) {
             final int selected = i;
             LinearLayout card = new LinearLayout(this);
+            cards[i] = card;
             card.setOrientation(LinearLayout.VERTICAL);
             card.setGravity(Gravity.CENTER);
-            card.setPadding(dp(12), dp(12), dp(12), dp(12));
-            card.setBackground(round(surface, 18));
-            ModePreview preview = new ModePreview(this, i, dark);
-            card.addView(preview, new LinearLayout.LayoutParams(-1, dp(142)));
-            TextView mode = label("QRierrM: " + names[i], 16, true, ink);
+            card.setPadding(dp(4), dp(8), dp(4), dp(8));
+            card.setBackground(round(surface, 14));
+            int previewBackground = prefs.uiBackgroundColor();
+            int previewAccent = ACCENT;
+            try { previewAccent = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { }
+            ModePreview preview = new ModePreview(this, i, previewBackground, previewAccent);
+            card.addView(preview, new LinearLayout.LayoutParams(-1, dp(88)));
+            TextView mode = label(names[i], 12, true, ink);
             mode.setGravity(Gravity.CENTER);
-            mode.setPadding(0, dp(10), 0, dp(2));
+            mode.setPadding(0, dp(8), 0, dp(2));
             card.addView(mode);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(250), ViewGroup.LayoutParams.WRAP_CONTENT);
-            params.rightMargin = dp(12);
+            TextView description = label(descriptions[i], 10, false, dark ? Color.LTGRAY : Color.DKGRAY);
+            description.setGravity(Gravity.CENTER);
+            card.addView(description);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) params.leftMargin = dp(6);
             choices.addView(card, params);
             card.setOnClickListener(v -> {
-                prefs.setMode(selected == 0 ? LauncherPrefs.SIMPLE : selected == 1 ? LauncherPrefs.COMPLETE : LauncherPrefs.EXTENDED);
-                modeDialog.dismiss();
-                render();
+                pendingModeSelection = selected;
+                for (int j = 0; j < cards.length; j++) {
+                    cards[j].setBackground(round(j == selected ? selectedSurface : surface, 14));
+                    cards[j].setElevation(j == selected ? dp(4) : 0);
+                }
+                confirm.setEnabled(true);
+                confirm.setAlpha(1f);
             });
         }
-        HorizontalScrollView horizontal = new HorizontalScrollView(this);
-        horizontal.setHorizontalScrollBarEnabled(false);
-        horizontal.setFillViewport(false);
-        horizontal.addView(choices);
-        content.addView(horizontal, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
-        modeDialog = new AlertDialog.Builder(this)
-            .setTitle(firstRun ? (isIndonesian() ? "Selamat datang" : "Welcome") : (isIndonesian() ? "Pilih mode" : "Choose mode"))
+        content.addView(choices, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        confirm.setGravity(Gravity.CENTER);
+        confirm.setBackground(round(ACCENT, 24));
+        confirm.setPadding(dp(28), dp(13), dp(28), dp(13));
+        confirm.setEnabled(false);
+        confirm.setAlpha(0.45f);
+        LinearLayout.LayoutParams confirmParams = new LinearLayout.LayoutParams(-1, dp(48));
+        confirmParams.topMargin = dp(34);
+        confirmParams.leftMargin = dp(12);
+        confirmParams.rightMargin = dp(12);
+        content.addView(confirm, confirmParams);
+        modeDialog = new AnimatedAlertDialogBuilder()
+            .setTitle(firstRun ? (isIndonesian() ? "Selamat datang di QRierrM" : "Welcome to QRierrM") : (isIndonesian() ? "Mode launcher" : "Launcher mode"))
             .setView(content).setCancelable(!firstRun)
             .setNegativeButton(firstRun ? null : (isIndonesian() ? "Batal" : "Cancel"), firstRun ? null : (d, w) -> {})
             .create();
+        confirm.setOnClickListener(v -> {
+            if (pendingModeSelection < 0) return;
+            prefs.setMode(pendingModeSelection == 0 ? LauncherPrefs.SIMPLE : LauncherPrefs.COMPLETE);
+            modeDialog.dismiss();
+            pendingModeSelection = -1;
+            render();
+            if (firstRun) promptSetDefaultLauncher();
+        });
         modeDialog.show();
+        modeDialog.setCanceledOnTouchOutside(!firstRun);
+        animateDialogEntrance(modeDialog);
+        android.view.Window window = modeDialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(dark ? Color.BLACK : Color.WHITE));
+            window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(520)), ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
     }
 
     private static final class ModePreview extends View {
         private final int mode;
-        private final boolean dark;
+        private final int backgroundColor;
+        private final int accentColor;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        ModePreview(Activity activity, int mode, boolean dark) { super(activity); this.mode = mode; this.dark = dark; setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
+        ModePreview(Activity activity, int mode, int backgroundColor, int accentColor) {
+            super(activity);
+            this.mode = mode;
+            this.backgroundColor = backgroundColor;
+            this.accentColor = accentColor;
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        }
         private void box(Canvas c, float l, float t, float r, float b, int color, float radius) {
             paint.setColor(color); paint.setStyle(Paint.Style.FILL);
             c.drawRoundRect(new RectF(l,t,r,b), radius, radius, paint);
@@ -142,9 +510,15 @@ public class MainActivity extends Activity {
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             float w=getWidth(), h=getHeight();
-            int panel=dark?Color.rgb(27,25,23):Color.rgb(244,240,235);
-            int accent=Color.rgb(164,116,73);
-            int muted=dark?Color.rgb(90,82,74):Color.rgb(210,199,186);
+            // Paint the complete preview bounds; otherwise the card's selected-state
+            // background bleeds through around the inset preview and looks brown.
+            canvas.drawColor(backgroundColor);
+            int panel = backgroundColor;
+            int accent = accentColor;
+            int muted = Color.rgb(
+                (Color.red(panel) * 3 + Color.red(accent)) / 4,
+                (Color.green(panel) * 3 + Color.green(accent)) / 4,
+                (Color.blue(panel) * 3 + Color.blue(accent)) / 4);
             box(canvas,w*.08f,h*.08f,w*.92f,h*.92f,panel,dp(12));
             if(mode==0) {
                 for(int i=0;i<4;i++) {
@@ -174,27 +548,385 @@ public class MainActivity extends Activity {
         private int dp(float value) { return (int)(value*getResources().getDisplayMetrics().density+.5f); }
     }
 
-    @Override protected void onStart() { super.onStart(); try { widgetHost.startListening(); } catch (Exception ignored) {} }
-    @Override protected void onStop() { try { widgetHost.stopListening(); } catch (Exception ignored) {} super.onStop(); }
+    @Override protected void onStart() {
+        super.onStart();
+        try {
+            widgetHost.startListening();
+            widgetHostListening = true;
+            if (widgetContainer != null) restoreAndroidWidgets();
+        } catch (Exception error) {
+            widgetHostListening = false;
+            android.util.Log.w("QRierrM", "Widget host could not start listening.", error);
+        }
+    }
+    @Override protected void onStop() {
+        try { widgetHost.stopListening(); } catch (Exception ignored) { }
+        widgetHostListening = false;
+        super.onStop();
+    }
+
+    @Override protected void onUserLeaveHint() {
+        if (appOptionsDialog != null && appOptionsDialog.isShowing()) appOptionsDialog.dismiss();
+        if (folderDialog != null && folderDialog.isShowing()) folderDialog.dismiss();
+        if (searchField != null || !simpleSearchQuery.isEmpty() || !drawerSearchQuery.isEmpty()) {
+            clearSearchState(true);
+        }
+        if ((showingSettings || showingAppManager) && !launchedExternalApp
+                && !preserveSettingsOnNextResume && !wallpaperPickerFromSettings
+                && !wallpaperManagerReturnProtected) {
+            exitSettingsOnResume = false;
+            settingsAuthenticated = false;
+            showingSettings = false;
+            showingAppManager = false;
+            settingsSubpage = "";
+            render();
+        }
+        super.onUserLeaveHint();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra("open_freezer", false)) {
+            intent.removeExtra("open_freezer");
+            String freezePackage = intent.getStringExtra("freeze_package");
+            boolean shizukuHelp = intent.getBooleanExtra("open_shizuku_help", false);
+            intent.removeExtra("freeze_package");
+            intent.removeExtra("open_shizuku_help");
+            showFreezerLimits();
+            if (shizukuHelp) gestureHandler.post(this::showShizukuSetupHelp);
+            if (freezePackage != null && !freezePackage.isEmpty())
+                gestureHandler.post(() -> {
+                    ResolveInfo target = findApp(freezePackage);
+                    if (target != null) openFreezeControls(target);
+                    else showMessage(isIndonesian() ? "Aplikasi tidak ditemukan." : "Application was not found.");
+                });
+            return;
+        }
+        if ((wallpaperPickerFromSettings || wallpaperManagerReturnProtected)
+                && isWallpaperManagerVisible() && intent != null
+                && Intent.ACTION_MAIN.equals(intent.getAction())
+                && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            // Ignore only the HOME handoff caused by the active picker/apply operation.
+            // Never reconstruct or force the Wallpaper Manager page here: its current
+            // view hierarchy and scroll position are already the state to preserve.
+            exitSettingsOnResume = false;
+            return;
+        }
+        if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
+                && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            if (widgetResizeOverlay != null) finishWidgetResize();
+            if (drawerOverlay != null && !showingSettings && !showingAppManager) {
+                clearSearchState(false);
+                closeDrawerAndReturnHomePage();
+                return;
+            }
+            boolean leavingSettings = showingSettings || showingAppManager;
+            clearSearchState(true);
+            settingsAuthenticated = false;
+            showingSettings = false;
+            showingAppManager = false;
+            settingsSubpage = "";
+            if (leavingSettings) {
+                render();
+            } else if (drawerOverlay != null && screenRoot != null) {
+                closeDrawerAndReturnHomePage();
+            }
+            // If QRierrM is already on Home, do not rebuild the screen on every system Home press.
+        }
+    }
+
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+            int touchX = Math.round(event.getRawX());
+            int touchY = Math.round(event.getRawY());
+            if (isTouchOutsideDialog(appOptionsDialog, touchX, touchY)
+                    || isTouchOutsideDialog(folderDialog, touchX, touchY)) {
+                if (appOptionsDialog != null && appOptionsDialog.isShowing()) appOptionsDialog.dismiss();
+                if (folderDialog != null && folderDialog.isShowing()) folderDialog.dismiss();
+                return true;
+            }
+        }
+        // Do not release the Wallpaper Manager return guard on an arbitrary touch.
+        // A delayed HOME intent from the picker/system wallpaper operation can arrive
+        // after the first touch; releasing here would send the user back to Home again.
+        return super.dispatchTouchEvent(event);
+    }
+
+    private boolean isTouchOutsideDialog(AlertDialog dialog, int x, int y) {
+        if (dialog == null || !dialog.isShowing() || dialog.getWindow() == null) return false;
+        android.graphics.Rect bounds = new android.graphics.Rect();
+        // The decor can occupy the full display when FLAG_LAYOUT_IN_SCREEN is active.
+        // Test the dialog content bounds instead, so taps below/around the actual panel dismiss it.
+        View content = dialog.findViewById(android.R.id.content);
+        if (content == null || !content.getGlobalVisibleRect(bounds)) {
+            if (!dialog.getWindow().getDecorView().getGlobalVisibleRect(bounds)) return false;
+        }
+        return !bounds.contains(x, y);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (hasSharedStorageAccess()) ensureSharedStorageFolders();
+        if ((wallpaperPickerFromSettings || wallpaperManagerReturnProtected)
+                && isWallpaperManagerVisible()) {
+            // Keep the already-attached Wallpaper Manager hierarchy in place while the
+            // picker/apply handoff completes. Do not reset its page or scroll layout.
+            exitSettingsOnResume = false;
+            launchedExternalApp = false;
+            return;
+        }
+        if (exitSettingsOnResume && isWallpaperManagerVisible()) {
+            exitSettingsOnResume = false;
+            return;
+        }
+        if (exitSettingsOnResume) {
+            exitSettingsOnResume = false;
+            showingSettings = false;
+            showingAppManager = false;
+            settingsSubpage = "";
+            settingsAuthenticated = false;
+            render();
+            return;
+        }
+        if (launchedExternalApp) {
+            launchedExternalApp = false;
+            if (!wallpaperManagerReturnProtected && !wallpaperPickerFromSettings
+                    && !isWallpaperManagerVisible() && (showingSettings || showingAppManager)) {
+                showingSettings = false;
+                showingAppManager = false;
+                settingsSubpage = "";
+                settingsAuthenticated = false;
+                render();
+            }
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 4121) {
+            if (hasSharedStorageAccess()) {
+                ensureSharedStorageFolders();
+                if (pendingThemeExport != null) savePendingThemeToMediaStore();
+                else if (pendingSettingsBackup) saveSettingsBackupToMediaStore();
+            } else showMessage(isIndonesian()
+                ? "Izinkan akses penyimpanan agar folder QRierr Documents dapat dibuat."
+                : "Allow storage access so QRierr Documents folders can be created.");
+        }
+    }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == PICK_WALLPAPER_REQUEST) {
-            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                android.net.Uri uri = data.getData();
-                try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
-                prefs.setWallpaperUri(uri.toString());
-                render();
+        if (requestCode == 4120) {
+            if (hasSharedStorageAccess()) {
+                ensureSharedStorageFolders();
+                if (pendingThemeExport != null) savePendingThemeToMediaStore();
+                else if (pendingSettingsBackup) saveSettingsBackupToMediaStore();
+                else if (showingSettings) showSettings();
+            } else showMessage(isIndonesian()
+                ? "Izinkan akses semua file agar QRierrM dapat membuat folder bersama."
+                : "Allow all-files access so QRierrM can create its shared folders.");
+            return;
+        }
+        if (requestCode == 4110) {
+            showSettings();
+            return;
+        }
+        if (requestCode == 4114) { return; }
+        if (requestCode == 4115) {
+            String packageName = pendingUninstallPackage;
+            pendingUninstallPackage = null;
+            if (resultCode == RESULT_OK && packageName != null) launchSystemUninstall(packageName);
+            else showMessage(isIndonesian() ? "Penghapusan dibatalkan atau verifikasi gagal." :
+                "Uninstall cancelled or device verification failed.");
+            return;
+        }
+        if (requestCode == 4116) {
+            String packageName = pendingLaunchPackage;
+            pendingLaunchPackage = null;
+            ResolveInfo target = packageName == null ? null : findApp(packageName);
+            if (resultCode == RESULT_OK && target != null) {
+                launchUnlocked(target);
+            } else if (resultCode != RESULT_OK) {
+                showMessage(isIndonesian() ? "Verifikasi dibatalkan." : "Verification cancelled.");
             }
             return;
         }
+        if (requestCode == 4117) {
+            String packageName = pendingUnlockPackage;
+            pendingUnlockPackage = null;
+            if (resultCode == RESULT_OK && packageName != null && prefs.setAppLocked(packageName, false)) {
+                showMessage(isIndonesian() ? "Kunci aplikasi dinonaktifkan." : "App Lock disabled.");
+                showAppManager();
+            } else if (resultCode != RESULT_OK) {
+                showMessage(isIndonesian() ? "Verifikasi dibatalkan." : "Verification cancelled.");
+            }
+            return;
+        }
+        if (requestCode == 4118) {
+            if (resultCode == RESULT_OK) {
+                settingsAuthenticated = true;
+                showSettings();
+            } else {
+                showMessage(isIndonesian() ? "Verifikasi dibatalkan." : "Verification cancelled.");
+            }
+            return;
+        }
+        if (requestCode == 4119) {
+            if (resultCode == RESULT_OK) {
+                prefs.setSettingsLockEnabled(false);
+                settingsAuthenticated = true;
+                showSettings();
+            } else {
+                showMessage(isIndonesian() ? "Verifikasi dibatalkan." : "Verification cancelled.");
+            }
+            return;
+        }
+        if (requestCode == PICK_DOCUMENTS_ROOT_REQUEST) {
+            preserveSettingsOnNextResume = false;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                android.net.Uri tree = data.getData();
+                int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                try {
+                    getContentResolver().takePersistableUriPermission(tree, flags);
+                    String grantedVolume = pendingStorageVolumeId == null ? "primary" : pendingStorageVolumeId;
+                    getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).edit()
+                        .putString(DOCUMENTS_TREE_KEY, tree.toString())
+                        .putString(DOCUMENTS_TREE_STORAGE_KEY, grantedVolume).apply();
+                    pendingStorageVolumeId = null;
+                    CrashLogger.setDocumentsTreeUri(this, tree);
+                    if (pendingThemeExport != null) savePendingThemeToDocuments();
+                    else if (pendingSettingsBackup) saveSettingsBackupToDocuments();
+                    else {
+                        if (showingSettings) showSettings();
+                        showMessage(isIndonesian() ? "Folder QRierr Documents berhasil dihubungkan." : "QRierr Documents folder connected.");
+                    }
+                } catch (Exception e) {
+                    pendingStorageVolumeId = null;
+                    showMessage("Could not access selected folder: " + e.getMessage());
+                }
+            } else {
+                pendingStorageVolumeId = null;
+                pendingThemeExport = null;
+                pendingSettingsBackup = false;
+                showMessage(isIndonesian() ? "Pemilihan folder dibatalkan." : "Folder selection cancelled.");
+            }
+            return;
+        }
+        if (requestCode == IMPORT_THEME_REQUEST) {
+            preserveSettingsOnNextResume = false;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) importThemeFromUri(data.getData());
+            return;
+        }
+        if (requestCode == EXPORT_THEME_REQUEST) return;
+        if (requestCode == PICK_BORDER_IMAGE_REQUEST) {
+            preserveSettingsOnNextResume = false;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                importCustomBorderImage(data.getData());
+            }
+            return;
+        }
+        if (requestCode == PICK_LAUNCHER_FONT_REQUEST) {
+            preserveSettingsOnNextResume = false;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null)
+                importLauncherFont(data.getData());
+            else if (showingSettings) showSettings();
+            return;
+        }
+        if (requestCode == EXPORT_SETTINGS_REQUEST) {
+            preserveSettingsOnNextResume = false;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                try { writeSettingsBackup(data.getData()); showMessage("QRierrM settings exported."); }
+                catch (Exception e) { showMessage("Could not export settings: " + e.getMessage()); }
+            }
+            return;
+        }
+        if (requestCode == IMPORT_SETTINGS_REQUEST) {
+            preserveSettingsOnNextResume = false;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                try { readSettingsBackup(data.getData()); showSettings(); }
+                catch (Exception e) { showMessage("Could not import settings: " + e.getMessage()); }
+            }
+            return;
+        }
+        if (requestCode == PICK_WALLPAPER_REQUEST) {
+            preserveSettingsOnNextResume = false;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+                pendingLockWallpaper = false;
+                pendingLandscapeWallpaper = false;
+                boolean returnToWallpaperSettings = wallpaperPickerFromSettings && showingSettings;
+                wallpaperPickerFromSettings = false;
+                wallpaperManagerReturnProtected = false;
+                wallpaperOperationFinished = false;
+                wallpaperManagerReturnGuardUntil = 0L;
+                if (wallpaperManagerProtectionRelease != null)
+                    gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
+                wallpaperManagerProtectionRelease = null;
+                preserveSettingsOnNextResume = false;
+                if (returnToWallpaperSettings) {
+                    showingSettings = true;
+                    showingAppManager = false;
+                    settingsSubpage = "wallpaper";
+                }
+                return;
+            }
+            boolean landscape = pendingLandscapeWallpaper;
+            boolean lock = pendingLockWallpaper;
+            handleSelectedWallpaper(data.getData(),
+                data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION, landscape, lock);
+            pendingLockWallpaper = false;
+            pendingLandscapeWallpaper = false;
+            return;
+        }
         if (requestCode == PICK_CUSTOM_ICON_REQUEST) {
+            preserveSettingsOnNextResume = false;
             if (resultCode == RESULT_OK && data != null && data.getData() != null && pendingCustomIconPackage != null) {
                 android.net.Uri uri = data.getData();
                 try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
-                prefs.setCustomIconUri(pendingCustomIconPackage, uri.toString());
-                pendingCustomIconPackage = null;
-                render();
+                try {
+                    String mime = getContentResolver().getType(uri);
+                    String sourceName = uri.getLastPathSegment() == null ? "" : uri.getLastPathSegment().toLowerCase(Locale.ROOT);
+                    String extension;
+                    if ("image/png".equals(mime) || sourceName.endsWith(".png")) extension = ".png";
+                    else if ("image/gif".equals(mime) || sourceName.endsWith(".gif")) extension = ".gif";
+                    else if ("image/jpeg".equals(mime) || sourceName.endsWith(".jpg") || sourceName.endsWith(".jpeg")) extension = ".jpg";
+                    else if ("image/svg+xml".equals(mime) || sourceName.endsWith(".svg")) extension = ".svg";
+                    else throw new java.io.IOException("Only PNG, JPG, JPEG, GIF and SVG images are supported.");
+                    File directory = new File(getFilesDir(), "theme-icons");
+                    if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create theme icon storage.");
+                    String safePackage = pendingCustomIconPackage.replaceAll("[^A-Za-z0-9._-]", "_");
+                    String filename = safePackage + "-" + Long.toHexString(System.nanoTime()) + extension;
+                    File target = new File(directory, filename);
+                    File temporary = new File(directory, filename + ".tmp");
+                    try {
+                        try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+                             java.io.OutputStream out = new java.io.FileOutputStream(temporary)) {
+                            if (in == null) throw new java.io.IOException("Cannot read selected image.");
+                            byte[] buffer = new byte[8192]; int count; long total = 0;
+                            while ((count = in.read(buffer)) != -1) {
+                                total += count;
+                                if (total > 5L * 1024L * 1024L) throw new java.io.IOException("Icon image exceeds 5 MB.");
+                                out.write(buffer, 0, count);
+                            }
+                        }
+                        if (!temporary.renameTo(target)) throw new java.io.IOException("Cannot finalize the selected icon.");
+                    } finally {
+                        if (temporary.exists()) temporary.delete();
+                    }
+                    android.content.SharedPreferences iconPrefs = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE);
+                    String previous = iconPrefs.getString(pendingCustomIconPackage, null);
+                    if (!iconPrefs.edit().putString(pendingCustomIconPackage, filename).commit()) {
+                        target.delete();
+                        throw new java.io.IOException("Could not save the icon mapping.");
+                    }
+                    if (previous != null && !previous.equals(filename)) new File(directory, previous).delete();
+                    pendingCustomIconPackage = null;
+                    customIconCache.evictAll();
+                    showCustomIconsScreen();
+                } catch (Exception e) {
+                    pendingCustomIconPackage = null;
+                    showMessage("Could not save theme icon: " + e.getMessage());
+                }
             }
             return;
         }
@@ -204,9 +936,16 @@ public class MainActivity extends Activity {
                 pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
                 return;
             }
-            int id = data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingPickWidgetId);
+            int allocatedId = pendingPickWidgetId;
+            int id = data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, allocatedId);
             pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
-            if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return;
+            if (id == AppWidgetManager.INVALID_APPWIDGET_ID) {
+                if (allocatedId != AppWidgetManager.INVALID_APPWIDGET_ID) widgetHost.deleteAppWidgetId(allocatedId);
+                return;
+            }
+            if (allocatedId != AppWidgetManager.INVALID_APPWIDGET_ID && id != allocatedId) {
+                widgetHost.deleteAppWidgetId(allocatedId);
+            }
             AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
             if (info != null && info.configure != null) {
                 configuringWidgetId = id;
@@ -224,198 +963,2999 @@ public class MainActivity extends Activity {
     }
 
     private void render() {
+        if (simplePageTransitionAnimator != null) {
+            simplePageTransitionAnimator.cancel();
+            simplePageTransitionAnimator = null;
+        }
+        // Keep the previous wallpaper drawable in place while the next frame is prepared.
+        Drawable previousHomeBackground = homeShell == null ? null : homeShell.getBackground();
+        simpleActionControls = null;
+        simpleBottomBar = null;
+        simpleAppListHost = null;
+        try { ACCENT = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
+        showingSettings = false;
+        showingAppManager = false;
         boolean dark = prefs.isDark();
         background = dark ? Color.rgb(23,21,19) : Color.rgb(247,244,240);
         foreground = dark ? Color.WHITE : Color.rgb(35,31,27);
-        getWindow().setStatusBarColor(background);
-        getWindow().setNavigationBarColor(background);
-        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) {
+            getWindow().setStatusBarContrastEnforced(false);
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
+        int homeSystemUi = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+        homeSystemUi |= dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(homeSystemUi);
+        String dockPosition = prefs.dockPosition();
+        boolean sideDock = "left".equals(dockPosition) || "right".equals(dockPosition);
+        homeShell = new LinearLayout(this);
+        homeShell.setClipChildren(false);
+        homeShell.setClipToPadding(false);
+        homeShell.setOrientation(LinearLayout.VERTICAL);
+        homeShell.setBackground(previousHomeBackground != null
+            ? previousHomeBackground : new ColorDrawable(background));
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(24), dp(18), dp(12));
-        root.setBackgroundColor(background);
-        setContentView(root);
+        int leftRootInset = "left".equals(dockPosition) ? sideDockWidthDp() + 8 : 18;
+        int rightRootInset = "right".equals(dockPosition) ? sideDockWidthDp() + 8 : 18;
+        int navigationInsetPx = 0;
+        if (Build.VERSION.SDK_INT >= 23) {
+            android.view.WindowInsets rootInsets = getWindow().getDecorView().getRootWindowInsets();
+            if (rootInsets != null) navigationInsetPx = rootInsets.getSystemWindowInsetBottom();
+        }
+        if (navigationInsetPx == 0) {
+            int navigationResource = getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+            if (navigationResource > 0)
+                navigationInsetPx = getResources().getDimensionPixelSize(navigationResource);
+        }
+        int bottomRootInsetPx = dp(2) + navigationInsetPx;
+        root.setPadding(dp(leftRootInset), dp(48), dp(rightRootInset), bottomRootInsetPx);
+        root.setBackgroundColor(Color.TRANSPARENT);
+        LinearLayout.LayoutParams mainParams = new LinearLayout.LayoutParams(-1, 0, 1f);
+        homeShell.addView(root, mainParams);
+        screenRoot = new FrameLayout(this);
+        screenRoot.addView(homeShell, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(screenRoot);
+        if (showingSettings || showingAppManager) addSettingsHomeButton();
+        screenRoot.setBackgroundColor(background);
+        getWindow().setBackgroundDrawable(new ColorDrawable(background));
+        screenRoot.setAlpha(1f);
+        drawerOverlay = null;
         applyWallpaper();
 
         boolean simpleMode = LauncherPrefs.SIMPLE.equals(prefs.mode());
-        if (!simpleMode) {
-            TextView title = label("QRierrM", 27, true, foreground);
-            root.addView(title);
-            TextView subtitle = label(modeName() + "  ·  " + (isIndonesian() ? "Tekan lama ikon untuk opsi" : "Long press an icon for options"), 12, false, ACCENT);
-            subtitle.setPadding(0, dp(4), 0, dp(12));
-            root.addView(subtitle);
-        }
-        root.setOnLongClickListener(v -> { showActions(); return true; });
+        root.setOnLongClickListener(v -> {
+            if (LauncherPrefs.COMPLETE.equals(prefs.mode())) showWorkspaceOptions();
+            else showActions();
+            return true;
+        });
         loadApps();
-        if (!simpleMode) {
-            searchField = new EditText(this);
-            searchField.setSingleLine(true);
-            searchField.setTextSize(14);
-            searchField.setTextColor(foreground);
-            searchField.setHintTextColor(dark ? Color.LTGRAY : Color.GRAY);
-            searchField.setHint(isIndonesian() ? "Cari aplikasi" : "Search applications");
-            searchField.setPadding(dp(12), dp(8), dp(12), dp(8));
-            searchField.setBackground(round(dark ? Color.rgb(42,38,34) : Color.WHITE, 14));
-            root.addView(searchField, new LinearLayout.LayoutParams(-1, dp(46)));
-            searchField.addTextChangedListener(new TextWatcher() {
-                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-                public void onTextChanged(CharSequence s, int start, int before, int count) { filterApps(s.toString()); }
-                public void afterTextChanged(Editable e) {}
-            });
-        }
-        renderFolderDockRows();
         if (simpleMode) renderSimple(foreground, background);
         else renderFull(foreground, background);
+        renderAppDock();
         addBottomMenuButton();
+    }
+
+    private void sortApps() {
+        Comparator<ResolveInfo> byName = Comparator.comparing(
+            a -> appLabel(a).trim().toLowerCase(Locale.ROOT));
+        String order = prefs.sorting();
+        java.util.Map<String, Long> usage = ("recent".equals(order) || "least_recent".equals(order))
+            ? querySystemLastUsedTimes() : java.util.Collections.emptyMap();
+        Comparator<ResolveInfo> comparator = byName;
+        if ("recent".equals(order)) {
+            comparator = Comparator.comparingLong((ResolveInfo app) -> {
+                String packageName = app.activityInfo.packageName;
+                return usage.containsKey(packageName) ? usage.get(packageName) : lastOpenedAt(app);
+            }).reversed().thenComparing(byName);
+        } else if ("least_recent".equals(order)) {
+            comparator = Comparator.comparingLong((ResolveInfo app) -> {
+                String packageName = app.activityInfo.packageName;
+                return usage.containsKey(packageName) ? usage.get(packageName) : lastOpenedAt(app);
+            }).thenComparing(byName);
+        } else if ("installed_newest".equals(order)) {
+            comparator = Comparator.comparingLong(this::installedAt).reversed().thenComparing(byName);
+        } else if ("installed_oldest".equals(order)) {
+            comparator = Comparator.comparingLong(this::installedAt).thenComparing(byName);
+        } else if ("reverse".equals(order)) {
+            comparator = byName.reversed();
+        }
+        Collections.sort(apps, comparator);
+    }
+
+    private long lastOpenedAt(ResolveInfo app) {
+        return getSharedPreferences("qrierr_app_usage", MODE_PRIVATE)
+            .getLong("last_opened_" + app.activityInfo.packageName, 0L);
+    }
+
+    private boolean hasUsageStatsAccess() {
+        try {
+            android.app.AppOpsManager ops = (android.app.AppOpsManager) getSystemService(APP_OPS_SERVICE);
+            return ops != null && ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+                android.os.Process.myUid(), getPackageName()) == android.app.AppOpsManager.MODE_ALLOWED;
+        } catch (Exception ignored) { return false; }
+    }
+
+    private java.util.Map<String, Long> querySystemLastUsedTimes() {
+        java.util.Map<String, Long> result = new java.util.HashMap<>();
+        if (!hasUsageStatsAccess()) return result;
+        try {
+            android.app.usage.UsageStatsManager manager =
+                (android.app.usage.UsageStatsManager) getSystemService(USAGE_STATS_SERVICE);
+            if (manager == null) return result;
+            long end = System.currentTimeMillis();
+            long begin = end - 90L * 24L * 60L * 60L * 1000L;
+            java.util.List<android.app.usage.UsageStats> stats =
+                manager.queryUsageStats(android.app.usage.UsageStatsManager.INTERVAL_DAILY, begin, end);
+            if (stats != null) for (android.app.usage.UsageStats item : stats) {
+                String packageName = item.getPackageName();
+                long used = item.getLastTimeUsed();
+                long previous = packageName == null || !result.containsKey(packageName) ? 0L : result.get(packageName);
+                if (packageName != null && used > previous) result.put(packageName, used);
+            }
+        } catch (Exception ignored) { }
+        return result;
+    }
+
+    private void requestUsageStatsAccess() {
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS));
+        } catch (Exception e) {
+            showMessage(isIndonesian() ? "Pengaturan akses penggunaan tidak tersedia." :
+                "Usage access settings are unavailable.");
+        }
+    }
+
+    private long installedAt(ResolveInfo app) {
+        try {
+            android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(app.activityInfo.packageName, 0);
+            return info.firstInstallTime;
+        } catch (Exception ignored) {
+            return 0L;
+        }
+    }
+
+    private String sortDisplayLabel() {
+        String order = prefs.sorting();
+        if (isIndonesian()) {
+            if ("reverse".equals(order)) return "Nama Z–A  ⇅";
+            if ("recent".equals(order)) return "Terakhir Dibuka  ⇅";
+            if ("least_recent".equals(order)) return "Jarang Dibuka  ⇅";
+            if ("installed_newest".equals(order)) return "Baru Diinstal  ⇅";
+            if ("installed_oldest".equals(order)) return "Lama Diinstal  ⇅";
+            return "Nama A–Z  ⇅";
+        }
+        if ("reverse".equals(order)) return "Name Z–A  ⇅";
+        if ("recent".equals(order)) return "Recently Opened  ⇅";
+        if ("least_recent".equals(order)) return "Least Recently Opened  ⇅";
+        if ("installed_newest".equals(order)) return "Newest Installed  ⇅";
+        if ("installed_oldest".equals(order)) return "Oldest Installed  ⇅";
+        return "Name A–Z  ⇅";
+    }
+
+    private void showSortDialog() { showSortDialog(null); }
+
+    private void showSortDialog(View anchor) {
+        final String[] keys = {"name", "reverse", "recent", "least_recent", "installed_newest", "installed_oldest"};
+        final String[] labels = isIndonesian()
+            ? new String[]{"Nama A–Z", "Nama Z–A", "Terakhir Dibuka", "Paling Lama Tidak Dibuka", "Terbaru Diinstal", "Paling Lama Diinstal"}
+            : new String[]{"Name A–Z", "Name Z–A", "Recently Opened", "Least Recently Opened", "Recently Installed", "Oldest Installed"};
+        int selected = 0;
+        for (int i = 0; i < keys.length; i++) if (keys[i].equals(prefs.sorting())) selected = i;
+        showLauncherChoicePanel(isIndonesian() ? "Urutkan Aplikasi" : "Sort Applications",
+            labels, selected, which -> {
+                prefs.setSorting(keys[which]);
+                sortApps();
+                if (drawerOverlay != null) {
+                    filterApps(drawerSearchQuery);
+                    if (appAdapter != null) appAdapter.notifyDataSetChanged();
+                    if (drawerSortToggle != null) drawerSortToggle.setText(sortDisplayLabel());
+                } else if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+                    filterSimpleApps();
+                    if (appAdapter != null) appAdapter.notifyDataSetChanged();
+                } else render();
+            });
     }
 
     private void filterApps(String query) {
         visibleApps.clear();
+        if (temporaryHideAll) {
+            if (appAdapter != null) appAdapter.notifyDataSetChanged();
+            return;
+        }
         String needle = query.trim().toLowerCase(Locale.ROOT);
         for (ResolveInfo app : apps) {
-            String name = app.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT);
-            if (!prefs.isHidden(app.activityInfo.packageName) && prefs.folderFor(app.activityInfo.packageName).isEmpty() && (needle.isEmpty() || name.contains(needle))) visibleApps.add(app);
+            String packageName = app.activityInfo.packageName;
+            boolean hidden = prefs.isHidden(packageName);
+            boolean inFolder = !prefs.folderFor(packageName).isEmpty();
+            boolean eligible = showingHiddenSimpleApps
+                ? hidden
+                : (!hidden && !inFolder);
+            String name = appLabel(app).toLowerCase(Locale.ROOT);
+            if (eligible && (needle.isEmpty() || name.contains(needle))) visibleApps.add(app);
         }
         if (appAdapter != null) appAdapter.notifyDataSetChanged();
-        if (simplePanel != null) rebuildSimpleTiles();
     }
 
-    private void renderSimple(int textColor, int pageColor) {
-        simplePanel = null;
-        LinearLayout controls = new LinearLayout(this);
-        controls.setGravity(Gravity.CENTER_VERTICAL);
-        controls.setPadding(dp(4), dp(4), dp(4), dp(10));
-        TextView sort = label(isIndonesian() ? "⇅  Urutkan" : "⇅  Sort", 13, true, textColor);
-        sort.setGravity(Gravity.CENTER);
-        sort.setPadding(dp(14), dp(9), dp(14), dp(9));
-        sort.setBackground(round(prefs.isDark() ? Color.rgb(42,38,34) : Color.WHITE, 18));
-        TextView change = label(isIndonesian() ? "▦  Ubah tampilan" : "▦  Change View", 13, true, textColor);
-        change.setGravity(Gravity.CENTER);
-        change.setPadding(dp(14), dp(9), dp(14), dp(9));
-        change.setBackground(round(prefs.isDark() ? Color.rgb(42,38,34) : Color.WHITE, 18));
-        LinearLayout.LayoutParams changeLp = new LinearLayout.LayoutParams(-2, -2);
-        changeLp.leftMargin = dp(8);
-        controls.addView(sort);
-        controls.addView(change, changeLp);
-        root.addView(controls);
-        sort.setOnClickListener(v -> new AlertDialog.Builder(this)
-            .setTitle(isIndonesian() ? "Urutkan aplikasi" : "Sort applications")
-            .setSingleChoiceItems(new String[]{"A–Z", "Z–A"}, "reverse".equals(prefs.sorting()) ? 1 : 0, (dialog, which) -> {
-                prefs.setSorting(which == 1 ? "reverse" : "name");
-                dialog.dismiss();
-                render();
-            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show());
-        change.setOnClickListener(v -> {
-            prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
-            render();
+    private void handleHiddenControlTap() {
+        hiddenControlTapCount++;
+        if (hiddenControlTapAction != null) gestureHandler.removeCallbacks(hiddenControlTapAction);
+        hiddenControlTapAction = () -> {
+            final int taps = hiddenControlTapCount;
+            hiddenControlTapCount = 0;
+            hiddenControlTapAction = null;
+            if (isFinishing() || isDestroyed() || prefs == null || hiddenRefreshInProgress) return;
+            hiddenRefreshInProgress = true;
+            try {
+                if (taps >= 3) {
+                    temporaryHideAll = !temporaryHideAll;
+                    showingHiddenSimpleApps = false;
+                    if (drawerOverlay != null && screenRoot != null) {
+                        screenRoot.removeView(drawerOverlay);
+                        drawerOverlay = null;
+                        drawerSortToggle = null;
+                    }
+                    if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+                        filterSimpleApps();
+                    } else if (workspacePagerView != null) {
+                        workspacePagerView.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
+                    }
+                    if (appDockFrame != null) {
+                        appDockFrame.animate().cancel();
+                        appDockFrame.setAlpha(temporaryHideAll ? 0f : 1f);
+                        appDockFrame.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
+                    }
+                } else if (taps == 2) {
+                    // Double tap is a preview toggle only; it must never rebuild the launcher hierarchy.
+                    showingHiddenSimpleApps = !showingHiddenSimpleApps;
+                    if (temporaryHideAll) {
+                        showingHiddenSimpleApps = false;
+                    } else if (drawerOverlay != null) {
+                        filterApps(drawerSearchQuery);
+                    } else if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+                        filterSimpleApps();
+                    }
+                }
+            } catch (RuntimeException error) {
+                showingHiddenSimpleApps = false;
+                android.util.Log.e("QRierrM", "Hide visibility toggle failed safely.", error);
+                try {
+                    if (LauncherPrefs.SIMPLE.equals(prefs.mode())) filterSimpleApps();
+                    else if (drawerOverlay != null) filterApps(drawerSearchQuery);
+                } catch (RuntimeException recoveryError) {
+                    android.util.Log.e("QRierrM", "Hide list recovery failed.", recoveryError);
+                }
+            } finally {
+                hiddenRefreshInProgress = false;
+            }
+        };
+        gestureHandler.postDelayed(hiddenControlTapAction, 450);
+    }
+
+    private java.util.List<String> visiblePackagesInFolder(String folder) {
+        java.util.List<String> visible = new java.util.ArrayList<>();
+        if (temporaryHideAll) return visible;
+        for (String packageName : prefs.packagesInFolder(folder)) {
+            if (!prefs.isHidden(packageName) && findApp(packageName) != null) visible.add(packageName);
+        }
+        return visible;
+    }
+
+    private View folderIconView(String folder, int sizeDp, int textColor) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        FrameLayout iconBox = createFolderIconPreview(folder, sizeDp);
+        tile.addView(iconBox, new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
+        TextView title = label(folder, 10, false, textColor);
+        title.setGravity(Gravity.CENTER);
+        title.setMaxLines(1);
+        tile.addView(title, new LinearLayout.LayoutParams(dp(sizeDp + 12), -2));
+        tile.setOnClickListener(v -> openFolder(folder, tile));
+        tile.setOnLongClickListener(v -> { showFolderActions(folder, tile); return true; });
+        tile.setOnDragListener((v, event) -> {
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
+                    && event.getClipData().getItemCount() > 0) {
+                CharSequence value = event.getClipData().getItemAt(0).getText();
+                if (value != null && assignPackagesToFolder(folder, value.toString()))
+                refreshVisibleAppsWithoutFlicker();
+                return true;
+            }
+            return true;
         });
+        return tile;
+    }
+
+    private View folderListRowView(String folder, int iconSize, int textColor) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4), dp(3), dp(4), dp(3));
+        int rowIconSize = Math.max(24, iconSize);
+        FrameLayout icon = createFolderIconPreview(folder, rowIconSize);
+        row.addView(icon, new LinearLayout.LayoutParams(dp(rowIconSize), dp(rowIconSize)));
+        TextView name = label(folder, 12, false, textColor);
+        name.setGravity(Gravity.CENTER_VERTICAL);
+        name.setMaxLines(2);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        nameParams.leftMargin = dp(12);
+        row.addView(name, nameParams);
+        row.setOnClickListener(v -> openFolder(folder, row));
+        row.setOnLongClickListener(v -> { showFolderActions(folder, row); return true; });
+        row.setOnDragListener((v, event) -> {
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP
+                    && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
+                CharSequence value = event.getClipData().getItemAt(0).getText();
+                if (value != null && assignPackagesToFolder(folder, value.toString()))
+                    refreshVisibleAppsWithoutFlicker();
+                return true;
+            }
+            return true;
+        });
+        return row;
+    }
+
+    private FrameLayout createFolderIconPreview(String folder, int sizeDp) {
+        FrameLayout iconBox = new FrameLayout(this);
+        GradientDrawable box = new GradientDrawable();
+        box.setColor(prefs.isDark() ? Color.rgb(43, 38, 34) : Color.rgb(238, 232, 224));
+        int shape = prefs.iconShape();
+        if (shape == 1) box.setShape(GradientDrawable.OVAL);
+        else box.setCornerRadius(dp(shape == 2 ? 0 : 15));
+        if (prefs.iconBorderEnabled()) {
+            int borderColor = ACCENT;
+            try { borderColor = Color.parseColor(prefs.iconBorderColor()); } catch (Exception ignored) { }
+            box.setStroke(dp(Math.max(1, prefs.iconBorderThicknessDp())), borderColor);
+        }
+        iconBox.setBackground(box);
+        iconBox.setClipChildren(true);
+        iconBox.setClipToPadding(true);
+        java.util.List<String> members = visiblePackagesInFolder(folder);
+        Collections.sort(members, String.CASE_INSENSITIVE_ORDER);
+        boolean stackStyle = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getBoolean("group_stack_style", false);
+        int miniSize = stackStyle
+            ? Math.max(22, Math.min(sizeDp - 8, Math.round(sizeDp * 0.68f)))
+            : Math.max(14, sizeDp / 2 - 8);
+        int previewCount = stackStyle ? Math.min(3, members.size()) : Math.min(4, members.size());
+        for (int i = 0; i < previewCount; i++) {
+            ResolveInfo member = findApp(members.get(i));
+            if (member == null) continue;
+            ImageView mini = appIcon(member, miniSize);
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(miniSize), dp(miniSize));
+            if (stackStyle) {
+                p.leftMargin = dp(3 + i * Math.max(3, sizeDp / 16));
+                p.topMargin = dp(3 + i * Math.max(3, sizeDp / 16));
+            } else {
+                p.leftMargin = dp(i % 2 == 0 ? 5 : sizeDp / 2 + 1);
+                p.topMargin = dp(i < 2 ? 5 : sizeDp / 2 + 1);
+            }
+            iconBox.addView(mini, p);
+        }
+        if (members.size() > 4 && !stackStyle) {
+            TextView more = label("…", Math.max(12, sizeDp / 4), true, ACCENT);
+            more.setGravity(Gravity.CENTER);
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(miniSize), dp(miniSize));
+            p.leftMargin = dp(sizeDp / 2 + 1);
+            p.topMargin = dp(sizeDp / 2 + 1);
+            iconBox.addView(more, p);
+        }
+        return iconBox;
+    }
+
+    private View folderDockIconView(String folder, int sizeDp) {
+        FrameLayout icon = createFolderIconPreview(folder, sizeDp);
+        icon.setOnClickListener(v -> openFolder(folder, icon));
+        icon.setOnLongClickListener(v -> { showFolderActions(folder, icon); return true; });
+        icon.setContentDescription(folder);
+        return icon;
+    }
+
+    private void addFolderIconStrip(LinearLayout parent, int textColor) {
+        java.util.List<String> names = new java.util.ArrayList<>(prefs.folderNames());
+        Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
+        if (names.isEmpty()) return;
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(3), 0, dp(3));
+        for (String folder : names) {
+            if (visiblePackagesInFolder(folder).isEmpty()) continue;
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(prefs.iconSizeDp() + 18), -2);
+            p.rightMargin = dp(8);
+            row.addView(folderIconView(folder, prefs.iconSizeDp(), textColor), p);
+        }
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.addView(row);
+        parent.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void navigateSimplePage(HorizontalScrollView pager, int target) {
+        if (pager == null) return;
+        if (simplePageTransitionAnimator != null) {
+            simplePageTransitionAnimator.cancel();
+            simplePageTransitionAnimator = null;
+        }
+        pager.animate().cancel();
+        pager.setAlpha(1f);
+        pager.setScaleX(1f);
+        pager.setScaleY(1f);
+        pager.setTranslationX(0f);
+        pager.setTranslationY(0f);
+        pager.setLayerType(View.LAYER_TYPE_NONE, null);
+        int start = pager.getScrollX();
+        if (start == target) {
+            pager.scrollTo(target, 0);
+            updateLandscapeWallpaperPan(target, Math.max(1, pager.getWidth()));
+            return;
+        }
+        String transition = prefs == null ? "slide" : prefs.simplePageTransition();
+        if ("none".equals(transition)) {
+            pager.setAlpha(1f);
+            pager.setScaleX(1f);
+            pager.setScaleY(1f);
+            pager.setTranslationX(0f);
+            pager.setTranslationY(0f);
+            pager.setLayerType(View.LAYER_TYPE_NONE, null);
+            pager.scrollTo(target, 0);
+            updateLandscapeWallpaperPan(target, Math.max(1, pager.getWidth()));
+            return;
+        }
+        final int pageWidth = Math.max(1, pager.getWidth());
+        final float pivot = target > start ? pageWidth : 0f;
+        pager.setPivotX(pivot);
+        pager.setPivotY(pager.getHeight() / 2f);
+        android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        simplePageTransitionAnimator = animator;
+        animator.setDuration(420L);
+        animator.setInterpolator(new android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f));
+        pager.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        animator.addUpdateListener(value -> {
+            float fraction = (Float) value.getAnimatedValue();
+            int x = start + Math.round((target - start) * fraction);
+            pager.scrollTo(x, 0);
+            updateLandscapeWallpaperPan(x, pageWidth);
+            float pulse = (float) Math.sin(Math.PI * fraction);
+            if ("zoom".equals(transition)) {
+                float scale = 1f - 0.045f * pulse;
+                pager.setScaleX(scale);
+                pager.setScaleY(scale);
+                pager.setAlpha(1f - 0.08f * pulse);
+            } else if ("fade".equals(transition)) {
+                pager.setAlpha(1f - 0.42f * pulse);
+            } else {
+                pager.setTranslationX((target > start ? 1f : -1f) * dp(8) * pulse);
+            }
+        });
+        animator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (simplePageTransitionAnimator != animator) return;
+                simplePageTransitionAnimator = null;
+                pager.scrollTo(target, 0);
+                pager.setAlpha(1f);
+                pager.setScaleX(1f);
+                pager.setScaleY(1f);
+                pager.setTranslationX(0f);
+                pager.setTranslationY(0f);
+                pager.setLayerType(View.LAYER_TYPE_NONE, null);
+                updateLandscapeWallpaperPan(target, pageWidth);
+            }
+        });
+        animator.start();
+    }
+
+    private int sideDockWidthDp() {
+        if (prefs == null) return 76;
+        if (temporaryHideAll) return 0;
+        boolean hasApps = false;
+        for (String packageName : prefs.dockApps()) {
+            if (!prefs.isHidden(packageName) && prefs.folderFor(packageName).isEmpty()
+                    && findApp(packageName) != null) {
+                hasApps = true;
+                break;
+            }
+        }
+        boolean hasFolders = false;
+        for (String folder : prefs.dockFolders()) {
+            if (prefs.folderNames().contains(folder) && !visiblePackagesInFolder(folder).isEmpty()) {
+                hasFolders = true;
+                break;
+            }
+        }
+        // Hidden/uninstalled entries do not reserve blank space beside the app grid.
+        if (!hasApps && !hasFolders) return 0;
+        int dockIcon = Math.min(prefs.iconSizeDp(), 56);
+        int dockExtra = hasFolders ? 32 : 20;
+        return dockIcon + dockExtra;
+    }
+
+    private int sideDockWidthPx() { return dp(sideDockWidthDp()); }
+
+    private int launcherPageWidthPx() {
+        int screenWidth = getResources().getDisplayMetrics().widthPixels;
+        if ("left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition()))
+            return Math.max(dp(160), screenWidth - sideDockWidthPx() - dp(26));
+        return Math.max(dp(160), screenWidth - dp(36));
+    }
+
+    private void updateLandscapeWallpaperPan(int scrollX, int pageWidth) {
+        if (homeShell == null || pageWidth <= 0) return;
+        Drawable background = homeShell.getBackground();
+        if (background instanceof LayerDrawable) {
+            Drawable image = ((LayerDrawable) background).getDrawable(0);
+            if (image instanceof LandscapeWallpaperDrawable) {
+                ((LandscapeWallpaperDrawable) image).setPanFraction(
+                    Math.max(0f, Math.min(1f, scrollX / (float) pageWidth)));
+            }
+        }
+    }
+
+    private final class SnapPageScrollView extends HorizontalScrollView {
+        private final int pageWidth;
+        private float downX;
+        private float downY;
+        private boolean horizontalGesture;
+        private final int touchSlop;
+
+        SnapPageScrollView(android.content.Context context, int pageWidth) {
+            super(context);
+            this.pageWidth = pageWidth;
+            touchSlop = android.view.ViewConfiguration.get(context).getScaledTouchSlop();
+        }
+
+        @Override protected void onScrollChanged(int l, int t, int oldl, int oldt) {
+            super.onScrollChanged(l, t, oldl, oldt);
+            updateLandscapeWallpaperPan(l, pageWidth);
+        }
+
+        @Override public boolean onInterceptTouchEvent(android.view.MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    downX = event.getX();
+                    downY = event.getY();
+                    horizontalGesture = false;
+                    break;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    float dx = event.getX() - downX;
+                    float dy = event.getY() - downY;
+                    if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.25f) {
+                        horizontalGesture = true;
+                        return true;
+                    }
+                    break;
+            }
+            return false;
+        }
+
+        @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                float dx = event.getX() - downX;
+                float dy = event.getY() - downY;
+                if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.25f)
+                    horizontalGesture = true;
+                return true;
+            }
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                    || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                float dx = event.getX() - downX;
+                int target = horizontalGesture && Math.abs(dx) > Math.max(touchSlop * 2, pageWidth / 8)
+                    ? (dx < 0 ? pageWidth : 0)
+                    : (getScrollX() < pageWidth / 2 ? 0 : pageWidth);
+                simpleStartOnAppsPage = target == pageWidth;
+                navigateSimplePage(this, target);
+                horizontalGesture = false;
+                return true;
+            }
+            return true;
+        }
+    }
+
+    private View createSimpleAppListView(int pageWidth, int textColor) {
         if ("list".equals(prefs.presentation())) {
             ListView list = new ListView(this);
             list.setDivider(new ColorDrawable(Color.TRANSPARENT));
             list.setDividerHeight(dp(1));
-            appAdapter = new AppAdapter(false, textColor);
+            list.setCacheColorHint(Color.TRANSPARENT);
+            list.setScrollingCacheEnabled(false);
+            list.setSmoothScrollbarEnabled(true);
+            list.setVerticalScrollBarEnabled(false);
+            appAdapter = new SimpleModeAdapter(false, textColor, prefs.iconSizeDp(), 0);
             list.setAdapter(appAdapter);
-            root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
-        } else {
-            GridView grid = new GridView(this);
-            grid.setNumColumns(4);
-            grid.setVerticalSpacing(dp(12));
-            grid.setHorizontalSpacing(dp(4));
-            grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-            grid.setSelector(android.R.color.transparent);
-            appAdapter = new AppAdapter(true, textColor);
-            grid.setAdapter(appAdapter);
-            root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
+            return list;
+        }
+        int density = Math.max(1, (int) getResources().getDisplayMetrics().density);
+        int availableWidthDp = Math.max(160, (pageWidth - dp(24)) / density);
+        int columns = Math.max(1, availableWidthDp / 84);
+        int cellWidthDp = Math.max(84, availableWidthDp / columns);
+        int fittedIconDp = Math.max(20, Math.min(prefs.iconSizeDp(), Math.min(52, cellWidthDp - 16)));
+        int cellHeightDp = Math.max(88, fittedIconDp + 38);
+        GridView grid = new GridView(this);
+        grid.setNumColumns(columns);
+        grid.setVerticalSpacing(dp(2));
+        grid.setHorizontalSpacing(dp(2));
+        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        grid.setSelector(android.R.color.transparent);
+        grid.setVerticalScrollBarEnabled(false);
+        grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        grid.setScrollingCacheEnabled(false);
+        appAdapter = new SimpleModeAdapter(true, textColor, fittedIconDp, cellHeightDp);
+        grid.setAdapter(appAdapter);
+        return grid;
+    }
+
+    private void refreshSimplePresentation() {
+        if (simpleAppListHost == null || isFinishing() || isDestroyed()) return;
+        try {
+            appAdapter = null;
+            filterSimpleApps();
+            View updated = createSimpleAppListView(launcherPageWidthPx(), foreground);
+            simpleAppListHost.removeAllViews();
+            simpleAppListHost.addView(updated, new FrameLayout.LayoutParams(-1, -1));
+        } catch (RuntimeException error) {
+            android.util.Log.e("QRierrM", "Could not switch Simple Mode app presentation.", error);
         }
     }
 
+    private void renderSimple(int textColor, int pageColor) {
+        simplePanel = null;
+        filterSimpleApps();
+        final int pageWidth = launcherPageWidthPx();
+
+        LinearLayout appsPage = new LinearLayout(this);
+        appsPage.setOrientation(LinearLayout.VERTICAL);
+        // The parent root already excludes the side Dock. Do not reserve the Dock a
+        // second time here; doing so shrank the app-selection panel and clipped its border.
+        appsPage.setPadding(dp(12), dp(14), dp(12), dp(4));
+        GradientDrawable appPageBackground = (GradientDrawable) uiSurfaceDrawable(22);
+        appPageBackground.setStroke(uiOutlineStroke(), ACCENT);
+        appsPage.setBackground(new android.graphics.drawable.InsetDrawable(appPageBackground, dp(1)));
+        LinearLayout.LayoutParams pageParams = new LinearLayout.LayoutParams(pageWidth, -1);
+
+        LinearLayout searchRow = new LinearLayout(this);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        searchRow.setPadding(dp(10), dp(2), dp(10), dp(2));
+        int searchColor = prefs.uiBackgroundColor();
+        GradientDrawable searchBackground = round(Color.argb(uiBackgroundAlpha(),
+            Color.red(searchColor), Color.green(searchColor), Color.blue(searchColor)), 14);
+        searchBackground.setStroke(uiOutlineStroke(), ACCENT);
+        searchRow.setBackground(searchBackground);
+        TextView searchGlyph = label("⌕", 22, true, ACCENT);
+        searchGlyph.setGravity(Gravity.CENTER);
+        searchRow.addView(searchGlyph, new LinearLayout.LayoutParams(dp(30), dp(42)));
+        EditText simpleSearch = new SearchEditText(this);
+        searchField = simpleSearch;
+        simpleSearch.setSingleLine(true);
+        simpleSearch.setTextSize(14);
+        simpleSearch.setTextColor(textColor);
+        simpleSearch.setHint(isIndonesian() ? "Cari aplikasi..." : "Search apps...");
+        simpleSearch.setHintTextColor(prefs.isDark() ? Color.LTGRAY : Color.GRAY);
+        simpleSearch.setBackgroundColor(Color.TRANSPARENT);
+        simpleSearch.setText(simpleSearchQuery);
+        simpleSearch.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        simpleSearch.setOnEditorActionListener((view, actionId, event) -> {
+            boolean enter = event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER;
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+                    || actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE || enter) {
+                android.view.inputmethod.InputMethodManager keyboard =
+                    (android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+                if (keyboard != null) keyboard.hideSoftInputFromWindow(view.getWindowToken(), 0);
+                view.clearFocus();
+                return true;
+            }
+            return false;
+        });
+        searchRow.addView(simpleSearch, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        if ("top".equals(prefs.searchPosition()))
+            appsPage.addView(searchRow, new LinearLayout.LayoutParams(-1, dp(44)));
+        simpleSearch.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            public void onTextChanged(CharSequence value, int start, int before, int count) {
+                simpleSearchQuery = value.toString();
+                filterSimpleApps();
+            }
+            public void afterTextChanged(Editable value) {}
+        });
+
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        controls.setPadding(dp(4), dp(4), dp(4), dp(8));
+        TextView sort = label(isIndonesian() ? "⇅  Urutkan" : "⇅  Sort", 13, true, textColor);
+        sort.setGravity(Gravity.CENTER);
+        sort.setPadding(dp(10), dp(6), dp(10), dp(6));
+        sort.setMinHeight(dp(44));
+        GradientDrawable sortBackground = (GradientDrawable) uiSurfaceDrawable(10);
+        sortBackground.setStroke(uiOutlineStroke(), ACCENT);
+        sort.setBackground(sortBackground);
+        TextView change = label(isIndonesian() ? "▦  Tampilan" : "▦  View", 13, true, textColor);
+        change.setGravity(Gravity.CENTER);
+        change.setPadding(dp(10), dp(6), dp(10), dp(6));
+        change.setMinHeight(dp(44));
+        GradientDrawable viewBackground = (GradientDrawable) uiSurfaceDrawable(10);
+        viewBackground.setStroke(uiOutlineStroke(), ACCENT);
+        change.setBackground(viewBackground);
+        TextView hidden = label("◉", 19, true, Color.WHITE);
+        hidden.setGravity(Gravity.CENTER);
+        hidden.setMinWidth(dp(44));
+        hidden.setMinHeight(dp(44));
+        hidden.setPadding(dp(14), dp(8), dp(14), dp(8));
+        GradientDrawable hideBackground = (GradientDrawable) uiSurfaceDrawable(10);
+        hideBackground.setStroke(uiOutlineStroke(), ACCENT);
+        hidden.setBackground(hideBackground);
+        LinearLayout.LayoutParams controlParams = new LinearLayout.LayoutParams(-2, -2);
+        controlParams.leftMargin = dp(6);
+        controls.addView(sort);
+        controls.addView(change, controlParams);
+        controls.addView(hidden, controlParams);
+        simpleActionControls = controls;
+
+        sort.setOnClickListener(v -> showSortDialog(sort));
+        change.setOnClickListener(v -> {
+            prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
+            refreshSimplePresentation();
+        });
+        hidden.setContentDescription(isIndonesian()
+            ? "Sembunyikan aplikasi: ketuk dua kali untuk melihat aplikasi tersembunyi, tiga kali untuk menyembunyikan semua"
+            : "Hide apps: double tap to reveal hidden apps, triple tap to hide all");
+        hidden.setOnClickListener(v -> handleHiddenControlTap());
+
+        simpleAppListHost = new FrameLayout(this);
+        simpleAppListHost.addView(createSimpleAppListView(pageWidth, textColor),
+            new FrameLayout.LayoutParams(-1, -1));
+        appsPage.addView(simpleAppListHost, new LinearLayout.LayoutParams(-1, 0, 1f));
+        if ("bottom".equals(prefs.searchPosition()))
+            appsPage.addView(searchRow, new LinearLayout.LayoutParams(-1, dp(44)));
+
+
+        FrameLayout mainPage = new FrameLayout(this);
+        mainPage.setLayoutParams(pageParams);
+        LinearLayout clockPanel = new LinearLayout(this);
+        clockPanel.setOrientation(LinearLayout.VERTICAL);
+        clockPanel.setGravity(Gravity.CENTER);
+        android.widget.TextClock clock = new android.widget.TextClock(this);
+        android.text.SpannableString clock12 = new android.text.SpannableString("h:mm a");
+        clock12.setSpan(new android.text.style.RelativeSizeSpan(0.55f), 5, 6,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        clock.setFormat12Hour(clock12);
+        clock.setFormat24Hour("HH:mm");
+        clock.setTextSize(64);
+        clock.setTypeface(customLauncherTypeface != null ? customLauncherTypeface
+            : Typeface.create("sans-serif-light", Typeface.NORMAL));
+        clock.setTextColor(textColor);
+        TextView date = label(new java.text.SimpleDateFormat("EEEE, d MMMM", Locale.getDefault())
+            .format(new java.util.Date()), 14, false, textColor);
+        date.setGravity(Gravity.CENTER);
+        date.setAlpha(0.78f);
+        clockPanel.addView(clock);
+        clockPanel.addView(date);
+        clock.setOnClickListener(v -> openClockApp());
+        date.setOnClickListener(v -> openClockApp());
+        clockPanel.setOnClickListener(v -> openClockApp());
+        clockPanel.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
+        clock.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
+        date.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
+        LinearLayout simpleWidgetContainer = new LinearLayout(this);
+        simpleWidgetContainer.setOrientation(LinearLayout.VERTICAL);
+        widgetContainer = simpleWidgetContainer;
+        ScrollView simpleWidgetScroll = new ScrollView(this);
+        simpleWidgetScroll.setFillViewport(false);
+        simpleWidgetScroll.setVerticalScrollBarEnabled(false);
+        simpleWidgetScroll.setVisibility(View.GONE);
+        simpleWidgetScroll.addView(widgetContainer, new FrameLayout.LayoutParams(-1, -2));
+        clockPanel.addView(simpleWidgetScroll, new LinearLayout.LayoutParams(-1, dp(170)));
+        restoreAndroidWidgets();
+        if (widgetContainer.getChildCount() > 0) simpleWidgetScroll.setVisibility(View.VISIBLE);
+
+        java.util.List<ResolveInfo> homeShortcuts = new ArrayList<>();
+        for (String packageName : orderedHomePackages()) {
+            ResolveInfo shortcut = findApp(packageName);
+            if (shortcut != null && !prefs.isHidden(packageName)) homeShortcuts.add(shortcut);
+        }
+        if (!homeShortcuts.isEmpty()) {
+            GridView shortcutGrid = new GridView(this);
+            shortcutGrid.setNumColumns(4);
+            shortcutGrid.setHorizontalSpacing(dp(4));
+            shortcutGrid.setVerticalSpacing(dp(4));
+            shortcutGrid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+            shortcutGrid.setSelector(android.R.color.transparent);
+            shortcutGrid.setVerticalScrollBarEnabled(false);
+            shortcutGrid.setAdapter(new BaseAdapter() {
+                public int getCount() { return homeShortcuts.size(); }
+                public Object getItem(int position) { return homeShortcuts.get(position); }
+                public long getItemId(int position) {
+                    return homeShortcuts.get(position).activityInfo.packageName.hashCode() & 0xffffffffL;
+                }
+                public View getView(int position, View recycled, ViewGroup parent) {
+                    ResolveInfo app = homeShortcuts.get(position);
+                    LinearLayout cell = new LinearLayout(MainActivity.this);
+                    cell.setOrientation(LinearLayout.VERTICAL);
+                    cell.setGravity(Gravity.CENTER);
+                    cell.setPadding(dp(3), dp(5), dp(3), dp(5));
+                    ImageView icon = appIcon(app, Math.min(52, prefs.iconSizeDp()));
+                    attachAppDragGesture(icon, app);
+                    cell.addView(icon);
+                    TextView name = label(appLabel(app), 11, false, textColor);
+                    name.setGravity(Gravity.CENTER);
+                    name.setMaxLines(2);
+                    cell.addView(name, new LinearLayout.LayoutParams(-1, -2));
+                    cell.setOnClickListener(v -> launch(app));
+                    cell.setOnLongClickListener(v -> { appOptions(app, cell); return true; });
+                    return cell;
+                }
+            });
+            clockPanel.addView(shortcutGrid, new LinearLayout.LayoutParams(-1, dp(176)));
+        }
+        FrameLayout.LayoutParams clockParams = new FrameLayout.LayoutParams(-1, -2,
+            Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        clockParams.topMargin = dp(72);
+        mainPage.addView(clockPanel, clockParams);
+        mainPage.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
+        mainPage.setOnDragListener((target, event) -> {
+            boolean packageDrag = event.getClipDescription() != null
+                && "qrierr-package".contentEquals(event.getClipDescription().getLabel());
+            if (event.getAction() == android.view.DragEvent.ACTION_DRAG_STARTED) return packageDrag;
+            if (!packageDrag) return false;
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP
+                    && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
+                CharSequence value = event.getClipData().getItemAt(0).getText();
+                if (value != null) {
+                    int columns = 4;
+                    int cellWidth = Math.max(1, target.getWidth() / columns);
+                    int column = Math.max(0, Math.min(columns - 1, (int)(event.getX() / cellWidth)));
+                    int row = Math.max(0, Math.min(workspaceGridRows() - 1,
+                        (int)(Math.max(0, event.getY() - dp(220)) / dp(88))));
+                    moveHomePackageToSlot(value.toString(), 0,
+                        Math.min(workspaceGridCapacity() - 1, row * columns + column));
+                }
+            }
+            return true;
+        });
+
+        clock.setGravity(Gravity.CENTER);
+        LinearLayout pages = new LinearLayout(this);
+        pages.setOrientation(LinearLayout.HORIZONTAL);
+        pages.addView(mainPage, new LinearLayout.LayoutParams(pageWidth, -1));
+        pages.addView(appsPage, new LinearLayout.LayoutParams(pageWidth, -1));
+        if (prefs.landscapeWallpaperUri() != null) requestLandscapeWallpaper(pages);
+        SnapPageScrollView pager = new SnapPageScrollView(this, pageWidth);
+        workspacePagerView = pager;
+        pager.setHorizontalScrollBarEnabled(false);
+        pager.setVerticalScrollBarEnabled(false);
+        pager.setFillViewport(false);
+        pager.setSmoothScrollingEnabled(false);
+        pager.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        pager.addView(pages, new HorizontalScrollView.LayoutParams(pageWidth * 2, -1));
+        FrameLayout pagerFrame = new FrameLayout(this);
+        pagerFrame.addView(pager, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(pagerFrame, new LinearLayout.LayoutParams(-1, 0, 1f));
+        pager.post(() -> pager.scrollTo(simpleStartOnAppsPage ? pageWidth : 0, 0));
+    }
+
+    private void filterSimpleApps() {
+        visibleApps.clear();
+        simpleEntries.clear();
+        String needle = simpleSearchQuery == null ? "" : simpleSearchQuery.trim().toLowerCase(Locale.ROOT);
+        if (!temporaryHideAll) {
+            java.util.Set<String> addedFolders = new java.util.HashSet<>();
+            for (ResolveInfo app : apps) {
+                String packageName = app.activityInfo.packageName;
+                boolean hidden = prefs.isHidden(packageName);
+                String folder = prefs.folderFor(packageName);
+                if (hidden) {
+                    if (showingHiddenSimpleApps
+                            && (needle.isEmpty() || appLabel(app).toLowerCase(Locale.ROOT).contains(needle))) {
+                        visibleApps.add(app);
+                        simpleEntries.add(app);
+                    }
+                    continue;
+                }
+                if (folder.isEmpty()) {
+                    if (needle.isEmpty() || appLabel(app).toLowerCase(Locale.ROOT).contains(needle)) {
+                        visibleApps.add(app);
+                        simpleEntries.add(app);
+                    }
+                } else if (!addedFolders.contains(folder)) {
+                    boolean matches = needle.isEmpty() || folder.toLowerCase(Locale.ROOT).contains(needle);
+                    if (!matches) {
+                        for (String memberPackage : prefs.packagesInFolder(folder)) {
+                            ResolveInfo member = findApp(memberPackage);
+                            if (member != null && !prefs.isHidden(memberPackage)
+                                    && appLabel(member).toLowerCase(Locale.ROOT).contains(needle)) {
+                                matches = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (matches && !visiblePackagesInFolder(folder).isEmpty()) simpleEntries.add(folder);
+                    addedFolders.add(folder);
+                }
+            }
+        }
+        if (appAdapter != null) appAdapter.notifyDataSetChanged();
+    }
+
+    private void installSimpleAppGesture(View target, ResolveInfo app) {
+        final float[] down = new float[2];
+        final boolean[] dragging = {false};
+        final boolean[] longPressed = {false};
+        final Runnable[] longPress = new Runnable[1];
+        target.setOnTouchListener((view, event) -> {
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    down[0] = event.getRawX();
+                    down[1] = event.getRawY();
+                    dragging[0] = false;
+                    longPressed[0] = false;
+                    longPress[0] = () -> {
+                        if (!dragging[0] && view.isAttachedToWindow()) {
+                            longPressed[0] = true;
+                            appOptions(app, view);
+                        }
+                    };
+                    gestureHandler.postDelayed(longPress[0],
+                        android.view.ViewConfiguration.getLongPressTimeout());
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    float dx = event.getRawX() - down[0];
+                    float dy = event.getRawY() - down[1];
+                    int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+                    if (!dragging[0] && !longPressed[0] && Math.hypot(dx, dy) > slop) {
+                        dragging[0] = true;
+                        if (longPress[0] != null) gestureHandler.removeCallbacks(longPress[0]);
+                        startAppDrag(view, app);
+                    }
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                    if (longPress[0] != null) gestureHandler.removeCallbacks(longPress[0]);
+                    if (!dragging[0] && !longPressed[0]) launch(app);
+                    return true;
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    if (longPress[0] != null) gestureHandler.removeCallbacks(longPress[0]);
+                    return true;
+            }
+            return true;
+        });
+    }
+
+    private final class SearchEditText extends EditText {
+        private boolean consumedBack;
+        SearchEditText(android.content.Context context) { super(context); }
+        @Override public boolean onKeyPreIme(int keyCode, android.view.KeyEvent event) {
+            if (keyCode == android.view.KeyEvent.KEYCODE_BACK && consumedBack) {
+                if (event.getAction() == android.view.KeyEvent.ACTION_UP) consumedBack = false;
+                return true;
+            }
+            if (keyCode == android.view.KeyEvent.KEYCODE_BACK && searchField == this
+                    && event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+                consumedBack = true;
+                clearSearchState(true);
+                if (LauncherPrefs.SIMPLE.equals(prefs.mode()) && !showingSettings && !showingAppManager) {
+                    filterSimpleApps();
+                    if (appAdapter != null) appAdapter.notifyDataSetChanged();
+                }
+                return true;
+            }
+            return super.onKeyPreIme(keyCode, event);
+        }
+    }
+
+    private final class SimpleModeAdapter extends BaseAdapter {
+        private final boolean grid;
+        private final int textColor;
+        private final int iconSize;
+        private final int cellHeight;
+        SimpleModeAdapter(boolean grid, int textColor, int iconSize, int cellHeight) {
+            this.grid = grid;
+            this.textColor = textColor;
+            this.iconSize = iconSize;
+            this.cellHeight = cellHeight;
+        }
+        public int getCount() { return simpleEntries.size(); }
+        public Object getItem(int position) { return simpleEntries.get(position); }
+        public long getItemId(int position) {
+            Object item = simpleEntries.get(position);
+            return item instanceof ResolveInfo
+                ? ((ResolveInfo)item).activityInfo.packageName.hashCode() & 0xffffffffL
+                : ("group:" + item).hashCode() & 0xffffffffL;
+        }
+        public boolean hasStableIds() { return true; }
+        public View getView(int position, View recycled, ViewGroup parent) {
+            Object item = simpleEntries.get(position);
+            if (item instanceof String) {
+                String folder = (String)item;
+                View group = grid
+                    ? folderIconView(folder, iconSize, textColor)
+                    : folderListRowView(folder, iconSize, textColor);
+                if (grid) group.setLayoutParams(new GridView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(cellHeight > 0 ? cellHeight : iconSize + 30)));
+                else group.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, dp(Math.max(64, iconSize + 18))));
+                return group;
+            }
+            ResolveInfo app = (ResolveInfo)item;
+            LinearLayout cell;
+            ImageView icon;
+            TextView name;
+            if (recycled instanceof LinearLayout && recycled.getTag() instanceof AppRowHolder) {
+                cell = (LinearLayout)recycled;
+                AppRowHolder holder = (AppRowHolder)cell.getTag();
+                icon = holder.icon;
+                name = holder.name;
+            } else {
+                cell = new LinearLayout(MainActivity.this);
+                cell.setGravity(Gravity.CENTER);
+                cell.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+                cell.setPadding(dp(4), dp(3), dp(4), dp(3));
+                icon = new ImageView(MainActivity.this);
+                cell.addView(icon, new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)));
+                name = label("", 12, false, textColor);
+                name.setGravity(grid ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+                name.setMaxLines(2);
+                LinearLayout.LayoutParams nameParams = grid
+                    ? new LinearLayout.LayoutParams(-1, -2)
+                    : new LinearLayout.LayoutParams(0, -2, 1f);
+                if (grid) nameParams.topMargin = dp(4); else nameParams.leftMargin = dp(12);
+                cell.addView(name, nameParams);
+                cell.setTag(new AppRowHolder(icon, name));
+            }
+            cell.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            icon.setLayoutParams(new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)));
+            bindAppIcon(icon, app, iconSize);
+            name.setText(appLabel(app));
+            if (grid && cellHeight > 0) cell.setLayoutParams(new GridView.LayoutParams(-1, dp(cellHeight)));
+            boolean hiddenPreview = showingHiddenSimpleApps && prefs.isHidden(app.activityInfo.packageName);
+            icon.setAlpha(hiddenPreview ? 0.48f : 1f);
+            name.setAlpha(hiddenPreview ? 0.58f : 1f);
+            cell.setOnClickListener(v -> launch(app));
+            cell.setOnLongClickListener(v -> {
+                appOptions(app, cell);
+                return true;
+            });
+
+            return cell;
+        }
+    }
+
+
     private int darkAccent() { return ACCENT; }
 
-    private void renderFull(int textColor, int pageColor) {
-        if (LauncherPrefs.EXTENDED.equals(prefs.mode())) {
-            TextView hint = label("Extended workspace · custom visuals", 13, false, ACCENT);
-            root.addView(hint);
-        }
-        TextView workspaceTitle = label("Home workspace", 16, true, textColor);
-        workspaceTitle.setPadding(0, dp(12), 0, dp(6));
-        root.addView(workspaceTitle);
-        TextView addWidget = label("+ Add Android widget", 13, true, ACCENT);
-        addWidget.setGravity(Gravity.CENTER);
-        addWidget.setPadding(dp(10), dp(10), dp(10), dp(10));
-        addWidget.setBackground(round(pageColor == Color.rgb(247,244,240) ? Color.rgb(235,229,221) : Color.rgb(42,38,34), 12));
-        addWidget.setOnClickListener(v -> pickAndroidWidget());
-        root.addView(addWidget, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
-        widgetContainer = new FrameLayout(this);
-        LinearLayout.LayoutParams widgetParams = new LinearLayout.LayoutParams(-1, dp(170));
-        widgetParams.topMargin = dp(8);
-        root.addView(widgetContainer, widgetParams);
-        restoreAndroidWidgets();
+    private java.util.Set<String> homePackages() {
+        return new java.util.HashSet<>(getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            .getStringSet("home_apps", new java.util.HashSet<>()));
+    }
 
-        TextView drawerTitle = label("Applications", 18, true, textColor);
-        drawerTitle.setPadding(0, dp(12), 0, dp(8));
-        root.addView(drawerTitle);
+    private java.util.List<String> orderedHomePackages() {
+        java.util.Set<String> pinned = homePackages();
+        java.util.Set<String> eligible = new java.util.HashSet<>();
+        for (String packageName : pinned) {
+            if (!prefs.isHidden(packageName) && prefs.folderFor(packageName).isEmpty() && findApp(packageName) != null)
+                eligible.add(packageName);
+        }
+        java.util.List<String> ordered = new java.util.ArrayList<>();
+        String saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getString("home_app_order", "");
+        if (!saved.isEmpty()) for (String packageName : saved.split("\n"))
+            if (eligible.contains(packageName) && !ordered.contains(packageName)) ordered.add(packageName);
+        java.util.List<String> missing = new java.util.ArrayList<>(eligible);
+        missing.removeAll(ordered);
+        java.util.Collections.sort(missing, (a, b) -> {
+            ResolveInfo left = findApp(a), right = findApp(b);
+            String leftName = left == null ? a : appLabel(left);
+            String rightName = right == null ? b : appLabel(right);
+            return leftName.compareToIgnoreCase(rightName);
+        });
+        ordered.addAll(missing);
+        return ordered;
+    }
+
+    private int workspaceGridColumns() {
+        return Math.max(2, Math.min(8, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            .getInt("grid_columns", 4)));
+    }
+
+    private int workspaceGridRows() {
+        return Math.max(2, Math.min(10, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            .getInt("grid_rows", 5)));
+    }
+
+    private int workspaceGridCapacity() { return workspaceGridColumns() * workspaceGridRows(); }
+
+    private boolean hasWorkspaceCapacity(java.util.Collection<String> packages, String excluded, int page) {
+        return WorkspaceLayout.countOnPage(packages, excluded, page, this::homePageFor)
+            < workspaceGridCapacity();
+    }
+
+    private int findAvailableWorkspacePage(java.util.Set<String> packages, String excluded, int requestedPage) {
+        int start = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, requestedPage));
+        for (int offset = 0; offset < WorkspaceLayout.MAX_PAGES; offset++) {
+            int candidate = (start + offset) % WorkspaceLayout.MAX_PAGES;
+            if (hasWorkspaceCapacity(packages, excluded, candidate)) return candidate;
+        }
+        return -1;
+    }
+
+    private int homePageFor(String packageName) {
+        return Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
+            getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                .getInt("home_page_" + packageName, 0)));
+    }
+
+    private int homePageCount() {
+        return Math.max(1, Math.min(WorkspaceLayout.MAX_PAGES,
+            getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                .getInt("home_page_count", 1)));
+    }
+
+    private void addPackageToHomeAtPage(String packageName, int page) {
+        if (findApp(packageName) == null) return;
+        java.util.Set<String> pinned = homePackages();
+        java.util.List<String> order = orderedHomePackages();
+        int requestedPage = Math.max(0, Math.min(24, page));
+        pinned.add(packageName);
+        order.remove(packageName);
+
+        // A workspace page has 20 visible shortcut slots (4 columns x 5 rows).
+        // Find a page with room rather than persisting an invisible 21st shortcut.
+        int safePage = findAvailableWorkspacePage(pinned, packageName, requestedPage);
+        if (safePage < 0) {
+            showMessage("All workspace pages are full. Remove a shortcut before adding another app.");
+            return;
+        }
+
+        int insert = WorkspaceLayout.insertionIndex(order, safePage, this::homePageFor);
+        order.add(insert, packageName);
+        boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            .putStringSet("home_apps", new java.util.HashSet<>(pinned))
+            .putString("home_app_order", android.text.TextUtils.join("\n", order))
+            .putInt("home_page_" + packageName, safePage)
+            .putInt("home_page_count", Math.max(homePageCount(), safePage + 1))
+            .putInt("home_current_page", safePage).commit();
+        if (!saved) {
+            showMessage("Could not save the workspace shortcut.");
+            return;
+        }
+        render();
+    }
+
+    private void moveHomePackageToPage(String packageName, int page) {
+        if (!homePackages().contains(packageName)) {
+            addPackageToHomeAtPage(packageName, page);
+            return;
+        }
+        int safePage = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, page));
+        if (!hasWorkspaceCapacity(homePackages(), packageName, safePage)) {
+            showMessage("That workspace page is full. Move or remove a shortcut first.");
+            return;
+        }
+        boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            .putInt("home_page_" + packageName, safePage)
+            .putInt("home_page_count", Math.max(homePageCount(), safePage + 1))
+            .putInt("home_current_page", safePage).commit();
+        if (saved) render(); else showMessage("Could not save the workspace page.");
+    }
+
+    private boolean saveHomePackageOrder(java.util.List<String> order) {
+        return getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            .putString("home_app_order", android.text.TextUtils.join("\n", order)).commit();
+    }
+
+    private void moveHomePackage(String packageName, int delta) {
+        java.util.List<String> order = orderedHomePackages();
+        int from = order.indexOf(packageName);
+        int to = from + delta;
+        if (from < 0 || to < 0 || to >= order.size()) return;
+        java.util.Collections.swap(order, from, to);
+        if (!saveHomePackageOrder(order)) {
+            showMessage("Could not save the new app order.");
+            return;
+        }
+        render();
+    }
+    private void reorderHomePackage(String sourcePackage, String targetPackage) {
+        if (sourcePackage == null || targetPackage == null || sourcePackage.equals(targetPackage)) return;
+        java.util.List<String> order = orderedHomePackages();
+        int source = order.indexOf(sourcePackage);
+        int target = order.indexOf(targetPackage);
+        if (source < 0 || target < 0) return;
+        order.remove(source);
+        target = order.indexOf(targetPackage);
+        order.add(target, sourcePackage);
+        if (!saveHomePackageOrder(order)) {
+            showMessage("Could not save the new app order.");
+            return;
+        }
+        render();
+    }
+
+    private boolean saveWorkspaceState(java.util.Set<String> pinned, java.util.List<String> order) {
+        return getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            .putStringSet("home_apps", new java.util.HashSet<>(pinned))
+            .putString("home_app_order", android.text.TextUtils.join("\n", order))
+            .commit();
+    }
+
+    private void addPackageToHome(String packageName) {
+        addPackageToHomeAtPage(packageName, Math.max(0, homePageCount() - 1));
+    }
+
+    private void removePackageFromHome(String packageName) {
+        java.util.Set<String> pinned = homePackages();
+        java.util.List<String> order = orderedHomePackages();
+        boolean changed = pinned.remove(packageName) | order.remove(packageName);
+        if (!changed) return;
+        if (!saveWorkspaceState(pinned, order)) {
+            showMessage("Could not remove the workspace shortcut.");
+            return;
+        }
+        render();
+    }
+
+    private void moveHomePackageToSlot(String packageName, int page, int slot) {
+        if (findApp(packageName) == null) return;
+        int safePage = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, page));
+        int safeSlot = Math.max(0, Math.min(workspaceGridCapacity() - 1, slot));
+        android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        java.util.Set<String> pinned = homePackages();
+        java.util.List<String> order = orderedHomePackages();
+        boolean isNew = pinned.add(packageName);
+        if (!hasWorkspaceCapacity(pinned, packageName, safePage)) {
+            showMessage("That workspace page is full. Move or remove a shortcut first.");
+            return;
+        }
+        if (isNew) order.add(packageName);
+        android.content.SharedPreferences.Editor edit = store.edit()
+            .putStringSet("home_apps", new java.util.HashSet<>(pinned))
+            .putString("home_app_order", android.text.TextUtils.join("\n", order))
+            .putInt("home_page_" + packageName, safePage)
+            .putInt("home_slot_" + packageName, safeSlot)
+            .putInt("home_page_count", Math.max(homePageCount(), safePage + 1))
+            .putInt("home_current_page", safePage);
+        for (String other : pinned) {
+            if (!other.equals(packageName) && homePageFor(other) == safePage
+                    && store.getInt("home_slot_" + other, -1) == safeSlot) {
+                edit.putInt("home_slot_" + other, -1);
+            }
+        }
+        if (!edit.commit()) {
+            showMessage("Could not save the workspace position.");
+            return;
+        }
+        render();
+    }
+
+    private void renderWorkspacePages(FrameLayout host, int textColor) {
+        java.util.List<ResolveInfo> pinned = new ArrayList<>();
+        for (String packageName : (temporaryHideAll ? java.util.Collections.<String>emptyList() : orderedHomePackages())) {
+            ResolveInfo app = findApp(packageName);
+            if (app != null) pinned.add(app);
+        }
+        final int pageWidth = launcherPageWidthPx();
+        final int[] lastPersistedPage = {-1};
+        HorizontalScrollView pager = new HorizontalScrollView(this) {
+            @Override protected void onScrollChanged(int l, int t, int oldl, int oldt) {
+                super.onScrollChanged(l, t, oldl, oldt);
+                updateLandscapeWallpaperPan(l, pageWidth);
+                int activePage = Math.max(0, Math.round(l / (float) Math.max(1, pageWidth)));
+                if (activePage != lastPersistedPage[0]) {
+                    lastPersistedPage[0] = activePage;
+                    getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+                        .putInt("home_current_page", activePage).apply();
+                }
+            }
+        };
+        pager.setHorizontalScrollBarEnabled(false);
+        pager.setFillViewport(false);
+        LinearLayout pages = new LinearLayout(this);
+        pages.setOrientation(LinearLayout.HORIZONTAL);
+        // Start with one empty workspace page and grow it as apps are dropped.
+        int pageCount = homePageCount();
+        for (ResolveInfo app : pinned) pageCount = Math.max(pageCount, homePageFor(app.activityInfo.packageName) + 1);
+        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        java.util.Set<String> savedWidgetIds = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
+        if (savedWidgetIds != null) for (String widgetId : savedWidgetIds) {
+            try { pageCount = Math.max(pageCount, widgetPrefs.getInt("page_" + Integer.parseInt(widgetId), 0) + 1); }
+            catch (RuntimeException ignored) { }
+        }
+        pageCount = Math.min(WorkspaceLayout.MAX_PAGES, pageCount);
+        final int workspacePageCount = pageCount;
+        for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
+            final int targetPage = pageIndex;
+            LinearLayout page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            // The page is already measured to the remaining width beside a side Dock.
+            page.setPadding(dp(4), dp(8), dp(4), dp(64));
+            int gridColumns = workspaceGridColumns();
+            int gridRows = workspaceGridRows();
+            int slotCount = gridColumns * gridRows;
+            int cellHeightDp = workspaceCellHeightDp();
+            ResolveInfo[] slotApps = new ResolveInfo[slotCount];
+            java.util.List<ResolveInfo> pageApps = new java.util.ArrayList<>();
+            for (ResolveInfo candidate : pinned)
+                if (homePageFor(candidate.activityInfo.packageName) == pageIndex) pageApps.add(candidate);
+            java.util.Collections.sort(pageApps, (left, right) -> {
+                int leftSlot = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                    .getInt("home_slot_" + left.activityInfo.packageName, -1);
+                int rightSlot = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                    .getInt("home_slot_" + right.activityInfo.packageName, -1);
+                if (leftSlot >= 0 && rightSlot >= 0 && leftSlot != rightSlot) return Integer.compare(leftSlot, rightSlot);
+                if (leftSlot >= 0) return -1;
+                if (rightSlot >= 0) return 1;
+                return orderedHomePackages().indexOf(left.activityInfo.packageName)
+                    - orderedHomePackages().indexOf(right.activityInfo.packageName);
+            });
+            for (int index = 0; index < pageApps.size(); index++) {
+                ResolveInfo candidate = pageApps.get(index);
+                int requestedSlot = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                    .getInt("home_slot_" + candidate.activityInfo.packageName, -1);
+                int slot = requestedSlot >= 0 && requestedSlot < slotCount && slotApps[requestedSlot] == null
+                    ? requestedSlot : index;
+                while (slot < slotCount && slotApps[slot] != null) slot++;
+                if (slot < slotCount) slotApps[slot] = candidate;
+            }
+            for (int slot = 0; slot < slotCount; slot++) {
+                final int targetSlot = slot;
+                ResolveInfo app = slotApps[slot];
+                LinearLayout cell = new LinearLayout(this);
+                cell.setGravity(Gravity.CENTER);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setPadding(dp(3), dp(6), dp(3), dp(6));
+                if (app == null) {
+                    cell.setClickable(false);
+                    cell.setLongClickable(false);
+                }
+                if (app != null) {
+                    ImageView shortcutIcon = appIcon(app, prefs.iconSizeDp());
+                    attachAppDragGesture(shortcutIcon, app);
+                    cell.addView(shortcutIcon);
+                    TextView title = label(appLabel(app), 11, false, textColor);
+                    title.setGravity(Gravity.CENTER);
+                    title.setMaxLines(2);
+                    attachAppDragGesture(title, app);
+                    cell.addView(title, new LinearLayout.LayoutParams(-1, -2));
+                    cell.setOnClickListener(v -> {
+                launch(app);
+            });
+                    cell.setOnLongClickListener(v -> {
+                        new AnimatedAlertDialogBuilder().setTitle(app.loadLabel(getPackageManager()))
+                            .setItems(new String[]{isIndonesian() ? "Buka" : "Open",
+                                isIndonesian() ? "Pindah ke kiri/atas" : "Move earlier",
+                                isIndonesian() ? "Pindah ke kanan/bawah" : "Move later",
+                                isIndonesian() ? "Hapus dari Home" : "Remove from Home",
+                                isIndonesian() ? "Opsi aplikasi" : "App options"}, (dialog, which) -> {
+                                if (which == 0) launch(app);
+                                else if (which == 1) moveHomePackage(app.activityInfo.packageName, -1);
+                                else if (which == 2) moveHomePackage(app.activityInfo.packageName, 1);
+                                else if (which == 3) removePackageFromHome(app.activityInfo.packageName);
+                                else appOptions(app, cell);
+                            }).show();
+                        return true;
+                    });
+                }
+                cell.setOnDragListener((target, event) -> {
+                    if (event.getAction() == android.view.DragEvent.ACTION_DROP
+                            && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
+                        CharSequence value = event.getClipData().getItemAt(0).getText();
+                        if (value != null) moveHomePackageToSlot(value.toString(), targetPage, targetSlot);
+                        return true;
+                    }
+                    return true;
+                });
+                if (slot % gridColumns == 0) {
+                    LinearLayout row = new LinearLayout(this);
+                    row.setGravity(Gravity.TOP);
+                    page.addView(row, new LinearLayout.LayoutParams(-1, dp(cellHeightDp)));
+                }
+                ((LinearLayout) page.getChildAt(page.getChildCount() - 1)).addView(cell,
+                    new LinearLayout.LayoutParams(0, dp(cellHeightDp), 1f));
+            }
+            if (pageIndex == 0 && !prefs.folderNames().isEmpty()) {
+                LinearLayout folderRow = new LinearLayout(this);
+                folderRow.setGravity(Gravity.CENTER_VERTICAL);
+                for (String folder : new java.util.TreeSet<>(prefs.folderNames())) {
+                    if (visiblePackagesInFolder(folder).isEmpty()) continue;
+                    LinearLayout.LayoutParams folderLp = new LinearLayout.LayoutParams(dp(76), dp(92));
+                    folderLp.rightMargin = dp(6);
+                    folderRow.addView(folderIconView(folder, 52, textColor), folderLp);
+                }
+                page.addView(folderRow, new LinearLayout.LayoutParams(-1, dp(96)));
+            }
+            page.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
+            page.setOnDragListener((target, event) -> {
+                if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
+                        && event.getClipData().getItemCount() > 0) {
+                    CharSequence value = event.getClipData().getItemAt(0).getText();
+                    if (value != null) {
+                        int columns = workspaceGridColumns();
+                        int rows = workspaceGridRows();
+                        int cellWidth = Math.max(1, pageWidth / columns);
+                        int dropCellHeightDp = Math.max(52, Math.min(116,
+                            ((int)(getResources().getDisplayMetrics().heightPixels
+                                / getResources().getDisplayMetrics().density) - 320) / rows));
+                        int column = Math.max(0, Math.min(columns - 1, (int)(event.getX() / cellWidth)));
+                        int row = Math.max(0, Math.min(rows - 1, (int)(event.getY() / dp(dropCellHeightDp))));
+                        moveHomePackageToSlot(value.toString(), targetPage, row * columns + column);
+                    }
+                    return true;
+                }
+                return true;
+            });
+            pages.addView(page, new LinearLayout.LayoutParams(pageWidth, -1));
+        }
+        requestLandscapeWallpaper(pages);
+        FrameLayout workspaceCanvas = new FrameLayout(this);
+        workspaceCanvas.setClipChildren(false);
+        workspaceCanvas.setClipToPadding(false);
+        workspaceCanvas.addView(pages, new FrameLayout.LayoutParams(pageWidth * pageCount, -1));
+        FrameLayout widgetLayer = new FrameLayout(this);
+        widgetLayer.setClipChildren(false);
+        widgetLayer.setClipToPadding(false);
+        widgetContainer = widgetLayer;
+        widgetLayer.setOnDragListener((target, event) -> handleWidgetCanvasDrag(target, event, pageWidth));
+        workspaceCanvas.addView(widgetLayer, new FrameLayout.LayoutParams(pageWidth * pageCount, -1));
+        pager.addView(workspaceCanvas, new HorizontalScrollView.LayoutParams(pageWidth * pageCount, -1));
+        workspacePagerView = pager;
+        pager.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
+        int currentPage = Math.max(0, Math.min(pageCount - 1,
+            getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getInt("home_current_page", 0)));
+        pager.post(() -> pager.scrollTo(currentPage * pageWidth, 0));
+        final float[] swipeStart = new float[1];
+        final boolean[] drawerOpened = {false};
+        final float[] swipeStartX = new float[1];
+        pager.setOnTouchListener((view, event) -> {
+            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                swipeStart[0] = event.getY();
+                swipeStartX[0] = event.getX();
+                drawerOpened[0] = false;
+            } else if (event.getAction() == android.view.MotionEvent.ACTION_MOVE
+                    && !drawerOpened[0] && swipeStart[0] - event.getY() > dp(24)) {
+                drawerOpened[0] = true;
+                showAppDrawer(textColor);
+            } else if (event.getAction() == android.view.MotionEvent.ACTION_UP && !drawerOpened[0]) {
+                float dx = swipeStartX[0] - event.getX();
+                float dy = swipeStart[0] - event.getY();
+                if (Math.abs(dx) > dp(28) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                    int width = Math.max(1, pager.getWidth());
+                    int target = Math.max(0, Math.min((workspacePageCount - 1) * pageWidth,
+                        pager.getScrollX() + (dx > 0 ? width : -width)));
+                    getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+                        .putInt("home_current_page", Math.max(0, target / pageWidth)).apply();
+                    navigateSimplePage(pager, target);
+                    return true;
+                }
+            }
+            return false;
+        });
+        FrameLayout.LayoutParams pagerParams = new FrameLayout.LayoutParams(-1, -1);
+        pagerParams.bottomMargin = dp(58);
+        host.setVisibility(View.VISIBLE);
+        host.addView(pager, pagerParams);
+    }
+
+    private void showWorkspaceOptions() {
+        int surface = prefs.isDark() ? Color.rgb(34, 30, 27) : Color.rgb(250, 248, 245);
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(40, 34, 29);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(16), dp(18), dp(16));
+        GradientDrawable outline = round(surface, 22);
+        outline.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(outline);
+        TextView title = label(isIndonesian() ? "Tambahkan ke Home" : "Add to Home", 18, true, ACCENT);
+        title.setPadding(0, 0, 0, dp(10));
+        panel.addView(title);
+        addWorkspaceAction(panel, isIndonesian() ? "＋  Tambah Widget" : "＋  Add Widget", ink, ACCENT, this::pickAndroidWidget);
+        addWorkspaceAction(panel, isIndonesian() ? "▦  Tambah Aplikasi" : "▦  Add Apps", ink, ACCENT, this::showAddAppPicker);
+        AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
+        dialog.setOnShowListener(d -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+                dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(420)), ViewGroup.LayoutParams.WRAP_CONTENT);
+                dialog.getWindow().setGravity(Gravity.BOTTOM);
+            }
+        });
+        dialog.show();
+        enableOutsideTapDismiss(dialog);
+    }
+
+    private void openClockApp() {
+        Intent showAlarms = new Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS);
+        showAlarms.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            if (showAlarms.resolveActivity(getPackageManager()) != null) {
+                startActivity(showAlarms);
+                return;
+            }
+        } catch (Exception ignored) { }
+        Intent setAlarm = new Intent(android.provider.AlarmClock.ACTION_SET_ALARM);
+        try {
+            if (setAlarm.resolveActivity(getPackageManager()) != null) {
+                startActivity(setAlarm);
+                return;
+            }
+        } catch (Exception ignored) { }
+        showMessage(isIndonesian() ? "Aplikasi Jam tidak ditemukan." : "No Clock app is available.");
+    }
+
+    private void showAddAppPicker() {
+        loadApps();
+        final java.util.List<Object> entries = new java.util.ArrayList<>();
+        java.util.List<String> groups = new java.util.ArrayList<>(prefs.folderNames());
+        java.util.Collections.sort(groups, String.CASE_INSENSITIVE_ORDER);
+        entries.addAll(groups);
+        for (ResolveInfo app : visibleApps) if (app != null && app.activityInfo != null) entries.add(app);
+        if (entries.isEmpty()) {
+            showMessage(isIndonesian() ? "Tidak ada aplikasi atau grup yang tersedia." : "No apps or groups are available.");
+            return;
+        }
+        int surface = prefs.uiBackgroundColor();
+        int resolvedInk = prefs.isDark() ? Color.WHITE : Color.rgb(40, 34, 29);
+        try { resolvedInk = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { }
+        final int ink = resolvedInk;
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(14), dp(12), dp(14), dp(12));
+        GradientDrawable panelBg = round(surface, 18);
+        panelBg.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(panelBg);
+        panel.addView(label(isIndonesian() ? "Tambah Apps ke Home" : "Add Apps to Home", 18, true, ink));
+        LinearLayout colors = new LinearLayout(this);
+        colors.setGravity(Gravity.CENTER_VERTICAL);
+        TextView uiColor = label("UI Color", 12, true, Color.WHITE);
+        uiColor.setGravity(Gravity.CENTER); uiColor.setPadding(dp(12), dp(8), dp(12), dp(8)); uiColor.setBackground(round(ACCENT, 10));
+        TextView bgColor = label("UI BG Color", 12, true, ink);
+        bgColor.setGravity(Gravity.CENTER); bgColor.setPadding(dp(12), dp(8), dp(12), dp(8)); bgColor.setBackground(round(surface, 10));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1f); cp.topMargin=dp(8); cp.rightMargin=dp(5); colors.addView(uiColor,cp);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, -2, 1f); bp.topMargin=dp(8); bp.leftMargin=dp(5); colors.addView(bgColor,bp);
+        panel.addView(colors);
+        GridView grid = new GridView(this);
+        grid.setNumColumns(4); grid.setHorizontalSpacing(dp(7)); grid.setVerticalSpacing(dp(7));
+        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH); grid.setSelector(android.R.color.transparent);
+        grid.setPadding(0,dp(10),0,0);
+        grid.setAdapter(new BaseAdapter() {
+            @Override public int getCount(){return entries.size();}
+            @Override public Object getItem(int p){return entries.get(p);}
+            @Override public long getItemId(int p){return p;}
+            @Override public View getView(int p,View recycled,ViewGroup parent){
+                Object item=entries.get(p);
+                LinearLayout tile=new LinearLayout(MainActivity.this); tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setGravity(Gravity.CENTER); tile.setPadding(dp(4),dp(8),dp(4),dp(8));
+                tile.setBackground(round(prefs.isDark()?Color.rgb(48,42,37):Color.rgb(242,238,232),12));
+                if(item instanceof String){
+                    tile.setGravity(Gravity.CENTER_VERTICAL);
+                    tile.setOrientation(LinearLayout.HORIZONTAL);
+                    TextView icon = label("▦", 30, true, ACCENT);
+                    icon.setGravity(Gravity.CENTER);
+                    tile.addView(icon,new LinearLayout.LayoutParams(dp(42),dp(42)));
+                    TextView name=label((String)item,10,true,ink); name.setGravity(Gravity.CENTER_VERTICAL);
+                    name.setMaxLines(2);
+                    LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(0,-2,1f);
+                    nameLp.leftMargin = dp(6);
+                    tile.addView(name,nameLp);
+                }else{
+                    ResolveInfo app=(ResolveInfo)item;
+                    tile.addView(appIcon(app,42),new LinearLayout.LayoutParams(dp(48),dp(48)));
+                    TextView name=label(appLabel(app),10,false,ink); name.setGravity(Gravity.CENTER); name.setMaxLines(2);
+                    tile.addView(name,new LinearLayout.LayoutParams(-1,-2));
+                }
+                return tile;
+            }
+        });
+        panel.addView(grid,new LinearLayout.LayoutParams(-1,dp(390)));
+        AlertDialog dialog=new AnimatedAlertDialogBuilder().setView(panel).create();
+        uiColor.setOnClickListener(v->chooseUiColorFromSettings());
+        bgColor.setOnClickListener(v->chooseUiBackgroundColorFromSettings());
+        grid.setOnItemClickListener((parent,view,position,id)->{
+            Object item=entries.get(position);
+            if(item instanceof String) showAddGroupContents((String)item);
+            else { addPackageToHome(((ResolveInfo)item).activityInfo.packageName); dialog.dismiss(); }
+        });
+        dialog.show();
+        if(dialog.getWindow()!=null){
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-dp(28),dp(460)),
+                Math.min(getResources().getDisplayMetrics().heightPixels-dp(80),dp(560)));
+        }
+        enableOutsideTapDismiss(dialog);
+    }
+
+    private void showAddGroupContents(String folder) {
+        java.util.Set<String> members = prefs.packagesInFolder(folder);
+        java.util.List<ResolveInfo> choices = new java.util.ArrayList<>();
+        for (ResolveInfo app : apps) if (app != null && app.activityInfo != null
+                && members.contains(app.activityInfo.packageName)
+                && !prefs.isHidden(app.activityInfo.packageName)) choices.add(app);
+        java.util.Collections.sort(choices, (a, b) -> appLabel(a).compareToIgnoreCase(appLabel(b)));
+        if (choices.isEmpty()) {
+            showMessage(isIndonesian() ? "Grup ini tidak memiliki aplikasi yang tersedia." :
+                "This group has no available apps.");
+            return;
+        }
+        GridView grid = new GridView(this);
+        grid.setNumColumns(4);
+        grid.setHorizontalSpacing(dp(7));
+        grid.setVerticalSpacing(dp(7));
+        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        grid.setSelector(android.R.color.transparent);
+        grid.setPadding(dp(10), dp(10), dp(10), dp(10));
+        grid.setAdapter(new BaseAdapter() {
+            @Override public int getCount() { return choices.size(); }
+            @Override public Object getItem(int position) { return choices.get(position); }
+            @Override public long getItemId(int position) { return position; }
+            @Override public View getView(int position, View recycled, ViewGroup parent) {
+                ResolveInfo app = choices.get(position);
+                LinearLayout tile = new LinearLayout(MainActivity.this);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setGravity(Gravity.CENTER);
+                tile.setPadding(dp(4), dp(7), dp(4), dp(7));
+                tile.setBackground(round(prefs.uiBackgroundColor(), 12));
+                tile.addView(appIcon(app, 42), new LinearLayout.LayoutParams(dp(48), dp(48)));
+                TextView name = label(appLabel(app), 10, false, foreground);
+                name.setGravity(Gravity.CENTER);
+                name.setMaxLines(2);
+                tile.addView(name, new LinearLayout.LayoutParams(-1, -2));
+                return tile;
+            }
+        });
+        AlertDialog dialog = new AnimatedAlertDialogBuilder().setTitle(folder).setView(grid).create();
+        grid.setOnItemClickListener((parent, view, position, id) -> {
+            if (position >= 0 && position < choices.size()) {
+                addPackageToHome(choices.get(position).activityInfo.packageName);
+                dialog.dismiss();
+            }
+        });
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(460)),
+                Math.min(getResources().getDisplayMetrics().heightPixels - dp(100), dp(520)));
+        }
+        enableOutsideTapDismiss(dialog);
+    }
+
+    private void addWorkspaceAction(LinearLayout parent, String title, int ink, int muted, Runnable action) {
+        TextView item = label(title, 15, true, ink);
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setPadding(dp(14), dp(13), dp(14), dp(13));
+        GradientDrawable border = round(prefs.isDark() ? Color.rgb(43, 38, 34) : Color.WHITE, 14);
+        border.setStroke(uiOutlineStroke(), ACCENT);
+        item.setBackground(border);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(6);
+        parent.addView(item, lp);
+        item.setOnClickListener(v -> {
+            action.run();
+        });
+    }
+
+    private void handleSelectedWallpaper(android.net.Uri selectedUri, int grantedFlags,
+            boolean landscape, boolean lockScreen) {
+        final AlertDialog loading = new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Menyiapkan wallpaper..." : "Preparing wallpaper...")
+            .setView(new android.widget.ProgressBar(this))
+            .setCancelable(false).create();
+        loading.show();
+        wallpaperExecutor.execute(() -> {
+            android.net.Uri preparedUri = selectedUri;
+            Exception failure = null;
+            try {
+                if (grantedFlags == 0) throw new SecurityException("The selected image did not grant read access.");
+                if (landscape || lockScreen) {
+                    if (lockScreen && Build.VERSION.SDK_INT < 24)
+                        throw new UnsupportedOperationException("Lock-screen wallpaper requires Android 7.0 or newer.");
+                    preparedUri = ensurePersistentWallpaperUri(selectedUri, grantedFlags);
+                } else {
+                    preparedUri = ensurePersistentWallpaperUri(selectedUri, grantedFlags);
+                }
+            } catch (Exception error) {
+                failure = error;
+            }
+            final android.net.Uri readyUri = preparedUri;
+            final Exception result = failure;
+            gestureHandler.post(() -> {
+                if (loading.isShowing()) loading.dismiss();
+                if (isFinishing()) return;
+                if (result != null) {
+                    android.util.Log.w("QRierrM", "Could not prepare selected wallpaper.", result);
+                    boolean returnToSettings = wallpaperPickerFromSettings;
+                    wallpaperPickerFromSettings = false;
+                    preserveSettingsOnNextResume = false;
+                    if (returnToSettings) {
+                        showingSettings = true;
+                        showingAppManager = false;
+                        settingsSubpage = "wallpaper";
+                    }
+                    showMessage("Could not apply wallpaper: " + result.getMessage());
+                    return;
+                }
+                if (landscape) {
+                    showWallpaperPositionPicker(readyUri, true, false);
+                } else if (lockScreen) {
+                    showWallpaperPositionPicker(readyUri, false, true);
+                } else {
+                    showWallpaperPositionPicker(readyUri, false, false);
+                }
+            });
+        });
+    }
+
+    private android.net.Uri ensurePersistentWallpaperUri(android.net.Uri uri, int grantedFlags) throws java.io.IOException {
+        try {
+            getContentResolver().takePersistableUriPermission(uri, grantedFlags);
+            return uri;
+        } catch (SecurityException | IllegalArgumentException ignored) {
+            // Older Gallery providers grant temporary access only; copy the image into app-private storage.
+        }
+        File directory = new File(getFilesDir(), "wallpapers");
+        if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Could not create wallpaper storage.");
+        String extension = ".img";
+        String mime = getContentResolver().getType(uri);
+        if ("image/png".equals(mime)) extension = ".png";
+        else if ("image/jpeg".equals(mime)) extension = ".jpg";
+        else if ("image/webp".equals(mime)) extension = ".webp";
+        else if ("image/svg+xml".equals(mime)) extension = ".svg";
+        File destination = new File(directory, "wallpaper-" + System.currentTimeMillis() + extension);
+        try (java.io.InputStream input = getContentResolver().openInputStream(uri);
+             java.io.OutputStream output = new java.io.FileOutputStream(destination)) {
+            if (input == null) throw new java.io.IOException("Could not read the selected wallpaper.");
+            byte[] buffer = new byte[32 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+        } catch (Exception error) {
+            destination.delete();
+            if (error instanceof java.io.IOException) throw (java.io.IOException) error;
+            throw new java.io.IOException("Could not save the selected wallpaper.", error);
+        }
+        return android.net.Uri.fromFile(destination);
+    }
+
+    private Intent wallpaperGalleryIntent() {
+        // ACTION_GET_CONTENT targets installed photo/gallery providers (Photos, Gallery,
+        // etc.) instead of sending every wallpaper selection through the Files document UI.
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+        pick.setType("image/*");
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        return Intent.createChooser(pick,
+            isIndonesian() ? "Pilih foto dari Galeri" : "Choose a photo from Gallery");
+    }
+
+    private boolean isWallpaperManagerVisible() {
+        return showingSettings && "wallpaper".equals(settingsSubpage);
+    }
+
+    private void protectWallpaperManagerReturn() {
+        wallpaperManagerReturnProtected = true;
+        wallpaperOperationFinished = false;
+        wallpaperManagerReturnGuardUntil = 0L;
+        preserveSettingsOnNextResume = true;
+        wallpaperPickerFromSettings = true;
+        if (wallpaperManagerProtectionRelease != null)
+            gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
+        wallpaperManagerProtectionRelease = null;
+    }
+
+    private void releaseWallpaperManagerReturnProtectionAfterApply() {
+        if (!isWallpaperManagerVisible()) {
+            wallpaperManagerReturnProtected = false;
+            wallpaperOperationFinished = false;
+            preserveSettingsOnNextResume = false;
+            wallpaperPickerFromSettings = false;
+            wallpaperManagerReturnGuardUntil = 0L;
+            wallpaperManagerProtectionRelease = null;
+            return;
+        }
+        // The page is already attached. Ignore only a short delayed HOME callback from
+        // WallpaperManager; after that, the user's own Home action works normally.
+        wallpaperOperationFinished = true;
+        wallpaperPickerFromSettings = false;
+        preserveSettingsOnNextResume = false;
+        wallpaperManagerReturnGuardUntil = android.os.SystemClock.elapsedRealtime() + 1800L;
+        if (wallpaperManagerProtectionRelease != null)
+            gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
+        wallpaperManagerProtectionRelease = () -> {
+            wallpaperManagerReturnProtected = false;
+            wallpaperOperationFinished = false;
+            preserveSettingsOnNextResume = false;
+            wallpaperPickerFromSettings = false;
+            wallpaperManagerReturnGuardUntil = 0L;
+            wallpaperManagerProtectionRelease = null;
+        };
+        gestureHandler.postDelayed(wallpaperManagerProtectionRelease, 1800L);
+    }
+
+    private void chooseWorkspaceWallpaper(boolean lockScreen) {
+        preserveSettingsOnNextResume = true;
+        pendingLockWallpaper = lockScreen;
+        pendingLandscapeWallpaper = false;
+        wallpaperPickerFromSettings = showingSettings;
+        Intent pick = wallpaperGalleryIntent();
+        try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
+        catch (Exception e) { preserveSettingsOnNextResume = false; pendingLockWallpaper = false; showMessage("No image picker is available."); }
+    }
+
+    private void chooseLandscapeWallpaper() {
+        preserveSettingsOnNextResume = true;
+        pendingLockWallpaper = false;
+        pendingLandscapeWallpaper = true;
+        wallpaperPickerFromSettings = true;
+        Intent pick = wallpaperGalleryIntent();
+        try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
+        catch (Exception e) { preserveSettingsOnNextResume = false; pendingLandscapeWallpaper = false; showMessage("No image picker is available."); }
+    }
+
+    private void renderFull(int textColor, int pageColor) {
+        // Complete and Extended modes keep the home surface separate from the app drawer.
+        // The drawer is opened by an upward gesture on the available workspace surface.
+        workspaceGestureArea = new FrameLayout(this);
+        LinearLayout.LayoutParams gestureParams = new LinearLayout.LayoutParams(-1, 0, 1f);
+        gestureParams.topMargin = dp(8);
+        root.addView(workspaceGestureArea, gestureParams);
+        TextView drawerHandle = label("⌃", 22, true, ACCENT);
+        drawerHandle.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams handleParams = new FrameLayout.LayoutParams(-1, dp(28), Gravity.BOTTOM);
+        workspaceGestureArea.addView(drawerHandle, handleParams);
+        renderWorkspacePages(workspaceGestureArea, textColor);
+        if (widgetHostListening) restoreAndroidWidgets();
+        workspaceGestureArea.setOnDragListener((view, event) -> {
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null) {
+                String packageName = event.getClipData().getItemAt(0).getText().toString();
+                int page = event.getX() >= view.getWidth() * 0.78f ? homePageCount()
+                    : event.getX() <= view.getWidth() * 0.22f ? 0 : Math.max(0, homePageCount() - 1);
+                addPackageToHomeAtPage(packageName, page);
+                return true;
+            }
+            return true;
+        });
+        final float[] touchStartY = new float[1];
+        final boolean[] drawerOpened = {false};
+        final android.view.GestureDetector workspaceGestures =
+            new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
+                @Override public boolean onDown(android.view.MotionEvent event) { return true; }
+                @Override public void onLongPress(android.view.MotionEvent event) {
+                    if (!drawerOpened[0] && widgetResizeOverlay == null) showWorkspaceOptions();
+                }
+            });
+        workspaceGestureArea.setOnTouchListener((view, event) -> {
+            workspaceGestures.onTouchEvent(event);
+            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                touchStartY[0] = event.getY();
+                drawerOpened[0] = false;
+                return true;
+            }
+            if (event.getAction() == android.view.MotionEvent.ACTION_MOVE
+                    && !drawerOpened[0] && touchStartY[0] - event.getY() > dp(24)) {
+                drawerOpened[0] = true;
+                showAppDrawer(textColor);
+                return true;
+            }
+            if (event.getAction() == android.view.MotionEvent.ACTION_UP
+                    && !drawerOpened[0] && touchStartY[0] - event.getY() > dp(24)) {
+                drawerOpened[0] = true;
+                showAppDrawer(textColor);
+                return true;
+            }
+            return true;
+        });
+        drawerHandle.setOnClickListener(v -> showAppDrawer(textColor));
+    }
+
+    private void dialogSafeRefreshDrawer(String query, int textColor, LinearLayout drawer) {
+        // Rebuild the list host in-place while retaining the current query.
+        View oldHost = null;
+        for (int i = 0; i < drawer.getChildCount(); i++) {
+            View child = drawer.getChildAt(i);
+            if (child instanceof FrameLayout) { oldHost = child; break; }
+        }
+        if (!(oldHost instanceof FrameLayout)) return;
+        FrameLayout host = (FrameLayout) oldHost;
+        host.removeAllViews();
+        View list;
+        if ("list".equals(prefs.presentation())) {
+            ListView view = new ListView(this);
+            view.setDivider(new ColorDrawable(Color.TRANSPARENT));
+            view.setDividerHeight(dp(1));
+            appAdapter = new AppAdapter(false, textColor);
+            view.setAdapter(appAdapter);
+            list = view;
+        } else {
+            GridView view = new GridView(this);
+            view.setNumColumns(4);
+            view.setVerticalSpacing(dp(10));
+            view.setHorizontalSpacing(dp(6));
+            view.setSelector(android.R.color.transparent);
+            appAdapter = new AppAdapter(true, textColor);
+            view.setAdapter(appAdapter);
+            list = view;
+        }
+        host.addView(list, new FrameLayout.LayoutParams(-1, -1));
+        filterApps(query);
+        for (int i = 0; i < drawer.getChildCount(); i++) {
+            View child = drawer.getChildAt(i);
+            if (child instanceof LinearLayout && ((LinearLayout) child).getChildCount() >= 2) {
+                View first = ((LinearLayout) child).getChildAt(0);
+                if (first instanceof TextView) ((TextView) first).setText("list".equals(prefs.presentation()) ? "☷  List" : "▦  Grid");
+            }
+        }
+    }
+
+    private int workspaceCellHeightDp() {
+        int rows = workspaceGridRows();
+        int screenHeightDp = (int)(getResources().getDisplayMetrics().heightPixels
+            / getResources().getDisplayMetrics().density);
+        int available = Math.max(52, Math.min(116, (screenHeightDp - 320) / Math.max(1, rows)));
+        int iconFit = Math.max(52, Math.min(116, prefs.iconSizeDp() + 32));
+        return Math.max(52, Math.min(available, iconFit));
+    }
+
+    private int homeDropSlot(float x, float y, View overlay) {
+        int columns = workspaceGridColumns();
+        int rows = workspaceGridRows();
+        int[] overlayLocation = new int[2];
+        int[] workspaceLocation = new int[2];
+        overlay.getLocationOnScreen(overlayLocation);
+        int workspaceLeft = 0;
+        int workspaceTop = dp(32);
+        int workspaceWidth = launcherPageWidthPx();
+        if (workspaceGestureArea != null && workspaceGestureArea.getWidth() > 0) {
+            workspaceGestureArea.getLocationOnScreen(workspaceLocation);
+            workspaceLeft = workspaceLocation[0] - overlayLocation[0];
+            workspaceTop = workspaceLocation[1] - overlayLocation[1];
+            workspaceWidth = Math.max(1, Math.min(workspaceWidth, workspaceGestureArea.getWidth()));
+        }
+        float localX = x - workspaceLeft;
+        float localY = y - workspaceTop;
+        int cellWidth = Math.max(1, workspaceWidth / columns);
+        int cellHeightDp = workspaceCellHeightDp();
+        int column = Math.max(0, Math.min(columns - 1, (int)(localX / cellWidth)));
+        int row = Math.max(0, Math.min(rows - 1, (int)(localY / dp(cellHeightDp))));
+        return row * columns + column;
+    }
+
+    private boolean isDockDropTarget(float x, float y, View overlay) {
+        String position = prefs.dockPosition();
+        if ("left".equals(position))
+            return x <= dp(sideDockWidthDp() + 12);
+        if ("right".equals(position))
+            return x >= overlay.getWidth() - dp(sideDockWidthDp() + 12);
+        return y >= overlay.getHeight() - dp(116);
+    }
+
+    private void showAppDrawer(int textColor) {
+        filterApps("");
+        LinearLayout drawer = new LinearLayout(this);
+        drawer.setOrientation(LinearLayout.VERTICAL);
+        int statusInset = 0;
+        int navigationInset = 0;
+        if (Build.VERSION.SDK_INT >= 23) {
+            android.view.WindowInsets insets = getWindow().getDecorView().getRootWindowInsets();
+            if (insets != null) {
+                statusInset = insets.getSystemWindowInsetTop();
+                navigationInset = insets.getSystemWindowInsetBottom();
+            }
+        }
+        int drawerLeftInset = "left".equals(prefs.dockPosition()) ? sideDockWidthDp() + 18 : 16;
+        int drawerRightInset = "right".equals(prefs.dockPosition()) ? sideDockWidthDp() + 18 : 16;
+        drawer.setPadding(dp(drawerLeftInset), Math.max(dp(8), statusInset),
+            dp(drawerRightInset), dp(8) + navigationInset);
+        drawer.setBackgroundColor(Color.TRANSPARENT);
+        TextView heading = label(isIndonesian() ? "Aplikasi" : "Applications", 20, true, textColor);
+        drawer.addView(heading);
+        LinearLayout searchPanel = new LinearLayout(this);
+        searchPanel.setOrientation(LinearLayout.VERTICAL);
+        searchPanel.setPadding(dp(8), dp(5), dp(8), dp(5));
+        int searchColor = prefs.uiBackgroundColor();
+        GradientDrawable searchOutline = round(Color.argb(uiBackgroundAlpha(),
+            Color.red(searchColor), Color.green(searchColor), Color.blue(searchColor)), 14);
+        searchOutline.setStroke(uiOutlineStroke(), ACCENT);
+        searchPanel.setBackground(searchOutline);
+        LinearLayout searchRow = new LinearLayout(this);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView searchIcon = label("🔍", 17, true, ACCENT);
+        searchIcon.setGravity(Gravity.CENTER);
+        searchRow.addView(searchIcon, new LinearLayout.LayoutParams(dp(34), dp(38)));
+        EditText search = new SearchEditText(this);
+        searchField = search;
+        search.setSingleLine(true);
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        search.setOnEditorActionListener((view, actionId, event) -> {
+            boolean enter = event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER;
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+                    || actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE || enter) {
+                android.view.inputmethod.InputMethodManager keyboard =
+                    (android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+                if (keyboard != null) keyboard.hideSoftInputFromWindow(view.getWindowToken(), 0);
+                view.clearFocus();
+                return true;
+            }
+            return false;
+        });
+        search.setTextSize(14);
+        search.setTextColor(textColor);
+        search.setHint(isIndonesian() ? "Cari aplikasi" : "Search applications");
+        search.setBackgroundColor(Color.TRANSPARENT);
+        searchRow.addView(search, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        searchPanel.addView(searchRow);
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        TextView layoutToggle = label("list".equals(prefs.presentation()) ? "☷  List" : "▦  Grid", 12, true, textColor);
+        TextView sortToggle = label(sortDisplayLabel(), 12, true, textColor);
+        TextView hiddenToggle = label("◉", 16, true, Color.WHITE);
+        hiddenToggle.setMinWidth(dp(44));
+        hiddenToggle.setMinHeight(dp(44));
+        drawerSortToggle = sortToggle;
+        layoutToggle.setPadding(dp(10), dp(7), dp(10), dp(7));
+        sortToggle.setPadding(dp(10), dp(7), dp(10), dp(7));
+        hiddenToggle.setPadding(dp(10), dp(7), dp(10), dp(7));
+        hiddenToggle.setContentDescription(isIndonesian()
+            ? "Sembunyikan aplikasi: dua ketukan untuk melihat, tiga ketukan untuk menyembunyikan semua"
+            : "Hide apps: double tap to reveal, triple tap to hide all");
+        for (TextView control : new TextView[]{layoutToggle, sortToggle, hiddenToggle}) {
+            GradientDrawable controlBackground = (GradientDrawable) uiSurfaceDrawable(14);
+            controlBackground.setStroke(uiOutlineStroke(), ACCENT);
+            control.setBackground(controlBackground);
+        }
+        controls.addView(layoutToggle);
+        controls.addView(sortToggle);
+        controls.addView(hiddenToggle);
+        for (TextView control : new TextView[]{layoutToggle, sortToggle, hiddenToggle}) {
+            control.setMinHeight(dp(44));
+            control.setGravity(Gravity.CENTER);
+        }
+        LinearLayout.LayoutParams controlsParams = new LinearLayout.LayoutParams(-1, -2);
+        if ("top".equals(prefs.appControlsPosition())) drawer.addView(controls, controlsParams);
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, -2);
+        searchParams.topMargin = dp(8);
+        if ("top".equals(prefs.searchPosition())) drawer.addView(searchPanel, searchParams);
+        layoutToggle.setOnClickListener(v -> {
+            prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid");
+            layoutToggle.setText("list".equals(prefs.presentation()) ? "☷  List" : "▦  Grid");
+            dialogSafeRefreshDrawer(search.getText().toString(), textColor, drawer);
+        });
+        sortToggle.setOnClickListener(v -> showSortDialog(sortToggle));
+        hiddenToggle.setOnClickListener(v -> handleHiddenControlTap());
+        FrameLayout listHost = new FrameLayout(this);
+        LinearLayout.LayoutParams hostParams = new LinearLayout.LayoutParams(-1, 0, 1f);
+        hostParams.topMargin = dp(8);
+        drawer.addView(listHost, hostParams);
+        View appList;
         if ("list".equals(prefs.presentation())) {
             ListView list = new ListView(this);
+            list.setDivider(new ColorDrawable(Color.TRANSPARENT));
+            list.setDividerHeight(dp(1));
+            list.setCacheColorHint(Color.TRANSPARENT);
+            list.setScrollingCacheEnabled(false);
+            list.setSmoothScrollbarEnabled(true);
+            list.setVerticalScrollBarEnabled(false);
+            list.setOverScrollMode(View.OVER_SCROLL_NEVER);
             appAdapter = new AppAdapter(false, textColor);
             list.setAdapter(appAdapter);
-            root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+            appList = list;
         } else {
             GridView grid = new GridView(this);
             grid.setNumColumns(4);
             grid.setVerticalSpacing(dp(10));
             grid.setHorizontalSpacing(dp(6));
+            grid.setSelector(android.R.color.transparent);
+            grid.setCacheColorHint(Color.TRANSPARENT);
+            grid.setScrollingCacheEnabled(false);
+            grid.setSmoothScrollbarEnabled(true);
+            grid.setVerticalScrollBarEnabled(false);
+            grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
             appAdapter = new AppAdapter(true, textColor);
             grid.setAdapter(appAdapter);
-            root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
+            appList = grid;
         }
+        listHost.addView(appList, new FrameLayout.LayoutParams(-1, -1));
+        if ("bottom".equals(prefs.searchPosition())) drawer.addView(searchPanel, searchParams);
+        if ("bottom".equals(prefs.appControlsPosition())) {
+            if (!LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+                View spacer = new View(this);
+                controls.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+                controls.addView(createSettingsGearButton(),
+                    new LinearLayout.LayoutParams(dp(44), dp(44)));
+            }
+            drawer.addView(controls, new LinearLayout.LayoutParams(-1, -2));
+        }
+        drawerSearchQuery = "";
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                drawerSearchQuery = s.toString();
+                filterApps(drawerSearchQuery);
+            }
+            public void afterTextChanged(Editable e) {}
+        });
+        // Keep the app drawer inside the launcher activity rather than presenting
+        // it as a modal AlertDialog. This preserves the workspace as the real home surface.
+        TextView close = label(isIndonesian() ? "Tutup  ×" : "Close  ×", 13, true, ACCENT);
+        close.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        close.setPadding(dp(8), dp(8), dp(4), dp(8));
+        drawer.addView(close, 0);
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(Color.argb(82, 0, 0, 0));
+        overlay.setClickable(true);
+        overlay.setOnDragListener((view, event) -> {
+            if (event.getAction() == android.view.DragEvent.ACTION_DRAG_STARTED) {
+                drawer.setVisibility(View.INVISIBLE);
+                overlay.setBackgroundColor(Color.TRANSPARENT);
+                return event.getClipDescription() != null;
+            }
+            if (event.getAction() == android.view.DragEvent.ACTION_DRAG_ENDED && !event.getResult()) {
+                drawer.setVisibility(View.VISIBLE);
+                overlay.setBackgroundColor(Color.argb(150, 0, 0, 0));
+                return true;
+            }
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
+                    && event.getClipData().getItemCount() > 0) {
+                CharSequence dropped = event.getClipData().getItemAt(0).getText();
+                if (dropped != null) {
+                    if (isDockDropTarget(event.getX(), event.getY(), overlay)) {
+                        addToDock(dropped.toString());
+                    } else {
+                        int current = Math.max(0, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                            .getInt("home_current_page", 0));
+                        int page = event.getX() >= overlay.getWidth() * 0.82f
+                            ? Math.min(24, current + 1)
+                            : event.getX() <= overlay.getWidth() * 0.18f
+                                ? Math.max(0, current - 1) : current;
+                        int slot = homeDropSlot(event.getX(), event.getY(), overlay);
+                        moveHomePackageToSlot(dropped.toString(), page, slot);
+                    }
+                }
+                if (screenRoot != null && drawerOverlay == overlay) {
+                    screenRoot.removeView(overlay);
+                    drawerOverlay = null;
+                }
+                return true;
+            }
+            return true;
+        });
+        overlay.setOnClickListener(v -> {
+            if (screenRoot != null && drawerOverlay == overlay) {
+                screenRoot.removeView(overlay);
+                drawerOverlay = null;
+            }
+        });
+        drawer.setOnClickListener(v -> { });
+        drawer.setOnDragListener((view, event) -> {
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
+                    && event.getClipData().getItemCount() > 0) {
+                CharSequence dropped = event.getClipData().getItemAt(0).getText();
+                if (dropped != null) {
+                    if (event.getY() >= drawer.getHeight() - dp(116)) addToDock(dropped.toString());
+                    else {
+                        int page = event.getX() >= drawer.getWidth() * 0.78f ? homePageCount()
+                            : event.getX() <= drawer.getWidth() * 0.22f ? 0 : Math.max(0, homePageCount() - 1);
+                        addPackageToHomeAtPage(dropped.toString(), page);
+                    }
+                }
+                return true;
+            }
+            return true;
+        });
+        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.BOTTOM);
+        overlay.addView(drawer, panelParams);
+        close.setOnClickListener(v -> {
+            if (screenRoot != null && drawerOverlay == overlay) {
+                screenRoot.removeView(overlay);
+                drawerOverlay = null;
+            }
+        });
+        if (drawerOverlay != null) screenRoot.removeView(drawerOverlay);
+        drawerOverlay = overlay;
+        screenRoot.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
     }
 
     private void loadApps() {
+        if (appsLoaded) {
+            if (!prefs.sorting().equals(lastAppliedSorting)) {
+                sortApps();
+                lastAppliedSorting = prefs.sorting();
+            }
+            rebuildVisibleApps();
+            appAdapter = null;
+            simplePanel = null;
+            return;
+        }
+
         apps.clear();
         visibleApps.clear();
         Intent query = new Intent(Intent.ACTION_MAIN, null);
         query.addCategory(Intent.CATEGORY_LAUNCHER);
-        apps.addAll(getPackageManager().queryIntentActivities(query, 0));
-        Collections.sort(apps, Comparator.comparing(a -> a.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT)));
-        if ("reverse".equals(prefs.sorting())) Collections.reverse(apps);
-        for (ResolveInfo app : apps) if (!prefs.isHidden(app.activityInfo.packageName) && prefs.folderFor(app.activityInfo.packageName).isEmpty()) visibleApps.add(app);
+        boolean querySucceeded = false;
+        try {
+            apps.addAll(getPackageManager().queryIntentActivities(query, 0));
+            querySucceeded = true;
+        } catch (Exception error) {
+            android.util.Log.e("QRierrM", "Could not query launchable applications.", error);
+            showMessage(isIndonesian() ? "Daftar aplikasi tidak dapat dimuat." : "Could not load the application list.");
+        }
+        if (querySucceeded) {
+            for (int index = apps.size() - 1; index >= 0; index--) {
+                ResolveInfo item = apps.get(index);
+                if (item == null || item.activityInfo == null || item.activityInfo.packageName == null
+                        || item.activityInfo.packageName.trim().isEmpty()) apps.remove(index);
+            }
+            java.util.Set<String> installedPackages = new java.util.HashSet<>();
+            for (ResolveInfo app : apps) installedPackages.add(app.activityInfo.packageName);
+            appLabelCache.keySet().retainAll(installedPackages);
+            if (!prefs.pruneMissingFolderPackages(installedPackages)) {
+                android.util.Log.w("QRierrM", "Could not persist cleanup of stale folder assignments.");
+            }
+            java.util.Set<String> pinned = homePackages();
+            java.util.List<String> order = orderedHomePackages();
+            boolean workspaceChanged = pinned.retainAll(installedPackages);
+            workspaceChanged |= order.retainAll(installedPackages);
+            if (workspaceChanged && !saveWorkspaceState(pinned, order)) {
+                android.util.Log.w("QRierrM", "Could not persist cleanup of stale workspace shortcuts.");
+            }
+            java.util.List<String> dockOrder = orderedDockApps();
+            boolean dockChanged = dockOrder.retainAll(installedPackages);
+            if (dockChanged && !saveDockApps(dockOrder)) {
+                android.util.Log.w("QRierrM", "Could not persist cleanup of stale Dock shortcuts.");
+            }
+            appsLoaded = true;
+        }
+        sortApps();
+        lastAppliedSorting = prefs.sorting();
+        rebuildVisibleApps();
         appAdapter = null;
         simplePanel = null;
     }
 
+    private void rebuildVisibleApps() {
+        visibleApps.clear();
+        for (ResolveInfo app : apps) {
+            if (app == null || app.activityInfo == null) continue;
+            String packageName = app.activityInfo.packageName;
+            if (!prefs.isHidden(packageName) && prefs.folderFor(packageName).isEmpty()) visibleApps.add(app);
+        }
+    }
+
     private void pickAndroidWidget() {
-        int id = widgetHost.allocateAppWidgetId();
-        pendingPickWidgetId = id;
-        Intent pick = new Intent(AppWidgetManager.ACTION_APPWIDGET_PICK);
-        pick.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-        try { startActivityForResult(pick, PICK_WIDGET_REQUEST); }
-        catch (Exception e) { widgetHost.deleteAppWidgetId(id); pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID; showMessage("Android widget picker is unavailable."); }
+        java.util.List<AppWidgetProviderInfo> providers=AppWidgetManager.getInstance(this).getInstalledProviders();
+        if(providers==null||providers.isEmpty()){showMessage(isIndonesian()?"Tidak ada widget yang tersedia.":"No widgets are available.");return;}
+        int surface=prefs.uiBackgroundColor();
+        int ink=prefs.isDark()?Color.WHITE:Color.rgb(40,34,29);
+        LinearLayout panel=new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(14),dp(12),dp(14),dp(12));
+        GradientDrawable bg=round(surface,18); bg.setStroke(uiOutlineStroke(),ACCENT); panel.setBackground(bg);
+        panel.addView(label(isIndonesian()?"Pilih Widget":"Choose Widget",18,true,ACCENT));
+        GridView grid=new GridView(this); grid.setNumColumns(3); grid.setHorizontalSpacing(dp(8));
+        grid.setVerticalSpacing(dp(8)); grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        grid.setSelector(android.R.color.transparent); grid.setPadding(0,dp(10),0,0);
+        grid.setAdapter(new BaseAdapter(){
+            @Override public int getCount(){return providers.size();}
+            @Override public Object getItem(int p){return providers.get(p);}
+            @Override public long getItemId(int p){return p;}
+            @Override public View getView(int p,View recycled,ViewGroup parent){
+                AppWidgetProviderInfo info=providers.get(p);
+                LinearLayout tile=new LinearLayout(MainActivity.this); tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setGravity(Gravity.CENTER); tile.setPadding(dp(5),dp(9),dp(5),dp(9));
+                tile.setBackground(round(prefs.isDark()?Color.rgb(48,42,37):Color.rgb(242,238,232),12));
+                ImageView icon=new ImageView(MainActivity.this); Drawable drawable=null;
+                try{drawable=info.loadPreviewImage(MainActivity.this,0);}catch(Exception ignored){}
+                if(drawable==null)try{drawable=info.loadIcon(MainActivity.this,0);}catch(Exception ignored){}
+                if(drawable!=null)icon.setImageDrawable(drawable);else icon.setImageResource(android.R.drawable.ic_menu_view);
+                icon.setScaleType(ImageView.ScaleType.FIT_CENTER); tile.addView(icon,new LinearLayout.LayoutParams(dp(54),dp(54)));
+                TextView name=label(String.valueOf(info.loadLabel(getPackageManager())),11,true,ink);
+                name.setGravity(Gravity.CENTER);name.setMaxLines(2);tile.addView(name,new LinearLayout.LayoutParams(-1,-2));
+                return tile;
+            }
+        });
+        panel.addView(grid,new LinearLayout.LayoutParams(-1,dp(380)));
+        AlertDialog dialog=new AnimatedAlertDialogBuilder().setView(panel).create();
+        grid.setOnItemClickListener((parent,view,position,itemId)->{
+            AppWidgetProviderInfo provider=providers.get(position);
+            int widgetId=widgetHost.allocateAppWidgetId(); pendingPickWidgetId=widgetId; dialog.dismiss();
+            try{
+                boolean bound=Build.VERSION.SDK_INT >= 26
+                    && AppWidgetManager.getInstance(this).bindAppWidgetIdIfAllowed(widgetId,provider.provider);
+                if(bound){
+                    pendingPickWidgetId=AppWidgetManager.INVALID_APPWIDGET_ID;
+                    if(provider.configure!=null){
+                        configuringWidgetId=widgetId;
+                        Intent configure=new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
+                        configure.setComponent(provider.configure);
+                        configure.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,widgetId);
+                        startActivityForResult(configure,CONFIGURE_WIDGET_REQUEST);
+                    }else addWidgetView(widgetId);
+                }else{
+                    Intent bind=new Intent(AppWidgetManager.ACTION_APPWIDGET_BIND);
+                    bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,widgetId);
+                    bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER,provider.provider);
+                    startActivityForResult(bind,PICK_WIDGET_REQUEST);
+                }
+            }catch(Exception error){
+                pendingPickWidgetId=AppWidgetManager.INVALID_APPWIDGET_ID;
+                configuringWidgetId=AppWidgetManager.INVALID_APPWIDGET_ID;
+                try{widgetHost.deleteAppWidgetId(widgetId);}catch(Exception ignored){}
+                showMessage(isIndonesian()?"Widget tidak dapat ditambahkan.":"Could not add this widget.");
+                android.util.Log.w("QRierrM","Widget provider binding failed.",error);
+            }
+        });
+        dialog.show();
+        if(dialog.getWindow()!=null){
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-dp(28),dp(460)),
+                Math.min(getResources().getDisplayMetrics().heightPixels-dp(80),dp(540)));
+        }
+        enableOutsideTapDismiss(dialog);
+    }
+
+    private java.util.List<String> orderedWidgetIds(java.util.Set<String> ids) {
+        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        java.util.List<String> result = new java.util.ArrayList<>();
+        String saved = widgetPrefs.getString("order", "");
+        if (saved != null && !saved.isEmpty()) {
+            for (String value : saved.split("\n")) {
+                if (ids.contains(value) && !result.contains(value)) result.add(value);
+            }
+        }
+        java.util.List<String> missing = new java.util.ArrayList<>(ids);
+        missing.removeAll(result);
+        java.util.Collections.sort(missing, (left, right) -> {
+            try { return Integer.compare(Integer.parseInt(left), Integer.parseInt(right)); }
+            catch (NumberFormatException ignored) { return left.compareTo(right); }
+        });
+        result.addAll(missing);
+        return result;
+    }
+
+    private boolean saveWidgetIds(java.util.Set<String> ids, java.util.List<String> order) {
+        return getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
+            .putStringSet("ids", new java.util.HashSet<>(ids))
+            .putString("order", android.text.TextUtils.join("\n", order))
+            .commit();
     }
 
     private void addWidgetView(int id) {
-        AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
-        if (info == null || widgetContainer == null) { widgetHost.deleteAppWidgetId(id); return; }
-        AppWidgetHostView view = widgetHost.createView(this, id, info);
-        view.setAppWidget(id, info);
-        widgetContainer.addView(view, new FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
-        java.util.Set<String> ids = new java.util.HashSet<>(getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getStringSet("ids", new java.util.HashSet<>()));
-        ids.add(String.valueOf(id));
-        getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().putStringSet("ids", ids).apply();
+        try {
+            AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
+            if (info == null || widgetContainer == null) {
+                widgetHost.deleteAppWidgetId(id);
+                return;
+            }
+            AppWidgetHostView view = widgetHost.createView(this, id, info);
+            if (view == null) throw new IllegalStateException("Widget host returned no view.");
+            view.setAppWidget(id, info);
+            applyStoredWidgetSize(view, id);
+            java.util.Set<String> stored = getSharedPreferences("qrierr_widgets", MODE_PRIVATE)
+                .getStringSet("ids", new java.util.HashSet<>());
+            java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
+            java.util.List<String> order = orderedWidgetIds(ids);
+            String newId = String.valueOf(id);
+            ids.add(newId);
+            if (!order.contains(newId)) order.add(newId);
+            if (!saveWidgetIds(ids, order)) {
+                widgetHost.deleteAppWidgetId(id);
+                showMessage("Could not save widget placement. The widget was not added.");
+                return;
+            }
+            FrameLayout frame = createWidgetFrame(view, id);
+            addWidgetFrameToContainer(frame, id);
+            frame.setVisibility(View.VISIBLE);
+            frame.requestLayout();
+            view.requestLayout();
+            frame.invalidate();
+            if (widgetContainer != null) widgetContainer.requestLayout();
+        } catch (Exception error) {
+            try { widgetHost.deleteAppWidgetId(id); } catch (Exception ignored) {}
+            android.util.Log.e("QRierrM", "Could not add Android widget " + id, error);
+            showMessage("Could not add this Android widget.");
+        }
+    }
+
+    private FrameLayout createWidgetFrame(AppWidgetHostView widget, int id) {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setTag("qrierr_widget_" + id);
+        ViewGroup.LayoutParams widgetParams = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        frame.addView(widget, widgetParams);
+        frame.setBackground(round(Color.TRANSPARENT, 12));
+        frame.setClipChildren(false);
+        frame.setClipToPadding(false);
+        frame.setOnLongClickListener(v -> {
+            showWidgetEditControls(frame);
+            return startWidgetDrag(frame, id);
+        });
+        widget.setOnLongClickListener(v -> {
+            showWidgetEditControls(frame);
+            return startWidgetDrag(frame, id);
+        });
+        addWidgetResizeHandle(frame, id, Gravity.LEFT | Gravity.TOP);
+        addWidgetResizeHandle(frame, id, Gravity.RIGHT | Gravity.TOP);
+        addWidgetResizeHandle(frame, id, Gravity.LEFT | Gravity.BOTTOM);
+        addWidgetResizeHandle(frame, id, Gravity.RIGHT | Gravity.BOTTOM);
+        TextView removeHandle = label("×", 20, true, Color.WHITE);
+        removeHandle.setGravity(Gravity.CENTER);
+        removeHandle.setBackground(round(Color.rgb(190, 55, 55), 8));
+        removeHandle.setTag("qrierr_widget_control");
+        removeHandle.setVisibility(View.GONE);
+        FrameLayout.LayoutParams removeParams = new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.RIGHT | Gravity.TOP);
+        removeParams.topMargin = dp(3); removeParams.rightMargin = dp(3);
+        frame.addView(removeHandle, removeParams);
+        removeHandle.setContentDescription(isIndonesian() ? "Hapus widget" : "Remove widget");
+        removeHandle.setOnClickListener(v -> removeWidget(id));
+        return frame;
+    }
+
+    private void showWidgetEditControls(FrameLayout selected) {
+        if (widgetContainer == null || selected == null) return;
+        for (int i = 0; i < widgetContainer.getChildCount(); i++) {
+            View child = widgetContainer.getChildAt(i);
+            if (!(child instanceof FrameLayout) || child.getTag() == null
+                    || !String.valueOf(child.getTag()).startsWith("qrierr_widget_")) continue;
+            FrameLayout widgetFrame = (FrameLayout) child;
+            boolean visible = widgetFrame == selected;
+            for (int j = 1; j < widgetFrame.getChildCount(); j++) {
+                View control = widgetFrame.getChildAt(j);
+                if ("qrierr_widget_control".equals(control.getTag()))
+                    control.setVisibility(visible ? View.VISIBLE : View.GONE);
+            }
+        }
+    }
+
+    private void addWidgetResizeHandle(FrameLayout frame, int id, int gravity) {
+        View handle = new View(this);
+        GradientDrawable marker = new GradientDrawable();
+        marker.setShape(GradientDrawable.OVAL);
+        marker.setColor(Color.WHITE);
+        marker.setStroke(Math.max(dp(1), uiOutlineStroke()), ACCENT);
+        handle.setBackground(marker);
+        handle.setTag("qrierr_widget_control");
+        handle.setVisibility(View.GONE);
+        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(dp(20), dp(20), gravity);
+        hp.setMargins(dp(3), dp(3), dp(3), dp(3));
+        frame.addView(handle, hp);
+        handle.setContentDescription(isIndonesian() ? "Ubah ukuran widget" : "Resize widget");
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            float startX, startY;
+            int startWidth, startHeight, startLeft, startTop;
+            public boolean onTouch(View v, android.view.MotionEvent event) {
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    startX = event.getRawX(); startY = event.getRawY();
+                    startWidth = frame.getWidth(); startHeight = frame.getHeight();
+                    ViewGroup.LayoutParams raw = frame.getLayoutParams();
+                    if (raw instanceof FrameLayout.LayoutParams) {
+                        startLeft = ((FrameLayout.LayoutParams) raw).leftMargin;
+                        startTop = ((FrameLayout.LayoutParams) raw).topMargin;
+                    }
+                    return true;
+                }
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                    float dx = event.getRawX() - startX, dy = event.getRawY() - startY;
+                    boolean left = (gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.LEFT;
+                    boolean top = (gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.TOP;
+                    int pageWidth = Math.max(dp(160), launcherPageWidthPx());
+                    int pageLeft = (startLeft / pageWidth) * pageWidth;
+                    int maxWidth = Math.max(dp(140), pageWidth - dp(12));
+                    int maxHeight = Math.max(dp(100), widgetContainer == null ? dp(900) : widgetContainer.getHeight() - dp(12));
+                    int width = Math.max(dp(140), Math.min(maxWidth, startWidth + (int)(left ? -dx : dx)));
+                    int height = Math.max(dp(100), Math.min(maxHeight, startHeight + (int)(top ? -dy : dy)));
+                    int newLeft = startLeft + (left ? startWidth - width : 0);
+                    int newTop = startTop + (top ? startHeight - height : 0);
+                    newLeft = Math.max(pageLeft, Math.min(pageLeft + pageWidth - width, newLeft));
+                    newTop = Math.max(0, Math.min(maxHeight + startTop - startHeight, newTop));
+                    FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) frame.getLayoutParams();
+                    lp.width = width; lp.height = height; lp.leftMargin = newLeft; lp.topMargin = newTop;
+                    frame.setLayoutParams(lp);
+                    return true;
+                }
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                        || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                    persistWidgetGeometry(frame, id);
+                    return true;
+                }
+                return true;
+            }
+        });
+    }
+
+    private void persistWidgetGeometry(FrameLayout frame, int id) {
+        if (frame == null || !(frame.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) frame.getLayoutParams();
+        int pageWidth = Math.max(dp(160), launcherPageWidthPx());
+        int page = Math.max(0, lp.leftMargin / pageWidth);
+        int localX = lp.leftMargin - page * pageWidth;
+        int columns = workspaceGridColumns();
+        int column = Math.max(0, Math.min(columns - 1, localX * columns / pageWidth));
+        int row = Math.max(0, lp.topMargin / Math.max(1, dp(workspaceCellHeightDp())));
+        int available = Math.max(dp(160), pageWidth - dp(32));
+        int widthPercent = Math.max(0, Math.min(100, (frame.getWidth() * 100 / available - 35) * 100 / 65));
+        int heightPercent = Math.max(0, Math.min(100,
+            ((int)(frame.getHeight() / getResources().getDisplayMetrics().density) - 100) / 3));
+        boolean saved = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
+            .putInt("page_" + id, page).putInt("column_" + id, column).putInt("row_" + id, row)
+            .putInt("x_" + id, lp.leftMargin).putInt("y_" + id, lp.topMargin)
+            .putInt("width_" + id, widthPercent).putInt("height_" + id, heightPercent).commit();
+        if (!saved) {
+            showMessage(isIndonesian() ? "Ukuran widget gagal disimpan." : "Widget size could not be saved.");
+            return;
+        }
+        if (frame.getChildAt(0) instanceof AppWidgetHostView && Build.VERSION.SDK_INT >= 16) {
+            float density = getResources().getDisplayMetrics().density;
+            int widthDp = Math.max(1, Math.round(frame.getWidth() / density));
+            int heightDp = Math.max(1, Math.round(frame.getHeight() / density));
+            Bundle options = new Bundle();
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, widthDp);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, heightDp);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, heightDp);
+            ((AppWidgetHostView) frame.getChildAt(0)).updateAppWidgetSize(options,
+                widthDp, heightDp, widthDp, heightDp);
+        }
+    }
+
+    private void removeWidget(int id) {
+        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        java.util.Set<String> stored = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
+        java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
+        ids.remove(String.valueOf(id));
+        java.util.List<String> order = orderedWidgetIds(ids);
+        if (!widgetPrefs.edit().putStringSet("ids", ids)
+                .putString("order", android.text.TextUtils.join("\n", order))
+                .remove("width_" + id).remove("height_" + id).commit()) {
+            showMessage(isIndonesian() ? "Widget tetap dipertahankan karena perubahan gagal disimpan." : "Widget was kept because removal could not be saved.");
+            return;
+        }
+        try { widgetHost.deleteAppWidgetId(id); } catch (Exception error) {
+            android.util.Log.w("QRierrM", "Could not release widget ID " + id, error);
+        }
+        render();
+    }
+
+    private void attachWidgetActions(AppWidgetHostView view, int id) {
+        view.setOnLongClickListener(v -> {
+            new AnimatedAlertDialogBuilder()
+                .setTitle(isIndonesian() ? "Kelola widget" : "Manage widget")
+                .setItems(isIndonesian()
+                    ? new String[]{"Ubah ukuran", "Pindah ke atas", "Pindah ke bawah", "Hapus widget"}
+                    : new String[]{"Resize widget", "Move earlier", "Move later", "Remove widget"}, (dialog, which) -> {
+                    if (which == 0) resizeWidget(view, id);
+                    else if (which == 1) moveWidget(id, -1);
+                    else if (which == 2) moveWidget(id, 1);
+                    else {
+                        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+                        java.util.Set<String> stored = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
+                        java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
+                        ids.remove(String.valueOf(id));
+                        java.util.List<String> order = orderedWidgetIds(ids);
+                        if (!widgetPrefs.edit().putStringSet("ids", ids)
+                                .putString("order", android.text.TextUtils.join("\n", order))
+                                .remove("width_" + id).remove("height_" + id).commit()) {
+                            showMessage("Could not save widget removal. The widget was kept.");
+                            return;
+                        }
+                        try { widgetHost.deleteAppWidgetId(id); }
+                        catch (Exception error) { android.util.Log.w("QRierrM", "Could not release removed widget ID " + id, error); }
+                        render();
+                    }
+                }).show();
+            return true;
+        });
+    }
+
+    private void moveWidget(int id, int delta) {
+        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        java.util.Set<String> stored = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
+        java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
+        java.util.List<String> order = orderedWidgetIds(ids);
+        int from = order.indexOf(String.valueOf(id));
+        int to = from + delta;
+        if (from < 0 || to < 0 || to >= order.size()) return;
+        java.util.Collections.swap(order, from, to);
+        if (!saveWidgetIds(ids, order)) {
+            showMessage("Could not save the new widget order.");
+            return;
+        }
+        render();
+    }
+
+    private void resizeWidget(AppWidgetHostView view, int id) {
+        if (view != null && view.getParent() instanceof FrameLayout)
+            beginWidgetResize((FrameLayout) view.getParent(), id);
+    }
+
+    private void beginWidgetResize(FrameLayout frame, int id) {
+        if (frame == null || screenRoot == null) return;
+        finishWidgetResize();
+        editingWidgetFrame = frame;
+        editingWidgetId = id;
+        editingWidgetOriginalWidth = frame.getWidth();
+        editingWidgetOriginalHeight = frame.getHeight();
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(Color.TRANSPARENT);
+        overlay.setClickable(true);
+        overlay.setOnClickListener(v -> finishWidgetResize());
+        overlay.setClipChildren(false);
+        overlay.setClipToPadding(false);
+        widgetResizeOverlay = overlay;
+        screenRoot.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+        final Runnable[] placeHandles = new Runnable[1];
+        placeHandles[0] = () -> {
+            if (widgetResizeOverlay != overlay || editingWidgetFrame != frame) return;
+            overlay.removeAllViews();
+            int[] rootLocation = new int[2];
+            int[] frameLocation = new int[2];
+            screenRoot.getLocationOnScreen(rootLocation);
+            frame.getLocationOnScreen(frameLocation);
+            int left = frameLocation[0] - rootLocation[0];
+            int top = frameLocation[1] - rootLocation[1];
+            int size = dp(20);
+            for (int corner = 0; corner < 4; corner++) {
+                final boolean leftCorner = corner == 0 || corner == 2;
+                final boolean topCorner = corner == 0 || corner == 1;
+                View handle = new View(this);
+                GradientDrawable marker = new GradientDrawable();
+                marker.setShape(GradientDrawable.RECTANGLE);
+                marker.setColor(Color.WHITE);
+                marker.setStroke(Math.max(dp(1), uiOutlineStroke()), ACCENT);
+                marker.setCornerRadius(dp(5));
+                handle.setBackground(marker);
+                FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(size, size);
+                hp.leftMargin = left + (leftCorner ? -size / 2 : frame.getWidth() - size / 2);
+                hp.topMargin = top + (topCorner ? -size / 2 : frame.getHeight() - size / 2);
+                overlay.addView(handle, hp);
+                handle.setOnTouchListener(new View.OnTouchListener() {
+                    float startX, startY;
+                    int startWidth, startHeight;
+                    public boolean onTouch(View v, android.view.MotionEvent event) {
+                        if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                            startX = event.getRawX();
+                            startY = event.getRawY();
+                            startWidth = frame.getWidth();
+                            startHeight = frame.getHeight();
+                            return true;
+                        }
+                        if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                            float dx = event.getRawX() - startX;
+                            float dy = event.getRawY() - startY;
+                            int maxWidth = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(24));
+                            int width = Math.max(dp(140), Math.min(maxWidth,
+                                startWidth + (int)(leftCorner ? -dx : dx)));
+                            int height = Math.max(dp(100), Math.min(dp(900),
+                                startHeight + (int)(topCorner ? -dy : dy)));
+                            ViewGroup.LayoutParams lp = frame.getLayoutParams();
+                            lp.width = width;
+                            lp.height = height;
+                            frame.setLayoutParams(lp);
+                            return true;
+                        }
+                        if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                                || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                            overlay.post(placeHandles[0]);
+                            return true;
+                        }
+                        return true;
+                    }
+                });
+            }
+        };
+        frame.post(placeHandles[0]);
+    }
+
+    private void finishWidgetResize() {
+        FrameLayout frame = editingWidgetFrame;
+        int id = editingWidgetId;
+        if (frame != null && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
+            int widthPercent = Math.max(0, Math.min(100,
+                (frame.getWidth() * 100 / available - 35) * 100 / 65));
+            int heightPercent = Math.max(0, Math.min(100,
+                ((int)(frame.getHeight() / getResources().getDisplayMetrics().density) - 100) / 3));
+            boolean saved = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
+                .putInt("width_" + id, widthPercent)
+                .putInt("height_" + id, heightPercent).commit();
+            if (saved && frame.getChildAt(0) instanceof AppWidgetHostView && Build.VERSION.SDK_INT >= 16) {
+                int minWidth = dp(120 + widthPercent * 2);
+                int minHeight = dp(100 + heightPercent * 3);
+                Bundle options = new Bundle();
+                options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, minWidth);
+                options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minWidth);
+                options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, minHeight);
+                options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minHeight);
+                ((AppWidgetHostView) frame.getChildAt(0)).updateAppWidgetSize(
+                    options, minWidth, minHeight, minWidth, minHeight);
+            }
+            if (!saved) {
+                ViewGroup.LayoutParams lp = frame.getLayoutParams();
+                lp.width = editingWidgetOriginalWidth;
+                lp.height = editingWidgetOriginalHeight;
+                frame.setLayoutParams(lp);
+                showMessage(isIndonesian() ? "Ukuran widget gagal disimpan." : "Widget size could not be saved.");
+            }
+        }
+        if (widgetResizeOverlay != null && widgetResizeOverlay.getParent() instanceof ViewGroup)
+            ((ViewGroup) widgetResizeOverlay.getParent()).removeView(widgetResizeOverlay);
+        widgetResizeOverlay = null;
+        editingWidgetFrame = null;
+        editingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+    }
+
+    private void applyStoredWidgetSize(AppWidgetHostView view, int id) {
+        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        int widthProgress = Math.max(0, Math.min(100, widgetPrefs.getInt("width_" + id, 75)));
+        int heightProgress = Math.max(0, Math.min(100, widgetPrefs.getInt("height_" + id, 60)));
+        int minWidth = dp(120 + widthProgress * 2);
+        int minHeight = dp(100 + heightProgress * 3);
+        if (Build.VERSION.SDK_INT >= 16) {
+            Bundle options = new Bundle();
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, minWidth);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minWidth);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, minHeight);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minHeight);
+            view.updateAppWidgetSize(options, minWidth, minHeight, minWidth, minHeight);
+        }
+        applyWidgetFrameSize(view, widthProgress, heightProgress);
+    }
+
+    private java.util.Set<String> widgetPrefsIds() {
+        java.util.Set<String> ids = getSharedPreferences("qrierr_widgets", MODE_PRIVATE)
+            .getStringSet("ids", new java.util.HashSet<>());
+        return ids == null ? new java.util.HashSet<>() : new java.util.HashSet<>(ids);
+    }
+
+    private void addWidgetFrameToContainer(FrameLayout frame, int id) {
+        if (widgetContainer == null || frame == null) return;
+        int wp = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getInt("width_" + id, 75);
+        int hp = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getInt("height_" + id, 60);
+        int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
+        int width = Math.max(dp(140), Math.min(available, available * (35 + wp * 65 / 100) / 100));
+        int height = dp(100 + hp * 3);
+        if (widgetContainer instanceof FrameLayout) {
+            int pageWidth = launcherPageWidthPx();
+            int columns = workspaceGridColumns();
+            int rows = workspaceGridRows();
+            android.content.SharedPreferences store = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+            java.util.List<String> order = orderedWidgetIds(widgetPrefsIds());
+            int defaultIndex = Math.max(0, order.indexOf(String.valueOf(id)));
+            int capacity = columns * rows;
+            int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
+                store.getInt("page_" + id, defaultIndex / capacity)));
+            int column = Math.max(0, Math.min(columns - 1, store.getInt("column_" + id, defaultIndex % columns)));
+            int row = Math.max(0, Math.min(rows - 1, store.getInt("row_" + id, (defaultIndex % capacity) / columns)));
+            int cellWidth = Math.max(dp(1), pageWidth / columns);
+            int cellHeightDp = workspaceCellHeightDp();
+            int cellHeight = dp(cellHeightDp);
+            int defaultLeft = page * pageWidth + column * cellWidth;
+            int defaultTop = row * cellHeight;
+            int left = store.contains("x_" + id) ? store.getInt("x_" + id, defaultLeft) : defaultLeft;
+            int top = store.contains("y_" + id) ? store.getInt("y_" + id, defaultTop) : defaultTop;
+            if (!store.contains("x_" + id) && widgetContainer.getWidth() > 0
+                    && widgetContainer.getHeight() > 0) {
+                boolean foundFreeSpot = false;
+                int pageCount = Math.max(1, widgetContainer.getWidth() / Math.max(1, pageWidth));
+                for (int candidatePage = 0; candidatePage < pageCount && !foundFreeSpot; candidatePage++) {
+                    for (int candidateRow = 0; candidateRow < rows && !foundFreeSpot; candidateRow++) {
+                        for (int candidateColumn = 0; candidateColumn < columns; candidateColumn++) {
+                            int candidateLeft = candidatePage * pageWidth + candidateColumn * cellWidth;
+                            int candidateTop = dp(8) + candidateRow * cellHeight;
+                            if (candidateLeft + width <= (candidatePage + 1) * pageWidth
+                                    && candidateTop + height <= widgetContainer.getHeight()
+                                    && isWidgetPlacementFree(candidateLeft, candidateTop, width, height, id)) {
+                                left = candidateLeft;
+                                top = candidateTop;
+                                page = candidatePage;
+                                column = candidateColumn;
+                                row = candidateRow;
+                                foundFreeSpot = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (foundFreeSpot) {
+                    store.edit().putInt("page_" + id, page).putInt("column_" + id, column)
+                        .putInt("row_" + id, row).putInt("x_" + id, left).putInt("y_" + id, top).apply();
+                }
+            }
+            left = Math.max(page * pageWidth, Math.min((page + 1) * pageWidth - width, left));
+            top = Math.max(0, Math.min(Math.max(0, widgetContainer.getHeight() - height), top));
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height);
+            params.leftMargin = left;
+            params.topMargin = top;
+            widgetContainer.addView(frame, params);
+            frame.setVisibility(View.VISIBLE);
+            frame.requestLayout();
+            widgetContainer.requestLayout();
+        } else if (widgetContainer instanceof LinearLayout) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, height);
+            params.gravity = Gravity.CENTER_HORIZONTAL;
+            params.bottomMargin = dp(8);
+            widgetContainer.addView(frame, params);
+        }
+    }
+
+    private int workspaceSlotForPackage(String packageName, int page) {
+        int columns = workspaceGridColumns();
+        int capacity = columns * workspaceGridRows();
+        android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        java.util.List<String> pagePackages = new java.util.ArrayList<>();
+        for (String candidate : homePackages())
+            if (homePageFor(candidate) == page) pagePackages.add(candidate);
+        java.util.List<String> order = orderedHomePackages();
+        java.util.Collections.sort(pagePackages, (left, right) -> {
+            int leftSlot = store.getInt("home_slot_" + left, -1);
+            int rightSlot = store.getInt("home_slot_" + right, -1);
+            if (leftSlot >= 0 && rightSlot >= 0 && leftSlot != rightSlot)
+                return Integer.compare(leftSlot, rightSlot);
+            if (leftSlot >= 0) return -1;
+            if (rightSlot >= 0) return 1;
+            return Integer.compare(order.indexOf(left), order.indexOf(right));
+        });
+        String[] slots = new String[capacity];
+        for (int index = 0; index < pagePackages.size(); index++) {
+            String candidate = pagePackages.get(index);
+            int requested = store.getInt("home_slot_" + candidate, -1);
+            int slot = requested >= 0 && requested < capacity && slots[requested] == null
+                ? requested : index;
+            while (slot < capacity && slots[slot] != null) slot++;
+            if (slot < capacity) slots[slot] = candidate;
+        }
+        for (int slot = 0; slot < slots.length; slot++)
+            if (packageName.equals(slots[slot])) return slot;
+        return -1;
+    }
+
+    private boolean isWidgetPlacementFree(int left, int top, int width, int height, int excludedWidgetId) {
+        if (widgetContainer == null || width <= 0 || height <= 0) return false;
+        int pageWidth = launcherPageWidthPx();
+        if (left < 0 || top < 0 || left + width > widgetContainer.getWidth()
+                || top + height > widgetContainer.getHeight()) return false;
+        android.graphics.Rect candidate = new android.graphics.Rect(left, top, left + width, top + height);
+        for (int i = 0; i < widgetContainer.getChildCount(); i++) {
+            View child = widgetContainer.getChildAt(i);
+            if (!(child instanceof FrameLayout) || child.getTag() == null) continue;
+            String tag = String.valueOf(child.getTag());
+            if (!tag.startsWith("qrierr_widget_") || tag.equals("qrierr_widget_" + excludedWidgetId)) continue;
+            ViewGroup.LayoutParams raw = child.getLayoutParams();
+            if (!(raw instanceof FrameLayout.LayoutParams)) continue;
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) raw;
+            int occupiedWidth = child.getWidth() > 0 ? child.getWidth() : lp.width;
+            int occupiedHeight = child.getHeight() > 0 ? child.getHeight() : lp.height;
+            android.graphics.Rect occupied = new android.graphics.Rect(lp.leftMargin, lp.topMargin,
+                lp.leftMargin + occupiedWidth, lp.topMargin + occupiedHeight);
+            if (android.graphics.Rect.intersects(candidate, occupied)) return false;
+        }
+        int columns = workspaceGridColumns();
+        int rows = workspaceGridRows();
+        int cellWidth = Math.max(1, pageWidth / columns);
+        int cellHeight = dp(workspaceCellHeightDp());
+        for (String packageName : homePackages()) {
+            int appPage = homePageFor(packageName);
+            int slot = workspaceSlotForPackage(packageName, appPage);
+            if (slot < 0) continue;
+            int appColumn = slot % columns;
+            int appRow = slot / columns;
+            int appLeft = appPage * pageWidth + appColumn * cellWidth;
+            int appTop = dp(8) + appRow * cellHeight;
+            android.graphics.Rect occupied = new android.graphics.Rect(appLeft, appTop,
+                appLeft + cellWidth, appTop + cellHeight);
+            if (android.graphics.Rect.intersects(candidate, occupied)) return false;
+        }
+        return true;
+    }
+
+    private boolean startWidgetDrag(FrameLayout frame, int id) {
+        android.content.ClipData data = android.content.ClipData.newPlainText("qrierr-widget", String.valueOf(id));
+        View.DragShadowBuilder shadow = new View.DragShadowBuilder(frame);
+        if (Build.VERSION.SDK_INT >= 24) return frame.startDragAndDrop(data, shadow, null, 0);
+        return frame.startDrag(data, shadow, null, 0);
+    }
+
+    private boolean handleWidgetCanvasDrag(View target, android.view.DragEvent event, int pageWidth) {
+        boolean widgetDrag = event.getClipDescription() != null
+            && "qrierr-widget".contentEquals(event.getClipDescription().getLabel());
+        if (event.getAction() == android.view.DragEvent.ACTION_DRAG_STARTED) return widgetDrag;
+        if (!widgetDrag) return false;
+        if (event.getAction() == android.view.DragEvent.ACTION_DROP
+                && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
+            int id;
+            try { id = Integer.parseInt(event.getClipData().getItemAt(0).getText().toString()); }
+            catch (Exception error) { return false; }
+            View frameView = widgetContainer == null ? null : widgetContainer.findViewWithTag("qrierr_widget_" + id);
+            if (!(frameView instanceof FrameLayout)) return false;
+            FrameLayout frame = (FrameLayout) frameView;
+            int columns = workspaceGridColumns();
+            int rows = workspaceGridRows();
+            int cellWidth = Math.max(1, pageWidth / columns);
+            int cellHeightDp = workspaceCellHeightDp();
+            int maxX = Math.max(0, widgetContainer.getWidth() - frame.getWidth());
+            int maxY = Math.max(0, widgetContainer.getHeight() - frame.getHeight());
+            int left = Math.max(0, Math.min(maxX, Math.round(event.getX() - frame.getWidth() / 2f)));
+            int top = Math.max(0, Math.min(maxY, Math.round(event.getY() - frame.getHeight() / 2f)));
+            int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, left / pageWidth));
+            int localX = left - page * pageWidth;
+            if (localX + frame.getWidth() > pageWidth
+                    || !isWidgetPlacementFree(left, top, frame.getWidth(), frame.getHeight(), id)) {
+                showMessage(isIndonesian()
+                    ? "Area tersebut sudah ditempati atau tidak cukup untuk widget."
+                    : "That area is occupied or too small for this widget.");
+                return false;
+            }
+            int column = Math.max(0, Math.min(columns - 1, localX / cellWidth));
+            int row = Math.max(0, Math.min(rows - 1, top / dp(cellHeightDp)));
+            android.content.SharedPreferences store = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+            if (!store.edit().putInt("page_" + id, page).putInt("column_" + id, column)
+                    .putInt("row_" + id, row).putInt("x_" + id, left).putInt("y_" + id, top).commit()) {
+                showMessage(isIndonesian() ? "Posisi widget gagal disimpan." : "Widget position could not be saved.");
+                return false;
+            }
+            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) frame.getLayoutParams();
+            params.leftMargin = left;
+            params.topMargin = top;
+            frame.setLayoutParams(params);
+            frame.requestLayout();
+            widgetContainer.requestLayout();
+            showWidgetEditControls(frame);
+            return true;
+        }
+        return widgetDrag;
+    }
+
+    private void applyWidgetFrameSize(AppWidgetHostView view, int widthProgress, int heightProgress) {
+        int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
+        int width = Math.max(dp(140), Math.min(available, available * (35 + widthProgress * 65 / 100) / 100));
+        int height = dp(100 + heightProgress * 3);
+        view.setMinimumHeight(height);
+        ViewGroup.LayoutParams current = view.getLayoutParams();
+        if (current == null || current.width != width || current.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.gravity = Gravity.CENTER;
+            view.setLayoutParams(params);
+        }
+        view.requestLayout();
     }
 
     private void restoreAndroidWidgets() {
         if (widgetContainer == null) return;
-        java.util.Set<String> ids = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getStringSet("ids", new java.util.HashSet<>());
-        for (String value : new java.util.HashSet<>(ids)) {
+        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        java.util.Set<String> stored = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
+        java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
+        java.util.Set<String> remaining = new java.util.HashSet<>(ids);
+        java.util.List<String> orderedIds = orderedWidgetIds(ids);
+        android.content.SharedPreferences.Editor cleanup = widgetPrefs.edit();
+        boolean changed = false;
+        for (String value : orderedIds) {
+            final int id;
             try {
-                int id = Integer.parseInt(value);
+                id = Integer.parseInt(value);
+                if (id <= 0) throw new NumberFormatException("Widget ID must be positive.");
+            } catch (RuntimeException malformed) {
+                android.util.Log.w("QRierrM", "Discarding malformed saved widget ID: " + value, malformed);
+                remaining.remove(value);
+                cleanup.remove("width_" + value).remove("height_" + value);
+                changed = true;
+                continue;
+            }
+            try {
                 AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
-                if (info != null) {
-                    AppWidgetHostView view = widgetHost.createView(this, id, info);
-                    view.setAppWidget(id, info);
-                    widgetContainer.addView(view, new FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+                if (info == null) {
+                    remaining.remove(value);
+                    cleanup.remove("width_" + id).remove("height_" + id);
+                    try { widgetHost.deleteAppWidgetId(id); }
+                    catch (Exception deleteError) { android.util.Log.w("QRierrM", "Could not release stale widget ID " + id, deleteError); }
+                    changed = true;
+                    continue;
                 }
-            } catch (Exception ignored) {}
+                AppWidgetHostView view = widgetHost.createView(this, id, info);
+                if (view == null) throw new IllegalStateException("Widget host returned no view.");
+                view.setAppWidget(id, info);
+                applyStoredWidgetSize(view, id);
+                addWidgetFrameToContainer(createWidgetFrame(view, id), id);
+            } catch (Exception error) {
+                // Retain valid IDs when host creation fails so a later activity start can retry.
+                android.util.Log.w("QRierrM", "Unable to restore widget " + value + "; it will be retried.", error);
+            }
+        }
+        if (changed) {
+            java.util.List<String> remainingOrder = new java.util.ArrayList<>(orderedIds);
+            remainingOrder.retainAll(remaining);
+            cleanup.putStringSet("ids", remaining)
+                .putString("order", android.text.TextUtils.join("\n", remainingOrder));
+            if (!cleanup.commit()) android.util.Log.e("QRierrM", "Could not persist stale widget cleanup.");
         }
     }
 
@@ -431,19 +3971,48 @@ public class MainActivity extends Activity {
         java.util.List<String> names = new ArrayList<>(folders);
         Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
         for (String folder : names) {
-            TextView item = label("▣  " + folder, 13, true, Color.WHITE);
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(14), dp(10), dp(14), dp(10));
-            item.setBackground(round(ACCENT, 16));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
-            lp.rightMargin = dp(8);
+            FrameLayout preview = new FrameLayout(this);
+            preview.setBackground(round(prefs.isDark() ? Color.rgb(48,42,36) : Color.rgb(235,229,221), 15));
+            java.util.List<ResolveInfo> members = new ArrayList<>();
+            java.util.Set<String> packageNames = prefs.packagesInFolder(folder);
+            for (ResolveInfo candidate : apps) if (packageNames.contains(candidate.activityInfo.packageName)) members.add(candidate);
+            Collections.sort(members, Comparator.comparing(a -> appLabel(a).toLowerCase(Locale.ROOT)));
+            for (int i = 0; i < Math.min(4, members.size()); i++) {
+                int cellSize = dp(26);
+                boolean stackStyle = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false);
+                int left = stackStyle ? dp(10 + i * 4) : (i % 2) * dp(29) + dp(5);
+                int top = stackStyle ? dp(9 + i * 3) : (i / 2) * dp(29) + dp(5);
+                if (i == 3 && members.size() > 4) {
+                    TextView more = label("…", 20, true, ACCENT);
+                    more.setGravity(Gravity.CENTER);
+                    FrameLayout.LayoutParams moreLp = new FrameLayout.LayoutParams(cellSize, cellSize);
+                    moreLp.leftMargin = left; moreLp.topMargin = top;
+                    preview.addView(more, moreLp);
+                } else {
+                    ImageView mini = appIcon(members.get(i), 25);
+                    FrameLayout.LayoutParams miniLp = new FrameLayout.LayoutParams(cellSize, cellSize);
+                    miniLp.leftMargin = left; miniLp.topMargin = top;
+                    preview.addView(mini, miniLp);
+                }
+            }
+            item.addView(preview, new LinearLayout.LayoutParams(dp(68), dp(68)));
+            TextView name = label(folder, 11, true, foreground);
+            name.setGravity(Gravity.CENTER);
+            name.setMaxLines(1);
+            item.addView(name, new LinearLayout.LayoutParams(dp(76), dp(22)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(80), dp(96));
+            lp.rightMargin = dp(6);
             row.addView(item, lp);
             item.setOnClickListener(v -> openFolder(folder));
             item.setOnLongClickListener(v -> { showFolderActions(folder); return true; });
             item.setOnDragListener((v, event) -> {
                 if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null) {
-                    prefs.setFolderFor(event.getClipData().getItemAt(0).getText().toString(), folder);
-                    render();
+                    String packageName = event.getClipData().getItemAt(0).getText().toString();
+                    if (!assignPackagesToFolder(folder, packageName)) return false;
+                    refreshVisibleAppsWithoutFlicker();
                     return true;
                 }
                 return true;
@@ -459,9 +4028,11 @@ public class MainActivity extends Activity {
             dockTitle.setPadding(0, dp(5), 0, dp(3));
             root.addView(dockTitle);
             LinearLayout dockRow = new LinearLayout(this);
-            for (String folder : dock) {
+            java.util.List<String> dockNames = new java.util.ArrayList<>(dock);
+            Collections.sort(dockNames, String.CASE_INSENSITIVE_ORDER);
+            for (String folder : dockNames) {
                 if (!folders.contains(folder)) continue;
-                TextView item = label("▣\n" + folder, 11, true, foreground);
+                TextView item = label("▣", 22, true, ACCENT);
                 item.setGravity(Gravity.CENTER);
                 item.setBackground(round(prefs.isDark() ? Color.rgb(49,43,37) : Color.rgb(235,229,221), 12));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(76), dp(54));
@@ -477,113 +4048,595 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void addToFolder(ResolveInfo app) {
+    private boolean assignPackagesToFolder(String folder, String... packageNames) {
+        if (folder == null || folder.trim().isEmpty() || packageNames == null || packageNames.length == 0) return false;
+        java.util.Set<String> pinned = homePackages();
+        java.util.List<String> order = orderedHomePackages();
+        java.util.Map<String, String> previousFolders = new java.util.HashMap<>();
+        java.util.Map<String, String> newFolders = new java.util.HashMap<>();
+        for (String packageName : packageNames) {
+            if (packageName == null || findApp(packageName) == null) {
+                showMessage("That application is no longer available.");
+                return false;
+            }
+            if (newFolders.containsKey(packageName)) continue;
+            previousFolders.put(packageName, prefs.folderFor(packageName));
+            newFolders.put(packageName, folder.trim());
+            pinned.remove(packageName);
+            order.remove(packageName);
+        }
+        if (!prefs.setFolderAssignments(newFolders)) {
+            showMessage("Could not save folder membership. The workspace was not changed.");
+            return false;
+        }
+        boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            .putStringSet("home_apps", pinned)
+            .putString("home_app_order", android.text.TextUtils.join("\n", order))
+            .commit();
+        if (!saved) {
+            if (!prefs.setFolderAssignments(previousFolders)) {
+                showMessage("Workspace update failed. Folder recovery also failed; review folder assignments.");
+            } else {
+                showMessage("Could not update the workspace. Previous folder assignments were restored.");
+            }
+            return false;
+        }
+        return true;
+    }
+
+    private interface ChoiceAction { void onChoice(int index); }
+
+    private void showLauncherChoicePanel(String title, String[] choices, int selected, ChoiceAction action) {
+        showLauncherChoicePanel(title, choices, selected, action, null);
+    }
+
+    private void showLauncherChoicePanel(String title, String[] choices, int selected,
+            ChoiceAction action, View anchor) {
+        int color = prefs.uiBackgroundColor();
+        int alpha = uiBackgroundAlpha();
+        int surface = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(14), dp(16), dp(14));
+        GradientDrawable background = round(surface, 22);
+        background.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(background);
+        TextView heading = label(title, 17, true, ACCENT);
+        heading.setPadding(dp(4), 0, dp(4), dp(10));
+        panel.addView(heading);
+        AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
+        for (int i = 0; i < choices.length; i++) {
+            final int index = i;
+            TextView row = label(choices[i], 14, true, selected == i ? Color.WHITE : ink);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(14), dp(11), dp(14), dp(11));
+            int rowColor = selected == i ? ACCENT : Color.argb(
+                uiBackgroundAlpha(),
+                Color.red(color), Color.green(color), Color.blue(color));
+            GradientDrawable rowBackground = round(rowColor, 13);
+            rowBackground.setStroke(uiOutlineStroke(), ACCENT);
+            row.setBackground(rowBackground);
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+            rowParams.topMargin = dp(5);
+            panel.addView(row, rowParams);
+            row.setOnClickListener(v -> {
+                dialog.dismiss();
+                action.onChoice(index);
+            });
+        }
+        dialog.setOnShowListener(d -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+                dialog.getWindow().setGravity(Gravity.CENTER);
+                dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+        });
+        dialog.show();
+        enableOutsideTapDismiss(dialog);
+        animateDialogEntrance(dialog);
+        if (anchor != null) positionDialogNearAnchor(dialog, anchor);
+    }
+
+    private void enableOutsideTapDismiss(AlertDialog dialog) {
+        if (dialog == null) return;
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+        if (dialog.getWindow() == null) return;
+        dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+            | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+            | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+        dialog.getWindow().getDecorView().setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_OUTSIDE) {
+                dialog.dismiss();
+                return true;
+            }
+            return false;
+        });
+    }
+
+    private final class AnimatedAlertDialogBuilder extends AlertDialog.Builder {
+        AnimatedAlertDialogBuilder() { super(MainActivity.this); }
+
+        @Override public AlertDialog show() {
+            AlertDialog dialog = super.show();
+            animateDialogEntrance(dialog);
+            return dialog;
+        }
+
+        @Override public AlertDialog create() {
+            AlertDialog dialog = super.create();
+            dialog.setOnShowListener(ignored -> animateDialogEntrance(dialog));
+            return dialog;
+        }
+    }
+
+    private void animateDialogEntrance(AlertDialog dialog) {
+        if (dialog == null || dialog.getWindow() == null) return;
+        String animation = prefs == null ? "zoom" : prefs.popupAnimation();
+        View decor = dialog.getWindow().getDecorView();
+        decor.animate().cancel();
+        if ("none".equals(animation)) {
+            decor.setAlpha(1f);
+            decor.setScaleX(1f);
+            decor.setScaleY(1f);
+            decor.setTranslationY(0f);
+            return;
+        }
+        decor.setAlpha(0f);
+        if ("fade".equals(animation)) {
+            decor.setScaleX(1f);
+            decor.setScaleY(1f);
+            decor.setTranslationY(0f);
+            decor.animate().alpha(1f).setDuration(180).start();
+        } else if ("slide".equals(animation)) {
+            decor.setScaleX(1f);
+            decor.setScaleY(1f);
+            decor.setTranslationY(dp(22));
+            decor.animate().alpha(1f).translationY(0f).setDuration(200).start();
+        } else {
+            decor.setTranslationY(0f);
+            decor.setScaleX(0.94f);
+            decor.setScaleY(0.94f);
+            decor.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start();
+        }
+    }
+
+    private void positionDialogNearAnchor(AlertDialog dialog, View anchor) {
+        if (dialog == null || anchor == null) return;
+        anchor.post(() -> {
+            if (!dialog.isShowing() || dialog.getWindow() == null) return;
+            int[] location = new int[2];
+            anchor.getLocationOnScreen(location);
+            android.view.Window window = dialog.getWindow();
+            int panelWidth = window.getDecorView().getWidth();
+            int panelHeight = window.getDecorView().getHeight();
+            if (panelWidth <= 0 || panelHeight <= 0) return;
+            int screenWidth = getResources().getDisplayMetrics().widthPixels;
+            int screenHeight = getResources().getDisplayMetrics().heightPixels;
+            int x = location[0] + anchor.getWidth() / 2 - panelWidth / 2;
+            x = Math.max(dp(8), Math.min(screenWidth - panelWidth - dp(8), x));
+            int y = location[1] + anchor.getHeight() + dp(6);
+            if (y + panelHeight > screenHeight - dp(16)) y = location[1] - panelHeight - dp(6);
+            y = Math.max(dp(24), Math.min(screenHeight - panelHeight - dp(24), y));
+            window.setGravity(Gravity.TOP | Gravity.LEFT);
+            android.view.WindowManager.LayoutParams attributes = window.getAttributes();
+            attributes.x = x;
+            attributes.y = y;
+            window.setAttributes(attributes);
+        });
+    }
+
+    private void addToFolder(ResolveInfo app) { addToFolder(app, null); }
+
+    private void addToFolder(ResolveInfo app, View anchor) {
         java.util.List<String> names = new ArrayList<>(prefs.folderNames());
         Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
         String[] choices = new String[names.size() + 1];
-        choices[0] = isIndonesian() ? "＋ Buat folder baru" : "＋ Create new folder";
+        choices[0] = isIndonesian() ? "＋ Buat Group baru" : "＋ Create new Group";
         for (int i = 0; i < names.size(); i++) choices[i + 1] = names.get(i);
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Tambahkan ke folder" : "Add to folder")
-            .setItems(choices, (d, which) -> {
-                if (which == 0) createFolderFor(app);
-                else { prefs.setFolderFor(app.activityInfo.packageName, names.get(which - 1)); render(); }
-            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+        showAddToFolderPanel(app, names, anchor);
+    }
+
+    private void showAddToFolderPanel(ResolveInfo app, java.util.List<String> names, View anchor) {
+        int background = prefs.uiBackgroundColor();
+        int alpha = uiBackgroundAlpha();
+        int surface = Color.argb(alpha, Color.red(background), Color.green(background), Color.blue(background));
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36, 32, 28);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(14), dp(16), dp(14));
+        GradientDrawable panelBackground = round(surface, 18);
+        panelBackground.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(panelBackground);
+        TextView title = label(isIndonesian() ? "Tambahkan ke Group" : "Add to Group", 17, true, ACCENT);
+        title.setPadding(dp(4), 0, dp(4), dp(10));
+        panel.addView(title);
+        AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
+        LinearLayout create = new LinearLayout(this);
+        create.setGravity(Gravity.CENTER_VERTICAL);
+        create.setPadding(dp(10), dp(8), dp(10), dp(8));
+        create.setBackground(round(Color.argb(alpha, Color.red(background), Color.green(background), Color.blue(background)), 12));
+        TextView plus = label("＋", 25, true, ACCENT);
+        plus.setGravity(Gravity.CENTER);
+        create.addView(plus, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        TextView createName = label(isIndonesian() ? "Buat Group Baru" : "Create New Group", 14, true, ink);
+        LinearLayout.LayoutParams createNameParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        createNameParams.leftMargin = dp(10);
+        create.addView(createName, createNameParams);
+        panel.addView(create);
+        create.setOnClickListener(v -> { dialog.dismiss(); createFolderFor(app); });
+        for (String folder : names) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(10), dp(7), dp(10), dp(7));
+            row.setBackground(round(Color.argb(alpha, Color.red(background), Color.green(background), Color.blue(background)), 12));
+            FrameLayout icon = createFolderIconPreview(folder, 38);
+            row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
+            TextView name = label(folder, 14, true, ink);
+            LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
+            nameParams.leftMargin = dp(12);
+            row.addView(name, nameParams);
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+            rowParams.topMargin = dp(6);
+            panel.addView(row, rowParams);
+            row.setOnClickListener(v -> {
+                dialog.dismiss();
+                if (assignPackagesToFolder(folder, app.activityInfo.packageName))
+                    refreshVisibleAppsWithoutFlicker();
+            });
+        }
+        dialog.setOnShowListener(d -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(380)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+                dialog.getWindow().setGravity(Gravity.CENTER);
+            }
+        });
+        dialog.show();
+        enableOutsideTapDismiss(dialog);
+        animateDialogEntrance(dialog);
+        if (anchor != null) positionDialogBesideAnchor(dialog, anchor);
     }
 
     private void createFolderFor(ResolveInfo app) {
+        int background = prefs.uiBackgroundColor();
+        int alpha = uiBackgroundAlpha();
+        int surface = Color.argb(alpha, Color.red(background), Color.green(background), Color.blue(background));
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36, 32, 28);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(16), dp(18), dp(14));
+        GradientDrawable panelBackground = round(surface, 18);
+        panelBackground.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(panelBackground);
+        TextView heading = label(isIndonesian() ? "Group Baru" : "New Group", 18, true, ACCENT);
+        heading.setPadding(0, 0, 0, dp(10));
+        panel.addView(heading);
         EditText input = new EditText(this);
         input.setSingleLine(true);
-        input.setHint(isIndonesian() ? "Nama folder" : "Folder name");
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Folder baru" : "New folder").setView(input)
-            .setPositiveButton(isIndonesian() ? "Buat" : "Create", (d, w) -> {
-                String name = input.getText().toString().trim();
-                if (name.isEmpty()) { showMessage("Folder name cannot be empty."); return; }
-                prefs.setFolderFor(app.activityInfo.packageName, name);
-                render();
-            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
-    }
-
-    private void openFolder(String folder) {
-        java.util.Set<String> packages = prefs.packagesInFolder(folder);
-        java.util.List<ResolveInfo> members = new ArrayList<>();
-        for (ResolveInfo app : apps) if (packages.contains(app.activityInfo.packageName)) members.add(app);
-        Collections.sort(members, Comparator.comparing(a -> a.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT)));
-        ListView list = new ListView(this);
-        String[] labels = new String[members.size()];
-        for (int i = 0; i < members.size(); i++) labels[i] = members.get(i).loadLabel(getPackageManager()).toString();
-        list.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels));
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(folder).setView(list)
-            .setNeutralButton(isIndonesian() ? "Atur folder" : "Folder options", (d, w) -> showFolderActions(folder))
-            .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).create();
-        list.setOnItemClickListener((parent, view, position, id) -> launch(members.get(position)));
-        list.setOnItemLongClickListener((parent, view, position, id) -> {
-            ResolveInfo selected = members.get(position);
-            new AlertDialog.Builder(this).setTitle(selected.loadLabel(getPackageManager()))
-                .setItems(new String[]{isIndonesian() ? "Buka" : "Open", isIndonesian() ? "Keluarkan dari folder" : "Remove from folder", isIndonesian() ? "Opsi aplikasi" : "App options"}, (d, which) -> {
-                    if (which == 0) launch(selected);
-                    else if (which == 1) { prefs.setFolderFor(selected.activityInfo.packageName, ""); render(); }
-                    else appOptions(selected);
-                }).show();
-            return true;
+        input.setTextColor(ink);
+        input.setHintTextColor(prefs.isDark() ? Color.LTGRAY : Color.GRAY);
+        input.setHint(isIndonesian() ? "Nama Group" : "Group Name");
+        input.setPadding(dp(12), dp(10), dp(12), dp(10));
+        input.setBackground(round(prefs.isDark() ? Color.rgb(48, 42, 36) : Color.WHITE, 12));
+        panel.addView(input, new LinearLayout.LayoutParams(-1, dp(48)));
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        TextView cancel = label(isIndonesian() ? "Batal" : "Cancel", 13, true, ink);
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setPadding(dp(16), dp(10), dp(16), dp(10));
+        TextView create = label(isIndonesian() ? "Buat" : "Create", 13, true, Color.WHITE);
+        create.setGravity(Gravity.CENTER);
+        create.setPadding(dp(18), dp(10), dp(18), dp(10));
+        create.setBackground(round(ACCENT, 10));
+        LinearLayout.LayoutParams createParams = new LinearLayout.LayoutParams(-2, -2);
+        createParams.leftMargin = dp(8);
+        buttons.addView(cancel);
+        buttons.addView(create, createParams);
+        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-1, -2);
+        buttonParams.topMargin = dp(12);
+        panel.addView(buttons, buttonParams);
+        AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        create.setOnClickListener(v -> {
+            String name = input.getText().toString().trim();
+            if (name.isEmpty()) { showMessage(isIndonesian() ? "Nama Group tidak boleh kosong." : "Group name cannot be empty."); return; }
+            if (name.length() > 32 || name.contains("/") || name.contains("\\")) {
+                showMessage(isIndonesian() ? "Nama Group harus 1–32 karakter dan tidak boleh memakai garis miring." : "Group names must be 1–32 characters and cannot contain slashes.");
+                return;
+            }
+            for (String existing : prefs.folderNames()) {
+                if (existing.equalsIgnoreCase(name)) {
+                    showMessage(isIndonesian() ? "Nama Group tersebut sudah digunakan." : "A Group with that name already exists.");
+                    return;
+                }
+            }
+            dialog.dismiss();
+            if (!assignPackagesToFolder(name, app.activityInfo.packageName)) return;
+            refreshVisibleAppsWithoutFlicker();
+        });
+        dialog.setOnShowListener(d -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(380)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
         });
         dialog.show();
+        enableOutsideTapDismiss(dialog);
+        animateDialogEntrance(dialog);
     }
 
-    private void showFolderActions(String folder) {
+    private void openFolder(String folder) { openFolder(folder, null); }
+
+    private void openFolder(String folder, View anchor) {
+        java.util.List<ResolveInfo> members = new ArrayList<>();
+        for (String packageName : visiblePackagesInFolder(folder)) {
+            ResolveInfo app = findApp(packageName);
+            if (app != null) members.add(app);
+        }
+        Collections.sort(members, Comparator.comparing(a -> appLabel(a).toLowerCase(Locale.ROOT)));
+        int count = members.size();
+        int columns = count <= 1 ? 1 : count <= 4 ? 2 : (int)Math.ceil(Math.sqrt(count));
+        int iconSize = Math.max(40, Math.min(76, prefs.iconSizeDp()));
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(14), dp(12), dp(14), dp(12));
+        GradientDrawable groupPanelBackground = (GradientDrawable) uiSurfaceDrawable(22);
+        groupPanelBackground.setStroke(uiOutlineStroke(), ACCENT);
+        content.setBackground(groupPanelBackground);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        int groupInk = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
+        TextView title = label(folder, 18, true, ACCENT);
+        header.addView(title, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        TextView options = label("⋮", 24, true, ACCENT);
+        options.setGravity(Gravity.CENTER);
+        options.setContentDescription(isIndonesian() ? "Opsi Group" : "Group options");
+        header.addView(options, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        content.addView(header);
+        GridView grid = new GridView(this);
+        grid.setNumColumns(columns);
+        grid.setHorizontalSpacing(dp(8));
+        grid.setVerticalSpacing(dp(8));
+        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        grid.setSelector(android.R.color.transparent);
+        grid.setVerticalScrollBarEnabled(false);
+        grid.setAdapter(new BaseAdapter() {
+            public int getCount() { return members.size(); }
+            public Object getItem(int position) { return members.get(position); }
+            public long getItemId(int position) { return members.get(position).activityInfo.packageName.hashCode() & 0xffffffffL; }
+            public View getView(int position, View recycled, ViewGroup parent) {
+                ResolveInfo app = members.get(position);
+                LinearLayout cell;
+                ImageView icon;
+                TextView name;
+                if (recycled instanceof LinearLayout && recycled.getTag() instanceof AppRowHolder) {
+                    cell = (LinearLayout)recycled;
+                    AppRowHolder holder = (AppRowHolder)cell.getTag();
+                    icon = holder.icon;
+                    name = holder.name;
+                } else {
+                    cell = new LinearLayout(MainActivity.this);
+                    cell.setOrientation(LinearLayout.VERTICAL);
+                    cell.setGravity(Gravity.CENTER);
+                    cell.setPadding(dp(4), dp(7), dp(4), dp(7));
+                    icon = new ImageView(MainActivity.this);
+                    cell.addView(icon, new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)));
+                    name = label("", 12, false, groupInk);
+                    name.setGravity(Gravity.CENTER);
+                    name.setMaxLines(2);
+                    LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(-1, -2);
+                    nameLp.topMargin = dp(5);
+                    cell.addView(name, nameLp);
+                    cell.setTag(new AppRowHolder(icon, name));
+                }
+                bindAppIcon(icon, app, iconSize);
+                name.setText(appLabel(app));
+                cell.setBackgroundColor(Color.TRANSPARENT);
+                cell.setOnClickListener(v -> {
+                    if (folderDialog != null) folderDialog.dismiss();
+                    launch(app);
+                });
+                cell.setOnLongClickListener(v -> { if (folderDialog != null) folderDialog.dismiss(); appOptions(app, cell); return true; });
+                return cell;
+            }
+        });
+        int gridRows = Math.max(1, (count + columns - 1) / columns);
+        int screenWidthDp = (int)(getResources().getDisplayMetrics().widthPixels
+            / getResources().getDisplayMetrics().density);
+        int groupCellWidth = iconSize + 24;
+        int groupWidth = Math.min(screenWidthDp - 28,
+            Math.max(210, columns * groupCellWidth + 36));
+        grid.setColumnWidth(dp(groupCellWidth));
+        content.addView(grid, new LinearLayout.LayoutParams(-1,
+            dp(Math.max(72, gridRows * (iconSize + 36) + 12))));
+        folderDialog = new AnimatedAlertDialogBuilder().setView(content).create();
+        options.setOnClickListener(v -> {
+            if (folderDialog != null) folderDialog.dismiss();
+            showFolderActions(folder);
+        });
+        folderDialog.setCanceledOnTouchOutside(true);
+        folderDialog.show();
+        enableOutsideTapDismiss(folderDialog);
+        if (folderDialog.getWindow() != null) {
+            folderDialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            folderDialog.getWindow().setLayout(dp(groupWidth), ViewGroup.LayoutParams.WRAP_CONTENT);
+            folderDialog.getWindow().setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        }
+        if (anchor != null) positionDialogBesideAnchor(folderDialog, anchor);
+    }
+
+
+    private void showFolderActions(String folder) { showFolderActions(folder, null); }
+
+    private void showFolderActions(String folder, View anchor) {
         boolean docked = prefs.dockFolders().contains(folder);
         String[] actions = new String[]{
             docked ? (isIndonesian() ? "Hapus dari Dock" : "Remove from Dock") : (isIndonesian() ? "Tambahkan ke Dock" : "Add to Dock"),
-            isIndonesian() ? "Ganti nama folder" : "Rename folder",
-            isIndonesian() ? "Hapus folder dan keluarkan aplikasi" : "Delete folder and move apps out"
+            isIndonesian() ? "Ganti nama Group" : "Rename Group",
+            isIndonesian() ? "Hapus Group dan keluarkan aplikasi" : "Delete Group and remove its apps"
         };
-        new AlertDialog.Builder(this).setTitle(folder).setItems(actions, (d, which) -> {
-            if (which == 0) { prefs.setFolderInDock(folder, !docked); render(); }
+        showLauncherChoicePanel(folder, actions, -1, which -> {
+            if (which == 0) {
+                if (!prefs.setFolderInDock(folder, !docked)) {
+                    showMessage("Could not update Dock membership.");
+                    return;
+                }
+                refreshLauncherCollectionsInPlace(true);
+            }
             else if (which == 1) {
                 EditText input = new EditText(this); input.setText(folder);
-                new AlertDialog.Builder(this).setTitle("Rename folder").setView(input)
+                new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Ganti nama Group" : "Rename Group").setView(input)
                     .setPositiveButton("Save", (dialog, w) -> {
                         String next = input.getText().toString().trim();
                         if (next.isEmpty()) return;
-                        for (String pkg : prefs.packagesInFolder(folder)) prefs.setFolderFor(pkg, next);
-                        prefs.setFolderInDock(folder, false);
-                        render();
+                        if (next.length() > 32 || next.contains("/") || next.contains("\\")) {
+                            showMessage("Folder names must be 1–32 characters and cannot contain slashes.");
+                            return;
+                        }
+                        for (String existing : prefs.folderNames()) {
+                            if (!existing.equals(folder) && existing.equalsIgnoreCase(next)) {
+                                showMessage("A folder with that name already exists.");
+                                return;
+                            }
+                        }
+                        if (!prefs.renameFolder(folder, next)) {
+                            showMessage("Could not save the folder rename. Existing folder data was preserved.");
+                            return;
+                        }
+                        refreshLauncherCollectionsInPlace(true);
                     }).setNegativeButton("Cancel", null).show();
             } else {
-                for (String pkg : prefs.packagesInFolder(folder)) prefs.setFolderFor(pkg, "");
-                prefs.setFolderInDock(folder, false);
-                render();
+                if (!prefs.deleteFolder(folder)) {
+                    showMessage("Could not delete the folder. Existing folder data was preserved.");
+                    return;
+                }
+                refreshLauncherCollectionsInPlace(true);
             }
-        }).show();
+        }, anchor);
+    }
+
+    private String uniqueFolderName(String base) {
+        String candidate = base == null ? "Group" : base.trim();
+        if (candidate.isEmpty()) candidate = "Group";
+        if (candidate.length() > 26) candidate = candidate.substring(0, 26).trim();
+        java.util.Set<String> existing = prefs.folderNames();
+        String value = candidate;
+        int suffix = 2;
+        while (containsIgnoreCase(existing, value)) {
+            String ending = " " + suffix++;
+            int max = Math.max(1, 32 - ending.length());
+            value = candidate.substring(0, Math.min(candidate.length(), max)).trim() + ending;
+        }
+        return value;
+    }
+
+    private boolean containsIgnoreCase(java.util.Set<String> values, String target) {
+        for (String value : values) if (value.equalsIgnoreCase(target)) return true;
+        return false;
+    }
+
+    private void installLauncherGesture(View target, ResolveInfo app) {
+        final float[] down = new float[2];
+        final long[] downAt = new long[1];
+        final boolean[] dragging = {false};
+        final boolean[] longPressed = {false};
+        final Runnable[] pending = new Runnable[1];
+        target.setOnClickListener(v -> {
+            if (!longPressed[0] && !dragging[0]) launch(app);
+            longPressed[0] = false;
+            dragging[0] = false;
+        });
+        target.setOnTouchListener((view, event) -> {
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    down[0] = event.getRawX();
+                    down[1] = event.getRawY();
+                    downAt[0] = android.os.SystemClock.uptimeMillis();
+                    dragging[0] = false;
+                    longPressed[0] = false;
+                    pending[0] = () -> {
+                        if (!dragging[0]) {
+                            longPressed[0] = true;
+                            appOptions(app, view);
+                        }
+                    };
+                    gestureHandler.postDelayed(pending[0], android.view.ViewConfiguration.getLongPressTimeout());
+                    return false;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    float dx = event.getRawX() - down[0], dy = event.getRawY() - down[1];
+                    int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+                    long held = android.os.SystemClock.uptimeMillis() - downAt[0];
+                    if (!dragging[0] && held >= 300 && Math.hypot(dx, dy) > slop) {
+                        dragging[0] = true;
+                        if (pending[0] != null) gestureHandler.removeCallbacks(pending[0]);
+                        android.content.ClipData data = android.content.ClipData.newPlainText("qrierr-package", app.activityInfo.packageName);
+                        if (Build.VERSION.SDK_INT >= 24) view.startDragAndDrop(data, new View.DragShadowBuilder(view), null, 0);
+                        else view.startDrag(data, new View.DragShadowBuilder(view), null, 0);
+                        return true;
+                    }
+                    return false;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    if (pending[0] != null) gestureHandler.removeCallbacks(pending[0]);
+                    return false;
+            }
+            return false;
+        });
+    }
+
+    private boolean startAppDrag(View source, ResolveInfo app) {
+        android.content.ClipData data = android.content.ClipData.newPlainText(
+            "qrierr-package", app.activityInfo.packageName);
+        View.DragShadowBuilder shadow = new View.DragShadowBuilder(source);
+        if (Build.VERSION.SDK_INT >= 24) return source.startDragAndDrop(data, shadow, null, 0);
+        return source.startDrag(data, shadow, null, 0);
     }
 
     private void attachAppDragGesture(View target, ResolveInfo app) {
         final float[] down = new float[2];
+        final long[] downTime = new long[1];
         final boolean[] dragging = new boolean[1];
         target.setOnTouchListener((view, event) -> {
             if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
                 down[0] = event.getRawX();
                 down[1] = event.getRawY();
+                downTime[0] = event.getEventTime();
                 dragging[0] = false;
-                return false;
+                return true;
             }
             if (event.getAction() == android.view.MotionEvent.ACTION_MOVE && !dragging[0]) {
                 float dx = event.getRawX() - down[0];
                 float dy = event.getRawY() - down[1];
                 float threshold = android.view.ViewConfiguration.get(this).getScaledTouchSlop() * 2.5f;
-                if ((dx * dx) + (dy * dy) > threshold * threshold) {
+                if ((dx * dx) + (dy * dy) > threshold * threshold
+                        && event.getEventTime() - downTime[0]
+                            >= android.view.ViewConfiguration.getLongPressTimeout()) {
                     dragging[0] = true;
                     android.content.ClipData data = android.content.ClipData.newPlainText("qrierr-package", app.activityInfo.packageName);
                     if (Build.VERSION.SDK_INT >= 24) view.startDragAndDrop(data, new View.DragShadowBuilder(view), null, 0);
                     else view.startDrag(data, new View.DragShadowBuilder(view), null, 0);
-                    return true;
                 }
+                return true;
             }
             if (event.getAction() == android.view.MotionEvent.ACTION_UP || event.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
                 boolean wasDragging = dragging[0];
+                long held = event.getEventTime() - downTime[0];
                 dragging[0] = false;
-                return wasDragging;
+                if (!wasDragging && event.getAction() == android.view.MotionEvent.ACTION_UP) {
+                    if (held >= android.view.ViewConfiguration.getLongPressTimeout()) {
+                        appOptions(app, view);
+                    } else {
+                        launch(app);
+                    }
+                }
+                return true;
             }
-            return dragging[0];
+            return true;
         });
     }
 
@@ -598,25 +4651,1216 @@ public class MainActivity extends Activity {
         else source.startDrag(data, new View.DragShadowBuilder(source), null, 0);
     }
 
+    private void clearCustomIcon(String packageName) {
+        android.content.SharedPreferences iconPrefs = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE);
+        String filename = iconPrefs.getString(packageName, null);
+        if (!iconPrefs.edit().remove(packageName).commit()) {
+            showMessage(isIndonesian() ? "Ikon kustom tidak dapat dihapus." : "Could not clear the custom icon.");
+            return;
+        }
+        customIconCache.evictAll();
+        if (filename != null) {
+            File directory = new File(getFilesDir(), "theme-icons");
+            try {
+                File asset = new File(directory, filename);
+                if (asset.getCanonicalFile().getParentFile().equals(directory.getCanonicalFile())) asset.delete();
+            } catch (Exception error) {
+                android.util.Log.w("QRierrM", "Could not remove unused custom icon.", error);
+            }
+        }
+        // Refresh only Icon Manager. Rebuilding Home here flashes the whole window
+        // for one frame even though the user is already inside Settings.
+        showCustomIconsScreen();
+    }
+
+    private void attachSettingsPage(int pageColor) {
+        FrameLayout settingsHost = screenRoot;
+        if (settingsHost == null || settingsHost.getParent() == null)
+            settingsHost = new FrameLayout(this);
+        ArrayList<View> previousChildren = new ArrayList<>();
+        for (int i = 0; i < settingsHost.getChildCount(); i++)
+            previousChildren.add(settingsHost.getChildAt(i));
+        screenRoot = settingsHost;
+        root.setAlpha(previousChildren.isEmpty() ? 1f : 0f);
+        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        if (screenRoot.getParent() == null) setContentView(screenRoot);
+        if (showingSettings || showingAppManager) addSettingsHomeButton();
+        screenRoot.setBackgroundColor(pageColor);
+        getWindow().setBackgroundDrawable(new ColorDrawable(pageColor));
+        screenRoot.setAlpha(1f);
+        if (!previousChildren.isEmpty()) {
+            final View pageView = root;
+            pageView.post(() -> pageView.animate().alpha(1f).setDuration(130L)
+                .withEndAction(() -> {
+                    for (View previous : previousChildren) {
+                        if (previous.getParent() == screenRoot) screenRoot.removeView(previous);
+                    }
+                }).start());
+        }
+    }
+
+    private void showCustomIconsScreen() {
+        loadApps();
+        showingSettings = true;
+        showingAppManager = false;
+        settingsSubpage = "customicons";
+        int page = prefs.uiBackgroundColor();
+        int surface = prefs.uiBackgroundColor();
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(14), dp(16), dp(10));
+        root.setBackgroundColor(page);
+        attachSettingsPage(page);
+        TextView header = label("‹      Icon Manager", 22, true, ink);
+        header.setPadding(0, 0, 0, dp(10));
+        header.setOnClickListener(v -> showSettings());
+        root.addView(header);
+        TextView explanation = label(isIndonesian()
+            ? "Ubah ikon setiap aplikasi secara terpisah. Ikon kustom berlaku di Simple Mode dan Complete Mode."
+            : "Replace each app icon individually. Custom icons work in Simple Mode and Complete Mode.",
+            12, false, muted);
+        explanation.setPadding(dp(4), 0, dp(4), dp(10));
+        root.addView(explanation);
+        ListView list = new ListView(this);
+        list.setClipToPadding(false);
+        list.setPadding(dp(2), 0, dp(2), 0);
+        list.setDivider(new ColorDrawable(Color.TRANSPARENT));
+        list.setDividerHeight(dp(5));
+        list.setCacheColorHint(Color.TRANSPARENT);
+        list.setScrollingCacheEnabled(false);
+        list.setSmoothScrollbarEnabled(true);
+        BaseAdapter adapter = new BaseAdapter() {
+            public int getCount() { return apps.size(); }
+            public Object getItem(int position) { return apps.get(position); }
+            public long getItemId(int position) {
+                return apps.get(position).activityInfo.packageName.hashCode() & 0xffffffffL;
+            }
+            public boolean hasStableIds() { return true; }
+            public View getView(int position, View recycled, ViewGroup parent) {
+                ResolveInfo app = apps.get(position);
+                String packageName = app.activityInfo.packageName;
+                LinearLayout row;
+                Object[] holder;
+                if (recycled instanceof LinearLayout && ((LinearLayout)recycled).getTag() instanceof Object[]) {
+                    row = (LinearLayout)recycled;
+                    holder = (Object[])row.getTag();
+                } else {
+                    row = new LinearLayout(MainActivity.this);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(dp(9), dp(8), dp(8), dp(8));
+                    GradientDrawable appSelectionBorder = round(surface, 13);
+                    appSelectionBorder.setStroke(uiOutlineStroke(), ACCENT);
+                    row.setBackground(appSelectionBorder);
+                    ImageView icon = new ImageView(MainActivity.this);
+                    row.addView(icon, new LinearLayout.LayoutParams(dp(42), dp(42)));
+                    TextView name = label("", 13, true, ink);
+                    name.setMaxLines(2);
+                    LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
+                    nameParams.leftMargin = dp(9);
+                    row.addView(name, nameParams);
+                    LinearLayout actions = new LinearLayout(MainActivity.this);
+                    actions.setOrientation(LinearLayout.HORIZONTAL);
+                    TextView change = label(isIndonesian() ? "Ganti" : "Change", 11, true, Color.WHITE);
+                    change.setGravity(Gravity.CENTER);
+                    change.setPadding(dp(8), dp(5), dp(8), dp(5));
+                    change.setBackground(round(ACCENT, 8));
+                    TextView clear = label(isIndonesian() ? "Hapus" : "Clear", 11, true, muted);
+                    clear.setGravity(Gravity.CENTER);
+                    clear.setPadding(dp(8), dp(5), dp(8), dp(5));
+                    LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(34), 1f);
+                    actions.addView(change, actionParams);
+                    LinearLayout.LayoutParams clearParams = new LinearLayout.LayoutParams(0, dp(34), 1f);
+                    clearParams.leftMargin = dp(5);
+                    actions.addView(clear, clearParams);
+                    row.addView(actions, new LinearLayout.LayoutParams(dp(128), -2));
+                    holder = new Object[]{icon, name, change, clear};
+                    row.setTag(holder);
+                }
+                ImageView icon = (ImageView)holder[0];
+                TextView name = (TextView)holder[1];
+                TextView change = (TextView)holder[2];
+                TextView clear = (TextView)holder[3];
+                bindAppIcon(icon, app, 42);
+                name.setText(appLabel(app));
+                boolean customized = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE)
+                    .contains(packageName);
+                clear.setEnabled(customized);
+                clear.setAlpha(customized ? 1f : 0.38f);
+                change.setOnClickListener(v -> chooseCustomIcon(app));
+                clear.setOnClickListener(v -> { if (customized) clearCustomIcon(packageName); });
+                return row;
+            }
+        };
+        list.setAdapter(adapter);
+        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+    }
+
+    private void populateGroupStylePreview(FrameLayout frame, boolean stack) {
+        frame.removeAllViews();
+        int previewCount = Math.min(4, apps.size());
+        for (int i = 0; i < previewCount; i++) {
+            ImageView mini = appIcon(apps.get(i), 25);
+            FrameLayout.LayoutParams params;
+            if (stack) {
+                params = new FrameLayout.LayoutParams(dp(43), dp(43), Gravity.CENTER);
+                params.leftMargin = dp(i * 5 - 5);
+                params.topMargin = dp(i * 5 - 5);
+            } else {
+                int gravity = (i % 2 == 0 ? Gravity.LEFT : Gravity.RIGHT)
+                    | (i < 2 ? Gravity.TOP : Gravity.BOTTOM);
+                params = new FrameLayout.LayoutParams(dp(27), dp(27), gravity);
+                params.leftMargin = params.rightMargin = dp(8);
+                params.topMargin = params.bottomMargin = dp(8);
+            }
+            frame.addView(mini, params);
+        }
+    }
+
+    private void showIconSettings() {
+        settingsSubpage = "icons";
+        showingSettings = true;
+        showingAppManager = false;
+        int page = prefs.uiBackgroundColor();
+        int surface = prefs.uiBackgroundColor();
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(16), dp(18), dp(12));
+        root.setBackgroundColor(page);
+        attachSettingsPage(page);
+        TextView header = label("‹      " + (isIndonesian() ? "Ikon" : "Icons"), 22, true, ink);
+        header.setPadding(0, 0, 0, dp(12));
+        header.setOnClickListener(v -> showSettings());
+        root.addView(header);
+
+        ScrollView iconScroll = new ScrollView(this);
+        iconScroll.setFillViewport(false);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(0, 0, 0, dp(12));
+        iconScroll.addView(content, new ViewGroup.LayoutParams(-1, -2));
+        final boolean[] stackGroupsState = { getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false) };
+
+        addSettingsSection(content, isIndonesian() ? "PRATINJAU" : "PREVIEW", surface, ink, muted);
+        LinearLayout previews = new LinearLayout(this);
+        previews.setOrientation(LinearLayout.HORIZONTAL);
+        previews.setGravity(Gravity.CENTER_VERTICAL);
+        ResolveInfo sample = apps.isEmpty() ? null : apps.get(0);
+        LinearLayout iconColumn = new LinearLayout(this);
+        iconColumn.setOrientation(LinearLayout.VERTICAL);
+        iconColumn.setGravity(Gravity.CENTER);
+        iconColumn.setPadding(dp(5), dp(7), dp(5), dp(7));
+        iconColumn.setBackground(round(surface, 14));
+        FrameLayout iconFrame = new FrameLayout(this);
+        ImageView iconPreview = new ImageView(this);
+        final int[] actualIconSize = {Math.min(72, prefs.iconSizeDp())};
+        if (sample != null) configureAppIcon(iconPreview, sample, actualIconSize[0]);
+        FrameLayout.LayoutParams iconFrameParams = new FrameLayout.LayoutParams(
+            dp(actualIconSize[0]), dp(actualIconSize[0]), Gravity.CENTER);
+        iconFrame.addView(iconPreview, iconFrameParams);
+        iconColumn.addView(iconFrame, new LinearLayout.LayoutParams(dp(76), dp(76)));
+        TextView iconCaption = label(isIndonesian() ? "Ukuran Ikon" : "Icon Size", 11, true, ink);
+        iconCaption.setGravity(Gravity.CENTER);
+        iconColumn.addView(iconCaption);
+        previews.addView(iconColumn, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        LinearLayout borderColumn = new LinearLayout(this);
+        borderColumn.setOrientation(LinearLayout.VERTICAL);
+        borderColumn.setGravity(Gravity.CENTER);
+        borderColumn.setPadding(dp(5), dp(7), dp(5), dp(7));
+        borderColumn.setBackground(round(surface, 14));
+        FrameLayout borderFrame = new FrameLayout(this);
+        ImageView borderIcon = new ImageView(this);
+        final int[] borderPreviewSize = {Math.min(56, prefs.iconSizeDp())};
+        if (sample != null) configureAppIcon(borderIcon, sample, borderPreviewSize[0]);
+        borderFrame.addView(borderIcon, new FrameLayout.LayoutParams(
+            dp(borderPreviewSize[0]), dp(borderPreviewSize[0]), Gravity.CENTER));
+        borderColumn.addView(borderFrame, new LinearLayout.LayoutParams(dp(76), dp(76)));
+        TextView borderCaption = label(isIndonesian() ? "Border Ikon" : "Icon Border", 11, true, ink);
+        borderCaption.setGravity(Gravity.CENTER);
+        borderColumn.addView(borderCaption);
+        LinearLayout.LayoutParams borderColumnParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        borderColumnParams.leftMargin = dp(4);
+        previews.addView(borderColumn, borderColumnParams);
+
+        LinearLayout groupColumn = new LinearLayout(this);
+        groupColumn.setOrientation(LinearLayout.VERTICAL);
+        groupColumn.setGravity(Gravity.CENTER);
+        groupColumn.setPadding(dp(5), dp(7), dp(5), dp(7));
+        groupColumn.setBackground(round(surface, 14));
+        FrameLayout groupFrame = new FrameLayout(this);
+        GradientDrawable groupPreviewSurface = round(prefs.uiBackgroundColor(), 12);
+        groupPreviewSurface.setStroke(uiOutlineStroke(), ACCENT);
+        groupFrame.setBackground(groupPreviewSurface);
+        populateGroupStylePreview(groupFrame, stackGroupsState[0]);
+        groupColumn.addView(groupFrame, new LinearLayout.LayoutParams(dp(76), dp(76)));
+        TextView groupCaption = label(isIndonesian() ? "Group Stack" : "Group Stack", 11, true, ink);
+        groupCaption.setGravity(Gravity.CENTER);
+        groupColumn.addView(groupCaption);
+        LinearLayout.LayoutParams groupColumnParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        groupColumnParams.leftMargin = dp(4);
+        previews.addView(groupColumn, groupColumnParams);
+        content.addView(previews);
+
+        addSettingsSection(content, isIndonesian() ? "UKURAN & GAYA IKON" : "ICON SIZE & STYLE", surface, ink, muted);
+        TextView sizeLabel = label((isIndonesian() ? "Ukuran ikon: " : "Icon Size: ") + prefs.iconSizeDp() + " dp", 15, true, ink);
+        content.addView(sizeLabel);
+        SeekBar size = new SeekBar(this);
+        tintSeekBar(size);
+        size.setMax(72);
+        size.setProgress(prefs.iconSizeDp() - 24);
+        size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                sizeLabel.setText((isIndonesian() ? "Ukuran ikon: " : "Icon Size: ") + (value + 24) + " dp");
+                actualIconSize[0] = Math.min(72, value + 24);
+                borderPreviewSize[0] = Math.min(56, value + 24);
+                if (sample != null) {
+                    configureAppIcon(iconPreview, sample, actualIconSize[0]);
+                    configureAppIcon(borderIcon, sample, borderPreviewSize[0]);
+                }
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {
+                prefs.setIconSizeDp(bar.getProgress() + 24);
+                refreshIconSizesInAttachedWorkspace();
+            }
+        });
+        content.addView(size);
+        addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon Shape",
+            new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted, () -> {
+                prefs.setIconShape((prefs.iconShape() + 1) % 3);
+                if (sample != null) {
+                    configureAppIcon(iconPreview, sample, actualIconSize[0]);
+                    configureAppIcon(borderIcon, sample, borderPreviewSize[0]);
+                }
+                refreshIconSizesInAttachedWorkspace();
+            });
+
+        LinearLayout groupStyleRow = new LinearLayout(this);
+        groupStyleRow.setGravity(Gravity.CENTER_VERTICAL);
+        groupStyleRow.setPadding(dp(14), dp(11), dp(12), dp(11));
+        groupStyleRow.setBackground(round(surface, 15));
+        TextView groupGlyph = label("▣", 20, true, ACCENT);
+        groupGlyph.setGravity(Gravity.CENTER);
+        groupStyleRow.addView(groupGlyph, new LinearLayout.LayoutParams(dp(34), dp(40)));
+        LinearLayout groupText = new LinearLayout(this);
+        groupText.setOrientation(LinearLayout.VERTICAL);
+        TextView groupTitle = label(isIndonesian() ? "Gaya ikon group" : "Group icon style", 14, true, ink);
+        groupText.addView(groupTitle);
+        TextView groupValue = label(stackGroupsState[0] ? "Stack" : "Grid", 11, false, muted);
+        groupText.addView(groupValue);
+        LinearLayout.LayoutParams groupTextLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        groupTextLp.leftMargin = dp(10);
+        groupStyleRow.addView(groupText, groupTextLp);
+        groupStyleRow.addView(label("›", 24, false, muted));
+        LinearLayout.LayoutParams groupStyleLp = new LinearLayout.LayoutParams(-1, -2);
+        groupStyleLp.bottomMargin = dp(7);
+        content.addView(groupStyleRow, groupStyleLp);
+        groupStyleRow.setOnClickListener(v -> {
+            stackGroupsState[0] = !stackGroupsState[0];
+            getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                .putBoolean("group_stack_style", stackGroupsState[0]).apply();
+            groupValue.setText(stackGroupsState[0] ? "Stack" : "Grid");
+            populateGroupStylePreview(groupFrame, stackGroupsState[0]);
+        });
+        root.addView(iconScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+    }
+
+    private void populateGroupStylePreview(FrameLayout preview, boolean stack, int ink) {
+        preview.removeAllViews();
+        String[] marks = {"1", "2", "3", "4"};
+        for (int i = 0; i < marks.length; i++) {
+            TextView mini = label(marks[i], 11, true, Color.WHITE);
+            mini.setGravity(Gravity.CENTER);
+            mini.setBackground(round(new int[]{ACCENT,0xFF7D6958,0xFF9A846E,0xFF66564A}[i], 7));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(32), dp(32));
+            if (stack) {
+                lp.leftMargin = dp(5 + i * 6);
+                lp.topMargin = dp(5 + i * 5);
+            } else {
+                lp.leftMargin = dp(i % 2 == 0 ? 4 : 40);
+                lp.topMargin = dp(i < 2 ? 4 : 40);
+            }
+            preview.addView(mini, lp);
+        }
+    }
+
+    private void showBorderSettings() {
+        settingsSubpage = "border";
+        showingSettings = true;
+        showingAppManager = false;
+        int page = prefs.uiBackgroundColor();
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(20), dp(18), dp(12));
+        root.setBackgroundColor(page);
+        attachSettingsPage(page);
+        TextView header = label("‹      " + (isIndonesian() ? "Border ikon" : "Icon border"), 22, true, ink);
+        header.setPadding(0, 0, 0, dp(18));
+        header.setOnClickListener(v -> showSettings());
+        root.addView(header);
+        addSettingsRow(root, "▧", isIndonesian() ? "Impor PNG" : "Import PNG",
+            prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Tidak ada" : "None") : (isIndonesian() ? "Terpasang untuk semua ikon" : "Applied to all icons"),
+            page, ink, ink, () -> openBorderImagePicker());
+        addSettingsRow(root, "×", isIndonesian() ? "Hapus PNG" : "Remove PNG",
+            "", page, ink, ink, () -> {
+                prefs.setIconBorderImageUri(null);
+                cachedBorderUri = null;
+                cachedBorderBitmap = null;
+            });
+        addSettingsRow(root, "◌", isIndonesian() ? "Border warna" : "Color border",
+            prefs.iconBorderEnabled() ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"),
+            page, ink, ink, () -> prefs.setIconBorderEnabled(!prefs.iconBorderEnabled()));
+        addSettingsRow(root, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape",
+            new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], page, ink, ink,
+            () -> prefs.setIconShape((prefs.iconShape() + 1) % 3));
+        TextView thicknessLabel = label((isIndonesian() ? "Ketebalan outline: " : "Outline thickness: ")
+            + prefs.iconBorderThicknessDp() + " dp", 14, true, ink);
+        thicknessLabel.setPadding(dp(4), dp(12), dp(4), 0);
+        root.addView(thicknessLabel);
+        SeekBar thickness = new SeekBar(this);
+        tintSeekBar(thickness);
+        thickness.setMax(7);
+        thickness.setProgress(prefs.iconBorderThicknessDp() - 1);
+        thickness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                thicknessLabel.setText((isIndonesian() ? "Ketebalan outline: " : "Outline thickness: ")
+                    + (value + 1) + " dp");
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {
+                prefs.setIconBorderThicknessDp(bar.getProgress() + 1);
+            }
+        });
+        root.addView(thickness);
+        addSettingsRow(root, "✎", "UI Color",
+            prefs.uiColor(), page, ink, ink, () -> chooseUiColorFromSettings());
+    }
+
     private void showWallpaperSettings() {
-        String[] actions = isIndonesian()
-            ? new String[]{"Pilih wallpaper dari galeri", "Atur opacity lapisan gelap", "Hapus wallpaper"}
-            : new String[]{"Choose wallpaper from gallery", "Adjust dark overlay opacity", "Clear wallpaper"};
-        new AlertDialog.Builder(this).setTitle("Wallpaper").setItems(actions, (d, which) -> {
-            if (which == 0) {
-                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                pick.addCategory(Intent.CATEGORY_OPENABLE);
-                pick.setType("image/*");
-                pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-                try { startActivityForResult(pick, PICK_WALLPAPER_REQUEST); }
-                catch (Exception e) { showMessage("No compatible image picker is available."); }
-            } else if (which == 1) adjustWallpaperDim();
-            else { prefs.setWallpaperUri(null); prefs.setWallpaperDimOpacity(0); render(); }
-        }).show();
+        wallpaperManagerReturnProtected = false;
+        wallpaperOperationFinished = false;
+        wallpaperManagerReturnGuardUntil = 0L;
+        if (wallpaperManagerProtectionRelease != null)
+            gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
+        wallpaperManagerProtectionRelease = null;
+        wallpaperPickerFromSettings = false;
+        preserveSettingsOnNextResume = false;
+        settingsSubpage = "wallpaper";
+        showingSettings = true;
+        showingAppManager = false;
+        int page = prefs.uiBackgroundColor();
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(16), dp(16), dp(12));
+        root.setBackgroundColor(page);
+        attachSettingsPage(page);
+        TextView header = label(isIndonesian() ? "‹      Pengelola Wallpaper" : "‹      Wallpaper Manager", 22, true, ink);
+        header.setPadding(0, 0, 0, dp(12));
+        header.setOnClickListener(v -> {
+            wallpaperManagerReturnProtected = false;
+            wallpaperOperationFinished = false;
+            preserveSettingsOnNextResume = false;
+            wallpaperPickerFromSettings = false;
+            showSettings();
+        });
+        root.addView(header);
+        ScrollView wallpaperScroll = new ScrollView(this);
+        LinearLayout wallpaperContent = new LinearLayout(this);
+        wallpaperContent.setOrientation(LinearLayout.VERTICAL);
+        wallpaperContent.setPadding(0, 0, 0, dp(14));
+        wallpaperScroll.addView(wallpaperContent, new ViewGroup.LayoutParams(-1, -2));
+
+        LinearLayout previews = new LinearLayout(this);
+        previews.setOrientation(LinearLayout.HORIZONTAL);
+        ImageView homePreview = new ImageView(this);
+        homePreview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        wallpaperHomePreview = homePreview;
+        ImageView lockPreview = new ImageView(this);
+        lockPreview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        wallpaperLockPreview = lockPreview;
+        bindWallpaperPreview(homePreview, false);
+        bindWallpaperPreview(lockPreview, true);
+        homePreview.setOnClickListener(v -> showWallpaperPreviewDialog(false));
+        lockPreview.setOnClickListener(v -> showWallpaperPreviewDialog(true));
+        LinearLayout homeColumn = wallpaperPreviewColumn("Home", homePreview, ink);
+        LinearLayout lockColumn = wallpaperPreviewColumn(isIndonesian() ? "Layar kunci" : "Lock screen", lockPreview, ink);
+        LinearLayout.LayoutParams col = new LinearLayout.LayoutParams(0, -2, 1f);
+        col.rightMargin = dp(6);
+        previews.addView(homeColumn, col);
+        LinearLayout.LayoutParams col2 = new LinearLayout.LayoutParams(0, -2, 1f);
+        col2.leftMargin = dp(6);
+        previews.addView(lockColumn, col2);
+        wallpaperContent.addView(previews);
+
+        TextView chooseHome = wallpaperAction(isIndonesian() ? "Pilih gambar" : "Choose image", ink);
+        TextView clearHome = wallpaperAction(isIndonesian() ? "Hapus wallpaper" : "Clear wallpaper", ink);
+        TextView chooseLock = wallpaperAction(isIndonesian() ? "Pilih gambar" : "Choose image", ink);
+        TextView clearLock = wallpaperAction(isIndonesian() ? "Hapus wallpaper" : "Clear wallpaper", ink);
+        chooseHome.setOnClickListener(v -> chooseWorkspaceWallpaper(false));
+        clearHome.setOnClickListener(v -> clearDeviceWallpaper(false));
+        chooseLock.setOnClickListener(v -> chooseWorkspaceWallpaper(true));
+        clearLock.setOnClickListener(v -> clearDeviceWallpaper(true));
+        homeColumn.addView(chooseHome, new LinearLayout.LayoutParams(-1, dp(42)));
+        LinearLayout.LayoutParams homeClearLp = new LinearLayout.LayoutParams(-1, dp(38));
+        homeClearLp.topMargin = dp(5);
+        homeColumn.addView(clearHome, homeClearLp);
+        lockColumn.addView(chooseLock, new LinearLayout.LayoutParams(-1, dp(42)));
+        LinearLayout.LayoutParams lockClearLp = new LinearLayout.LayoutParams(-1, dp(38));
+        lockClearLp.topMargin = dp(5);
+        lockColumn.addView(clearLock, lockClearLp);
+
+        {
+            if (LauncherPrefs.COMPLETE.equals(prefs.mode()) || LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+            addSettingsSection(wallpaperContent, isIndonesian() ? "WALLPAPER LANSKAP" : "LANDSCAPE WALLPAPER", page, ink, muted);
+            ImageView landscapePreview = new ImageView(this);
+            wallpaperLandscapePreview = landscapePreview;
+            landscapePreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            landscapePreview.setBackgroundColor(prefs.isDark() ? Color.rgb(35,31,28) : Color.WHITE);
+            bindLandscapeWallpaperPreview(landscapePreview);
+            wallpaperContent.addView(landscapePreview, new LinearLayout.LayoutParams(-1, dp(104)));
+            TextView chooseLandscape = wallpaperAction(isIndonesian() ? "Pilih wallpaper lanskap" : "Choose landscape wallpaper", ink);
+            LinearLayout.LayoutParams chooseLandscapeParams = new LinearLayout.LayoutParams(-1, dp(42));
+            chooseLandscapeParams.topMargin = dp(5);
+            wallpaperContent.addView(chooseLandscape, chooseLandscapeParams);
+            chooseLandscape.setOnClickListener(v -> chooseLandscapeWallpaper());
+            TextView clearLandscape = wallpaperAction(isIndonesian() ? "Hapus wallpaper lanskap" : "Clear landscape wallpaper", ink);
+            LinearLayout.LayoutParams clearLandscapeParams = new LinearLayout.LayoutParams(-1, dp(38));
+            clearLandscapeParams.topMargin = dp(5);
+            wallpaperContent.addView(clearLandscape, clearLandscapeParams);
+            clearLandscape.setOnClickListener(v -> {
+                protectWallpaperManagerReturn();
+                prefs.setLandscapeWallpaperUri(null);
+                getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                    .remove("landscape_wallpaper_position_x")
+                    .remove("landscape_wallpaper_position_y")
+                    .remove("landscape_wallpaper_zoom")
+                    .apply();
+                landscapeWallpaperGeneration++;
+                cachedLandscapeWallpaperUri = null;
+                cachedLandscapeWallpaperBitmap = null;
+                if (wallpaperLandscapePreview != null) bindLandscapeWallpaperPreview(wallpaperLandscapePreview);
+                if (prefs.wallpaperUri() != null) {
+                    android.content.SharedPreferences wp = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+                    applySystemHomeWallpaper(android.net.Uri.parse(prefs.wallpaperUri()),
+                        wp.getFloat("wallpaper_position_x", 0f), wp.getFloat("wallpaper_position_y", 0f),
+                        wp.getFloat("wallpaper_zoom", 1f), true);
+                } else if (prefs.wallpaperSolidColor() != Color.TRANSPARENT) {
+                    applySystemSolidWallpaper(prefs.wallpaperSolidColor(), false, true);
+                } else {
+                    clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_SYSTEM);
+                }
+                showingSettings = true;
+                showingAppManager = false;
+                settingsSubpage = "wallpaper";
+                wallpaperPickerFromSettings = true;
+            });
+
+            }
+        }
+
+        TextView dimLabel = label(titleCaseMenuLabel("Dim Wallpaper: ") + prefs.wallpaperDimOpacity() + "%", 14, true, ink);
+        dimLabel.setPadding(dp(4), dp(12), dp(4), 0);
+        wallpaperContent.addView(dimLabel);
+        SeekBar dim = new SeekBar(this);
+        tintSeekBar(dim);
+        dim.setMax(100);
+        dim.setProgress(prefs.wallpaperDimOpacity());
+        dim.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                dimLabel.setText(titleCaseMenuLabel("Dim Wallpaper: ") + value + "%");
+                int solid = prefs.wallpaperSolidColor();
+                try {
+                    if (solid != Color.TRANSPARENT) {
+                        homePreview.setImageDrawable(null);
+                        homePreview.setBackgroundColor(solid);
+                    }
+                    if (homeWallpaperDimOverlay != null)
+                        homeWallpaperDimOverlay.setAlpha(value / 100f);
+                    homePreview.invalidate();
+                } catch (RuntimeException previewError) {
+                    android.util.Log.w("QRierrM", "Wallpaper dim preview update failed.", previewError);
+                }
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {
+                prefs.setWallpaperDimOpacity(bar.getProgress());
+            }
+        });
+        wallpaperContent.addView(dim);
+
+        LinearLayout solidRow = new LinearLayout(this);
+        solidRow.setGravity(Gravity.CENTER_VERTICAL);
+        solidRow.setPadding(dp(14), dp(8), dp(12), dp(8));
+        GradientDrawable solidBackground = round(prefs.uiBackgroundColor(), 13);
+        solidBackground.setStroke(uiOutlineStroke(), ACCENT);
+        solidRow.setBackground(solidBackground);
+        TextView solid = label(isIndonesian() ? "Warna Solid" : "Solid Color", 13, true, ink);
+        solidRow.addView(solid, new LinearLayout.LayoutParams(0, dp(28), 1f));
+        View solidSwatch = new View(this);
+        solidSwatch.setBackground(round(prefs.wallpaperSolidColor() == Color.TRANSPARENT
+            ? ACCENT : prefs.wallpaperSolidColor(), 5));
+        solidRow.addView(solidSwatch, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        LinearLayout.LayoutParams solidParams = new LinearLayout.LayoutParams(-1, dp(44));
+        solidParams.topMargin = dp(12);
+        wallpaperContent.addView(solidRow, solidParams);
+        solidRow.setOnClickListener(v -> showSolidWallpaperPicker());
+        wallpaperContent.addView(new View(this), new LinearLayout.LayoutParams(1, dp(12)));
+        root.addView(wallpaperScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+    }
+
+    private void showWallpaperPreviewDialog(boolean lockScreen) {
+        int previewBackground = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        ImageView image = new ImageView(this);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setBackgroundColor(previewBackground);
+        image.setAdjustViewBounds(true);
+        bindWallpaperPreview(image, lockScreen);
+        FrameLayout previewFrame = new FrameLayout(this);
+        previewFrame.setBackgroundColor(previewBackground);
+        previewFrame.addView(image, new FrameLayout.LayoutParams(-1, -1));
+        if (!lockScreen) {
+            View shade = new View(this);
+            shade.setBackgroundColor(Color.BLACK);
+            shade.setAlpha(prefs.wallpaperDimOpacity() / 100f);
+            previewFrame.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+        }
+        AlertDialog dialog = new AnimatedAlertDialogBuilder()
+            .setTitle(titleCaseMenuLabel(lockScreen
+                ? (isIndonesian() ? "Preview layar kunci" : "Lock screen preview")
+                : (isIndonesian() ? "Preview wallpaper Home" : "Home wallpaper preview")))
+            .setView(previewFrame)
+            .setPositiveButton(isIndonesian() ? "Tutup" : "Close", null)
+            .create();
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+        animateDialogEntrance(dialog);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(previewBackground));
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440)),
+                (int)(getResources().getDisplayMetrics().heightPixels * 0.72f));
+        }
+    }
+
+    private LinearLayout wallpaperPreviewColumn(String title, ImageView preview, int ink) {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        TextView label = label(titleCaseMenuLabel(title), 13, true, ink);
+        label.setGravity(Gravity.CENTER);
+        column.addView(label);
+        FrameLayout frame = new FrameLayout(this);
+        GradientDrawable border = round(prefs.isDark() ? Color.rgb(42,37,33) : Color.WHITE, 14);
+        border.setStroke(uiOutlineStroke(), ACCENT);
+        frame.setBackground(border);
+        frame.setPadding(dp(3), dp(3), dp(3), dp(3));
+        int screenHeightDp = (int) (getResources().getDisplayMetrics().heightPixels
+            / getResources().getDisplayMetrics().density);
+        int previewHeightDp = Math.max(160, screenHeightDp / 2);
+        frame.addView(preview, new FrameLayout.LayoutParams(-1, dp(previewHeightDp)));
+        if ("Home".equals(title)) {
+            View shade = new View(this);
+            shade.setBackgroundColor(Color.BLACK);
+            shade.setAlpha(prefs.wallpaperDimOpacity() / 100f);
+            shade.setClickable(false);
+            frame.addView(shade, new FrameLayout.LayoutParams(-1, dp(previewHeightDp)));
+            homeWallpaperDimOverlay = shade;
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(previewHeightDp + 8));
+        lp.topMargin = dp(5);
+        column.addView(frame, lp);
+        return column;
+    }
+
+    private TextView wallpaperAction(String text, int ink) {
+        TextView action = label(titleCaseMenuLabel(text), 13, true, ink);
+        action.setGravity(Gravity.CENTER);
+        action.setPadding(dp(8), dp(8), dp(8), dp(8));
+        GradientDrawable bg = round(prefs.uiBackgroundColor(), 13);
+        bg.setStroke(uiOutlineStroke(), ACCENT);
+        action.setBackground(bg);
+        return action;
+    }
+
+    private void bindLandscapeWallpaperPreview(ImageView view) {
+        final String saved = prefs.landscapeWallpaperUri();
+        if (saved == null) {
+            view.setTag(null);
+            view.setImageDrawable(null);
+            return;
+        }
+        view.setTag(saved);
+        view.setImageDrawable(null);
+        wallpaperExecutor.execute(() -> {
+            android.graphics.Bitmap bitmap = loadLandscapeWallpaperBitmap(saved);
+            gestureHandler.post(() -> {
+                if (!isFinishing() && saved.equals(view.getTag())) {
+                    if (bitmap != null) view.setImageBitmap(bitmap);
+                    else view.setBackgroundColor(prefs.isDark() ? Color.rgb(48,43,39) : Color.rgb(225,219,211));
+                }
+            });
+        });
+    }
+
+    private Drawable landscapeWallpaperBackground(android.graphics.Bitmap bitmap) {
+        ColorDrawable shade = new ColorDrawable(Color.BLACK);
+        shade.setAlpha(prefs.wallpaperDimOpacity() * 255 / 100);
+        android.content.SharedPreferences values = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        float offsetX = values.getFloat("landscape_wallpaper_position_x", 0f);
+        float offsetY = values.getFloat("landscape_wallpaper_position_y", 0f);
+        float zoom = values.getFloat("landscape_wallpaper_zoom", 1f);
+        return new LayerDrawable(new Drawable[]{
+            new LandscapeWallpaperDrawable(bitmap, offsetX, offsetY, zoom), shade});
+    }
+
+    private void requestLandscapeWallpaper(LinearLayout pages) {
+        final String saved = prefs.landscapeWallpaperUri();
+        if (saved == null) return;
+        final int generation = ++landscapeWallpaperGeneration;
+        if (saved.equals(cachedLandscapeWallpaperUri) && cachedLandscapeWallpaperBitmap != null) {
+            if (homeShell != null) homeShell.setBackground(landscapeWallpaperBackground(cachedLandscapeWallpaperBitmap));
+            return;
+        }
+        wallpaperExecutor.execute(() -> {
+            android.graphics.Bitmap bitmap = loadLandscapeWallpaperBitmap(saved);
+            if (bitmap != null) {
+                cachedLandscapeWallpaperBitmap = bitmap;
+                cachedLandscapeWallpaperUri = saved;
+            }
+            final android.graphics.Bitmap decoded = bitmap;
+            gestureHandler.post(() -> {
+                if (isFinishing() || generation != landscapeWallpaperGeneration
+                        || !saved.equals(prefs.landscapeWallpaperUri()) || decoded == null) return;
+                if (homeShell != null) homeShell.setBackground(landscapeWallpaperBackground(decoded));
+            });
+        });
+    }
+
+    private android.graphics.Bitmap loadLandscapeWallpaperBitmap(String saved) {
+        if (saved == null) return null;
+        try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(saved))) {
+                if (input == null) return null;
+                android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+            int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels * 2);
+            int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+            int sample = 1;
+            // Bound decoded memory by the virtual two-page viewport. The old AND
+            // condition left portrait panoramas at tens of megapixels and could OOM.
+            while ((bounds.outWidth / (sample * 2) > targetWidth
+                    || bounds.outHeight / (sample * 2) > targetHeight)
+                    && sample <= (1 << 20)) sample *= 2;
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inSampleSize = sample;
+            options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+            try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(saved))) {
+                return input == null ? null : android.graphics.BitmapFactory.decodeStream(input, null, options);
+            }
+        } catch (OutOfMemoryError memoryError) {
+            android.util.Log.e("QRierrM", "Landscape wallpaper decode exceeded available memory.", memoryError);
+            return null;
+        } catch (Throwable ignored) { return null; }
+    }
+
+    private int dimWallpaperColor(int color, int opacity) {
+        float factor = 1f - Math.max(0, Math.min(100, opacity)) / 100f;
+        return Color.rgb(Math.round(Color.red(color) * factor),
+            Math.round(Color.green(color) * factor), Math.round(Color.blue(color) * factor));
+    }
+
+    private void bindWallpaperPreview(ImageView view, boolean lock) {
+        final String saved = lock ? null : prefs.wallpaperUri();
+        if (!lock && saved == null) {
+            int solid = prefs.wallpaperSolidColor();
+            if (solid != Color.TRANSPARENT) {
+                view.setImageDrawable(null);
+                view.setBackgroundColor(solid);
+                return;
+            }
+        }
+        final String key = (lock ? "lock:" : "home:") + (saved == null ? "system" : saved);
+        view.setTag(key);
+        // Keep the last rendered frame until the replacement drawable is ready. Clearing
+        // the ImageView first produced a visible brown flash during Clear Wallpaper.
+        view.setBackgroundColor(prefs.uiBackgroundColor());
+        wallpaperExecutor.execute(() -> {
+            Drawable decoded = null;
+            try {
+                if (lock && Build.VERSION.SDK_INT >= 24) {
+                    decoded = decodeLockWallpaperPreview();
+                } else if (saved != null) {
+                    decoded = decodeWallpaperPreview(android.net.Uri.parse(saved));
+                } else {
+                    decoded = android.app.WallpaperManager.getInstance(MainActivity.this).getDrawable();
+                }
+            } catch (Exception error) {
+                android.util.Log.w("QRierrM", "Could not load wallpaper preview.", error);
+            }
+            final Drawable result = decoded;
+            gestureHandler.post(() -> {
+                if (!isFinishing() && key.equals(view.getTag())) {
+                    if (result != null) {
+                        view.setImageDrawable(result);
+                        if (!lock) view.clearColorFilter();
+                    } else {
+                        view.setImageDrawable(null);
+                        view.setBackgroundColor(prefs.uiBackgroundColor());
+                    }
+                }
+            });
+        });
+    }
+
+    private Drawable decodeWallpaperPreview(android.net.Uri uri) throws Exception {
+        if (isSvgUri(uri)) {
+            try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) return null;
+                SVG svg = SVG.getFromInputStream(input);
+                return svg == null ? null : new PictureDrawable(svg.renderToPicture());
+            }
+        }
+        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+            if (input == null) return null;
+            android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+        android.content.SharedPreferences wp = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
+        int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+        android.graphics.Bitmap bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight,
+            wp.getFloat("wallpaper_position_x", 0f), wp.getFloat("wallpaper_position_y", 0f),
+            wp.getFloat("wallpaper_zoom", 1f));
+        return bitmap == null ? null : new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
+    }
+
+    private Drawable decodeLockWallpaperPreview() throws Exception {
+        android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+        android.os.ParcelFileDescriptor first = manager.getWallpaperFile(android.app.WallpaperManager.FLAG_LOCK);
+        if (first == null) return manager.getDrawable();
+        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (android.os.ParcelFileDescriptor pfd = first) {
+            android.graphics.BitmapFactory.decodeFileDescriptor(pfd.getFileDescriptor(), null, bounds);
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return manager.getDrawable();
+        int sample = 1;
+        while (bounds.outWidth / sample > 1200 || bounds.outHeight / sample > 1200) sample *= 2;
+        android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+        options.inSampleSize = sample;
+        android.os.ParcelFileDescriptor second = manager.getWallpaperFile(android.app.WallpaperManager.FLAG_LOCK);
+        if (second == null) return manager.getDrawable();
+        try (android.os.ParcelFileDescriptor pfd = second) {
+            android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeFileDescriptor(pfd.getFileDescriptor(), null, options);
+            return bitmap == null ? manager.getDrawable() : new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
+        }
+    }
+
+    private void showSolidWallpaperPicker() {
+        // Reuse the same wheel, HEX input, brightness control and recent-color palette
+        // used by UI Color and UI Background Color.
+        showCustomWallpaperColorWheel(null);
+    }
+
+    private void showCustomWallpaperColorWheel(AlertDialog paletteDialog) {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(14), dp(18), dp(10));
+        panel.setBackground(uiSurfaceDrawable(14));
+        int initial = prefs.wallpaperSolidColor() == Color.TRANSPARENT ? ACCENT : prefs.wallpaperSolidColor();
+        TextView preview = label("●", 34, true, initial);
+        preview.setTextSize(56f);
+        preview.setGravity(Gravity.CENTER);
+        ColorWheelView wheel = new ColorWheelView(this);
+        wheel.setColor(initial);
+        EditText hex = new EditText(this);
+        hex.setSingleLine(true);
+        hex.setTextColor(ACCENT);
+        hex.setHintTextColor(prefs.isDark() ? Color.LTGRAY : Color.GRAY);
+        hex.setHint("#A47449");
+        hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
+        LinearLayout colorRow = new LinearLayout(this);
+        colorRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView selectedChip = label(" ", 10, true, Color.WHITE);
+        selectedChip.setBackground(round(initial, 8));
+        selectedChip.setGravity(Gravity.CENTER);
+        wheel.setOnColorChanged(color -> {
+            preview.setTextColor(color);
+            hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
+            selectedChip.setBackground(round(color, 8));
+        });
+        SeekBar brightness = new SeekBar(this);
+        tintSeekBar(brightness);
+        brightness.setMax(100);
+        float[] initialHsv = new float[3];
+        Color.colorToHSV(initial, initialHsv);
+        brightness.setProgress(Math.round(initialHsv[2] * 100));
+        brightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) { wheel.setBrightness(value / 100f); }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(64)));
+        colorRow.addView(wheel, new LinearLayout.LayoutParams(0, dp(230), 1f));
+        colorRow.addView(buildColorPaletteColumn(wheel, preview, hex, selectedChip, initial),
+            new LinearLayout.LayoutParams(dp(116), dp(230)));
+        panel.addView(colorRow);
+        panel.addView(label(isIndonesian() ? "Terang / Gelap" : "Brightness", 12, true, ACCENT));
+        panel.addView(brightness);
+        panel.addView(hex);
+        bindHexToWheel(hex, wheel, preview, selectedChip);
+        AlertDialog picker = new AnimatedAlertDialogBuilder()
+            .setTitle(paletteDialog == null
+                ? (isIndonesian() ? "Warna Wallpaper Solid" : "Solid Wallpaper Color")
+                : (isIndonesian() ? "Pilih warna" : "Color wheel"))
+            .setView(panel)
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Gunakan" : "Apply", null).create();
+        picker.setOnShowListener(d -> picker.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            int color = wheel.selectedColor();
+            rememberRecentColor(color);
+            if (showingSettings && "wallpaper".equals(settingsSubpage))
+                protectWallpaperManagerReturn();
+            applySolidWallpaperColor(color);
+            picker.dismiss();
+            if (paletteDialog != null) paletteDialog.dismiss();
+            // The Wallpaper Manager remains attached beneath the color picker.
+            if (showingSettings && "wallpaper".equals(settingsSubpage)) {
+                showingAppManager = false;
+                wallpaperPickerFromSettings = true;
+            }
+        }));
+        picker.show();
+        enableOutsideTapDismiss(picker);
+        animateDialogEntrance(picker);
+        if (picker.getWindow() != null) {
+            picker.getWindow().setBackgroundDrawable(round(prefs.uiBackgroundColor(), 14));
+            picker.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(40), dp(360)), -2);
+        }
+        int titleId = getResources().getIdentifier("alertTitle", "id", "android");
+        TextView pickerTitle = titleId == 0 ? null : picker.findViewById(titleId);
+        if (pickerTitle != null) pickerTitle.setTextColor(ACCENT);
+        picker.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ACCENT);
+        picker.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENT);
+    }
+
+    private void bindHexToWheel(EditText hex, ColorWheelView wheel, TextView preview, TextView selectedChip) {
+        hex.addTextChangedListener(new TextWatcher() {
+            private boolean updating;
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable value) {
+                if (updating) return;
+                String text = value.toString().trim();
+                if (!text.matches("#[0-9a-fA-F]{6}")) return;
+                try {
+                    int color = Color.parseColor(text);
+                    updating = true;
+                    wheel.setColor(color);
+                    preview.setTextColor(color);
+                    selectedChip.setBackground(round(color, 8));
+                } catch (IllegalArgumentException ignored) {
+                } finally {
+                    updating = false;
+                }
+            }
+        });
+    }
+
+    private LinearLayout buildColorPaletteColumn(ColorWheelView wheel, TextView preview,
+            EditText hex, TextView selectedChip, int selectedColor) {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setPadding(dp(3), 0, 0, 0);
+        TextView selected = label(isIndonesian() ? "Selected" : "Selected", 10, true, ACCENT);
+        selected.setGravity(Gravity.CENTER);
+        column.addView(selected, new LinearLayout.LayoutParams(-1, dp(18)));
+        column.addView(selectedChip, new LinearLayout.LayoutParams(-1, dp(22)));
+        int[] colors = {
+            0xFF111111, 0xFF343434, 0xFF5A3828,
+            ACCENT, 0xFFD18A42, 0xFFE4B85C,
+            0xFF315B3D, 0xFF27835A, 0xFF267C82,
+            0xFF285A86, 0xFF394A9A, 0xFF72519A,
+            0xFF8C456F, 0xFFC23A3A, 0xFFE8E0D4
+        };
+        android.widget.GridLayout grid = new android.widget.GridLayout(this);
+        grid.setColumnCount(3);
+        for (int color : colors) {
+            TextView swatch = label(" ", 8, true, Color.WHITE);
+            swatch.setGravity(Gravity.CENTER);
+            swatch.setBackground(round(color, 5));
+            android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
+            lp.width = dp(32);
+            lp.height = dp(25);
+            lp.setMargins(dp(1), dp(1), dp(1), dp(1));
+            grid.addView(swatch, lp);
+            swatch.setOnClickListener(v -> {
+                wheel.setColor(color);
+                preview.setTextColor(color);
+                hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
+                selectedChip.setBackground(round(color, 8));
+            });
+        }
+        column.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+        String history = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getString("recent_color_history", "");
+        if (!history.isEmpty()) {
+            TextView recentTitle = label(isIndonesian() ? "Recent" : "Recent", 10, true, ACCENT);
+            recentTitle.setGravity(Gravity.CENTER);
+            column.addView(recentTitle);
+            LinearLayout recent = new LinearLayout(this);
+            String[] entries = history.split(",");
+            for (String entry : entries) {
+                try {
+                    int color = Color.parseColor(entry);
+                    TextView swatch = label(" ", 8, true, Color.WHITE);
+                    swatch.setBackground(round(color, 5));
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(18), dp(18));
+                    lp.rightMargin = dp(2);
+                    recent.addView(swatch, lp);
+                    swatch.setOnClickListener(v -> {
+                        wheel.setColor(color);
+                        preview.setTextColor(color);
+                        hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
+                        selectedChip.setBackground(round(color, 8));
+                    });
+                } catch (IllegalArgumentException ignored) { }
+            }
+            column.addView(recent);
+        }
+        return column;
+    }
+
+    private void rememberRecentColor(int color) {
+        String value = String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color);
+        android.content.SharedPreferences store = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        String history = store.getString("recent_color_history", "");
+        java.util.LinkedHashSet<String> colors = new java.util.LinkedHashSet<>();
+        colors.add(value);
+        if (history != null && !history.isEmpty()) {
+            for (String old : history.split(",")) if (!old.equalsIgnoreCase(value) && colors.size() < 8) colors.add(old);
+        }
+        store.edit().putString("recent_color_history", android.text.TextUtils.join(",", colors)).apply();
+    }
+
+    private interface ColorChangeListener { void onColorChanged(int color); }
+
+    private final class ColorWheelView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float hue = 32f;
+        private float saturation = 0.32f;
+        private float value = 0.9f;
+        private float centerX, centerY, radius;
+        private int color = Color.HSVToColor(new float[]{hue, saturation, value});
+        private ColorChangeListener listener;
+
+        ColorWheelView(android.content.Context context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
+        void setOnColorChanged(ColorChangeListener callback) { listener = callback; }
+        int selectedColor() { return color; }
+        void setColor(int selected) {
+            float[] hsv = new float[3];
+            Color.colorToHSV(selected, hsv);
+            hue = hsv[0]; saturation = hsv[1]; value = hsv[2];
+            color = selected;
+            invalidate();
+        }
+        void setBrightness(float brightness) {
+            value = Math.max(0f, Math.min(1f, brightness));
+            color = Color.HSVToColor(new float[]{hue, saturation, value});
+            invalidate();
+            if (listener != null) listener.onColorChanged(color);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            centerX = getWidth() / 2f;
+            centerY = getHeight() / 2f;
+            radius = Math.min(centerX, centerY) - dp(12);
+            if (radius <= 0) return;
+            paint.setShader(new android.graphics.SweepGradient(centerX, centerY,
+                new int[]{Color.RED, Color.MAGENTA, Color.BLUE, Color.CYAN, Color.GREEN, Color.YELLOW, Color.RED}, null));
+            canvas.drawCircle(centerX, centerY, radius, paint);
+            paint.setShader(new android.graphics.RadialGradient(centerX, centerY, radius,
+                new int[]{Color.WHITE, Color.TRANSPARENT}, null, android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawCircle(centerX, centerY, radius, paint);
+            paint.setShader(null);
+            float angle = (float)Math.toRadians(hue);
+            float markerRadius = radius * saturation;
+            float x = centerX + (float)Math.cos(angle) * markerRadius;
+            float y = centerY + (float)Math.sin(angle) * markerRadius;
+            paint.setColor(Color.WHITE);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(3));
+            canvas.drawCircle(x, y, dp(9), paint);
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawCircle(x, y, dp(6), paint);
+        }
+
+        @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN
+                    || event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                float dx = event.getX() - centerX;
+                float dy = event.getY() - centerY;
+                hue = (float)((Math.toDegrees(Math.atan2(dy, dx)) + 360) % 360);
+                saturation = Math.max(0f, Math.min(1f, (float)Math.hypot(dx, dy) / Math.max(1f, radius)));
+                color = Color.HSVToColor(new float[]{hue, saturation, value});
+                invalidate();
+                if (listener != null) listener.onColorChanged(color);
+                return true;
+            }
+            return event.getActionMasked() == android.view.MotionEvent.ACTION_UP;
+        }
+    }
+
+    private static final class ShapeBorderDrawable extends Drawable implements Drawable.Callback {
+        private final Drawable icon;
+        private final android.graphics.Bitmap border;
+        private final int shape;
+        private final float radius;
+        private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+
+        ShapeBorderDrawable(Drawable icon, android.graphics.Bitmap border, int shape, float radius) {
+            this.icon = icon;
+            this.border = border;
+            this.shape = shape;
+            this.radius = radius;
+            this.icon.setCallback(this);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            android.graphics.Rect bounds = getBounds();
+            if (bounds.isEmpty()) return;
+            RectF frame = new RectF(bounds);
+            Path clip = new Path();
+            if (shape == 1) clip.addOval(frame, Path.Direction.CW);
+            else clip.addRoundRect(frame, radius, radius, Path.Direction.CW);
+            int save = canvas.save();
+            canvas.clipPath(clip);
+            icon.setBounds(bounds);
+            icon.draw(canvas);
+            canvas.restoreToCount(save);
+            if (border != null && !border.isRecycled()) {
+                RectF insetFrame = new RectF(frame);
+                insetFrame.inset(1f, 1f);
+                int borderSave = canvas.save();
+                canvas.clipPath(clip);
+                canvas.drawBitmap(border, null, insetFrame, borderPaint);
+                canvas.restoreToCount(borderSave);
+            }
+        }
+
+        @Override public void setAlpha(int alpha) {
+            icon.setAlpha(alpha);
+            borderPaint.setAlpha(alpha);
+            invalidateSelf();
+        }
+
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) {
+            icon.setColorFilter(filter);
+            borderPaint.setColorFilter(filter);
+            invalidateSelf();
+        }
+
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        @Override public int getIntrinsicWidth() { return icon.getIntrinsicWidth(); }
+        @Override public int getIntrinsicHeight() { return icon.getIntrinsicHeight(); }
+        @Override public void invalidateDrawable(Drawable who) { invalidateSelf(); }
+        @Override public void scheduleDrawable(Drawable who, Runnable what, long when) { scheduleSelf(what, when); }
+        @Override public void unscheduleDrawable(Drawable who, Runnable what) { unscheduleSelf(what); }
+    }
+
+    private static final class LandscapeWallpaperDrawable extends Drawable {
+        private final android.graphics.Bitmap bitmap;
+        private final float offsetX;
+        private final float offsetY;
+        private final float zoom;
+        private float panFraction;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        LandscapeWallpaperDrawable(android.graphics.Bitmap bitmap, float offsetX, float offsetY, float zoom) {
+            this.bitmap = bitmap;
+            this.offsetX = Math.max(-1f, Math.min(1f, offsetX));
+            this.offsetY = Math.max(-1f, Math.min(1f, offsetY));
+            this.zoom = Math.max(1f, Math.min(4f, zoom));
+        }
+        void setPanFraction(float value) {
+            panFraction = Math.max(0f, Math.min(1f, value));
+            invalidateSelf();
+        }
+        @Override public void draw(Canvas canvas) {
+            if (bitmap == null || bitmap.isRecycled()) return;
+            android.graphics.Rect bounds = getBounds();
+            if (bounds.isEmpty()) return;
+            // Render one continuous image over a two-screen virtual canvas, then reveal it as pages move.
+            float virtualWidth = bounds.width() * 2f;
+            canvas.save();
+            canvas.clipRect(bounds);
+            // The same source fills the backdrop so portrait/square images never expose
+            // black halves; the foreground image below is always drawn without cropping.
+            Paint backdrop = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            backdrop.setAlpha(150);
+            canvas.drawBitmap(bitmap, null, new RectF(bounds), backdrop);
+            float scale = Math.min(virtualWidth / (float) bitmap.getWidth(),
+                bounds.height() / (float) bitmap.getHeight()) * zoom;
+            float width = bitmap.getWidth() * scale;
+            float height = bitmap.getHeight() * scale;
+            float horizontalSpace = bounds.width() - width;
+            float left = horizontalSpace >= 0f
+                ? bounds.left + horizontalSpace * (0.5f - panFraction)
+                : bounds.left + horizontalSpace * panFraction;
+            left -= horizontalSpace * offsetX * 0.12f;
+            float top = bounds.top + (bounds.height() - height) / 2f
+                - (bounds.height() - height) * offsetY * 0.12f;
+            canvas.drawBitmap(bitmap, null, new RectF(left, top, left + width, top + height), paint);
+            canvas.restore();
+        }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
+    private static final class CenterCropDrawable extends Drawable {
+        private final android.graphics.Bitmap bitmap;
+        private final float horizontalOffset;
+        private final float verticalOffset;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        CenterCropDrawable(android.graphics.Bitmap bitmap, float horizontalOffset, float verticalOffset) {
+            this.bitmap = bitmap;
+            this.horizontalOffset = Math.max(-1f, Math.min(1f, horizontalOffset));
+            this.verticalOffset = Math.max(-1f, Math.min(1f, verticalOffset));
+        }
+        @Override public void draw(Canvas canvas) {
+            if (bitmap == null || bitmap.isRecycled()) return;
+            android.graphics.Rect bounds = getBounds();
+            if (bounds.isEmpty()) return;
+            float scale = Math.max(bounds.width() / (float) bitmap.getWidth(),
+                bounds.height() / (float) bitmap.getHeight());
+            float width = bitmap.getWidth() * scale;
+            float height = bitmap.getHeight() * scale;
+            float left = bounds.left + (bounds.width() - width) / 2f;
+            float top = bounds.top + (bounds.height() - height) / 2f;
+            if (width > bounds.width()) left -= ((width - bounds.width()) / 2f) * horizontalOffset;
+            if (height > bounds.height()) top -= ((height - bounds.height()) / 2f) * verticalOffset;
+            canvas.drawBitmap(bitmap, null, new RectF(left, top, left + width, top + height), paint);
+        }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     private void adjustWallpaperDim() {
         SeekBar slider = new SeekBar(this);
+        tintSeekBar(slider);
         slider.setMax(100);
         slider.setProgress(prefs.wallpaperDimOpacity());
         TextView value = label("Overlay: " + slider.getProgress() + "%", 14, true, foreground);
@@ -630,111 +5874,4153 @@ public class MainActivity extends Activity {
         panel.setPadding(dp(18), dp(12), dp(18), dp(4));
         panel.addView(value);
         panel.addView(slider);
-        new AlertDialog.Builder(this).setTitle(isIndonesian() ? "Gelapkan wallpaper" : "Dim wallpaper")
+        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Gelapkan wallpaper" : "Dim wallpaper")
             .setView(panel).setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", (d, w) -> {
                 prefs.setWallpaperDimOpacity(slider.getProgress());
                 render();
             }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
     }
 
+    private String wallpaperExtension(String mime, String path) {
+        if ("image/png".equalsIgnoreCase(mime)) return ".png";
+        if ("image/jpeg".equalsIgnoreCase(mime) || "image/jpg".equalsIgnoreCase(mime)) return ".jpg";
+        if ("image/gif".equalsIgnoreCase(mime)) return ".gif";
+        if ("image/svg+xml".equalsIgnoreCase(mime)) return ".svg";
+        if (path == null) return null;
+        String lower = path.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".png")) return ".png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return ".jpg";
+        if (lower.endsWith(".gif")) return ".gif";
+        if (lower.endsWith(".svg")) return ".svg";
+        return null;
+    }
+
+    private void showWallpaperPositionPicker(android.net.Uri uri) {
+        showWallpaperPositionPicker(uri, false, false);
+    }
+
+    private void showWallpaperPositionPicker(android.net.Uri uri, boolean landscape) {
+        showWallpaperPositionPicker(uri, landscape, false);
+    }
+
+    private void showWallpaperPositionPicker(android.net.Uri uri, boolean landscape, boolean lockScreen) {
+        final AlertDialog loading = new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Memuat wallpaper..." : "Loading wallpaper...")
+            .setView(new android.widget.ProgressBar(this))
+            .setCancelable(false).create();
+        loading.show();
+        wallpaperExecutor.execute(() -> {
+            android.graphics.Bitmap previewBitmap = null;
+            Throwable failure = null;
+            try {
+                android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                    if (input == null) throw new java.io.IOException("Cannot open selected wallpaper.");
+                    android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+                }
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
+                    throw new java.io.IOException("Selected wallpaper is not a supported image.");
+                int sample = 1;
+                while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2;
+                android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+                options.inSampleSize = sample;
+                try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                    if (input == null) throw new java.io.IOException("Cannot open selected wallpaper.");
+                    previewBitmap = android.graphics.BitmapFactory.decodeStream(input, null, options);
+                }
+                if (previewBitmap == null) throw new java.io.IOException("Could not decode selected wallpaper.");
+            } catch (Throwable error) {
+                failure = error;
+                android.util.Log.e("QRierrM", "Selected wallpaper preview could not be decoded.", error);
+            }
+            final android.graphics.Bitmap decoded = previewBitmap;
+            final Throwable decodeFailure = failure;
+            gestureHandler.post(() -> {
+                if (loading.isShowing()) loading.dismiss();
+                if (isFinishing()) {
+                    if (decoded != null && !decoded.isRecycled()) decoded.recycle();
+                    return;
+                }
+                if (decodeFailure != null || decoded == null) {
+                    android.util.Log.w("QRierrM", "Could not prepare wallpaper position preview.", decodeFailure);
+                    boolean returnToSettings = wallpaperPickerFromSettings;
+                    wallpaperPickerFromSettings = false;
+                    preserveSettingsOnNextResume = false;
+                    if (returnToSettings) {
+                        showingSettings = true;
+                        showingAppManager = false;
+                        settingsSubpage = "wallpaper";
+                    }
+                    showMessage(isIndonesian() ? "Wallpaper tidak dapat dipratinjau." : "Could not preview this wallpaper.");
+                    return;
+                }
+                showWallpaperPositionDialog(uri, decoded, landscape, lockScreen);
+            });
+        });
+    }
+
+    private void showWallpaperPositionDialog(android.net.Uri uri, android.graphics.Bitmap image) {
+        showWallpaperPositionDialog(uri, image, false, false);
+    }
+
+    private void showWallpaperPositionDialog(android.net.Uri uri, android.graphics.Bitmap image, boolean landscape) {
+        showWallpaperPositionDialog(uri, image, landscape, false);
+    }
+
+    private void showWallpaperPositionDialog(android.net.Uri uri, android.graphics.Bitmap image,
+            boolean landscape, boolean lockScreen) {
+        android.content.SharedPreferences wallpaperPrefs = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        String offsetXKey = landscape ? "landscape_wallpaper_position_x"
+            : lockScreen ? "lock_wallpaper_position_x" : "wallpaper_position_x";
+        String offsetYKey = landscape ? "landscape_wallpaper_position_y"
+            : lockScreen ? "lock_wallpaper_position_y" : "wallpaper_position_y";
+        float savedOffsetX = wallpaperPrefs.getFloat(offsetXKey, 0f);
+        float savedOffsetY = wallpaperPrefs.getFloat(offsetYKey, 0f);
+        // Home, Lock Screen and Landscape all use the same one-device-screen editing frame.
+        // Landscape movement across the second Home page is handled by the wallpaper drawable.
+        float savedZoom = wallpaperPrefs.getFloat(landscape ? "landscape_wallpaper_zoom"
+            : lockScreen ? "lock_wallpaper_zoom" : "wallpaper_zoom", 1f);
+        WallpaperPositionPreview preview = new WallpaperPositionPreview(
+            this, image, savedOffsetX, savedOffsetY, 1f, landscape);
+        preview.setZoomFactor(savedZoom);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(12), dp(16), dp(8));
+        GradientDrawable editorSurface = (GradientDrawable) uiSurfaceDrawable(18);
+        editorSurface.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(editorSurface);
+        TextView hint = label(isIndonesian()
+            ? (landscape ? "Geser gambar di dalam bingkai seukuran layar. Wallpaper akan bergerak saat berpindah halaman Home."
+                : "Geser gambar di dalam bingkai seukuran layar untuk mengatur posisinya.")
+            : (landscape ? "Drag the image inside the device-sized frame. It will pan as you move between Home pages."
+                : "Drag the image inside the device-sized frame to position your wallpaper."), 12, false,
+            prefs.isDark() ? Color.WHITE : Color.DKGRAY);
+        hint.setPadding(0, 0, 0, dp(10));
+        panel.addView(hint);
+        preview.setBackground(uiSurfaceDrawable(12));
+        if (preview.getBackground() instanceof GradientDrawable)
+            ((GradientDrawable) preview.getBackground()).setStroke(uiOutlineStroke(), ACCENT);
+        int screenHeightDp = (int) (getResources().getDisplayMetrics().heightPixels
+            / getResources().getDisplayMetrics().density);
+        int screenWidthDp = (int) (getResources().getDisplayMetrics().widthPixels
+            / getResources().getDisplayMetrics().density);
+        float deviceRatio = getResources().getDisplayMetrics().widthPixels
+            / (float)Math.max(1, getResources().getDisplayMetrics().heightPixels);
+        int previewHeight = Math.max(260, Math.min(460, Math.round(screenHeightDp * 0.58f)));
+        int previewWidth = Math.max(120, Math.round(previewHeight * deviceRatio));
+        int maxPreviewWidth = Math.max(150, screenWidthDp - 112);
+        if (previewWidth > maxPreviewWidth) {
+            previewWidth = maxPreviewWidth;
+            previewHeight = Math.max(220, Math.round(previewWidth / Math.max(0.2f, deviceRatio)));
+        }
+        LinearLayout editorRow = new LinearLayout(this);
+        editorRow.setOrientation(LinearLayout.HORIZONTAL);
+        editorRow.setGravity(Gravity.CENTER);
+        editorRow.addView(preview, new LinearLayout.LayoutParams(dp(previewWidth), dp(previewHeight)));
+        LinearLayout zoomControls = new LinearLayout(this);
+        zoomControls.setOrientation(LinearLayout.VERTICAL);
+        zoomControls.setGravity(Gravity.CENTER);
+        zoomControls.setPadding(dp(4), 0, 0, 0);
+        TextView zoomIn = label("+", 25, true, ACCENT);
+        zoomIn.setGravity(Gravity.CENTER);
+        GradientDrawable zoomInSurface = (GradientDrawable) uiSurfaceDrawable(12);
+        zoomInSurface.setStroke(uiOutlineStroke(), ACCENT);
+        zoomIn.setBackground(zoomInSurface);
+        zoomControls.addView(zoomIn, new LinearLayout.LayoutParams(dp(44), dp(52)));
+        View zoomSpacer = new View(this);
+        zoomControls.addView(zoomSpacer, new LinearLayout.LayoutParams(1, dp(12)));
+        TextView zoomOut = label("−", 25, true, ACCENT);
+        zoomOut.setGravity(Gravity.CENTER);
+        GradientDrawable zoomOutSurface = (GradientDrawable) uiSurfaceDrawable(12);
+        zoomOutSurface.setStroke(uiOutlineStroke(), ACCENT);
+        zoomOut.setBackground(zoomOutSurface);
+        zoomControls.addView(zoomOut, new LinearLayout.LayoutParams(dp(44), dp(52)));
+        zoomIn.setOnClickListener(v -> preview.zoomBy(1.2f));
+        zoomOut.setOnClickListener(v -> preview.zoomBy(1f / 1.2f));
+        editorRow.addView(zoomControls, new LinearLayout.LayoutParams(dp(48), dp(previewHeight)));
+        panel.addView(editorRow);
+        AlertDialog dialog = new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Atur posisi wallpaper" : "Position wallpaper")
+            .setView(panel)
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Konfirmasi" : "Confirm", null).create();
+        final boolean[] wallpaperConfirmed = {false};
+        dialog.setOnShowListener(d -> {
+            int alertTitleId = getResources().getIdentifier("alertTitle", "id", "android");
+            View alertTitleView = alertTitleId == 0 ? null : dialog.findViewById(alertTitleId);
+            if (alertTitleView instanceof TextView)
+                ((TextView) alertTitleView).setTextColor(ACCENT);
+            if (dialog.getButton(AlertDialog.BUTTON_POSITIVE) != null)
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENT);
+            if (dialog.getButton(AlertDialog.BUTTON_NEGATIVE) != null)
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ACCENT);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            final float offsetX = preview.positionOffsetX();
+            final float offsetY = preview.positionOffsetY();
+            final float zoom = preview.zoomFactor();
+            android.widget.Button confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            confirm.setEnabled(false);
+            confirm.setText(isIndonesian() ? "Menerapkan..." : "Applying...");
+            wallpaperConfirmed[0] = true;
+            if (landscape) {
+                prefs.setLandscapeWallpaperUri(uri.toString());
+                wallpaperPrefs.edit()
+                    .putFloat("landscape_wallpaper_position_x", offsetX)
+                    .putFloat("landscape_wallpaper_position_y", offsetY)
+                    .putFloat("landscape_wallpaper_zoom", zoom)
+                    .apply();
+                cachedLandscapeWallpaperUri = null;
+                cachedLandscapeWallpaperBitmap = null;
+                // Android has one system Home wallpaper for both orientations; apply the
+                // selected landscape image there too, while QRierrM pans it across two pages.
+                applySystemLandscapeWallpaper(uri, offsetX, offsetY, zoom);
+            } else if (lockScreen) {
+                wallpaperPrefs.edit()
+                    .putFloat("lock_wallpaper_position_x", offsetX)
+                    .putFloat("lock_wallpaper_position_y", offsetY)
+                    .putFloat("lock_wallpaper_zoom", zoom)
+                    .apply();
+                applySystemLockWallpaper(uri, offsetX, offsetY, zoom);
+            } else {
+                prefs.setWallpaperSolidColor(Color.TRANSPARENT);
+                prefs.setWallpaperUri(uri.toString());
+                applySystemHomeWallpaper(uri, offsetX, offsetY, zoom);
+                wallpaperPrefs.edit()
+                    .putFloat("wallpaper_position_x", offsetX)
+                    .putFloat("wallpaper_position_y", offsetY)
+                    .putFloat("wallpaper_zoom", zoom)
+                    .remove("solid_wallpaper_color")
+                    .apply();
+                cachedWallpaperBitmapUri = null;
+                cachedWallpaperBitmap = null;
+            }
+            boolean returnToWallpaperManager = wallpaperPickerFromSettings
+                || (showingSettings && "wallpaper".equals(settingsSubpage));
+            if (returnToWallpaperManager) protectWallpaperManagerReturn();
+            dialog.dismiss();
+            if (returnToWallpaperManager) {
+                // Wallpaper Manager is already underneath this editor dialog. Update
+                // its previews in place; rebuilding the page used to cause a flash and
+                // could let Android's HOME intent replace it with the launcher screen.
+                showingSettings = true;
+                showingAppManager = false;
+                settingsSubpage = "wallpaper";
+                if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
+                if (wallpaperLockPreview != null) bindWallpaperPreview(wallpaperLockPreview, true);
+                if (wallpaperLandscapePreview != null) bindLandscapeWallpaperPreview(wallpaperLandscapePreview);
+            } else {
+                wallpaperPickerFromSettings = false;
+                preserveSettingsOnNextResume = false;
+                render();
+            }
+            });
+        });
+        dialog.setOnDismissListener(d -> {
+            if (!image.isRecycled()) image.recycle();
+            if (!wallpaperConfirmed[0]) {
+                boolean returnToSettings = wallpaperPickerFromSettings && showingSettings;
+                wallpaperPickerFromSettings = false;
+                preserveSettingsOnNextResume = false;
+                if (returnToSettings) {
+                    // The Wallpaper Manager remained attached behind the editor.
+                    // Dismissing the editor is sufficient; do not rebuild or navigate.
+                    showingSettings = true;
+                    settingsSubpage = "wallpaper";
+                }
+            }
+        });
+        dialog.show();
+        dialog.setCanceledOnTouchOutside(true);
+        animateDialogEntrance(dialog);
+        if (dialog.getWindow() != null) {
+            if (dialog.getButton(AlertDialog.BUTTON_POSITIVE) != null)
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENT);
+            if (dialog.getButton(AlertDialog.BUTTON_NEGATIVE) != null)
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ACCENT);
+            // Keep the editor as a compact floating panel; the preview itself carries
+            // the exact device-screen aspect ratio and never paints a black full-screen layer.
+            int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440));
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setLayout(Math.max(dp(280), width), ViewGroup.LayoutParams.WRAP_CONTENT);
+            dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+    }
+
+    private android.graphics.Bitmap createPositionedSystemWallpaper(android.graphics.Bitmap source, float offsetX, float offsetY) {
+        float screenRatio = getResources().getDisplayMetrics().widthPixels
+            / (float) Math.max(1, getResources().getDisplayMetrics().heightPixels);
+        int sourceWidth = source.getWidth();
+        int sourceHeight = source.getHeight();
+        int cropWidth = sourceWidth;
+        int cropHeight = sourceHeight;
+        if (sourceWidth / (float) sourceHeight > screenRatio) {
+            cropWidth = Math.max(1, Math.round(sourceHeight * screenRatio));
+        } else {
+            cropHeight = Math.max(1, Math.round(sourceWidth / screenRatio));
+        }
+        int extraX = sourceWidth - cropWidth;
+        int extraY = sourceHeight - cropHeight;
+        int left = Math.max(0, Math.min(extraX,
+            Math.round(extraX * (0.5f + 0.5f * Math.max(-1f, Math.min(1f, offsetX))))));
+        int top = Math.max(0, Math.min(extraY,
+            Math.round(extraY * (0.5f + 0.5f * Math.max(-1f, Math.min(1f, offsetY))))));
+        android.graphics.Bitmap output = android.graphics.Bitmap.createBitmap(
+            cropWidth, cropHeight, android.graphics.Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(output);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        paint.setFilterBitmap(true);
+        canvas.drawBitmap(source, null, new RectF(-left, -top, sourceWidth - left, sourceHeight - top), paint);
+        return output;
+    }
+
+    private final class WallpaperPositionPreview extends View {
+        private final android.graphics.Bitmap bitmap;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Paint framePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint scrimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float offsetX;
+        private float offsetY;
+        private float downX;
+        private float downY;
+        private float downOffsetX;
+        private float downOffsetY;
+        private float zoom = 1f;
+        private boolean scaling;
+        private RectF viewport = new RectF();
+        private final float viewportRatio;
+        private final boolean preserveSourceRatio;
+        private final Paint landscapeFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final android.view.ScaleGestureDetector scaleDetector;
+        WallpaperPositionPreview(android.content.Context context, android.graphics.Bitmap bitmap,
+                float initialOffsetX, float initialOffsetY) {
+            this(context, bitmap, initialOffsetX, initialOffsetY, 1f);
+        }
+        WallpaperPositionPreview(android.content.Context context, android.graphics.Bitmap bitmap,
+                float initialOffsetX, float initialOffsetY, float ratioMultiplier) {
+            this(context, bitmap, initialOffsetX, initialOffsetY, ratioMultiplier, false);
+        }
+        WallpaperPositionPreview(android.content.Context context, android.graphics.Bitmap bitmap,
+                float initialOffsetX, float initialOffsetY, float ratioMultiplier, boolean preserveSourceRatio) {
+            super(context);
+            this.bitmap = bitmap;
+            this.preserveSourceRatio = preserveSourceRatio;
+            viewportRatio = getResources().getDisplayMetrics().widthPixels
+                / (float) Math.max(1, getResources().getDisplayMetrics().heightPixels)
+                * Math.max(1f, ratioMultiplier);
+            landscapeFillPaint.setAlpha(105);
+            offsetX = Math.max(-1f, Math.min(1f, initialOffsetX));
+            offsetY = Math.max(-1f, Math.min(1f, initialOffsetY));
+            setBackgroundColor(prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239));
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            framePaint.setStyle(Paint.Style.STROKE);
+            framePaint.setStrokeWidth(Math.max(2f, getResources().getDisplayMetrics().density * 1.5f));
+            framePaint.setColor(ACCENT);
+            framePaint.setShadowLayer(2f, 0f, 0f, Color.TRANSPARENT);
+            scrimPaint.setColor(Color.TRANSPARENT);
+            scaleDetector = new android.view.ScaleGestureDetector(context,
+                new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    @Override public boolean onScaleBegin(android.view.ScaleGestureDetector detector) {
+                        scaling = true;
+                        return true;
+                    }
+                    @Override public boolean onScale(android.view.ScaleGestureDetector detector) {
+                        zoom = Math.max(1f, Math.min(4f, zoom * detector.getScaleFactor()));
+                        invalidate();
+                        return true;
+                    }
+                    @Override public void onScaleEnd(android.view.ScaleGestureDetector detector) {
+                        scaling = false;
+                    }
+                });
+        }
+        void zoomBy(float factor) {
+            setZoomFactor(zoom * factor);
+        }
+        void setZoomFactor(float value) {
+            zoom = Math.max(1f, Math.min(4f, value));
+            invalidate();
+        }
+        float positionOffsetX() { return offsetX; }
+        float positionOffsetY() { return offsetY; }
+        float zoomFactor() { return zoom; }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (bitmap == null || bitmap.isRecycled() || getWidth() <= 0 || getHeight() <= 0) return;
+            float ratio = viewportRatio;
+            float frameW = getWidth() - dp(20);
+            float frameH = frameW / Math.max(0.2f, ratio);
+            if (frameH > getHeight() - dp(20)) {
+                frameH = getHeight() - dp(20);
+                frameW = frameH * ratio;
+            }
+            float frameL = (getWidth() - frameW) / 2f;
+            float frameT = (getHeight() - frameH) / 2f;
+            viewport.set(frameL, frameT, frameL + frameW, frameT + frameH);
+            canvas.save();
+            canvas.clipRect(viewport);
+            float scale = (preserveSourceRatio
+                ? Math.min(frameW / bitmap.getWidth(), frameH / bitmap.getHeight())
+                : Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight())) * zoom;
+            float drawW = bitmap.getWidth() * scale;
+            float drawH = bitmap.getHeight() * scale;
+            if (preserveSourceRatio) {
+                // Fill any letterbox area with a soft, stretched copy of the same source;
+                // the sharp foreground remains at its original aspect ratio.
+                canvas.drawBitmap(bitmap, null, viewport, landscapeFillPaint);
+            }
+            float travelX = Math.abs(drawW - frameW) / 2f;
+            float travelY = Math.abs(drawH - frameH) / 2f;
+            float left = frameL + (frameW - drawW) / 2f - travelX * offsetX;
+            float top = frameT + (frameH - drawH) / 2f - travelY * offsetY;
+            canvas.drawBitmap(bitmap, null, new RectF(left, top, left + drawW, top + drawH), paint);
+            canvas.restore();
+            Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+            fill.setColor(0x18000000);
+            canvas.drawRoundRect(viewport, dp(4), dp(4), fill);
+            canvas.drawRoundRect(viewport, dp(4), dp(4), framePaint);
+        }
+        @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+            if (bitmap == null || bitmap.isRecycled()) return false;
+            scaleDetector.onTouchEvent(event);
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_POINTER_UP) {
+                downX = event.getX(0);
+                downY = event.getY(0);
+                downOffsetX = offsetX;
+                downOffsetY = offsetY;
+                return true;
+            }
+            if (event.getPointerCount() > 1 || scaling
+                    || event.getActionMasked() == android.view.MotionEvent.ACTION_POINTER_DOWN) return true;
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                downX = event.getX();
+                downY = event.getY();
+                downOffsetX = offsetX;
+                downOffsetY = offsetY;
+                return true;
+            }
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                float ratio = viewportRatio;
+                float frameW = getWidth() - dp(20);
+                float frameH = Math.min(getHeight() - dp(20), frameW / Math.max(0.2f, ratio));
+                frameW = frameH * ratio;
+                float scale = (preserveSourceRatio
+                    ? Math.min(frameW / bitmap.getWidth(), frameH / bitmap.getHeight())
+                    : Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight())) * zoom;
+                float overflowX = Math.max(1f, Math.abs(bitmap.getWidth() * scale - frameW) / 2f);
+                float overflowY = Math.max(1f, Math.abs(bitmap.getHeight() * scale - frameH) / 2f);
+                offsetX = Math.max(-1f, Math.min(1f, downOffsetX - (event.getX() - downX) / overflowX));
+                offsetY = Math.max(-1f, Math.min(1f, downOffsetY - (event.getY() - downY) / overflowY));
+                invalidate();
+                return true;
+            }
+            return event.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL;
+        }
+    }
+
+    private void applySystemHomeWallpaper(android.net.Uri uri, float offsetX, float offsetY) {
+        applySystemHomeWallpaper(uri, offsetX, offsetY, 1f, false);
+    }
+
+    private void applySystemHomeWallpaper(android.net.Uri uri, float offsetX, float offsetY, float zoom) {
+        applySystemHomeWallpaper(uri, offsetX, offsetY, zoom, false);
+    }
+
+    private void applySystemHomeWallpaper(android.net.Uri uri, float offsetX, float offsetY, boolean silent) {
+        applySystemHomeWallpaper(uri, offsetX, offsetY, 1f, silent);
+    }
+
+    private void applySystemHomeWallpaper(android.net.Uri uri, float offsetX, float offsetY, float zoom, boolean silent) {
+        if (uri == null) return;
+        wallpaperExecutor.execute(() -> {
+            android.graphics.Bitmap bitmap = null;
+            try {
+                int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
+                int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+                bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY, zoom);
+                if (bitmap == null) throw new java.io.IOException("Positioned wallpaper could not be decoded.");
+                android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                if (Build.VERSION.SDK_INT >= 24)
+                    manager.setBitmap(bitmap, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
+                else manager.setBitmap(bitmap);
+                gestureHandler.post(() -> {
+                    if (!isFinishing() && wallpaperHomePreview != null)
+                        bindWallpaperPreview(wallpaperHomePreview, false);
+                });
+            } catch (Throwable error) {
+                android.util.Log.e("QRierrM", "Positioned system Home wallpaper could not be updated.", error);
+                if (!silent) gestureHandler.post(() -> showMessage(isIndonesian()
+                    ? "Wallpaper launcher tersimpan, tetapi wallpaper sistem gagal diperbarui: " + error.getMessage()
+                    : "Launcher wallpaper was saved, but the system wallpaper could not be updated: " + error.getMessage()));
+            } finally {
+                if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+                gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
+            }
+        });
+    }
+
+    private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY) {
+        applySystemLandscapeWallpaper(uri, offsetX, offsetY, 1f, false);
+    }
+
+    private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY, float zoom) {
+        applySystemLandscapeWallpaper(uri, offsetX, offsetY, zoom, false);
+    }
+
+    private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY, boolean silent) {
+        applySystemLandscapeWallpaper(uri, offsetX, offsetY, 1f, silent);
+    }
+
+    private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY, float zoom, boolean silent) {
+        if (uri == null) return;
+        wallpaperExecutor.execute(() -> {
+            android.graphics.Bitmap bitmap = null;
+            try {
+                // Android system wallpaper is one device screen. QRierrM performs the
+                // two-page panorama itself with the original Landscape bitmap.
+                // Apply a bounded decode of the original Landscape source. Do not crop it
+                // to the phone's portrait aspect ratio before handing it to Android.
+                bitmap = loadLandscapeWallpaperBitmap(uri.toString());
+                if (bitmap == null) throw new java.io.IOException("Landscape wallpaper could not be decoded.");
+                android.app.WallpaperManager.getInstance(this).setBitmap(
+                    bitmap, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
+                gestureHandler.post(() -> {
+                    if (!isFinishing() && wallpaperHomePreview != null)
+                        bindWallpaperPreview(wallpaperHomePreview, false);
+                });
+            } catch (Throwable error) {
+                android.util.Log.e("QRierrM", "Panoramic system Home wallpaper could not be updated.", error);
+                if (!silent) gestureHandler.post(() -> showMessage(isIndonesian()
+                    ? "Wallpaper lanskap tersimpan, tetapi wallpaper sistem gagal diperbarui."
+                    : "Landscape wallpaper was saved, but the system wallpaper could not be updated."));
+            } finally {
+                if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+                gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
+            }
+        });
+    }
+
+    private void applySystemLockWallpaper(android.net.Uri uri, float offsetX, float offsetY) {
+        applySystemLockWallpaper(uri, offsetX, offsetY, 1f);
+    }
+
+    private void applySystemLockWallpaper(android.net.Uri uri, float offsetX, float offsetY, float zoom) {
+        if (uri == null || Build.VERSION.SDK_INT < 24) return;
+        wallpaperExecutor.execute(() -> {
+            android.graphics.Bitmap bitmap = null;
+            try {
+                int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
+                int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+                bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY, zoom);
+                if (bitmap == null) throw new java.io.IOException("Positioned lock wallpaper could not be decoded.");
+                android.app.WallpaperManager.getInstance(this).setBitmap(
+                    bitmap, null, true, android.app.WallpaperManager.FLAG_LOCK);
+                gestureHandler.post(() -> {
+                    if (!isFinishing() && wallpaperLockPreview != null)
+                        bindWallpaperPreview(wallpaperLockPreview, true);
+                });
+            } catch (Throwable error) {
+                android.util.Log.e("QRierrM", "Positioned system Lock Screen wallpaper could not be updated.", error);
+                gestureHandler.post(() -> showMessage(isIndonesian()
+                    ? "Wallpaper tersimpan, tetapi wallpaper Lock Screen sistem gagal diperbarui."
+                    : "Wallpaper was saved, but the system Lock Screen wallpaper could not be updated."));
+            } finally {
+                if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+                gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
+            }
+        });
+    }
+
+    private void clearSystemWallpaperSilently(int which) {
+        wallpaperExecutor.execute(() -> {
+            try {
+                android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                if (Build.VERSION.SDK_INT >= 24) manager.clear(which);
+                else manager.clear();
+                gestureHandler.post(() -> {
+                    if (isFinishing()) return;
+                    if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
+                    if (wallpaperLockPreview != null && which == android.app.WallpaperManager.FLAG_LOCK)
+                        bindWallpaperPreview(wallpaperLockPreview, true);
+                });
+            } catch (Exception error) {
+                android.util.Log.w("QRierrM", "System wallpaper clear failed.", error);
+            } finally {
+                gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
+            }
+        });
+    }
+
+    private void applySystemHomeWallpaper(android.net.Uri uri) {
+        if (uri == null) return;
+        wallpaperExecutor.execute(() -> {
+            try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new java.io.IOException("Wallpaper image cannot be opened.");
+                android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                if (Build.VERSION.SDK_INT >= 24) {
+                    manager.setStream(input, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
+                } else {
+                    manager.setStream(input);
+                }
+            } catch (Exception error) {
+                android.util.Log.e("QRierrM", "System Home wallpaper could not be updated.", error);
+                gestureHandler.post(() -> showMessage(isIndonesian()
+                    ? "Wallpaper launcher tersimpan, tetapi wallpaper sistem gagal diperbarui: " + error.getMessage()
+                    : "Launcher wallpaper was saved, but the system wallpaper could not be updated: " + error.getMessage()));
+            }
+        });
+    }
+
+    private void applySystemSolidWallpaper(int color) {
+        applySystemSolidWallpaper(color, true, false);
+    }
+
+    private void applySystemSolidWallpaper(int color, boolean includeLockScreen) {
+        applySystemSolidWallpaper(color, includeLockScreen, false);
+    }
+
+    private void applySystemSolidWallpaper(int color, boolean includeLockScreen, boolean silent) {
+        wallpaperExecutor.execute(() -> {
+            android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+            // A small uniform bitmap is scaled by WallpaperManager across the complete
+            // system wallpaper surface without allocating a large full-screen bitmap.
+            android.graphics.Bitmap pixel = android.graphics.Bitmap.createBitmap(
+                64, 64, android.graphics.Bitmap.Config.ARGB_8888);
+            pixel.eraseColor(color);
+            try {
+                if (Build.VERSION.SDK_INT >= 24) {
+                    int which = android.app.WallpaperManager.FLAG_SYSTEM;
+                    if (includeLockScreen) which |= android.app.WallpaperManager.FLAG_LOCK;
+                    manager.setBitmap(pixel, null, true, which);
+                } else {
+                    manager.setBitmap(pixel);
+                }
+                gestureHandler.post(() -> {
+                    if (isFinishing()) return;
+                    if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
+                    if (wallpaperLockPreview != null) bindWallpaperPreview(wallpaperLockPreview, true);
+                });
+            } catch (Exception error) {
+                android.util.Log.e("QRierrM", "Solid system wallpaper could not be updated.", error);
+                if (!silent) gestureHandler.post(() -> showMessage(isIndonesian()
+                    ? "Warna tersimpan, tetapi wallpaper sistem gagal diperbarui."
+                    : "Color saved, but the system wallpaper could not be updated."));
+            } finally {
+                pixel.recycle();
+                gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
+            }
+        });
+    }
+
+    private void applySolidWallpaperColor(int color) {
+        // Keep the launcher preview and both Android system wallpaper surfaces in sync.
+        applySystemSolidWallpaper(color);
+        prefs.setWallpaperUri(null);
+        prefs.setWallpaperSolidColor(color);
+        getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+            .remove("solid_wallpaper_color")
+            .remove("wallpaper_position_x")
+            .remove("wallpaper_position_y")
+            .remove("wallpaper_zoom")
+            .apply();
+        cachedWallpaperBitmapUri = null;
+        cachedWallpaperBitmap = null;
+        if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
+        if (wallpaperLockPreview != null) bindWallpaperPreview(wallpaperLockPreview, true);
+    }
+
+    private void clearDeviceWallpaper(boolean lock) {
+        protectWallpaperManagerReturn();
+        // Clear/apply system wallpaper off the UI thread. Keep Wallpaper Manager visible
+        // and do not show a transient confirmation dialog or navigate away from this page.
+        if (lock) {
+            getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                .remove("lock_wallpaper_position_x")
+                .remove("lock_wallpaper_position_y")
+                .remove("lock_wallpaper_zoom")
+                .apply();
+            clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_LOCK);
+            if (showingSettings && "wallpaper".equals(settingsSubpage)) {
+                showingAppManager = false;
+                wallpaperPickerFromSettings = true;
+            }
+            return;
+        }
+        String landscapeUri = prefs.landscapeWallpaperUri();
+        if (landscapeUri != null && !landscapeUri.isEmpty()) {
+            android.content.SharedPreferences wp = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+            applySystemLandscapeWallpaper(android.net.Uri.parse(landscapeUri),
+                wp.getFloat("landscape_wallpaper_position_x", 0f),
+                wp.getFloat("landscape_wallpaper_position_y", 0f),
+                wp.getFloat("landscape_wallpaper_zoom", 1f), true);
+        } else {
+            clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_SYSTEM);
+        }
+        prefs.setWallpaperUri(null);
+        prefs.setWallpaperSolidColor(Color.TRANSPARENT);
+        prefs.setWallpaperDimOpacity(0);
+        getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+            .remove("solid_wallpaper_color")
+            .remove("wallpaper_position_x")
+            .remove("wallpaper_position_y")
+            .remove("wallpaper_zoom")
+            .apply();
+        cachedWallpaperBitmapUri = null;
+        cachedWallpaperBitmap = null;
+        // clearSystemWallpaperSilently refreshes the preview once the system operation
+        // finishes; rebinding it here as well caused a blank-frame flicker.
+        if (showingSettings && "wallpaper".equals(settingsSubpage)) {
+            showingAppManager = false;
+            wallpaperPickerFromSettings = true;
+        }
+    }
+
+    private android.graphics.Bitmap decodeWallpaperCrop(android.net.Uri uri, int targetWidth,
+            int targetHeight, float offsetX, float offsetY) throws java.io.IOException {
+        return decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY, 1f);
+    }
+
+    private android.graphics.Bitmap decodeWallpaperCrop(android.net.Uri uri, int targetWidth,
+            int targetHeight, float offsetX, float offsetY, float zoom) throws java.io.IOException {
+        android.graphics.BitmapRegionDecoder decoder = null;
+        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new java.io.IOException("Wallpaper stream is unavailable.");
+            decoder = android.graphics.BitmapRegionDecoder.newInstance(input, false);
+            if (decoder == null) throw new java.io.IOException("Unsupported wallpaper image.");
+            int sourceWidth = decoder.getWidth();
+            int sourceHeight = decoder.getHeight();
+            if (sourceWidth <= 0 || sourceHeight <= 0) throw new java.io.IOException("Invalid wallpaper dimensions.");
+            // Zoom must crop the same screen aspect ratio at a smaller source rectangle.
+            // Dividing only one crop dimension changes the aspect ratio and makes Android
+            // re-fit/crop the result a second time, which discarded the editor's zoom.
+            float targetAspect = targetWidth / (float)targetHeight;
+            float zoomFactor = Math.max(1f, Math.min(4f, zoom));
+            float sourceAspect = sourceWidth / (float)sourceHeight;
+            int cropWidth;
+            int cropHeight;
+            if (sourceAspect > targetAspect) {
+                cropHeight = Math.max(1, Math.round(sourceHeight / zoomFactor));
+                cropWidth = Math.max(1, Math.min(sourceWidth, Math.round(cropHeight * targetAspect)));
+            } else {
+                cropWidth = Math.max(1, Math.round(sourceWidth / zoomFactor));
+                cropHeight = Math.max(1, Math.min(sourceHeight, Math.round(cropWidth / targetAspect)));
+            }
+            int overflowX = Math.max(0, sourceWidth - cropWidth);
+            int overflowY = Math.max(0, sourceHeight - cropHeight);
+            int left = Math.max(0, Math.min(overflowX,
+                Math.round(overflowX * (0.5f + 0.5f * Math.max(-1f, Math.min(1f, offsetX))))));
+            int top = Math.max(0, Math.min(overflowY,
+                Math.round(overflowY * (0.5f + 0.5f * Math.max(-1f, Math.min(1f, offsetY))))));
+            android.graphics.Rect crop = new android.graphics.Rect(left, top,
+                left + cropWidth, top + cropHeight);
+            int sample = 1;
+            while (crop.width() / (sample * 2) >= targetWidth
+                    && crop.height() / (sample * 2) >= targetHeight
+                    && sample <= (1 << 20)) sample *= 2;
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inSampleSize = sample;
+            options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+            options.inDither = true;
+            android.graphics.Bitmap decoded = decoder.decodeRegion(crop, options);
+            if (decoded == null) return null;
+            // Deliver a bitmap with the exact requested system-wallpaper aspect ratio.
+            // This prevents WallpaperManager from applying a second center crop.
+            if (decoded.getWidth() == targetWidth && decoded.getHeight() == targetHeight) return decoded;
+            android.graphics.Bitmap fitted = android.graphics.Bitmap.createBitmap(
+                targetWidth, targetHeight, android.graphics.Bitmap.Config.ARGB_8888);
+            Canvas fittedCanvas = new Canvas(fitted);
+            Paint fittedPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            fittedCanvas.drawBitmap(decoded, null,
+                new RectF(0f, 0f, targetWidth, targetHeight), fittedPaint);
+            decoded.recycle();
+            return fitted;
+        } catch (IllegalArgumentException unsupportedRegion) {
+            throw new java.io.IOException("This image format cannot be cropped safely.", unsupportedRegion);
+        } finally {
+            if (decoder != null) decoder.recycle();
+        }
+    }
+
     private void applyWallpaper() {
-        String saved = prefs.wallpaperUri();
-        if (saved == null || root == null) return;
+        if (root == null || showingSettings || showingAppManager) return;
+        final LinearLayout targetRoot = homeShell != null ? homeShell : root;
+        final int generation = ++wallpaperLoadGeneration;
+        final String saved = prefs.wallpaperUri();
+        final String landscapeSaved = prefs.landscapeWallpaperUri();
+        final int dimOpacity = prefs.wallpaperDimOpacity();
+        final int solid = prefs.wallpaperSolidColor();
+
+        if (wallpaperLoadTask != null) wallpaperLoadTask.cancel(true);
+        // A configured Landscape image owns the entire shell background; never paint Home wallpaper over it.
+        if (landscapeSaved != null && !landscapeSaved.isEmpty()) return;
+        if (saved == null) {
+            if (solid != Color.TRANSPARENT) {
+                ColorDrawable base = new ColorDrawable(solid);
+                ColorDrawable shade = new ColorDrawable(Color.BLACK);
+                shade.setAlpha(dimOpacity * 255 / 100);
+                targetRoot.setLayerType(View.LAYER_TYPE_NONE, null);
+                targetRoot.setBackground(new LayerDrawable(new Drawable[]{base, shade}));
+            } else {
+                targetRoot.setBackgroundColor(background);
+            }
+            return;
+        }
+
+        // Keep the current wallpaper visible while the replacement is decoded off the UI thread.
+        wallpaperLoadTask = wallpaperExecutor.submit(() -> {
+            Drawable image = null;
+            boolean svgImage = false;
+            Exception failure = null;
+            try {
+                android.net.Uri uri = android.net.Uri.parse(saved);
+                svgImage = isSvgUri(uri);
+                if (svgImage) {
+                    try (java.io.InputStream stream = getContentResolver().openInputStream(uri)) {
+                        if (stream == null) throw new java.io.IOException("Wallpaper stream is unavailable.");
+                        SVG svg = SVG.getFromInputStream(stream);
+                        if (svg == null) throw new java.io.IOException("Invalid SVG wallpaper.");
+                        image = new PictureDrawable(svg.renderToPicture());
+                    }
+                } else {
+                    android.content.SharedPreferences wallpaperPrefs = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+                    float horizontalOffset = wallpaperPrefs.getFloat("wallpaper_position_x", 0f);
+                    float verticalOffset = wallpaperPrefs.getFloat("wallpaper_position_y", 0f);
+                    float zoom = wallpaperPrefs.getFloat("wallpaper_zoom", 1f);
+                    int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
+                    int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+                    String cacheKey = saved + "|" + targetWidth + "x" + targetHeight
+                        + "|" + horizontalOffset + "|" + verticalOffset + "|" + zoom;
+                    android.graphics.Bitmap bitmap = cacheKey.equals(cachedWallpaperBitmapUri)
+                        && cachedWallpaperBitmap != null && !cachedWallpaperBitmap.isRecycled()
+                        ? cachedWallpaperBitmap : decodeWallpaperCrop(uri, targetWidth, targetHeight,
+                            horizontalOffset, verticalOffset, zoom);
+                    if (bitmap == null) throw new java.io.IOException("Wallpaper decode failed.");
+                    cachedWallpaperBitmap = bitmap;
+                    cachedWallpaperBitmapUri = cacheKey;
+                    image = new CenterCropDrawable(bitmap, 0f, 0f);
+                }
+            } catch (Exception error) {
+                failure = error;
+            }
+            final Drawable decoded = image;
+            final boolean useSoftwareLayer = svgImage;
+            final Exception decodeFailure = failure;
+            gestureHandler.post(() -> {
+                if (isFinishing() || generation != wallpaperLoadGeneration
+                        || homeShell != targetRoot || showingSettings || showingAppManager) return;
+                if (decodeFailure != null) {
+                    android.util.Log.w("QRierrM", "Wallpaper could not be decoded.", decodeFailure);
+                    targetRoot.setBackgroundColor(background);
+                    return;
+                }
+                if (decoded != null) {
+                    targetRoot.setLayerType(useSoftwareLayer ? View.LAYER_TYPE_SOFTWARE : View.LAYER_TYPE_NONE, null);
+                    String landscapeUri = prefs.landscapeWallpaperUri();
+                    boolean landscapeAlreadyReady = landscapeUri != null
+                        && landscapeUri.equals(cachedLandscapeWallpaperUri)
+                        && cachedLandscapeWallpaperBitmap != null
+                        && !cachedLandscapeWallpaperBitmap.isRecycled();
+                    if (!landscapeAlreadyReady) {
+                        ColorDrawable shade = new ColorDrawable(Color.BLACK);
+                        shade.setAlpha(dimOpacity * 255 / 100);
+                        targetRoot.setBackground(new LayerDrawable(new Drawable[]{decoded, shade}));
+                    }
+                }
+            });
+        });
+    }
+
+    @Override protected void onDestroy() {
+        wallpaperLoadGeneration++;
+        if (wallpaperLoadTask != null) wallpaperLoadTask.cancel(true);
+        gestureHandler.removeCallbacks(refreshPackagesRunnable);
+        wallpaperExecutor.shutdownNow();
+        iconExecutor.shutdownNow();
+        themeExecutor.shutdownNow();
+        shizukuExecutor.shutdownNow();
         try {
-            Drawable image = Drawable.createFromStream(getContentResolver().openInputStream(android.net.Uri.parse(saved)), null);
-            if (image == null) return;
-            ColorDrawable shade = new ColorDrawable(Color.BLACK);
-            shade.setAlpha(prefs.wallpaperDimOpacity() * 255 / 100);
-            root.setBackground(new LayerDrawable(new Drawable[]{image, shade}));
-        } catch (Exception ignored) {}
+            if (shizukuApiClass != null) {
+                Class<?> permissionType = Class.forName("rikka.shizuku.Shizuku$OnRequestPermissionResultListener");
+                Class<?> binderType = Class.forName("rikka.shizuku.Shizuku$OnBinderReceivedListener");
+                if (shizukuPermissionListener != null)
+                    shizukuApiClass.getMethod("removeRequestPermissionResultListener", permissionType)
+                        .invoke(null, shizukuPermissionListener);
+                if (shizukuBinderListener != null)
+                    shizukuApiClass.getMethod("removeBinderReceivedListener", binderType)
+                        .invoke(null, shizukuBinderListener);
+                if (shizukuUserServiceArgs != null && (shizukuBinding || shizukuServiceBound)) {
+                    Class<?> argsType = Class.forName("rikka.shizuku.Shizuku$UserServiceArgs");
+                    shizukuApiClass.getMethod("unbindUserService", argsType,
+                        android.content.ServiceConnection.class, boolean.class)
+                        .invoke(null, shizukuUserServiceArgs, shizukuServiceConnection, true);
+                }
+            }
+        } catch (Exception ignored) { }
+        shizukuFreezeBinder = null;
+        shizukuServiceBound = false;
+        pendingAppIconLoads.clear();
+        if (packageReceiverRegistered) {
+            try { unregisterReceiver(packageChangeReceiver); } catch (Exception ignored) {}
+            packageReceiverRegistered = false;
+        }
+        super.onDestroy();
+    }
+
+    private void renderAppDock() {
+        String position = prefs.dockPosition();
+        boolean vertical = "left".equals(position) || "right".equals(position);
+        int iconSize = Math.min(prefs.iconSizeDp(), 56);
+        LinearLayout dock = new LinearLayout(this);
+        dock.setGravity(Gravity.CENTER);
+        dock.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        dock.setPadding(dp(8), dp(8), dp(8), dp(8));
+        dock.setBackgroundColor(Color.TRANSPARENT);
+        dock.setOnDragListener((target, event) -> {
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP
+                    && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
+                CharSequence value = event.getClipData().getItemAt(0).getText();
+                if (value != null) addToDock(value.toString());
+            }
+            return true;
+        });
+        java.util.List<String> names = temporaryHideAll ? new java.util.ArrayList<>() : orderedDockApps();
+        for (String packageName : names) {
+            if (prefs.isHidden(packageName) || !prefs.folderFor(packageName).isEmpty()) continue;
+            ResolveInfo app = findApp(packageName);
+            if (app == null) continue;
+            ImageView icon = appIcon(app, iconSize);
+            if (!LauncherPrefs.SIMPLE.equals(prefs.mode())) attachAppDragGesture(icon, app);
+            icon.setOnClickListener(v -> launch(app));
+            icon.setOnLongClickListener(v -> {
+                new AnimatedAlertDialogBuilder().setTitle(appLabel(app))
+                    .setItems(new String[]{isIndonesian() ? "Hapus dari Dock" : "Remove from Dock",
+                        isIndonesian() ? "Opsi aplikasi" : "App options"}, (dialog, which) -> {
+                        if (which == 0) removeFromDock(packageName); else appOptions(app, icon);
+                    }).show();
+                return true;
+            });
+            icon.setOnDragListener((v, event) -> {
+                if (event.getAction() == android.view.DragEvent.ACTION_DROP
+                        && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
+                    CharSequence value = event.getClipData().getItemAt(0).getText();
+                    if (value != null) reorderDockApp(value.toString(), packageName);
+                }
+                return true;
+            });
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize));
+            if (vertical) iconParams.topMargin = iconParams.bottomMargin = dp(3);
+            else iconParams.leftMargin = iconParams.rightMargin = dp(3);
+            dock.addView(icon, iconParams);
+        }
+        java.util.List<String> dockedFolders = temporaryHideAll ? new java.util.ArrayList<>()
+            : new java.util.ArrayList<>(prefs.dockFolders());
+        Collections.sort(dockedFolders, String.CASE_INSENSITIVE_ORDER);
+        for (String folder : dockedFolders) {
+            if (!prefs.folderNames().contains(folder) || visiblePackagesInFolder(folder).isEmpty()) continue;
+            View group = folderDockIconView(folder, iconSize);
+            LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize));
+            if (vertical) groupParams.topMargin = groupParams.bottomMargin = dp(3);
+            else groupParams.leftMargin = groupParams.rightMargin = dp(3);
+            dock.addView(group, groupParams);
+        }
+
+        View scroll;
+        if (vertical) {
+            ScrollView scrollView = new ScrollView(this);
+            scrollView.setFillViewport(false);
+            scrollView.setVerticalScrollBarEnabled(false);
+            scrollView.addView(dock, new FrameLayout.LayoutParams(-2, -2));
+            scroll = scrollView;
+        } else {
+            HorizontalScrollView scrollView = new HorizontalScrollView(this);
+            scrollView.setHorizontalScrollBarEnabled(false);
+            scrollView.setFillViewport(false);
+            scrollView.addView(dock, new FrameLayout.LayoutParams(-2, -2));
+            scroll = scrollView;
+        }
+        int dockAlpha = uiBackgroundAlpha();
+        int dockColor = prefs.uiBackgroundColor();
+        GradientDrawable dockBackground = round(Color.argb(dockAlpha, Color.red(dockColor),
+            Color.green(dockColor), Color.blue(dockColor)), 22);
+        dockBackground.setStroke(uiOutlineStroke(), ACCENT);
+        scroll.setBackground(new android.graphics.drawable.InsetDrawable(dockBackground, dp(1)));
+        if (scroll instanceof ViewGroup) {
+            ((ViewGroup) scroll).setClipToPadding(false);
+            ((ViewGroup) scroll).setClipChildren(false);
+        }
+        scroll.setPadding(dp(2), dp(2), dp(2), dp(2));
+        scroll.setOnDragListener((target, event) -> {
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP
+                    && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
+                CharSequence value = event.getClipData().getItemAt(0).getText();
+                if (value != null) addToDock(value.toString());
+            }
+            return true;
+        });
+        FrameLayout dockFrame = new FrameLayout(this);
+        dockFrame.setClipChildren(false);
+        dockFrame.setClipToPadding(false);
+        appDockFrame = dockFrame;
+        dockFrame.setVisibility(temporaryHideAll || dock.getChildCount() == 0
+            ? View.GONE : View.VISIBLE);
+        dockFrame.addView(scroll, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        LinearLayout.LayoutParams params;
+        if (vertical) {
+            FrameLayout.LayoutParams sideParams = new FrameLayout.LayoutParams(-2, -1,
+                "left".equals(position) ? Gravity.LEFT | Gravity.CENTER_VERTICAL
+                    : Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+            sideParams.leftMargin = dp(2);
+            sideParams.rightMargin = dp(2);
+            screenRoot.addView(dockFrame, sideParams);
+        } else {
+            params = new LinearLayout.LayoutParams(-1, -2);
+            params.leftMargin = dp(18);
+            params.rightMargin = dp(18);
+            params.topMargin = dp(2);
+            params.bottomMargin = dp(6);
+            View controls = LauncherPrefs.SIMPLE.equals(prefs.mode())
+                ? simpleBottomBar : completeBottomBar;
+            boolean controlsAtTop = "top".equals(prefs.appControlsPosition());
+            // A top-positioned control bar must never pull a bottom Dock upward.
+            // When controls are at the bottom, place Dock immediately before them.
+            int index = root.getChildCount();
+            if (!controlsAtTop && controls != null && controls.getParent() == root)
+                index = root.indexOfChild(controls);
+            root.addView(dockFrame, Math.max(0, Math.min(index, root.getChildCount())), params);
+        }
+        // Draw the Dock above the full-width app panel without changing its
+        // LinearLayout position (left must remain left, not be reordered to the end).
+        if (Build.VERSION.SDK_INT >= 21) dockFrame.setElevation(dp(8));
+        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+            if (simpleBottomBar != null && simpleBottomBar.getParent() instanceof ViewGroup) {
+                ((ViewGroup) simpleBottomBar.getParent()).removeView(simpleBottomBar);
+            }
+            LinearLayout bottomBar = new LinearLayout(this);
+            bottomBar.setGravity(Gravity.CENTER_VERTICAL);
+            boolean controlsAtTop = "top".equals(prefs.appControlsPosition());
+            bottomBar.setPadding(dp(4), dp(controlsAtTop ? 2 : 5), dp(4),
+                dp(controlsAtTop ? 4 : 28));
+            if (simpleActionControls != null) {
+                if (simpleActionControls.getParent() instanceof ViewGroup)
+                    ((ViewGroup) simpleActionControls.getParent()).removeView(simpleActionControls);
+                bottomBar.addView(simpleActionControls, new LinearLayout.LayoutParams(0, -2, 1f));
+            }
+            LinearLayout.LayoutParams commandParams = new LinearLayout.LayoutParams(dp(44), dp(44));
+            commandParams.rightMargin = dp(8);
+            bottomBar.addView(createCommandTerminalButton(), commandParams);
+            bottomBar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(44), dp(44)));
+            LinearLayout.LayoutParams bottomBarParams = new LinearLayout.LayoutParams(-1, -2);
+            LinearLayout barParent = root;
+            if ("top".equals(prefs.appControlsPosition())) barParent.addView(bottomBar, 0, bottomBarParams);
+            else barParent.addView(bottomBar, bottomBarParams);
+            simpleBottomBar = bottomBar;
+        }
+    }
+
+
+    private void toggleAppHiddenState(String packageName) {
+        if (packageName == null || packageName.trim().isEmpty() || prefs == null) return;
+        try {
+            boolean hide = !prefs.isHidden(packageName);
+            if (!prefs.setHidden(packageName, hide))
+                throw new IllegalStateException("Could not persist app visibility.");
+            if (showingAppManager) {
+                showAppManager();
+                return;
+            }
+            // Rebuild the launcher once from the committed visibility state. Do not mutate
+            // a live ListView adapter and detach/recreate its Dock in the same frame.
+            refreshVisibleAppsWithoutFlicker();
+        } catch (RuntimeException error) {
+            android.util.Log.e("QRierrM", "Could not change hidden state for " + packageName, error);
+            try {
+                if (!isFinishing() && !isDestroyed() && !showingSettings && !showingAppManager) render();
+            } catch (RuntimeException recoveryError) {
+                android.util.Log.e("QRierrM", "Launcher could not recover after changing hidden state.", recoveryError);
+            }
+        }
+    }
+
+    private void refreshVisibleAppsWithoutFlicker() {
+        refreshLauncherCollectionsInPlace(true);
+    }
+
+    /**
+     * Update only app collections affected by Hide, Dock and Group operations.
+     * The Activity content view, Home shell, wallpaper drawable and page scroll state
+     * remain attached; this avoids the one-frame blank/recreated window caused by render().
+     */
+    private void refreshLauncherCollectionsInPlace(boolean refreshWorkspace) {
+        if (showingSettings || showingAppManager || homeShell == null || isFinishing() || isDestroyed()) return;
+        try {
+            if (drawerOverlay != null) {
+                filterApps(drawerSearchQuery);
+            } else if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+                filterSimpleApps();
+            }
+            if (refreshWorkspace && workspaceGestureArea != null) {
+                workspaceGestureArea.removeAllViews();
+                TextView handle = label("⌃", 22, true, ACCENT);
+                handle.setGravity(Gravity.CENTER);
+                workspaceGestureArea.addView(handle,
+                    new FrameLayout.LayoutParams(-1, dp(28), Gravity.BOTTOM));
+                renderWorkspacePages(workspaceGestureArea, foreground);
+                restoreAndroidWidgets();
+                handle.setOnClickListener(v -> showAppDrawer(foreground));
+            }
+            if (appDockFrame != null && appDockFrame.getParent() instanceof ViewGroup)
+                ((ViewGroup) appDockFrame.getParent()).removeView(appDockFrame);
+            appDockFrame = null;
+            renderAppDock();
+        } catch (RuntimeException error) {
+            android.util.Log.e("QRierrM", "In-place launcher collection refresh failed.", error);
+            // Do not replace the Activity content view as a recovery shortcut: that was
+            // the source of the visible flash. Keep the current screen intact instead.
+        }
+    }
+
+    private java.util.List<String> orderedDockApps() {
+        java.util.Set<String> installed = prefs.dockApps();
+        java.util.List<String> result = new java.util.ArrayList<>();
+        String saved = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getString("dock_app_order", "");
+        if (!saved.isEmpty()) for (String name : saved.split("\n"))
+            if (installed.contains(name) && !result.contains(name)) result.add(name);
+        java.util.List<String> missing = new java.util.ArrayList<>(installed);
+        missing.removeAll(result);
+        java.util.Collections.sort(missing);
+        result.addAll(missing);
+        return result;
+    }
+
+    private boolean saveDockApps(java.util.List<String> order) {
+        if (order == null || order.size() > 8 || new java.util.HashSet<>(order).size() != order.size()) return false;
+        java.util.Set<String> previous = prefs.dockApps();
+        java.util.Set<String> values = new java.util.LinkedHashSet<>(order);
+        if (!prefs.setDockApps(values)) return false;
+        boolean savedOrder = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+            .putString("dock_app_order", android.text.TextUtils.join("\n", order)).commit();
+        if (!savedOrder) prefs.setDockApps(previous);
+        return savedOrder;
+    }
+
+    private void addToDock(String packageName) {
+        if (findApp(packageName) == null || prefs.isHidden(packageName)
+                || !prefs.folderFor(packageName).isEmpty()) return;
+        java.util.List<String> order = orderedDockApps();
+        if (order.contains(packageName)) return;
+        if (order.size() >= 8) { showMessage("Dock is full."); return; }
+        order.add(packageName);
+        if (!saveDockApps(order)) { showMessage("Could not save Dock."); return; }
+        refreshLauncherCollectionsInPlace(false);
+    }
+
+    private void removeFromDock(String packageName) {
+        java.util.List<String> order = orderedDockApps();
+        if (!order.remove(packageName)) return;
+        if (!saveDockApps(order)) { showMessage("Could not save Dock."); return; }
+        refreshLauncherCollectionsInPlace(false);
+    }
+
+    private void reorderDockApp(String source, String target) {
+        java.util.List<String> order = orderedDockApps();
+        if (!order.contains(source) || !order.contains(target) || source.equals(target)) return;
+        order.remove(source);
+        order.add(Math.max(0, order.indexOf(target)), source);
+        if (!saveDockApps(order)) showMessage("Could not save Dock order.");
+        else refreshLauncherCollectionsInPlace(false);
+    }
+
+
+
+    private void loadCustomLauncherTypeface() {
+        String path = prefs == null ? null : prefs.customFontPath();
+        if (path == null || path.trim().isEmpty()) return;
+        try {
+            File font = new File(path);
+            if (font.isFile() && font.length() > 0L && font.length() <= 20L * 1024L * 1024L)
+                customLauncherTypeface = Typeface.createFromFile(font.getAbsolutePath());
+        } catch (Exception error) {
+            android.util.Log.w("QRierrM", "Could not load custom launcher font.", error);
+            customLauncherTypeface = null;
+        }
+    }
+
+    private void openLauncherFontPicker() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.setType("*/*");
+        pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+            "font/ttf", "font/otf", "application/x-font-ttf",
+            "application/x-font-opentype", "application/octet-stream"
+        });
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(pick, PICK_LAUNCHER_FONT_REQUEST); }
+        catch (Exception error) {
+            showMessage(isIndonesian() ? "Tidak dapat membuka pemilih font." : "Could not open the font picker.");
+        }
+    }
+
+    private void importLauncherFont(android.net.Uri uri) {
+        try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+        catch (Exception ignored) { }
+        try {
+            iconExecutor.execute(() -> {
+                File temporary = null;
+                File target = null;
+                Typeface loaded = null;
+                String failure = null;
+                try {
+                    String name = uri.getLastPathSegment() == null ? "" : uri.getLastPathSegment().toLowerCase(Locale.ROOT);
+                    String extension = name.endsWith(".otf") ? ".otf" : name.endsWith(".ttf") ? ".ttf" : "";
+                    if (extension.isEmpty()) {
+                        String mime = getContentResolver().getType(uri);
+                        if ("font/otf".equalsIgnoreCase(mime) || "application/x-font-opentype".equalsIgnoreCase(mime))
+                            extension = ".otf";
+                        else if ("font/ttf".equalsIgnoreCase(mime) || "application/x-font-ttf".equalsIgnoreCase(mime))
+                            extension = ".ttf";
+                    }
+                    if (extension.isEmpty()) throw new java.io.IOException("Choose a .ttf or .otf font file.");
+                    File directory = new File(android.os.Environment.getExternalStorageDirectory(),
+                        "QRierr Documents/QRierrM/Fonts");
+                    if ((!directory.exists() && !directory.mkdirs()) || !directory.isDirectory())
+                        directory = new File(getFilesDir(), "Fonts");
+                    if (!directory.exists() && !directory.mkdirs())
+                        throw new java.io.IOException("Cannot create QRierrM/Fonts directory.");
+                    target = new File(directory, "launcher-font" + extension);
+                    temporary = new File(directory, "launcher-font" + extension + ".tmp");
+                    try (java.io.InputStream input = getContentResolver().openInputStream(uri);
+                         java.io.OutputStream output = new java.io.FileOutputStream(temporary)) {
+                        if (input == null) throw new java.io.IOException("Cannot read selected font.");
+                        byte[] buffer = new byte[8192];
+                        int count; long total = 0;
+                        while ((count = input.read(buffer)) != -1) {
+                            total += count;
+                            if (total > 20L * 1024L * 1024L)
+                                throw new java.io.IOException("Font file exceeds 20 MB.");
+                            output.write(buffer, 0, count);
+                        }
+                    }
+                    Typeface.createFromFile(temporary.getAbsolutePath());
+                    if (target.exists() && !target.delete())
+                        throw new java.io.IOException("Cannot replace the previous font.");
+                    if (!temporary.renameTo(target))
+                        throw new java.io.IOException("Cannot save the selected font.");
+                    loaded = Typeface.createFromFile(target.getAbsolutePath());
+                    if (!prefs.setCustomFontPath(target.getAbsolutePath()))
+                        throw new java.io.IOException("Could not save font settings.");
+                } catch (Exception error) {
+                    failure = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+                    if (temporary != null && temporary.exists()) temporary.delete();
+                    android.util.Log.e("QRierrM", "Custom launcher font import failed.", error);
+                }
+                final Typeface ready = loaded;
+                final String errorText = failure;
+                gestureHandler.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (errorText != null || ready == null) {
+                        showMessage((isIndonesian() ? "Font gagal diterapkan: " : "Could not apply font: ")
+                            + (errorText == null ? "Unknown error" : errorText));
+                        if (showingSettings) showSettings();
+                        return;
+                    }
+                    customLauncherTypeface = ready;
+                    showingSettings = true;
+                    showingAppManager = false;
+                    showSettings();
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException error) {
+            showMessage(isIndonesian() ? "Layanan font sedang sibuk." : "Font service is busy.");
+        }
+    }
+
+    private void openBorderImagePicker() {
+        preserveSettingsOnNextResume = showingSettings || showingAppManager;
+        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+        intent.setType("image/png");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(Intent.createChooser(intent,
+                isIndonesian() ? "Pilih border PNG dari Galeri" : "Choose PNG border from Gallery"), PICK_BORDER_IMAGE_REQUEST);
+        } catch (Exception error) {
+            preserveSettingsOnNextResume = false;
+            showMessage(isIndonesian() ? "Galeri tidak tersedia." : "No image picker is available.");
+        }
+    }
+
+    private void importCustomBorderImage(android.net.Uri uri) {
+        try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+        catch (Exception ignored) { }
+        try {
+            iconExecutor.execute(() -> {
+                File temporary = null;
+                File target = null;
+                String failure = null;
+                try {
+                    String mime = getContentResolver().getType(uri);
+                    if (mime != null && !"image/png".equalsIgnoreCase(mime))
+                        throw new java.io.IOException("Only PNG border images are supported.");
+                    android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                    bounds.inJustDecodeBounds = true;
+                    try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                        if (input == null) throw new java.io.IOException("Cannot read selected border.");
+                        android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+                    }
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0
+                            || bounds.outWidth > 4096 || bounds.outHeight > 4096)
+                        throw new java.io.IOException("Invalid PNG border dimensions (maximum 4096 × 4096).");
+                    File directory = new File(getFilesDir(), "theme-borders");
+                    if (!directory.exists() && !directory.mkdirs())
+                        throw new java.io.IOException("Cannot create custom border storage.");
+                    target = new File(directory, "border-" + Long.toHexString(System.nanoTime()) + ".png");
+                    temporary = new File(directory, target.getName() + ".tmp");
+                    try (java.io.InputStream input = getContentResolver().openInputStream(uri);
+                         java.io.OutputStream output = new java.io.FileOutputStream(temporary)) {
+                        if (input == null) throw new java.io.IOException("Cannot read selected border.");
+                        byte[] buffer = new byte[8192];
+                        int count;
+                        long total = 0;
+                        while ((count = input.read(buffer)) != -1) {
+                            total += count;
+                            if (total > 5L * 1024L * 1024L)
+                                throw new java.io.IOException("Custom border exceeds 5 MB.");
+                            output.write(buffer, 0, count);
+                        }
+                    }
+                    if (!temporary.renameTo(target))
+                        throw new java.io.IOException("Cannot save custom border.");
+                    if (!prefs.setIconBorderImageUri(android.net.Uri.fromFile(target).toString()))
+                        throw new java.io.IOException("Could not save border preference.");
+                } catch (Exception error) {
+                    failure = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+                    if (temporary != null && temporary.exists()) temporary.delete();
+                    if (target != null && target.exists()) target.delete();
+                    android.util.Log.e("QRierrM", "Custom border import failed.", error);
+                }
+                final String errorText = failure;
+                gestureHandler.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (errorText != null) {
+                        showMessage((isIndonesian() ? "Gagal mengimpor border PNG: " : "Could not import PNG border: ") + errorText);
+                        return;
+                    }
+                    cachedBorderUri = null;
+                    if (cachedBorderBitmap != null && !cachedBorderBitmap.isRecycled()) cachedBorderBitmap.recycle();
+                    cachedBorderBitmap = null;
+                    pendingBorderBitmapLoads.clear();
+                    showingSettings = true;
+                    showingAppManager = false;
+                    showSettings();
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException error) {
+            showMessage(isIndonesian() ? "Layanan impor border sedang sibuk." : "Border import is busy.");
+        }
+    }
+
+    private TextView createSettingsGearButton() {
+        int gearColor = prefs.isDark() ? Color.WHITE : ACCENT;
+        TextView menu = label("⚙", 22, true, gearColor);
+        menu.setGravity(Gravity.CENTER);
+        menu.setTextColor(gearColor);
+        menu.setMinWidth(dp(44));
+        menu.setMinHeight(dp(44));
+        menu.setPadding(dp(12), dp(10), dp(12), dp(10));
+        int uiBg = prefs.uiBackgroundColor();
+        GradientDrawable menuBg = round(Color.argb(uiBackgroundAlpha(),
+            Color.red(uiBg), Color.green(uiBg), Color.blue(uiBg)), 18);
+        menuBg.setStroke(uiOutlineStroke(), ACCENT);
+        menu.setBackground(menuBg);
+        menu.setContentDescription(isIndonesian()
+            ? "Pengaturan. Ketuk tiga kali untuk menonaktifkan semua kunci."
+            : "Settings. Triple tap to disable all locks.");
+        menu.setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                view.setScaleX(0.96f); view.setScaleY(0.96f);
+            } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                    || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                view.setScaleX(1f); view.setScaleY(1f);
+            }
+            return false;
+        });
+        menu.setOnClickListener(v -> {
+            gearTapCount++;
+            if (gearTapAction != null) gestureHandler.removeCallbacks(gearTapAction);
+            if (gearTapCount >= 3) {
+                gearTapCount = 0;
+                gearTapAction = null;
+                appLock.clearCredentials();
+                prefs.clearAllAppLocks();
+                prefs.setSettingsLockEnabled(false);
+                settingsAuthenticated = false;
+                showSettings();
+            } else {
+                gearTapAction = () -> {
+                    gearTapCount = 0;
+                    gearTapAction = null;
+                    showSettings();
+                };
+                gestureHandler.postDelayed(gearTapAction, 300);
+            }
+        });
+        return menu;
+    }
+
+    private TextView createCommandTerminalButton() {
+        TextView command = label("🤖", 20, true, ACCENT);
+        command.setGravity(Gravity.CENTER);
+        command.setMinWidth(dp(44));
+        command.setMinHeight(dp(44));
+        command.setPadding(dp(8), dp(6), dp(8), dp(6));
+        int uiBg = prefs.uiBackgroundColor();
+        GradientDrawable commandBg = round(Color.argb(uiBackgroundAlpha(),
+            Color.red(uiBg), Color.green(uiBg), Color.blue(uiBg)), 18);
+        commandBg.setStroke(uiOutlineStroke(), ACCENT);
+        command.setBackground(commandBg);
+        command.setContentDescription(isIndonesian() ? "Command Center / Terminal" : "Command Center / Terminal");
+        command.setOnClickListener(v -> {
+            try { startActivity(new Intent(this, CommandTerminalActivity.class)); }
+            catch (Exception error) {
+                showMessage(isIndonesian() ? "Terminal tidak dapat dibuka." : "Terminal could not be opened.");
+            }
+        });
+        return command;
     }
 
     private void addBottomMenuButton() {
+        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) return;
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        bar.setPadding(0, dp(8), 0, 0);
-        TextView menu = label("⚙  Settings", 14, true, Color.WHITE);
-        menu.setGravity(Gravity.CENTER);
-        menu.setPadding(dp(20), dp(10), dp(20), dp(10));
-        menu.setBackground(round(ACCENT, 22));
-        menu.setOnClickListener(v -> showSettings());
-        bar.addView(menu, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
-        root.addView(bar, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        boolean controlsAtTop = "top".equals(prefs.appControlsPosition());
+        bar.setPadding(0, dp(controlsAtTop ? 2 : 8), 0, dp(controlsAtTop ? 4 : 0));
+        LinearLayout.LayoutParams commandParams = new LinearLayout.LayoutParams(dp(44), dp(44));
+        commandParams.rightMargin = dp(8);
+        bar.addView(createCommandTerminalButton(), commandParams);
+        bar.addView(createSettingsGearButton(), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        boolean sideDock = "left".equals(prefs.dockPosition()) || "right".equals(prefs.dockPosition());
+        LinearLayout barParent = root;
+        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if ("top".equals(prefs.appControlsPosition())) barParent.addView(bar, 0, barParams);
+        else barParent.addView(bar, barParams);
+        completeBottomBar = bar;
     }
 
     private void showActions() {
         String[] actions = isIndonesian() ? new String[]{"Pengaturan", "Manajer Aplikasi", "PIN Kunci Aplikasi", "Bekukan aplikasi", "Ganti mode", "Info launcher"} : new String[]{"Settings", "App Manager", "App Lock PIN", "Freeze app", "Change mode", "Launcher info"};
-        new AlertDialog.Builder(this).setTitle("QRierrM").setItems(actions, (d, which) -> {
+        new AnimatedAlertDialogBuilder().setTitle("QRierrM").setItems(actions, (d, which) -> {
             if (which == 0) showSettings();
             else if (which == 1) showAppManager();
             else if (which == 2) setOrChangePin();
             else if (which == 3) showFreezerLimits();
             else if (which == 4) showModePicker(false);
-            else new AlertDialog.Builder(this).setMessage("QRierrM · Lightweight Android Launcher").setPositiveButton("OK", null).show();
+            else new AnimatedAlertDialogBuilder().setMessage("QRierrM · Lightweight Android Launcher").setPositiveButton("OK", null).show();
         }).show();
     }
 
-    private void showSettings() {
+    private void confirmDefaultThemeReset() {
+        new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Tema bawaan" : "Default theme")
+            .setMessage(isIndonesian() ? "Pulihkan tampilan QRierrM dan hapus pemetaan ikon tema aktif?" :
+                "Restore QRierrM's default appearance and clear active theme icon mappings?")
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Pulihkan" : "Reset", (dialog, which) -> {
+                prefs.setDark(true);
+                prefs.setIconShape(0);
+                prefs.setIconBorderEnabled(false);
+                prefs.setIconBorderColor("#A47449");
+                prefs.setPresentation("grid");
+                prefs.setSorting("name");
+                prefs.setOrientation("vertical");
+                prefs.setWallpaperUri(null);
+                prefs.setWallpaperDimOpacity(0);
+                if (!getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit().clear().commit()) {
+                    showMessage("Could not clear active theme icon mappings.");
+                    return;
+                }
+                File iconDirectory = new File(getFilesDir(), "theme-icons");
+                if (iconDirectory.exists() && !deleteThemeFiles(iconDirectory)) {
+                    showMessage("Default appearance restored, but some unused icon files could not be removed.");
+                }
+                render();
+            }).show();
+    }
+
+    private void showSavedThemes() {
+        File directory = new File(getFilesDir(), "themes");
+        File[] folders = directory.listFiles(File::isDirectory);
+        if (folders == null || folders.length == 0) {
+            showMessage("No imported themes have been saved yet.");
+            return;
+        }
+        java.util.List<File> valid = new ArrayList<>();
+        java.util.List<String> labels = new ArrayList<>();
+        for (File folder : folders) {
+            try {
+                org.json.JSONObject manifest = ThemeArchive.readManifest(folder);
+                valid.add(folder);
+                labels.add(manifest.optString("name", folder.getName()));
+            } catch (Exception ignored) {}
+        }
+        if (valid.isEmpty()) {
+            showMessage("No valid saved themes were found.");
+            return;
+        }
+        new AnimatedAlertDialogBuilder().setTitle("Saved themes")
+            .setItems(labels.toArray(new String[0]), (dialog, which) -> {
+                File selected = valid.get(which);
+                String[] actions = isIndonesian()
+                    ? new String[]{"Terapkan", "Ganti nama", "Hapus"}
+                    : new String[]{"Apply", "Rename", "Delete"};
+                new AnimatedAlertDialogBuilder().setTitle(labels.get(which)).setItems(actions, (actionDialog, action) -> {
+                    if (action == 0) {
+                        try {
+                            applyThemeDirectory(selected);
+                            showMessage("Theme applied: " + labels.get(which));
+                            render();
+                        } catch (Exception e) { showMessage("Could not apply theme: " + e.getMessage()); }
+                    } else if (action == 1) renameSavedTheme(selected);
+                    else confirmDeleteSavedTheme(selected, labels.get(which));
+                }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+            }).setNegativeButton("Close", null).show();
+    }
+
+    private boolean isSavedThemeNameInUse(String candidate, File excludedDirectory) {
+        File rootThemes = new File(getFilesDir(), "themes");
+        File[] saved = rootThemes.listFiles();
+        if (saved == null) return false;
+        for (File item : saved) {
+            if (!item.isDirectory() || item.equals(excludedDirectory)) continue;
+            try {
+                String existing = ThemeArchive.readManifest(item).optString("name", "").trim();
+                if (existing.equalsIgnoreCase(candidate.trim())) return true;
+            } catch (Exception ignored) { }
+        }
+        return false;
+    }
+    private void renameSavedTheme(File directory) {
+        EditText input = new EditText(this);
+        try { input.setText(ThemeArchive.readManifest(directory).optString("name", directory.getName())); }
+        catch (Exception e) { showMessage("Could not read saved theme: " + e.getMessage()); return; }
+        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Ganti nama tema" : "Rename theme")
+            .setView(input)
+            .setPositiveButton(isIndonesian() ? "Simpan" : "Save", (dialog, which) -> {
+                String name = input.getText().toString().trim();
+                if (name.isEmpty() || name.length() > 48) {
+                    showMessage("Theme name must contain 1–48 characters.");
+                    return;
+                }
+                if (isSavedThemeNameInUse(name, directory)) {
+                    showMessage("Another saved theme already uses this name.");
+                    return;
+                }
+                File rootThemes = new File(getFilesDir(), "themes");
+                try {
+                    if (!directory.getCanonicalPath().startsWith(rootThemes.getCanonicalPath() + File.separator))
+                        throw new java.io.IOException("Invalid saved theme location.");
+                    org.json.JSONObject manifest = ThemeArchive.readManifest(directory);
+                    manifest.put("name", name);
+                    File current = new File(directory, "manifest.json");
+                    File temporary = new File(directory, "manifest.json.tmp");
+                    File backup = new File(directory, "manifest.json.bak");
+                    try (java.io.FileOutputStream out = new java.io.FileOutputStream(temporary)) {
+                        out.write(manifest.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        out.flush();
+                        out.getFD().sync();
+                    }
+                    if (backup.exists() && !backup.delete()) throw new java.io.IOException("Cannot clear old manifest backup.");
+                    if (!current.renameTo(backup)) throw new java.io.IOException("Cannot stage current manifest.");
+                    if (!temporary.renameTo(current)) {
+                        backup.renameTo(current);
+                        throw new java.io.IOException("Cannot save renamed theme.");
+                    }
+                    backup.delete();
+                    showMessage("Theme renamed to: " + name);
+                } catch (Exception e) {
+                    showMessage("Could not rename theme: " + e.getMessage());
+                }
+            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+    }
+
+    private void confirmDeleteSavedTheme(File directory, String name) {
+        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Hapus tema?" : "Delete theme?")
+            .setMessage(name)
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Hapus" : "Delete", (dialog, which) -> {
+                try {
+                    File rootThemes = new File(getFilesDir(), "themes");
+                    if (!directory.getCanonicalPath().startsWith(rootThemes.getCanonicalPath() + File.separator))
+                        throw new java.io.IOException("Invalid saved theme location.");
+                    if (!deleteThemeFiles(directory)) throw new java.io.IOException("Some theme files could not be deleted.");
+                    showMessage("Theme deleted: " + name);
+                } catch (Exception e) { showMessage("Could not delete theme: " + e.getMessage()); }
+            }).show();
+    }
+
+    private boolean deleteThemeFiles(File file) {
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children == null) return false;
+            for (File child : children) if (!deleteThemeFiles(child)) return false;
+        }
+        return !file.exists() || file.delete();
+    }
+
+    private void applyThemeDirectory(File directory) throws java.io.IOException {
+        org.json.JSONObject manifest = ThemeArchive.readManifest(directory);
+        org.json.JSONObject settings = manifest.optJSONObject("settings");
+        org.json.JSONObject mappings = manifest.optJSONObject("iconMappings");
+        if (settings == null || mappings == null) throw new java.io.IOException("Theme manifest is incomplete.");
+
+        boolean dark = settings.optBoolean("dark", prefs.isDark());
+        int iconShape = Math.max(0, Math.min(2, settings.optInt("iconShape", prefs.iconShape())));
+        boolean borderEnabled = settings.optBoolean("iconBorderEnabled", prefs.iconBorderEnabled());
+        String borderColor = settings.optString("iconBorderColor", prefs.iconBorderColor());
+        String uiColor = settings.optString("uiColor", prefs.uiColor());
+        int uiBackgroundColor = settings.optInt("uiBackgroundColor", prefs.uiBackgroundColor());
+        int uiBackgroundOpacity = Math.max(0, Math.min(100,
+            settings.optInt("uiBackgroundOpacity", prefs.uiBackgroundOpacity())));
+        try { Color.parseColor(uiColor); } catch (Exception ignored) { uiColor = prefs.uiColor(); }
+        try { Color.parseColor(borderColor); }
+        catch (IllegalArgumentException invalidColor) { borderColor = prefs.iconBorderColor(); }
+        String presentation = settings.optString("presentation", prefs.presentation());
+        if (!"grid".equals(presentation) && !"list".equals(presentation)) presentation = prefs.presentation();
+        String sorting = settings.optString("sorting", prefs.sorting());
+        if (!"name".equals(sorting) && !"reverse".equals(sorting)) sorting = prefs.sorting();
+        String orientation = settings.optString("orientation", prefs.orientation());
+        if (!"vertical".equals(orientation) && !"horizontal".equals(orientation)) orientation = prefs.orientation();
+        int dimOpacity = Math.max(0, Math.min(100, settings.optInt("wallpaperDimOpacity", prefs.wallpaperDimOpacity())));
+        int solidWallpaperColor = settings.optInt("wallpaperSolidColor", Color.TRANSPARENT);
+        int iconSizeDp = Math.max(24, Math.min(96, settings.optInt("iconSizeDp", prefs.iconSizeDp())));
+        String dockPosition = settings.optString("dockPosition", prefs.dockPosition());
+        if (!"bottom".equals(dockPosition)
+                && !"left".equals(dockPosition) && !"right".equals(dockPosition)) dockPosition = "bottom";
+        boolean groupStackStyle = settings.optBoolean("groupStackStyle", false);
+        int dockSurfaceColor = settings.optInt("dockSurfaceColor", prefs.dockSurfaceColor());
+        int dockSurfaceOpacity = Math.max(0, Math.min(100, settings.optInt("dockSurfaceOpacity", prefs.dockSurfaceOpacity())));
+        int searchSurfaceColor = settings.optInt("searchSurfaceColor", prefs.searchSurfaceColor());
+        int searchSurfaceOpacity = Math.max(0, Math.min(100, settings.optInt("searchSurfaceOpacity", prefs.searchSurfaceOpacity())));
+        float wallpaperPositionX = Math.max(-1f, Math.min(1f, (float)settings.optDouble("wallpaperPositionX", 0f)));
+        float wallpaperPositionY = Math.max(-1f, Math.min(1f, (float)settings.optDouble("wallpaperPositionY", 0f)));
+        String borderAssetPath = settings.optString("iconBorderAsset", "");
+        String landscapeAssetPath = settings.optString("landscapeWallpaperAsset", "");
+
+        File themeRoot = directory.getCanonicalFile();
+        File staging = new File(getFilesDir(), "theme-apply-" + System.currentTimeMillis());
+        File stagedIcons = new File(staging, "icons");
+        File stagedWallpaper = new File(staging, "wallpaper");
+        File iconDirectory = new File(getFilesDir(), "theme-icons");
+        File wallpaperDirectory = new File(getFilesDir(), "theme-wallpapers");
+        File borderDirectory = new File(getFilesDir(), "theme-borders");
+        java.util.Map<String, String> iconFiles = new java.util.HashMap<>();
+        java.util.Map<String, File> stagedFiles = new java.util.HashMap<>();
+        java.util.List<File> installedAssets = new java.util.ArrayList<>();
+        boolean settingsCommitted = false;
+        String wallpaperUri = null;
+        try {
+            if (!stagedIcons.mkdirs() && !stagedIcons.isDirectory()) throw new java.io.IOException("Cannot stage theme icons.");
+            if (!stagedWallpaper.mkdirs() && !stagedWallpaper.isDirectory()) throw new java.io.IOException("Cannot stage theme wallpaper.");
+            File stagedBorder = null;
+            String installedBorderUri = null;
+            if (!borderAssetPath.isEmpty()) {
+                File source = new File(directory, borderAssetPath).getCanonicalFile();
+                if (!source.getPath().startsWith(themeRoot.getPath() + File.separator) || !source.isFile())
+                    throw new java.io.IOException("Theme custom border asset is missing or unsafe.");
+                stagedBorder = new File(staging, "custom-border.png");
+                copyFile(source, stagedBorder);
+            }
+
+            String wallpaperAsset = settings.optString("wallpaperAsset", "");
+            String landscapeWallpaperUri = null;
+            if (!landscapeAssetPath.isEmpty()) {
+                File source = new File(directory, landscapeAssetPath).getCanonicalFile();
+                if (!source.getPath().startsWith(themeRoot.getPath() + File.separator) || !source.isFile())
+                    throw new java.io.IOException("Theme landscape wallpaper asset is missing or unsafe.");
+                String filename = "landscape-" + System.currentTimeMillis() + "-" + source.getName();
+                File staged = new File(stagedWallpaper, filename);
+                copyFile(source, staged);
+                stagedFiles.put("landscape:" + filename, staged);
+                landscapeWallpaperUri = android.net.Uri.fromFile(new File(wallpaperDirectory, filename)).toString();
+            }
+            if (!wallpaperAsset.isEmpty()) {
+                File source = new File(directory, wallpaperAsset).getCanonicalFile();
+                if (!source.getPath().startsWith(themeRoot.getPath() + File.separator) || !source.isFile())
+                    throw new java.io.IOException("Theme wallpaper asset is missing or unsafe.");
+                String filename = "wallpaper-" + System.currentTimeMillis() + "-" + source.getName();
+                File staged = new File(stagedWallpaper, filename);
+                copyFile(source, staged);
+                stagedFiles.put(filename, staged);
+                wallpaperUri = android.net.Uri.fromFile(new File(wallpaperDirectory, filename)).toString();
+            }
+
+            for (java.util.Iterator<String> keys = mappings.keys(); keys.hasNext();) {
+                String packageName = keys.next();
+                if (!packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
+                    throw new java.io.IOException("Theme contains an invalid application package name.");
+                String relative = mappings.optString(packageName, "");
+                File source = new File(directory, relative).getCanonicalFile();
+                if (!source.getPath().startsWith(themeRoot.getPath() + File.separator) || !source.isFile())
+                    throw new java.io.IOException("Theme icon asset is missing or unsafe.");
+                String safePackage = packageName.replaceAll("[^A-Za-z0-9._-]", "_");
+                String filename = safePackage + "-" + System.currentTimeMillis() + "-" + source.getName();
+                File staged = new File(stagedIcons, filename);
+                copyFile(source, staged);
+                stagedFiles.put("icon:" + filename, staged);
+                iconFiles.put(packageName, filename);
+            }
+
+            if (!iconDirectory.exists() && !iconDirectory.mkdirs()) throw new java.io.IOException("Cannot create icon storage.");
+            if (!wallpaperDirectory.exists() && !wallpaperDirectory.mkdirs()) throw new java.io.IOException("Cannot create wallpaper storage.");
+            if (stagedBorder != null) {
+                if (!borderDirectory.exists() && !borderDirectory.mkdirs())
+                    throw new java.io.IOException("Cannot create custom border storage.");
+                File installedBorder = new File(borderDirectory, "border-" + System.currentTimeMillis() + ".png");
+                copyFile(stagedBorder, installedBorder);
+                installedAssets.add(installedBorder);
+                installedBorderUri = android.net.Uri.fromFile(installedBorder).toString();
+            }
+            for (java.util.Map.Entry<String, File> item : stagedFiles.entrySet()) {
+                boolean iconAsset = item.getKey().startsWith("icon:");
+                boolean landscapeAsset = item.getKey().startsWith("landscape:");
+                String filename = iconAsset ? item.getKey().substring(5)
+                    : landscapeAsset ? item.getKey().substring(10) : item.getKey();
+                File destination = iconAsset
+                    ? new File(iconDirectory, filename) : new File(wallpaperDirectory, filename);
+                copyFile(item.getValue(), destination);
+                installedAssets.add(destination);
+            }
+
+            android.content.SharedPreferences iconStore = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE);
+            java.util.Map<String, ?> oldIcons = iconStore.getAll();
+            android.content.SharedPreferences.Editor iconEditor = iconStore.edit().clear();
+            for (java.util.Map.Entry<String, String> item : iconFiles.entrySet())
+                iconEditor.putString(item.getKey(), item.getValue());
+            if (!iconEditor.commit()) throw new java.io.IOException("Could not save theme icon mappings.");
+
+            android.content.SharedPreferences launcherStore = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+            android.content.SharedPreferences.Editor launcherEditor = launcherStore.edit()
+                .putBoolean("dark", dark)
+                .putInt("icon_shape", iconShape)
+                .putBoolean("icon_border_enabled", borderEnabled)
+                .putString("icon_border_color", borderColor)
+                .putString("ui_color", uiColor)
+                .putInt("ui_background_color", uiBackgroundColor)
+                .putInt("ui_background_opacity", uiBackgroundOpacity)
+                .putString("presentation", presentation)
+                .putString("sorting", sorting)
+                .putString("orientation", orientation)
+.putInt("wallpaper_dim_opacity", dimOpacity)
+                .putInt("wallpaper_solid_color", wallpaperUri == null ? solidWallpaperColor : Color.TRANSPARENT)
+                .putInt("icon_size_dp", iconSizeDp)
+                .putString("dock_position", dockPosition)
+                .putInt("dock_surface_color", dockSurfaceColor)
+                .putInt("dock_surface_opacity", dockSurfaceOpacity)
+                .putInt("search_surface_color", searchSurfaceColor)
+                .putInt("search_surface_opacity", searchSurfaceOpacity)
+                .putBoolean("group_stack_style", groupStackStyle)
+                .putFloat("wallpaper_position_x", wallpaperPositionX)
+                .putFloat("wallpaper_position_y", wallpaperPositionY);
+            if (installedBorderUri == null) launcherEditor.remove("icon_border_image_uri");
+            else launcherEditor.putString("icon_border_image_uri", installedBorderUri);
+            if (landscapeWallpaperUri == null) launcherEditor.remove("landscape_wallpaper_uri");
+            else launcherEditor.putString("landscape_wallpaper_uri", landscapeWallpaperUri);
+            if (wallpaperUri == null) launcherEditor.remove("wallpaper_uri");
+            else launcherEditor.putString("wallpaper_uri", wallpaperUri);
+            if (!launcherEditor.commit()) {
+                android.content.SharedPreferences.Editor rollback = iconStore.edit().clear();
+                for (java.util.Map.Entry<String, ?> item : oldIcons.entrySet())
+                    if (item.getValue() instanceof String) rollback.putString(item.getKey(), (String) item.getValue());
+                rollback.commit();
+                throw new java.io.IOException("Could not save theme settings; previous icon mappings were restored.");
+            }
+            settingsCommitted = true;
+            if (wallpaperUri != null) applySystemHomeWallpaper(android.net.Uri.parse(wallpaperUri));
+            else if (solidWallpaperColor != Color.TRANSPARENT) applySystemSolidWallpaper(solidWallpaperColor);
+            else wallpaperExecutor.execute(() -> {
+                try {
+                    android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                    if (Build.VERSION.SDK_INT >= 24) manager.clear(android.app.WallpaperManager.FLAG_SYSTEM);
+                    else manager.clear();
+                } catch (Exception error) {
+                    android.util.Log.w("QRierrM", "Could not clear system wallpaper while applying theme.", error);
+                }
+            });
+        } finally {
+            if (!settingsCommitted) {
+                for (File installed : installedAssets) if (installed.exists()) installed.delete();
+            }
+            deleteThemeFiles(staging);
+        }
+    }
+
+    private void startThemeImportPicker() {
+        preserveSettingsOnNextResume = showingSettings || showingAppManager;
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("*/*");
+        pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/octet-stream", "application/zip"});
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivityForResult(pick, IMPORT_THEME_REQUEST); }
+        catch (Exception error) { showMessage("No theme file picker is available."); }
+    }
+
+    private void resetBuiltInTheme() {
+        android.content.SharedPreferences.Editor launcher = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit();
+        launcher.putBoolean("dark", true)
+            .putInt("icon_shape", 0)
+            .putInt("icon_size_dp", 48)
+            .putString("dock_position", "bottom")
+            .putInt("dock_surface_color", 0xFF070707)
+            .putInt("dock_surface_opacity", 79)
+            .putInt("search_surface_color", 0xFF070707)
+            .putInt("search_surface_opacity", 79)
+            .putString("ui_color", "#A47449")
+            .putInt("ui_background_color", 0xFF070707)
+            .putInt("ui_background_opacity", 50)
+            .putBoolean("group_stack_style", false)
+            .putBoolean("icon_border_enabled", false)
+            .putString("icon_border_color", "#A47449")
+            .putString("presentation", "grid")
+            .putString("sorting", "name")
+            .putInt("wallpaper_dim_opacity", 0)
+            .remove("wallpaper_uri")
+            .remove("landscape_wallpaper_uri")
+            .remove("icon_border_image_uri")
+            .putFloat("wallpaper_position_x", 0f)
+            .putFloat("wallpaper_position_y", 0f)
+            .putInt("wallpaper_solid_color", Color.TRANSPARENT)
+            .apply();
+        getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit().clear().apply();
+        File icons = new File(getFilesDir(), "theme-icons");
+        if (icons.isDirectory()) {
+            File[] files = icons.listFiles();
+            if (files != null) for (File file : files) if (file.isFile()) file.delete();
+        }
+        cachedWallpaperBitmapUri = null;
+        cachedWallpaperBitmap = null;
+        try {
+            android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+            if (Build.VERSION.SDK_INT >= 24) manager.clear(android.app.WallpaperManager.FLAG_SYSTEM);
+            else manager.clear();
+        } catch (Exception error) {
+            android.util.Log.w("QRierrM", "Could not reset system wallpaper for the built-in theme.", error);
+        }
+        ACCENT = Color.rgb(164, 116, 73);
+        render();
+        showThemeOrganizer();
+    }
+
+    private void syncSharedThemesAsync() {
+        if (!hasSharedStorageAccess() || themeSyncInProgress) return;
+        final File sharedThemes = getSelectedThemesDirectory();
+        themeSyncInProgress = true;
+        try {
+            themeExecutor.execute(() -> {
+                boolean importedAny = false;
+                try {
+                    if (!sharedThemes.isDirectory()) return;
+                    File library = new File(getFilesDir(), "themes");
+                    if (!library.exists() && !library.mkdirs())
+                        throw new java.io.IOException("Cannot create local theme library.");
+                    android.content.SharedPreferences synced = getSharedPreferences("qrierr_theme_sync", MODE_PRIVATE);
+                    File[] archives = sharedThemes.listFiles((dir, name) ->
+                        name != null && name.toLowerCase(Locale.ROOT).endsWith(ThemeArchive.EXTENSION));
+                    if (archives != null) for (File archive : archives) {
+                        if (!archive.isFile() || archive.length() > 20L * 1024L * 1024L) continue;
+                        String key = "file_" + Integer.toHexString(archive.getAbsolutePath().hashCode());
+                        String fingerprint = archive.length() + ":" + archive.lastModified();
+                        if (fingerprint.equals(synced.getString(key, ""))) continue;
+                        File destination = new File(library, "Shared-" + Integer.toHexString(archive.getAbsolutePath().hashCode()));
+                        try {
+                            ThemeArchive.importTheme(archive, destination);
+                            synced.edit().putString(key, fingerprint).apply();
+                            importedAny = true;
+                        } catch (Exception error) {
+                            android.util.Log.w("QRierrM", "Could not synchronize shared theme " + archive.getName(), error);
+                        }
+                    }
+                } catch (Exception error) {
+                    android.util.Log.w("QRierrM", "Shared theme synchronization failed.", error);
+                } finally {
+                    themeSyncInProgress = false;
+                }
+                if (importedAny) gestureHandler.post(() -> {
+                    if (!isFinishing() && showingSettings && "themes".equals(settingsSubpage))
+                        showThemeOrganizer();
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            themeSyncInProgress = false;
+        }
+    }
+
+    private void syncMediaStoreThemesAsync() {
+        if (Build.VERSION.SDK_INT < 29 || themeSyncInProgress) return;
+        final String selectedVolume = selectedMediaStoreVolumeName();
+        if (selectedVolume == null) return;
+        themeSyncInProgress = true;
+        try {
+            themeExecutor.execute(() -> {
+                boolean importedAny = false;
+                try {
+                    File library = new File(getFilesDir(), "themes");
+                    if (!library.exists() && !library.mkdirs())
+                        throw new java.io.IOException("Cannot create local theme library.");
+                    android.content.SharedPreferences synced =
+                        getSharedPreferences("qrierr_theme_sync", MODE_PRIVATE);
+                    android.net.Uri collection = android.provider.MediaStore.Files.getContentUri(selectedVolume);
+                    String selection = android.provider.MediaStore.MediaColumns.RELATIVE_PATH + "=? AND "
+                        + android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?";
+                    try (android.database.Cursor cursor = getContentResolver().query(collection,
+                            new String[]{android.provider.MediaStore.MediaColumns._ID,
+                                android.provider.MediaStore.MediaColumns.DISPLAY_NAME},
+                            selection, new String[]{"QRierr Documents/QRierrM/Themes/", "%.qrierrm.theme"},
+                            android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " COLLATE NOCASE ASC")) {
+                        if (cursor != null) while (cursor.moveToNext()) {
+                            long id = cursor.getLong(0);
+                            String name = cursor.getString(1);
+                            android.net.Uri uri = android.content.ContentUris.withAppendedId(collection, id);
+                            String key = "uri_" + Integer.toHexString(uri.toString().hashCode());
+                            if (synced.getBoolean(key, false)) continue;
+                            File temporary = new File(getCacheDir(), "theme-media-sync-" + System.nanoTime());
+                            try {
+                                long total = 0;
+                                try (java.io.InputStream input = getContentResolver().openInputStream(uri);
+                                     java.io.OutputStream output = new java.io.FileOutputStream(temporary)) {
+                                    if (input == null) throw new java.io.IOException("Cannot read theme archive.");
+                                    byte[] buffer = new byte[8192]; int count;
+                                    while ((count = input.read(buffer)) != -1) {
+                                        total += count;
+                                        if (total > 20L * 1024L * 1024L)
+                                            throw new java.io.IOException("Theme archive exceeds 20 MB.");
+                                        output.write(buffer, 0, count);
+                                    }
+                                }
+                                String localId = "MediaStore-" + Integer.toHexString(uri.toString().hashCode());
+                                File destination = new File(library, localId);
+                                if (!destination.isDirectory()) ThemeArchive.importTheme(temporary, destination);
+                                synced.edit().putBoolean(key, true).apply();
+                                importedAny = true;
+                            } catch (Exception error) {
+                                android.util.Log.w("QRierrM", "Could not synchronize theme " + name, error);
+                            } finally {
+                                if (temporary.exists()) temporary.delete();
+                            }
+                        }
+                    }
+                } catch (Exception error) {
+                    android.util.Log.w("QRierrM", "MediaStore theme synchronization failed.", error);
+                } finally {
+                    themeSyncInProgress = false;
+                }
+                if (importedAny) gestureHandler.post(() -> {
+                    if (!isFinishing() && showingSettings && "themes".equals(settingsSubpage))
+                        showThemeOrganizer();
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            themeSyncInProgress = false;
+        }
+    }
+
+    private void syncExternalThemesAsync() {
+        if (themeSyncInProgress) return;
+        android.net.Uri tree = getDocumentsTreeUriForSelectedStorage();
+        if (tree == null) return;
+        themeSyncInProgress = true;
+        try {
+            themeExecutor.execute(() -> {
+                boolean importedAny = false;
+                try {
+                    androidx.documentfile.provider.DocumentFile rootFolder =
+                        androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree);
+                    androidx.documentfile.provider.DocumentFile qrierrDocuments =
+                        rootFolder == null ? null : ("QRierr Documents".equalsIgnoreCase(rootFolder.getName())
+                            ? rootFolder : rootFolder.findFile("QRierr Documents"));
+                    androidx.documentfile.provider.DocumentFile appFolder =
+                        qrierrDocuments == null ? null : qrierrDocuments.findFile("QRierrM");
+                    androidx.documentfile.provider.DocumentFile themes =
+                        appFolder == null ? null : appFolder.findFile("Themes");
+                    if (themes != null && themes.isDirectory()) {
+                        android.content.SharedPreferences synced =
+                            getSharedPreferences("qrierr_theme_sync", MODE_PRIVATE);
+                        File library = new File(getFilesDir(), "themes");
+                        if (!library.exists()) library.mkdirs();
+                        for (androidx.documentfile.provider.DocumentFile file : themes.listFiles()) {
+                            if (!file.isFile() || file.getName() == null
+                                    || !file.getName().toLowerCase(Locale.ROOT).endsWith(ThemeArchive.EXTENSION)) continue;
+                            String key = "uri_" + Integer.toHexString(file.getUri().toString().hashCode());
+                            if (synced.getBoolean(key, false)) continue;
+                            File temporary = new File(getCacheDir(), "theme-sync-" + System.nanoTime());
+                            try {
+                                long total = 0;
+                                try (java.io.InputStream in = getContentResolver().openInputStream(file.getUri());
+                                     java.io.OutputStream out = new java.io.FileOutputStream(temporary)) {
+                                    if (in == null) throw new java.io.IOException("Cannot read theme from QRierr Documents.");
+                                    byte[] buffer = new byte[8192]; int count;
+                                    while ((count = in.read(buffer)) != -1) {
+                                        total += count;
+                                        if (total > 20L * 1024L * 1024L)
+                                            throw new java.io.IOException("Theme archive exceeds 20 MB.");
+                                        out.write(buffer, 0, count);
+                                    }
+                                }
+                                String id = "External-" + Integer.toHexString(file.getUri().toString().hashCode());
+                                File destination = new File(library, id);
+                                if (!destination.isDirectory()) ThemeArchive.importTheme(temporary, destination);
+                                synced.edit().putBoolean(key, true).apply();
+                                importedAny = true;
+                            } catch (Exception error) {
+                                android.util.Log.w("QRierrM", "Could not synchronize theme " + file.getName(), error);
+                            } finally {
+                                if (temporary.exists()) temporary.delete();
+                            }
+                        }
+                    }
+                } catch (Exception error) {
+                    android.util.Log.w("QRierrM", "Theme library synchronization failed.", error);
+                } finally {
+                    themeSyncInProgress = false;
+                }
+                syncMediaStoreThemesAsync();
+                if (importedAny) gestureHandler.post(() -> {
+                    if (!isFinishing() && showingSettings && "themes".equals(settingsSubpage))
+                        showThemeOrganizer();
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            themeSyncInProgress = false;
+        }
+    }
+
+    private void showThemeOrganizer() {
+        showingSettings = true;
+        showingAppManager = false;
+        settingsSubpage = "themes";
+        int page = prefs.uiBackgroundColor();
+        int surface = prefs.uiBackgroundColor();
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(14), dp(16), dp(10));
+        root.setBackgroundColor(page);
+        attachSettingsPage(page);
+        TextView header = label("‹      Theme Manager", 22, true, ink);
+        header.setPadding(0, 0, 0, dp(10));
+        header.setOnClickListener(v -> showSettings());
+        root.addView(header);
+        TextView hint = label(isIndonesian()
+            ? "Pilih tema untuk menerapkannya. Tema bawaan tidak ditimpa; Save membuat tema baru dari tampilan saat ini. Tema buatan sendiri dapat dihapus dari tombol ×."
+            : "Select a theme to apply it. The built-in theme is never overwritten; Save creates a separate theme from the current appearance. User-created themes can be deleted with ×.",
+            12, false, muted);
+        hint.setPadding(dp(3), 0, dp(3), dp(10));
+        root.addView(hint);
+
+        ScrollView scroll = new ScrollView(this);
+        android.widget.GridLayout grid = new android.widget.GridLayout(this);
+        grid.setColumnCount(2);
+        grid.setPadding(dp(2), dp(2), dp(2), dp(12));
+        scroll.addView(grid, new ScrollView.LayoutParams(-1, -2));
+        addThemeCard(grid, "QRierrM Default", null, true, surface, ink, muted);
+        File library = new File(getFilesDir(), "themes");
+        File[] entries = library.listFiles();
+        if (entries != null) {
+            java.util.Arrays.sort(entries, (left, right) -> left.getName().compareToIgnoreCase(right.getName()));
+            for (File entry : entries) {
+                if (!entry.isDirectory() || entry.getName().endsWith(".importing")
+                        || entry.getName().startsWith("theme-apply-")) continue;
+                try {
+                    org.json.JSONObject manifest = ThemeArchive.readManifest(entry);
+                    addThemeCard(grid, manifest.optString("name", entry.getName()), entry, false,
+                        surface, ink, muted);
+                } catch (Exception ignored) { }
+            }
+        }
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER);
+        actions.setPadding(0, dp(8), 0, dp(2));
+        TextView save = label(isIndonesian() ? "Simpan" : "Save", 13, true, Color.WHITE);
+        TextView importTheme = label("Load", 13, true, Color.WHITE);
+        for (TextView button : new TextView[]{save, importTheme}) {
+            button.setGravity(Gravity.CENTER);
+            button.setBackground(round(ACCENT, 12));
+        }
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(dp(116), dp(44));
+        saveParams.leftMargin = dp(4);
+        saveParams.rightMargin = dp(4);
+        actions.addView(save, saveParams);
+        LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(dp(116), dp(44));
+        importParams.leftMargin = dp(4);
+        importParams.rightMargin = dp(4);
+        actions.addView(importTheme, importParams);
+        save.setOnClickListener(v -> promptThemeExportName());
+        importTheme.setOnClickListener(v -> startThemeImportPicker());
+        root.addView(actions);
+        if (Build.VERSION.SDK_INT >= 30 && hasSharedStorageAccess()) syncSharedThemesAsync();
+        else if (getDocumentsTreeUriForSelectedStorage() != null) syncExternalThemesAsync();
+        else syncMediaStoreThemesAsync();
+    }
+
+    private void addThemeCard(android.widget.GridLayout grid, String name, File directory,
+            boolean builtIn, int surface, int ink, int muted) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(7), dp(7), dp(7), dp(8));
+        card.setBackground(round(surface, 14));
+        FrameLayout preview = new FrameLayout(this);
+        int previewColor = builtIn ? Color.rgb(30,27,25) : surface;
+        int accent = ACCENT;
+        String previewWallpaper = null;
+        if (!builtIn) {
+            try {
+                org.json.JSONObject settings = ThemeArchive.readManifest(directory).optJSONObject("settings");
+                if (settings != null) {
+                    accent = Color.parseColor(settings.optString("uiColor", "#A47449"));
+                    int solidColor = settings.optInt("wallpaperSolidColor", Color.TRANSPARENT);
+                    if (solidColor != Color.TRANSPARENT) previewColor = solidColor;
+                    String asset = settings.optString("wallpaperAsset", "");
+                    if (!asset.isEmpty()) previewWallpaper = new File(directory, asset).getAbsolutePath();
+                }
+            } catch (Exception ignored) { }
+        }
+        preview.setBackground(round(previewColor, 10));
+        if (previewWallpaper != null) {
+            final String imagePath = previewWallpaper;
+            ImageView wallpaperImage = new ImageView(this);
+            wallpaperImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            preview.addView(wallpaperImage, new FrameLayout.LayoutParams(-1, -1));
+            try {
+                themeExecutor.execute(() -> {
+                    android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                    bounds.inJustDecodeBounds = true;
+                    android.graphics.BitmapFactory.decodeFile(imagePath, bounds);
+                    int sample = 1;
+                    while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) sample *= 2;
+                    android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+                    options.inSampleSize = sample;
+                    android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeFile(imagePath, options);
+                    if (bitmap != null) gestureHandler.post(() -> {
+                        if (!isFinishing() && wallpaperImage.isAttachedToWindow()) wallpaperImage.setImageBitmap(bitmap);
+                        else bitmap.recycle();
+                    });
+                });
+            } catch (java.util.concurrent.RejectedExecutionException ignored) { }
+        }
+        LinearLayout mini = new LinearLayout(this);
+        mini.setOrientation(LinearLayout.VERTICAL);
+        mini.setPadding(dp(9), dp(9), dp(9), dp(8));
+        TextView bar = label("QRierrM", 10, true, Color.WHITE);
+        bar.setBackground(round(accent, 5));
+        bar.setPadding(dp(6), dp(5), dp(6), dp(5));
+        mini.addView(bar);
+        LinearLayout miniIcons = new LinearLayout(this);
+        miniIcons.setGravity(Gravity.CENTER);
+        for (int i = 0; i < 3; i++) {
+            TextView dot = label("●", 17, true, accent);
+            dot.setGravity(Gravity.CENTER);
+            miniIcons.addView(dot, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        }
+        mini.addView(miniIcons);
+        preview.addView(mini, new FrameLayout.LayoutParams(-1, -1));
+        if (!builtIn) {
+            TextView delete = label("×", 20, true, Color.WHITE);
+            delete.setGravity(Gravity.CENTER);
+            delete.setBackground(round(Color.argb(210, 15,15,15), 18));
+            FrameLayout.LayoutParams deleteLp = new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.RIGHT | Gravity.TOP);
+            preview.addView(delete, deleteLp);
+            delete.setOnClickListener(v -> new AnimatedAlertDialogBuilder()
+                .setTitle(isIndonesian() ? "Hapus tema?" : "Delete theme?")
+                .setMessage(name)
+                .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+                .setPositiveButton(isIndonesian() ? "Hapus" : "Delete", (d, w) -> {
+                    if (directory != null) deleteThemeFiles(directory);
+                    if (directory != null && directory.equals(selectedThemeDirectory)) {
+                        selectedThemeDirectory = null;
+                        selectedThemeName = "QRierrM Default";
+                        selectedThemeBuiltIn = true;
+                    }
+                    showThemeOrganizer();
+                }).show());
+        }
+        GradientDrawable cardBackground = round(surface, 14);
+        boolean selected = builtIn ? selectedThemeBuiltIn
+            : (!selectedThemeBuiltIn && directory != null && directory.equals(selectedThemeDirectory));
+        if (selected) cardBackground.setStroke(uiOutlineStroke(), ACCENT);
+        card.setBackground(cardBackground);
+        card.addView(preview, new LinearLayout.LayoutParams(-1, dp(116)));
+        if (selected) {
+            TextView inUse = label("In Use", 10, true, Color.WHITE);
+            inUse.setGravity(Gravity.CENTER);
+            inUse.setPadding(dp(8), dp(4), dp(8), dp(4));
+            inUse.setBackground(round(ACCENT, 8));
+            FrameLayout.LayoutParams inUseParams = new FrameLayout.LayoutParams(-2, -2, Gravity.LEFT | Gravity.TOP);
+            inUseParams.leftMargin = dp(5);
+            inUseParams.topMargin = dp(5);
+            preview.addView(inUse, inUseParams);
+        }
+        TextView title = label(name, 12, true, ink);
+        title.setGravity(Gravity.CENTER);
+        title.setMaxLines(2);
+        title.setPadding(dp(3), dp(7), dp(3), 0);
+        card.addView(title);
+        android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
+        lp.width = 0;
+        lp.columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f);
+        lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+        grid.addView(card, lp);
+        card.setOnClickListener(v -> {
+            selectedThemeDirectory = directory;
+            selectedThemeName = name;
+            selectedThemeBuiltIn = builtIn;
+            try {
+                if (builtIn) resetBuiltInTheme();
+                else {
+                    applyThemeDirectory(directory);
+                    render();
+                    showThemeOrganizer();
+                    showMessage(isIndonesian() ? "Tema diterapkan: " + name : "Theme applied: " + name);
+                }
+            } catch (Exception error) {
+                showMessage("Could not apply theme: " + error.getMessage());
+            }
+        });
+    }
+
+    private void exportSelectedTheme() {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(selectedThemeName == null ? "QRierrM Theme" : selectedThemeName);
+        input.setHint(isIndonesian() ? "Nama file tema" : "Theme file name");
+        new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Ekspor tema terpilih" : "Export selected theme")
+            .setView(input)
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Ekspor" : "Export", (d, w) -> {
+                String name = input.getText().toString().trim();
+                if (name.isEmpty() || name.length() > 48) {
+                    showMessage("Theme name must contain 1–48 characters.");
+                    return;
+                }
+                if (selectedThemeBuiltIn || selectedThemeDirectory == null) {
+                    exportCurrentTheme(name);
+                    return;
+                }
+                try {
+                    org.json.JSONObject manifest = ThemeArchive.readManifest(selectedThemeDirectory);
+                    org.json.JSONObject settings = manifest.getJSONObject("settings");
+                    org.json.JSONObject mappings = manifest.getJSONObject("iconMappings");
+                    org.json.JSONArray assets = manifest.getJSONArray("assets");
+                    java.util.Map<String, File> media = new java.util.HashMap<>();
+                    for (int i = 0; i < assets.length(); i++) {
+                        String relative = assets.getString(i);
+                        File asset = new File(selectedThemeDirectory, relative).getCanonicalFile();
+                        if (!asset.getPath().startsWith(selectedThemeDirectory.getCanonicalPath() + File.separator)
+                                || !asset.isFile()) throw new java.io.IOException("Theme asset is missing or unsafe.");
+                        media.put(relative, asset);
+                    }
+                    File outputDir = new File(getCacheDir(), "theme-export");
+                    if (!outputDir.exists() && !outputDir.mkdirs()) throw new java.io.IOException("Cannot create export directory.");
+                    pendingThemeExport = new File(outputDir, name.replaceAll("[^A-Za-z0-9._-]", "_") + ThemeArchive.EXTENSION);
+                    ThemeArchive.exportTheme(pendingThemeExport, name, settings, mappings, media);
+                    savePendingThemeToMediaStore();
+                } catch (Exception error) {
+                    pendingThemeExport = null;
+                    showMessage("Could not export selected theme: " + error.getMessage());
+                }
+            }).show();
+    }
+
+    private void showThemeIconEditor() {
+        loadApps();
+        String[] names = new String[apps.size()];
+        for (int i = 0; i < apps.size(); i++) names[i] = apps.get(i).loadLabel(getPackageManager()).toString();
+        new AnimatedAlertDialogBuilder().setTitle("Choose app to customize")
+            .setItems(names, (dialog, which) -> showThemeIconActions(apps.get(which)))
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void showThemeIconActions(ResolveInfo app) {
+        String packageName = app.activityInfo.packageName;
+        String existing = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).getString(packageName, null);
+        String[] actions = existing == null
+            ? new String[]{"Choose replacement image"}
+            : new String[]{"Choose replacement image", "Restore original app icon"};
+        new AnimatedAlertDialogBuilder().setTitle(app.loadLabel(getPackageManager()))
+            .setItems(actions, (dialog, which) -> {
+                if (which == 0) chooseCustomIcon(app);
+                else {
+                    android.content.SharedPreferences iconPrefs = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE);
+                    if (!iconPrefs.edit().remove(packageName).commit()) {
+                        showMessage("Could not restore the original app icon.");
+                        return;
+                    }
+                    if (existing != null) {
+                        File directory = new File(getFilesDir(), "theme-icons");
+                        try {
+                            File asset = new File(directory, existing);
+                            if (asset.getCanonicalFile().getParentFile().equals(directory.getCanonicalFile())) asset.delete();
+                        } catch (Exception cleanupError) {
+                            android.util.Log.w("QRierrM", "Could not remove unused theme icon asset.", cleanupError);
+                        }
+                    }
+                    render();
+                }
+            }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void copyFile(File source, File destination) throws java.io.IOException {
+        try (java.io.InputStream in = new java.io.FileInputStream(source);
+             java.io.OutputStream out = new java.io.FileOutputStream(destination)) {
+            byte[] buffer = new byte[8192]; int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+        }
+    }
+
+    private void promptThemeExportName() {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText("QRierrM Theme");
+        input.setHint(isIndonesian() ? "Nama tema" : "Theme name");
+        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Simpan tema" : "Save theme")
+            .setView(input)
+            .setPositiveButton(isIndonesian() ? "Simpan" : "Save", (dialog, which) -> {
+                String name = input.getText().toString().trim();
+                if (name.isEmpty() || name.length() > 48) {
+                    showMessage("Theme name must contain 1–48 characters.");
+                    return;
+                }
+                exportCurrentTheme(name);
+            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+    }
+
+    private void exportCurrentTheme(String themeName) {
+        try {
+            org.json.JSONObject settings = new org.json.JSONObject();
+            settings.put("dark", prefs.isDark());
+            settings.put("iconShape", prefs.iconShape());
+            settings.put("iconBorderEnabled", prefs.iconBorderEnabled());
+            settings.put("iconBorderColor", prefs.iconBorderColor());
+            settings.put("uiColor", prefs.uiColor());
+            settings.put("uiBackgroundColor", prefs.uiBackgroundColor());
+            settings.put("uiBackgroundOpacity", prefs.uiBackgroundOpacity());
+            settings.put("presentation", prefs.presentation());
+            settings.put("sorting", prefs.sorting());
+            settings.put("orientation", prefs.orientation());
+            settings.put("wallpaperDimOpacity", prefs.wallpaperDimOpacity());
+            settings.put("wallpaperSolidColor", prefs.wallpaperSolidColor());
+            settings.put("iconSizeDp", prefs.iconSizeDp());
+            settings.put("dockPosition", prefs.dockPosition());
+            settings.put("dockSurfaceColor", prefs.dockSurfaceColor());
+            settings.put("dockSurfaceOpacity", prefs.dockSurfaceOpacity());
+            settings.put("searchSurfaceColor", prefs.searchSurfaceColor());
+            settings.put("searchSurfaceOpacity", prefs.searchSurfaceOpacity());
+            settings.put("groupStackStyle", getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false));
+            android.content.SharedPreferences wallpaperPositionPrefs = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+            settings.put("wallpaperPositionX", wallpaperPositionPrefs.getFloat("wallpaper_position_x", 0f));
+            settings.put("wallpaperPositionY", wallpaperPositionPrefs.getFloat("wallpaper_position_y", 0f));
+            File directory = new File(getCacheDir(), "theme-export");
+            if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create export directory.");
+            String filename = themeName.replaceAll("[^A-Za-z0-9._-]", "_");
+            pendingThemeExport = new File(directory, filename + ThemeArchive.EXTENSION);
+            org.json.JSONObject iconMappings = new org.json.JSONObject();
+            java.util.Map<String, File> media = new java.util.HashMap<>();
+            java.io.File iconDirectory = new File(getFilesDir(), "theme-icons");
+            java.util.Map<String, ?> savedIcons = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).getAll();
+            for (java.util.Map.Entry<String, ?> entry : savedIcons.entrySet()) {
+                if (!(entry.getValue() instanceof String)) continue;
+                File asset = new File(iconDirectory, (String) entry.getValue());
+                if (asset.isFile()) {
+                    String archivePath = "media/" + asset.getName();
+                    media.put(archivePath, asset);
+                    iconMappings.put(entry.getKey(), archivePath);
+                }
+            }
+            if (prefs.iconBorderImageUri() != null) {
+                android.net.Uri borderUri = android.net.Uri.parse(prefs.iconBorderImageUri());
+                File borderAsset = new File(directory, "custom-border.png");
+                try (java.io.InputStream in = getContentResolver().openInputStream(borderUri);
+                     java.io.OutputStream out = new java.io.FileOutputStream(borderAsset)) {
+                    if (in == null) throw new java.io.IOException("Cannot read custom icon border.");
+                    byte[] buffer = new byte[8192]; int count; long total = 0;
+                    while ((count = in.read(buffer)) != -1) {
+                        total += count;
+                        if (total > 5L * 1024L * 1024L) throw new java.io.IOException("Custom border exceeds 5 MB.");
+                        out.write(buffer, 0, count);
+                    }
+                }
+                String borderPath = "media/" + borderAsset.getName();
+                media.put(borderPath, borderAsset);
+                settings.put("iconBorderAsset", borderPath);
+            }
+            if (prefs.landscapeWallpaperUri() != null) {
+                android.net.Uri landscape = android.net.Uri.parse(prefs.landscapeWallpaperUri());
+                String mime = getContentResolver().getType(landscape);
+                String extension = wallpaperExtension(mime, landscape.getLastPathSegment());
+                if (extension == null) throw new java.io.IOException("Unsupported landscape wallpaper format.");
+                File landscapeAsset = new File(directory, "landscape-wallpaper" + extension);
+                try (java.io.InputStream in = getContentResolver().openInputStream(landscape);
+                     java.io.OutputStream out = new java.io.FileOutputStream(landscapeAsset)) {
+                    if (in == null) throw new java.io.IOException("Cannot read landscape wallpaper.");
+                    byte[] buffer = new byte[8192]; int count; long total = 0;
+                    while ((count = in.read(buffer)) != -1) {
+                        total += count;
+                        if (total > 5L * 1024L * 1024L) throw new java.io.IOException("Landscape wallpaper exceeds 5 MB.");
+                        out.write(buffer, 0, count);
+                    }
+                }
+                String landscapePath = "media/" + landscapeAsset.getName();
+                media.put(landscapePath, landscapeAsset);
+                settings.put("landscapeWallpaperAsset", landscapePath);
+            }
+            if (prefs.wallpaperUri() != null) {
+                android.net.Uri wallpaper = android.net.Uri.parse(prefs.wallpaperUri());
+                String mime = getContentResolver().getType(wallpaper);
+                String extension = wallpaperExtension(mime, wallpaper.getLastPathSegment());
+                if (extension == null)
+                    throw new java.io.IOException("Unsupported wallpaper format. Use PNG, JPG, JPEG, GIF, or SVG.");
+                File wallpaperAsset = new File(directory, "wallpaper" + extension);
+                try (java.io.InputStream in = getContentResolver().openInputStream(wallpaper);
+                     java.io.OutputStream out = new java.io.FileOutputStream(wallpaperAsset)) {
+                    if (in == null) throw new java.io.IOException("Cannot read current wallpaper.");
+                    byte[] buffer = new byte[8192]; int count; long total = 0;
+                    while ((count = in.read(buffer)) != -1) {
+                        total += count;
+                        if (total > 5L * 1024L * 1024L) throw new java.io.IOException("Wallpaper exceeds 5 MB.");
+                        out.write(buffer, 0, count);
+                    }
+                }
+                String wallpaperPath = "media/" + wallpaperAsset.getName();
+                media.put(wallpaperPath, wallpaperAsset);
+                settings.put("wallpaperAsset", wallpaperPath);
+            }
+            ThemeArchive.exportTheme(pendingThemeExport, themeName, settings, iconMappings, media);
+            File library = new File(getFilesDir(), "themes");
+            if (!library.exists() && !library.mkdirs()) throw new java.io.IOException("Cannot create theme library.");
+            String localId = filename + "-" + Long.toHexString(System.nanoTime());
+            File localTheme = new File(library, localId);
+            ThemeArchive.importTheme(pendingThemeExport, localTheme);
+            selectedThemeDirectory = localTheme;
+            selectedThemeName = themeName;
+            selectedThemeBuiltIn = false;
+            String storageChoice = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+                .getString("backup_storage", "internal");
+            if ("sd".equals(storageChoice) && Build.VERSION.SDK_INT < 29) {
+                if (getDocumentsTreeUriForSelectedStorage() != null) savePendingThemeToDocuments();
+                else requestDocumentsRootForStorage(selectedRemovableStorageUuid());
+            } else savePendingThemeToMediaStore();
+        } catch (Exception e) {
+            pendingThemeExport = null;
+            showMessage("Could not prepare theme export: " + e.getMessage());
+        }
+    }
+
+    private android.net.Uri getDocumentsTreeUri() {
+        String value = getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE).getString(DOCUMENTS_TREE_KEY, null);
+        return value == null ? null : android.net.Uri.parse(value);
+    }
+
+    private android.net.Uri getDocumentsTreeUriForSelectedStorage() {
+        android.content.SharedPreferences treePrefs =
+            getSharedPreferences(DOCUMENTS_TREE_PREFS, MODE_PRIVATE);
+        String selected = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getString("backup_storage", "internal");
+        String expectedVolume = "sd".equals(selected) ? selectedRemovableStorageUuid() : "primary";
+        String grantedVolume = treePrefs.getString(DOCUMENTS_TREE_STORAGE_KEY, null);
+        if (expectedVolume == null || grantedVolume == null
+                || !expectedVolume.equalsIgnoreCase(grantedVolume)) return null;
+        return getDocumentsTreeUri();
+    }
+
+    private boolean hasRemovableBackupStorage() {
+        if (Build.VERSION.SDK_INT < 24) return false;
+        android.os.storage.StorageManager storage =
+            (android.os.storage.StorageManager)getSystemService(STORAGE_SERVICE);
+        if (storage == null) return false;
+        for (android.os.storage.StorageVolume volume : storage.getStorageVolumes()) {
+            if (volume != null && volume.isRemovable() && volume.getUuid() != null
+                    && android.os.Environment.MEDIA_MOUNTED.equals(volume.getState())) return true;
+        }
+        return false;
+    }
+
+    private String backupLocationSummary() {
+        String storage = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getString("backup_storage", "internal");
+        String volume = "sd".equals(storage) ? "SD Card" : "Internal Storage";
+        return volume + " • QRierr Documents/QRierrM/{Backup Settings, Themes}";
+    }
+
+    private void showBackupStoragePicker() {
+        android.content.SharedPreferences backupPrefs = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        if (!hasRemovableBackupStorage()) {
+            backupPrefs.edit().putString("backup_storage", "internal").apply();
+            ensureSharedStorageFolders();
+            if (showingSettings) showSettings();
+            return;
+        }
+        String current = backupPrefs.getString("backup_storage", "internal");
+        showLauncherChoicePanel(isIndonesian() ? "Lokasi Penyimpanan" : "Storage Location",
+            new String[]{isIndonesian() ? "Penyimpanan Internal" : "Internal Storage",
+                isIndonesian() ? "Kartu SD" : "SD Card"},
+            "sd".equals(current) ? 1 : 0, which -> {
+                backupPrefs.edit().putString("backup_storage", which == 1 ? "sd" : "internal").apply();
+                ensureSharedStorageFolders();
+                if (showingSettings) showSettings();
+            });
+    }
+
+    private void requestDocumentsRootForStorage(String volumeId) {
+        pendingStorageVolumeId = volumeId == null ? "primary" : volumeId;
+        preserveSettingsOnNextResume = showingSettings || showingAppManager;
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        if (Build.VERSION.SDK_INT >= 26) {
+            try {
+                String documentId = volumeId == null ? "primary:" : volumeId + ":";
+                android.net.Uri initial = android.provider.DocumentsContract.buildTreeDocumentUri(
+                    "com.android.externalstorage.documents", documentId);
+                intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, initial);
+            } catch (Exception ignored) { }
+        }
+        try { startActivityForResult(intent, PICK_DOCUMENTS_ROOT_REQUEST); }
+        catch (Exception error) {
+            pendingStorageVolumeId = null;
+            pendingThemeExport = null;
+            pendingSettingsBackup = false;
+            showMessage(isIndonesian() ? "Pemilih lokasi penyimpanan tidak tersedia." :
+                "Storage location picker is unavailable.");
+        }
+    }
+
+    private void requestDocumentsRoot() {
+        String selected = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getString("backup_storage", "internal");
+        requestDocumentsRootForStorage("sd".equals(selected) ? selectedRemovableStorageUuid() : null);
+    }
+
+    private void savePendingThemeToMediaStore() {
+        if (pendingThemeExport == null || !pendingThemeExport.isFile()) return;
+        if (Build.VERSION.SDK_INT == 29) {
+            if (getDocumentsTreeUriForSelectedStorage() != null) savePendingThemeToDocuments();
+            else requestDocumentsRootForStorage("sd".equals(getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+                .getString("backup_storage", "internal")) ? selectedRemovableStorageUuid() : null);
+            return;
+        }
+        if (!hasSharedStorageAccess()) {
+            requestSharedStorageAccess();
+            return;
+        }
+        try {
+            File themes = getSelectedThemesDirectory();
+            if (!themes.exists() && !themes.mkdirs()) throw new java.io.IOException("Cannot create QRierr Documents/QRierrM/Themes.");
+            File destination = new File(themes, pendingThemeExport.getName());
+            File temporary = new File(themes, pendingThemeExport.getName() + ".tmp");
+            if (temporary.exists() && !temporary.delete()) throw new java.io.IOException("Cannot clear incomplete theme file.");
+            copyFile(pendingThemeExport, temporary);
+            if (destination.exists() && !destination.delete()) throw new java.io.IOException("Cannot replace existing theme archive.");
+            if (!temporary.renameTo(destination)) throw new java.io.IOException("Cannot finalize theme archive.");
+            android.media.MediaScannerConnection.scanFile(this, new String[]{destination.getAbsolutePath()}, null, null);
+            String syncKey = "file_" + Integer.toHexString(destination.getAbsolutePath().hashCode());
+            getSharedPreferences("qrierr_theme_sync", MODE_PRIVATE).edit()
+                .putString(syncKey, destination.length() + ":" + destination.lastModified()).apply();
+            pendingThemeExport.delete();
+            pendingThemeExport = null;
+            showMessage(isIndonesian() ? "Tema tersimpan di QRierr Documents/QRierrM/Themes." :
+                "Theme saved to QRierr Documents/QRierrM/Themes.");
+            if ("themes".equals(settingsSubpage)) showThemeOrganizer();
+        } catch (Exception error) {
+            android.util.Log.e("QRierrM", "Theme export failed.", error);
+            showMessage("Theme save failed: " + error.getMessage());
+        }
+    }
+
+    private void savePendingThemeToDocuments() {
+        if (pendingThemeExport == null || !pendingThemeExport.isFile()) return;
+        try {
+            android.net.Uri tree = getDocumentsTreeUriForSelectedStorage();
+            if (tree == null) throw new java.io.IOException("Choose the QRierr Documents folder first.");
+            androidx.documentfile.provider.DocumentFile selectedRoot =
+                androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree);
+            if (selectedRoot == null || !selectedRoot.canWrite()) throw new java.io.IOException("Selected folder is not writable.");
+            androidx.documentfile.provider.DocumentFile rootFolder = ensureQrierrDocumentsFolder(selectedRoot);
+            androidx.documentfile.provider.DocumentFile appFolder = rootFolder.findFile("QRierrM");
+            if (appFolder == null) appFolder = rootFolder.createDirectory("QRierrM");
+            if (appFolder == null) throw new java.io.IOException("Cannot create QRierrM folder.");
+            androidx.documentfile.provider.DocumentFile themes = appFolder.findFile("Themes");
+            if (themes == null) themes = appFolder.createDirectory("Themes");
+            if (themes == null) throw new java.io.IOException("Cannot create Themes folder.");
+            String archiveName = pendingThemeExport.getName();
+            String temporaryName = archiveName + ".tmp";
+            String backupName = archiveName + ".previous";
+            androidx.documentfile.provider.DocumentFile staleTemporary = themes.findFile(temporaryName);
+            if (staleTemporary != null && !staleTemporary.delete()) {
+                throw new java.io.IOException("Cannot clear an incomplete temporary theme archive.");
+            }
+            androidx.documentfile.provider.DocumentFile staleBackup = themes.findFile(backupName);
+            if (staleBackup != null) {
+                throw new java.io.IOException("A previous theme archive backup remains. Preserve it and resolve the backup before exporting again.");
+            }
+            androidx.documentfile.provider.DocumentFile temporary = themes.createFile("application/octet-stream", temporaryName);
+            if (temporary == null) throw new java.io.IOException("Cannot create temporary theme archive.");
+            boolean promoted = false;
+            androidx.documentfile.provider.DocumentFile existing = themes.findFile(archiveName);
+            if (existing != null && existing.isDirectory()) {
+                temporary.delete();
+                throw new java.io.IOException("An incompatible folder already uses the theme archive name.");
+            }
+            try {
+                try (java.io.InputStream in = new java.io.FileInputStream(pendingThemeExport);
+                     java.io.OutputStream out = getContentResolver().openOutputStream(temporary.getUri(), "w")) {
+                    if (out == null) throw new java.io.IOException("Cannot write temporary theme archive.");
+                    byte[] buffer = new byte[8192]; int count;
+                    while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                    out.flush();
+                }
+                if (existing != null && !existing.renameTo(backupName)) {
+                    throw new java.io.IOException("Cannot preserve the existing theme archive.");
+                }
+                if (!temporary.renameTo(archiveName)) {
+                    if (existing != null) {
+                        androidx.documentfile.provider.DocumentFile backup = themes.findFile(backupName);
+                        if (backup == null || !backup.renameTo(archiveName)) {
+                            throw new java.io.IOException("Theme export failed and the previous archive could not be restored.");
+                        }
+                    }
+                    throw new java.io.IOException("Cannot finalize the new theme archive.");
+                }
+                promoted = true;
+                androidx.documentfile.provider.DocumentFile backup = themes.findFile(backupName);
+                if (backup != null) backup.delete();
+            } finally {
+                if (!promoted) {
+                    androidx.documentfile.provider.DocumentFile leftover = themes.findFile(temporaryName);
+                    if (leftover != null) leftover.delete();
+                }
+            }
+            androidx.documentfile.provider.DocumentFile savedTheme = themes.findFile(archiveName);
+            if (savedTheme != null) getSharedPreferences("qrierr_theme_sync", MODE_PRIVATE).edit()
+                .putBoolean("uri_" + Integer.toHexString(savedTheme.getUri().toString().hashCode()), true).apply();
+            pendingThemeExport.delete();
+            pendingThemeExport = null;
+            showMessage(isIndonesian() ? "Tema tersimpan di QRierr Documents/QRierrM/Themes." :
+                "Theme saved to QRierr Documents/QRierrM/Themes.");
+            if ("themes".equals(settingsSubpage)) showThemeOrganizer();
+        } catch (Exception e) {
+            showMessage("Theme export failed: " + e.getMessage());
+        }
+    }
+
+    private void importThemeFromUri(android.net.Uri uri) {
+        File temporary = new File(getCacheDir(), "incoming-theme.zip");
+        try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+             java.io.FileOutputStream out = new java.io.FileOutputStream(temporary)) {
+            if (in == null) throw new java.io.IOException("Cannot read selected archive.");
+            byte[] buffer = new byte[8192]; int count; long total = 0;
+            while ((count = in.read(buffer)) != -1) {
+                total += count;
+                if (total > 20L * 1024L * 1024L) throw new java.io.IOException("Theme archive exceeds 20 MB.");
+                out.write(buffer, 0, count);
+            }
+        } catch (Exception e) {
+            showMessage("Could not read theme archive: " + e.getMessage());
+            return;
+        }
+        try {
+            File rootThemes = new File(getFilesDir(), "themes");
+            if (!rootThemes.exists() && !rootThemes.mkdirs()) throw new java.io.IOException("Cannot create theme storage.");
+            File destination = new File(rootThemes, "Imported-" + System.currentTimeMillis());
+            org.json.JSONObject manifest = ThemeArchive.importTheme(temporary, destination);
+            getSharedPreferences("qrierr_theme_sync", MODE_PRIVATE).edit()
+                .putBoolean("uri_" + Integer.toHexString(uri.toString().hashCode()), true).apply();
+            selectedThemeDirectory = destination;
+            selectedThemeName = manifest.optString("name", "Unnamed");
+            selectedThemeBuiltIn = false;
+            applyThemeDirectory(destination);
+            render();
+            showThemeOrganizer();
+            showMessage("Imported and applied theme: " + manifest.optString("name", "Unnamed"));
+        } catch (Exception e) {
+            showMessage("Theme import rejected: " + e.getMessage());
+        } finally {
+            temporary.delete();
+        }
+    }
+
+    private boolean isDefaultHomeLauncher() {
+        if (Build.VERSION.SDK_INT >= 29) {
+            android.app.role.RoleManager roles = getSystemService(android.app.role.RoleManager.class);
+            return roles != null && roles.isRoleHeld(android.app.role.RoleManager.ROLE_HOME);
+        }
+        android.content.Intent home = new android.content.Intent(android.content.Intent.ACTION_MAIN);
+        home.addCategory(android.content.Intent.CATEGORY_HOME);
+        ResolveInfo resolved = getPackageManager().resolveActivity(home, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+        return resolved != null && resolved.activityInfo != null && getPackageName().equals(resolved.activityInfo.packageName);
+    }
+
+    private void promptSetDefaultLauncher() {
+        new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Jadikan launcher default?" : "Set as default launcher?")
+            .setMessage(isIndonesian()
+                ? "QRierrM dapat menjadi launcher utama saat tombol Home ditekan. Pilihan ini bisa diubah lagi di Pengaturan QRierrM."
+                : "Set QRierrM as the Home launcher. You can change this choice later in QRierrM Settings.")
+            .setNegativeButton(isIndonesian() ? "Nanti" : "Not now", (d, w) -> showSettings())
+            .setPositiveButton(isIndonesian() ? "Atur default" : "Set default", (d, w) -> requestDefaultLauncher())
+            .show();
+    }
+
+    private void openAndroidHomeSettings() {
+        try {
+            startActivity(new Intent("android.settings.HOME_SETTINGS"));
+        } catch (Exception first) {
+            try { startActivity(new Intent("android.settings.MANAGE_DEFAULT_APPS_SETTINGS")); }
+            catch (Exception second) {
+                showMessage(isIndonesian() ? "Pengaturan aplikasi default tidak tersedia di perangkat ini." :
+                    "Default-app settings are unavailable on this device.");
+            }
+        }
+    }
+
+    private void requestDefaultLauncher() {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                android.app.role.RoleManager roles = getSystemService(android.app.role.RoleManager.class);
+                if (roles != null && roles.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)) {
+                    startActivityForResult(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME), 4110);
+                    return;
+                }
+            }
+            startActivity(new Intent("android.settings.HOME_SETTINGS"));
+        } catch (Exception e) {
+            showMessage(isIndonesian() ? "Android tidak menyediakan layar pengaturan launcher default." :
+                "Android did not provide the default launcher settings screen.");
+        }
+    }
+
+    private boolean hasSharedStorageAccess() {
+        if (Build.VERSION.SDK_INT >= 30) return android.os.Environment.isExternalStorageManager();
+        if (Build.VERSION.SDK_INT == 29) return true; // Android 10 requires one persistent SAF grant for a custom root folder.
+        if (Build.VERSION.SDK_INT >= 23)
+            return checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        return true;
+    }
+
+    private void requestSharedStorageAccess() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                Intent intent = new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    android.net.Uri.parse("package:" + getPackageName()));
+                startActivityForResult(intent, 4120);
+            } catch (Exception error) {
+                try { startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION), 4120); }
+                catch (Exception ignored) { showMessage("Allow QRierrM access to manage files in Android Settings."); }
+            }
+        } else if (Build.VERSION.SDK_INT >= 23) {
+            requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, 4121);
+        }
+    }
+
+    private File getPrimaryQrierrDocumentsRoot() {
+        return new File(android.os.Environment.getExternalStorageDirectory(), "QRierr Documents");
+    }
+
+    private File getSelectedQrierrDocumentsRoot() {
+        String selected = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getString("backup_storage", "internal");
+        if ("sd".equals(selected)) {
+            android.os.storage.StorageManager manager =
+                (android.os.storage.StorageManager)getSystemService(STORAGE_SERVICE);
+            if (manager != null) for (android.os.storage.StorageVolume volume : manager.getStorageVolumes()) {
+                if (volume == null || !volume.isRemovable()
+                        || !android.os.Environment.MEDIA_MOUNTED.equals(volume.getState())) continue;
+                try {
+                    File root = Build.VERSION.SDK_INT >= 30 ? volume.getDirectory() : null;
+                    if (root == null) {
+                        java.lang.reflect.Method getPath = volume.getClass().getMethod("getPath");
+                        root = new File(String.valueOf(getPath.invoke(volume)));
+                    }
+                    if (root != null) return new File(root, "QRierr Documents");
+                } catch (Exception ignored) { }
+            }
+            throw new IllegalStateException("The selected SD card is unavailable or not writable.");
+        }
+        return getPrimaryQrierrDocumentsRoot();
+    }
+
+    private File getSelectedBackupDirectory() {
+        return new File(new File(getSelectedQrierrDocumentsRoot(), "QRierrM"), "Backup Settings");
+    }
+
+    private File getSelectedThemesDirectory() {
+        return new File(new File(getSelectedQrierrDocumentsRoot(), "QRierrM"), "Themes");
+    }
+
+    private void ensureSharedStorageFolders() {
+        if (!hasSharedStorageAccess() || Build.VERSION.SDK_INT == 29) return;
+        try {
+            File primary = getPrimaryQrierrDocumentsRoot();
+            new File(new File(primary, "QRierrM"), "Backup Settings").mkdirs();
+            new File(new File(primary, "QRierrM"), "Themes").mkdirs();
+            android.os.storage.StorageManager manager =
+                (android.os.storage.StorageManager)getSystemService(STORAGE_SERVICE);
+            if (manager != null) for (android.os.storage.StorageVolume volume : manager.getStorageVolumes()) {
+                if (volume == null || !volume.isRemovable()
+                        || !android.os.Environment.MEDIA_MOUNTED.equals(volume.getState())) continue;
+                try {
+                    File root = Build.VERSION.SDK_INT >= 30 ? volume.getDirectory() : null;
+                    if (root == null) {
+                        java.lang.reflect.Method getPath = volume.getClass().getMethod("getPath");
+                        root = new File(String.valueOf(getPath.invoke(volume)));
+                    }
+                    File documents = new File(root, "QRierr Documents");
+                    new File(new File(documents, "QRierrM"), "Backup Settings").mkdirs();
+                    new File(new File(documents, "QRierrM"), "Themes").mkdirs();
+                } catch (Exception ignored) { }
+            }
+        } catch (Exception error) {
+            android.util.Log.w("QRierrM", "Could not initialize shared storage folders.", error);
+        }
+    }
+
+    private void startSettingsExport() {
+        pendingSettingsBackup = true;
+        if (!hasSharedStorageAccess()) {
+            requestSharedStorageAccess();
+            return;
+        }
+        ensureSharedStorageFolders();
+        saveSettingsBackupToMediaStore();
+    }
+
+    private String selectedRemovableStorageUuid() {
+        android.os.storage.StorageManager manager =
+            (android.os.storage.StorageManager)getSystemService(STORAGE_SERVICE);
+        if (manager != null) for (android.os.storage.StorageVolume volume : manager.getStorageVolumes()) {
+            if (volume != null && volume.isRemovable() && volume.getUuid() != null
+                    && android.os.Environment.MEDIA_MOUNTED.equals(volume.getState())) return volume.getUuid();
+        }
+        return null;
+    }
+
+    private String selectedMediaStoreVolumeName() {
+        if (Build.VERSION.SDK_INT < 29) return null;
+        String choice = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getString("backup_storage", "internal");
+        if (!"sd".equals(choice)) return android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY;
+        java.util.Set<String> available = android.provider.MediaStore.getExternalVolumeNames(this);
+        android.os.storage.StorageManager manager =
+            (android.os.storage.StorageManager)getSystemService(STORAGE_SERVICE);
+        if (manager != null) for (android.os.storage.StorageVolume volume : manager.getStorageVolumes()) {
+            if (volume == null || !volume.isRemovable()
+                    || !android.os.Environment.MEDIA_MOUNTED.equals(volume.getState())) continue;
+            String candidate = volume.getUuid();
+            if (Build.VERSION.SDK_INT >= 30) {
+                try {
+                    String mediaStoreName = volume.getMediaStoreVolumeName();
+                    if (mediaStoreName != null) candidate = mediaStoreName;
+                } catch (Exception ignored) { }
+            }
+            if (candidate != null) for (String availableName : available)
+                if (availableName.equalsIgnoreCase(candidate)) return availableName;
+        }
+        return null;
+    }
+
+    private void saveSettingsBackupToMediaStore() {
+        if (Build.VERSION.SDK_INT == 29) {
+            if (getDocumentsTreeUriForSelectedStorage() != null) saveSettingsBackupToDocuments();
+            else requestDocumentsRootForStorage("sd".equals(getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+                .getString("backup_storage", "internal")) ? selectedRemovableStorageUuid() : null);
+            return;
+        }
+        if (!hasSharedStorageAccess()) {
+            pendingSettingsBackup = true;
+            requestSharedStorageAccess();
+            return;
+        }
+        File destination = null;
+        File temporary = null;
+        try {
+            File directory = getSelectedBackupDirectory();
+            if (!directory.exists() && !directory.mkdirs())
+                throw new java.io.IOException("Cannot create QRierr Documents/QRierrM/Backup Settings.");
+            String filename = SettingsBackupNaming.fileName(java.util.Calendar.getInstance());
+            destination = new File(directory, filename);
+            temporary = new File(directory, filename + ".tmp");
+            if (temporary.exists() && !temporary.delete()) throw new java.io.IOException("Cannot clear incomplete backup.");
+            writeSettingsBackup(temporary);
+            if (destination.exists() && !destination.delete()) throw new java.io.IOException("Cannot replace previous backup.");
+            if (!temporary.renameTo(destination)) throw new java.io.IOException("Cannot finalize settings backup.");
+            android.media.MediaScannerConnection.scanFile(this, new String[]{destination.getAbsolutePath()}, null, null);
+            pendingSettingsBackup = false;
+            showMessage((isIndonesian() ? "Pengaturan tersimpan: " : "Settings saved: ") + destination.getAbsolutePath());
+            if (showingSettings) showSettings();
+        } catch (Exception error) {
+            if (temporary != null && temporary.exists()) temporary.delete();
+            pendingSettingsBackup = false;
+            android.util.Log.e("QRierrM", "Settings backup export failed.", error);
+            showMessage("Could not save settings: " + error.getMessage());
+        }
+    }
+
+    private void saveSettingsBackupToDocuments() {
+        try {
+            android.net.Uri selectedTree = getDocumentsTreeUriForSelectedStorage();
+            String savedTree = selectedTree == null ? null : selectedTree.toString();
+            if (savedTree == null) throw new java.io.IOException("QRierr Documents folder has not been selected for this storage.");
+            androidx.documentfile.provider.DocumentFile selectedRoot =
+                androidx.documentfile.provider.DocumentFile.fromTreeUri(this, android.net.Uri.parse(savedTree));
+            if (selectedRoot == null || !selectedRoot.canWrite()) throw new java.io.IOException("Selected storage folder is not writable.");
+            androidx.documentfile.provider.DocumentFile rootDirectory = ensureQrierrDocumentsFolder(selectedRoot);
+            androidx.documentfile.provider.DocumentFile appDirectory = ensureBackupDirectory(rootDirectory, "QRierrM");
+            androidx.documentfile.provider.DocumentFile backupDirectory = ensureBackupDirectory(appDirectory, "Backup Settings");
+            String filename = SettingsBackupNaming.fileName(java.util.Calendar.getInstance());
+            String temporaryName = filename + ".tmp";
+            String previousName = filename + ".previous";
+            androidx.documentfile.provider.DocumentFile staleTemporary = backupDirectory.findFile(temporaryName);
+            if (staleTemporary != null && !staleTemporary.delete())
+                throw new java.io.IOException("Cannot clear an incomplete temporary backup.");
+            androidx.documentfile.provider.DocumentFile stalePrevious = backupDirectory.findFile(previousName);
+            if (stalePrevious != null)
+                throw new java.io.IOException("A previous backup recovery file remains; preserve it before exporting again.");
+            androidx.documentfile.provider.DocumentFile temporary =
+                backupDirectory.createFile("application/json", temporaryName);
+            if (temporary == null) throw new java.io.IOException("Cannot create temporary settings backup.");
+            androidx.documentfile.provider.DocumentFile existing = backupDirectory.findFile(filename);
+            if (existing != null && existing.isDirectory()) {
+                temporary.delete();
+                throw new java.io.IOException("A folder already uses the settings backup filename.");
+            }
+            boolean promoted = false;
+            try {
+                writeSettingsBackup(temporary.getUri());
+                if (existing != null && !existing.renameTo(previousName))
+                    throw new java.io.IOException("Cannot preserve the previous settings backup.");
+                if (!temporary.renameTo(filename)) {
+                    if (existing != null) {
+                        androidx.documentfile.provider.DocumentFile backup = backupDirectory.findFile(previousName);
+                        if (backup == null || !backup.renameTo(filename))
+                            throw new java.io.IOException("Backup export failed and the previous backup could not be restored.");
+                    }
+                    throw new java.io.IOException("Cannot finalize the settings backup.");
+                }
+                promoted = true;
+                androidx.documentfile.provider.DocumentFile backup = backupDirectory.findFile(previousName);
+                if (backup != null) backup.delete();
+            } finally {
+                if (!promoted) {
+                    androidx.documentfile.provider.DocumentFile leftover = backupDirectory.findFile(temporaryName);
+                    if (leftover != null) leftover.delete();
+                }
+            }
+            pendingSettingsBackup = false;
+            showMessage((isIndonesian() ? "Backup pengaturan tersimpan: " : "Settings backup saved: ") + filename);
+            if (showingSettings) showSettings();
+        } catch (Exception e) {
+            pendingSettingsBackup = false;
+            showMessage("Could not save settings backup: " + e.getMessage());
+        }
+    }
+
+    private androidx.documentfile.provider.DocumentFile ensureQrierrDocumentsFolder(
+            androidx.documentfile.provider.DocumentFile selectedRoot) throws java.io.IOException {
+        if (selectedRoot == null) throw new java.io.IOException("Storage root is unavailable.");
+        if ("QRierr Documents".equalsIgnoreCase(selectedRoot.getName())) return selectedRoot;
+        return ensureBackupDirectory(selectedRoot, "QRierr Documents");
+    }
+
+    private androidx.documentfile.provider.DocumentFile ensureBackupDirectory(
+            androidx.documentfile.provider.DocumentFile parent, String name) throws java.io.IOException {
+        androidx.documentfile.provider.DocumentFile directory = parent.findFile(name);
+        if (directory == null) directory = parent.createDirectory(name);
+        if (directory == null || !directory.isDirectory() || !directory.canWrite())
+            throw new java.io.IOException("Cannot access backup folder: " + name);
+        return directory;
+    }
+
+    private void startSettingsImport() {
+        preserveSettingsOnNextResume = showingSettings || showingAppManager;
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "application/octet-stream"});
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(intent, IMPORT_SETTINGS_REQUEST); }
+        catch (Exception e) {
+            showMessage(isIndonesian() ? "Pemilih file backup tidak tersedia." : "Settings backup picker is unavailable.");
+        }
+    }
+
+    private JSONObject settingsSnapshot() throws org.json.JSONException {
+        JSONObject rootObject = new JSONObject();
+        for (String name : new String[]{"qrierr_launcher", "qrierr_workspace", "qrierr_widgets"}) {
+            JSONObject values = new JSONObject();
+            for (Map.Entry<String, ?> entry : getSharedPreferences(name, MODE_PRIVATE).getAll().entrySet()) {
+                Object value = entry.getValue();
+                if (value instanceof java.util.Set) {
+                    JSONArray array = new JSONArray();
+                    for (Object item : (java.util.Set<?>) value) array.put(String.valueOf(item));
+                    values.put(entry.getKey(), array);
+                } else values.put(entry.getKey(), value);
+            }
+            rootObject.put(name, values);
+        }
+        rootObject.put("format", "qrierrm-settings");
+        rootObject.put("version", 1);
+        return rootObject;
+    }
+
+    private void writeSettingsBackup(File file) throws Exception {
+        byte[] data = settingsSnapshot().toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.io.FileOutputStream output = new java.io.FileOutputStream(file)) {
+            output.write(data);
+            output.flush();
+            output.getFD().sync();
+        }
+    }
+
+    private void writeSettingsBackup(android.net.Uri uri) throws Exception {
+        byte[] data = settingsSnapshot().toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.io.OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
+            if (output == null) throw new java.io.IOException("Cannot open settings destination.");
+            output.write(data);
+            output.flush();
+        }
+    }
+
+    private void readSettingsBackup(android.net.Uri uri) throws Exception {
+        StringBuilder json = new StringBuilder();
+        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new java.io.IOException("Cannot open settings backup.");
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                if (json.length() + count > 2 * 1024 * 1024)
+                    throw new java.io.IOException("Settings backup is too large.");
+                json.append(new String(buffer, 0, count, java.nio.charset.StandardCharsets.UTF_8));
+            }
+        }
+        JSONObject document = new JSONObject(json.toString());
+        if (!"qrierrm-settings".equals(document.optString("format")) || document.optInt("version") != 1)
+            throw new java.io.IOException("Unsupported QRierrM settings backup.");
+        String[] names = {"qrierr_launcher", "qrierr_workspace", "qrierr_widgets"};
+        java.util.Map<String, JSONObject> validated = new java.util.LinkedHashMap<>();
+        for (String name : names) {
+            JSONObject values = document.optJSONObject(name);
+            if (values == null) throw new java.io.IOException("Backup is missing " + name + ".");
+            java.util.Iterator<String> keys = values.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                if (key == null || key.trim().isEmpty() || key.length() > 180)
+                    throw new java.io.IOException("Backup contains an invalid setting key.");
+                Object value = values.get(key);
+                if (value instanceof JSONArray) {
+                    JSONArray array = (JSONArray) value;
+                    if (array.length() > 10000) throw new java.io.IOException("Backup list is too large.");
+                    for (int i = 0; i < array.length(); i++)
+                        if (!(array.get(i) instanceof String)) throw new java.io.IOException("Backup list contains a non-text value.");
+                } else if (!(value instanceof Boolean || value instanceof Integer || value instanceof Long
+                        || value instanceof Number || value instanceof String || value == JSONObject.NULL)) {
+                    throw new java.io.IOException("Backup contains an unsupported value type.");
+                }
+                if (value instanceof Number && (Double.isNaN(((Number) value).doubleValue())
+                        || Double.isInfinite(((Number) value).doubleValue())))
+                    throw new java.io.IOException("Backup contains a non-finite number.");
+                if (value instanceof String && ((String) value).length() > 65536)
+                    throw new java.io.IOException("Backup contains an oversized text value.");
+            }
+            validated.put(name, values);
+        }
+        for (String name : names) {
+            JSONObject values = validated.get(name);
+            android.content.SharedPreferences.Editor editor = getSharedPreferences(name, MODE_PRIVATE).edit().clear();
+            java.util.Iterator<String> keys = values.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                Object value = values.get(key);
+                if (value instanceof JSONArray) {
+                    java.util.Set<String> set = new java.util.HashSet<>();
+                    JSONArray array = (JSONArray) value;
+                    for (int i = 0; i < array.length(); i++) set.add(array.getString(i));
+                    editor.putStringSet(key, set);
+                } else if (value instanceof Boolean) editor.putBoolean(key, (Boolean) value);
+                else if (value instanceof Integer) editor.putInt(key, (Integer) value);
+                else if (value instanceof Long) editor.putLong(key, (Long) value);
+                else if (value instanceof Number) editor.putFloat(key, ((Number) value).floatValue());
+                else if (value instanceof String) editor.putString(key, (String) value);
+                else if (value == JSONObject.NULL) editor.remove(key);
+            }
+            if (!editor.commit()) throw new java.io.IOException("Could not restore " + name + ".");
+        }
+    }
+
+    private String dockPositionLabel(String position) {
+        if ("left".equals(position)) return isIndonesian() ? "Kiri" : "Left";
+        if ("right".equals(position)) return isIndonesian() ? "Kanan" : "Right";
+        return isIndonesian() ? "Bawah" : "Bottom";
+    }
+
+    private void showDockSearchAppearance() { chooseUiBackgroundColorFromSettings(); }
+
+    private void addSurfaceControls(LinearLayout panel, boolean dock, int ink, int[] colors, String[] names) {
+        TextView title = label(dock ? "Dock" : "Search", 15, true, ink);
+        title.setPadding(0, dp(10), 0, dp(4));
+        panel.addView(title);
+        View swatch = new View(this);
+        int current = dock ? prefs.dockSurfaceColor() : prefs.searchSurfaceColor();
+        swatch.setBackground(round(current, 10));
+        panel.addView(swatch, new LinearLayout.LayoutParams(-1, dp(30)));
+        TextView colorButton = label(isIndonesian() ? "Warna" : "Color", 13, true, ACCENT);
+        panel.addView(colorButton);
+        colorButton.setOnClickListener(v -> new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Pilih warna" : "Choose color")
+            .setItems(names, (dialog, which) -> {
+                if (which == colors.length) {
+                    EditText hex = new EditText(this);
+                    hex.setSingleLine(true);
+                    hex.setHint("#RRGGBB");
+                    new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Warna HEX" : "HEX Color")
+                        .setView(hex).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+                        .setPositiveButton("Apply", (d, w) -> {
+                            try {
+                                int parsed = Color.parseColor(hex.getText().toString().trim());
+                                if (dock) prefs.setDockSurfaceColor(parsed); else prefs.setSearchSurfaceColor(parsed);
+                                swatch.setBackground(round(parsed, 10));
+                            } catch (Exception error) {
+                                showMessage(isIndonesian() ? "Kode warna tidak valid." : "Invalid color code.");
+                            }
+                        }).show();
+                    return;
+                }
+                if (dock) prefs.setDockSurfaceColor(colors[which]); else prefs.setSearchSurfaceColor(colors[which]);
+                swatch.setBackground(round(colors[which], 10));
+            }).show());
+        int opacity = dock ? prefs.dockSurfaceOpacity() : prefs.searchSurfaceOpacity();
+        TextView opacityLabel = label((isIndonesian() ? "Transparansi: " : "Opacity: ") + opacity + "%", 13, false, ink);
+        panel.addView(opacityLabel);
+        SeekBar slider = new SeekBar(this);
+        tintSeekBar(slider);
+        slider.setMax(100);
+        slider.setProgress(opacity);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                opacityLabel.setText((isIndonesian() ? "Transparansi: " : "Opacity: ") + value + "%");
+                int color = dock ? prefs.dockSurfaceColor() : prefs.searchSurfaceColor();
+                swatch.setBackground(round(Color.argb(value * 255 / 100, Color.red(color),
+                    Color.green(color), Color.blue(color)), 10));
+                if (dock) prefs.setDockSurfaceOpacity(value); else prefs.setSearchSurfaceOpacity(value);
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        panel.addView(slider);
+    }
+
+    private void showSimplePageTransitionPicker() {
+        String[] labels = isIndonesian()
+            ? new String[]{"Tanpa Animasi", "Zoom", "Fade", "Geser"}
+            : new String[]{"None", "Zoom", "Fade", "Slide"};
+        String[] values = new String[]{"none", "zoom", "fade", "slide"};
+        int selected = java.util.Arrays.asList(values).indexOf(prefs.simplePageTransition());
+        showLauncherChoicePanel(isIndonesian() ? "Transisi Halaman" : "Page Transition",
+            labels, Math.max(0, selected), which -> {
+                prefs.setSimplePageTransition(values[which]);
+                showSettings();
+            });
+    }
+
+
+    private void showSearchPositionPicker() {
+        String[] labels = isIndonesian()
+            ? new String[]{"Atas", "Bawah"} : new String[]{"Top", "Bottom"};
+        String[] values = new String[]{"top", "bottom"};
+        showLauncherChoicePanel(isIndonesian() ? "Posisi Pencarian" : "Search Position",
+            labels, "bottom".equals(prefs.searchPosition()) ? 1 : 0, which -> {
+                prefs.setSearchPosition(values[which]);
+                showSettings();
+            });
+    }
+
+    private void showAppControlsPositionPicker() {
+        String[] labels = isIndonesian()
+            ? new String[]{"Bawah", "Atas"}
+            : new String[]{"Bottom", "Top"};
+        String[] values = new String[]{"bottom", "top"};
+        showLauncherChoicePanel(isIndonesian() ? "Posisi Kontrol Aplikasi" : "App Controls Position",
+            labels, "top".equals(prefs.appControlsPosition()) ? 1 : 0, which -> {
+                prefs.setAppControlsPosition(values[which]);
+                showSettings();
+            });
+    }
+
+    private void showDockPositionPicker() {
+        String[] labels = isIndonesian()
+            ? new String[]{"Bawah", "Kiri", "Kanan"}
+            : new String[]{"Bottom", "Left", "Right"};
+        String[] values = new String[]{"bottom", "left", "right"};
+        showLauncherChoicePanel(isIndonesian() ? "Posisi Dock" : "Dock Position",
+            labels, java.util.Arrays.asList(values).indexOf(prefs.dockPosition()), which -> {
+                prefs.setDockPosition(values[which]);
+                showSettings();
+            });
+    }
+
+    private void showDefaultLauncherDialog() {
+        boolean active = isDefaultHomeLauncher();
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(76, 55, 39);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(20), dp(18), dp(20), dp(16));
+        GradientDrawable panelBackground = (GradientDrawable) uiSurfaceDrawable(20);
+        panelBackground.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(panelBackground);
+        TextView title = label(isIndonesian() ? "Launcher Default" : "Default Launcher", 19, true, ACCENT);
+        panel.addView(title);
+        TextView status = label(active
+            ? (isIndonesian() ? "QRierrM sedang menjadi aplikasi Home default." :
+                "QRierrM is currently your default Home app.")
+            : (isIndonesian() ? "QRierrM belum menjadi aplikasi Home default." :
+                "QRierrM is not currently your default Home app."), 14, false, ink);
+        status.setPadding(0, dp(12), 0, dp(16));
+        panel.addView(status);
+        TextView action = label(active
+            ? (isIndonesian() ? "Buka Pengaturan Home Android" : "Open Android Home Settings")
+            : (isIndonesian() ? "Jadikan QRierrM Launcher Default" : "Set QRierrM as Default Launcher"),
+            14, true, Color.WHITE);
+        action.setGravity(Gravity.CENTER);
+        action.setPadding(dp(12), dp(12), dp(12), dp(12));
+        action.setBackground(round(ACCENT, 12));
+        panel.addView(action, new LinearLayout.LayoutParams(-1, -2));
+        AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel)
+            .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).create();
+        action.setOnClickListener(v -> {
+            dialog.dismiss();
+            if (active) openAndroidHomeSettings(); else requestDefaultLauncher();
+        });
+        dialog.show();
+        dialog.setCanceledOnTouchOutside(true);
+        animateDialogEntrance(dialog);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(round(prefs.uiBackgroundColor(), 18));
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(380)),
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ACCENT);
+    }
+
+    private void applySettingsAppearanceInPlace() {
+        if (prefs == null || isFinishing()) return;
+        try { ACCENT = Color.parseColor(prefs.uiColor()); }
+        catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
         boolean dark = prefs.isDark();
         int page = dark ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
-        int surface = dark ? Color.rgb(39,35,31) : Color.WHITE;
+        getWindow().setStatusBarColor(page);
+        getWindow().setNavigationBarColor(page);
+        if (screenRoot != null) screenRoot.setBackgroundColor(page);
+        if (root != null) root.setBackgroundColor(page);
+        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 :
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        settingsScrollY = settingsScrollView == null ? settingsScrollY : settingsScrollView.getScrollY();
+        showSettings();
+    }
+
+    private void showWorkspaceGridSettings() {
+        int surfaceColor = prefs.uiBackgroundColor();
+        int alpha = uiBackgroundAlpha();
+        int panelColor = Color.argb(alpha, Color.red(surfaceColor), Color.green(surfaceColor), Color.blue(surfaceColor));
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36, 32, 28);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(16), dp(18), dp(14));
+        GradientDrawable panelBackground = round(panelColor, 18);
+        panelBackground.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(panelBackground);
+        TextView heading = label(isIndonesian() ? "Ukuran Grid Home Screen" : "Home Screen Grid Size", 18, true, ACCENT);
+        panel.addView(heading);
+        TextView hint = label(isIndonesian()
+            ? "Atur jumlah kolom dan baris. Aplikasi akan disusun ulang agar tidak keluar dari grid."
+            : "Choose the number of columns and rows. Apps will be rearranged to fit the grid.", 12, false, ink);
+        hint.setPadding(0, dp(6), 0, dp(12));
+        panel.addView(hint);
+        LinearLayout pickers = new LinearLayout(this);
+        pickers.setGravity(Gravity.CENTER);
+        NumberPicker columns = new NumberPicker(this);
+        columns.setMinValue(2); columns.setMaxValue(8); columns.setValue(workspaceGridColumns());
+        NumberPicker rows = new NumberPicker(this);
+        rows.setMinValue(2); rows.setMaxValue(10); rows.setValue(workspaceGridRows());
+        TextView multiply = label("×", 22, true, ACCENT);
+        multiply.setGravity(Gravity.CENTER);
+        pickers.addView(columns, new LinearLayout.LayoutParams(dp(92), dp(132)));
+        pickers.addView(multiply, new LinearLayout.LayoutParams(dp(34), dp(132)));
+        pickers.addView(rows, new LinearLayout.LayoutParams(dp(92), dp(132)));
+        panel.addView(pickers);
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        TextView cancel = label(isIndonesian() ? "Batal" : "Cancel", 13, true, ink);
+        cancel.setPadding(dp(16), dp(10), dp(16), dp(10));
+        TextView save = label(isIndonesian() ? "Terapkan" : "Apply", 13, true, Color.WHITE);
+        save.setGravity(Gravity.CENTER);
+        save.setPadding(dp(18), dp(10), dp(18), dp(10));
+        save.setBackground(round(ACCENT, 10));
+        buttons.addView(cancel);
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(-2, -2);
+        saveParams.leftMargin = dp(8);
+        buttons.addView(save, saveParams);
+        LinearLayout.LayoutParams buttonsParams = new LinearLayout.LayoutParams(-1, -2);
+        buttonsParams.topMargin = dp(10);
+        panel.addView(buttons, buttonsParams);
+        AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        save.setOnClickListener(v -> {
+            int cols = columns.getValue();
+            int rowCount = rows.getValue();
+            java.util.List<String> order = orderedHomePackages();
+            android.content.SharedPreferences.Editor edit = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+                .putInt("grid_columns", cols).putInt("grid_rows", rowCount);
+            int capacity = cols * rowCount;
+            for (int i = 0; i < order.size(); i++) {
+                String packageName = order.get(i);
+                edit.putInt("home_page_" + packageName, i / capacity)
+                    .putInt("home_slot_" + packageName, i % capacity);
+            }
+            int pages = Math.max(1, (order.size() + capacity - 1) / capacity);
+            edit.putInt("home_page_count", Math.min(WorkspaceLayout.MAX_PAGES, pages))
+                .putInt("home_current_page", 0);
+            if (!edit.commit()) {
+                showMessage(isIndonesian() ? "Ukuran grid gagal disimpan." : "Grid size could not be saved.");
+                return;
+            }
+            dialog.dismiss();
+            settingsScrollY = settingsScrollView == null ? 0 : settingsScrollView.getScrollY();
+            showSettings();
+        });
+        dialog.setOnShowListener(d -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(360)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+        });
+        dialog.show();
+        enableOutsideTapDismiss(dialog);
+        animateDialogEntrance(dialog);
+    }
+
+    private void showSettings() {
+        boolean keepWallpaperManagerPage = wallpaperManagerReturnProtected
+            && showingSettings && "wallpaper".equals(settingsSubpage);
+        if (!keepWallpaperManagerPage) {
+            if (wallpaperManagerProtectionRelease != null)
+                gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
+            wallpaperManagerProtectionRelease = null;
+            wallpaperManagerReturnProtected = false;
+            wallpaperPickerFromSettings = false;
+        } else {
+            wallpaperPickerFromSettings = true;
+        }
+        preserveSettingsOnNextResume = false;
+        try { ACCENT = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
+        if (prefs.isSettingsLockEnabled() && !settingsAuthenticated) {
+            requestDeviceCredential(4118, isIndonesian() ? "Buka Pengaturan QRierrM" : "Unlock QRierrM Settings");
+            return;
+        }
+        final int restoreSettingsScrollY = settingsScrollView != null
+            ? settingsScrollView.getScrollY() : settingsScrollY;
+        if (!keepWallpaperManagerPage) settingsSubpage = "";
+        customBorderStatusView = null;
+        boolean dark = prefs.isDark();
+        background = prefs.uiBackgroundColor();
+        foreground = dark ? Color.WHITE : Color.rgb(35,31,27);
+        int page = prefs.uiBackgroundColor();
+        getWindow().setStatusBarColor(page);
+        getWindow().setNavigationBarColor(page);
+        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 :
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        int surface = page;
         int ink = dark ? Color.WHITE : Color.rgb(38,33,29);
-        int muted = dark ? Color.rgb(184,174,164) : Color.rgb(117,108,99);
+        int muted = dark ? Color.rgb(210,198,186) : Color.rgb(92,82,72);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(20), dp(18), dp(12));
         root.setBackgroundColor(page);
-        setContentView(root);
+        showingSettings = true;
+        showingAppManager = false;
+        FrameLayout settingsHost = screenRoot;
+        if (settingsHost == null || settingsHost.getParent() == null)
+            settingsHost = new FrameLayout(this);
+        ArrayList<View> previousChildren = new ArrayList<>();
+        for (int i = 0; i < settingsHost.getChildCount(); i++)
+            previousChildren.add(settingsHost.getChildAt(i));
+        screenRoot = settingsHost;
+        root.setAlpha(previousChildren.isEmpty() ? 1f : 0f);
+        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        if (screenRoot.getParent() == null) setContentView(screenRoot);
+        if (showingSettings || showingAppManager) addSettingsHomeButton();
+        screenRoot.setBackgroundColor(page);
+        getWindow().setBackgroundDrawable(new ColorDrawable(page));
+        screenRoot.setAlpha(1f);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = label("‹", 34, false, ink);
         back.setGravity(Gravity.CENTER);
         header.addView(back, new LinearLayout.LayoutParams(dp(42), dp(48)));
-        back.setOnClickListener(v -> render());
+        back.setOnClickListener(v -> {
+            settingsAuthenticated = false;
+            render();
+        });
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
         TextView title = label(isIndonesian() ? "Pengaturan" : "Settings", 23, true, ink);
-        TextView subtitle = label("QRierrM  ·  " + modeName(), 12, false, ACCENT);
-        titles.addView(title); titles.addView(subtitle);
+        titles.addView(title);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, -2, 1f);
         titleLp.leftMargin = dp(8);
         header.addView(titles, titleLp);
         root.addView(header);
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.setSmoothScrollingEnabled(true);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        settingsScrollView = scroll;
+        scroll.getViewTreeObserver().addOnScrollChangedListener(() -> settingsScrollY = scroll.getScrollY());
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(0, dp(14), 0, dp(12));
+        addSettingsRow(content, "文", "Language", languageDisplayName(),
+            surface, ink, muted, () -> chooseLanguageFromSettings());
         addSettingsSection(content, isIndonesian() ? "PERSONALISASI" : "PERSONALIZATION", surface, ink, muted);
-        addSettingsRow(content, "▣", isIndonesian() ? "Mode launcher" : "Launcher mode", modeName(), surface, ink, muted, () -> showModePicker(false));
-        addSettingsRow(content, "◐", isIndonesian() ? "Tema" : "Appearance", prefs.isDark() ? (isIndonesian() ? "Gelap" : "Dark") : (isIndonesian() ? "Terang" : "Light"), surface, ink, muted, () -> { prefs.setDark(!prefs.isDark()); showSettings(); });
-        addSettingsRow(content, "文", isIndonesian() ? "Bahasa" : "Language", isIndonesian() ? "Bahasa Indonesia" : "English", surface, ink, muted, () -> chooseLanguageFromSettings());
-        addSettingsRow(content, "▧", "Wallpaper", isIndonesian() ? "Gambar dan lapisan gelap" : "Image and dim overlay", surface, ink, muted, () -> showWallpaperSettings());
-        addSettingsSection(content, isIndonesian() ? "TAMPILAN APLIKASI" : "APP DISPLAY", surface, ink, muted);
-        addSettingsRow(content, "▦", isIndonesian() ? "Tata letak" : "Layout", "grid".equals(prefs.presentation()) ? "Grid" : "List", surface, ink, muted, () -> { prefs.setPresentation("grid".equals(prefs.presentation()) ? "list" : "grid"); showSettings(); });
-        addSettingsRow(content, "↕", isIndonesian() ? "Urutan aplikasi" : "App order", "reverse".equals(prefs.sorting()) ? "Z–A" : "A–Z", surface, ink, muted, () -> { prefs.setSorting("name".equals(prefs.sorting()) ? "reverse" : "name"); showSettings(); });
-        addSettingsRow(content, "▣", isIndonesian() ? "Arah ubin Simple" : "Simple tile direction", "horizontal".equals(prefs.orientation()) ? (isIndonesian() ? "Mendatar" : "Horizontal") : (isIndonesian() ? "Vertikal" : "Vertical"), surface, ink, muted, () -> { prefs.setOrientation("vertical".equals(prefs.orientation()) ? "horizontal" : "vertical"); showSettings(); });
-        addSettingsRow(content, "◉", isIndonesian() ? "Bentuk ubin" : "Tile shape", new String[]{"Rounded","Circle","Square"}[prefs.tileShape()], surface, ink, muted, () -> { prefs.setTileShape((prefs.tileShape()+1)%3); showSettings(); });
-        addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon shape", new String[]{"Rounded","Circle","Square"}[prefs.iconShape()], surface, ink, muted, () -> { prefs.setIconShape((prefs.iconShape()+1)%3); showSettings(); });
-        addSettingsRow(content, "◌", isIndonesian() ? "Bingkai ikon" : "Icon border", prefs.iconBorderEnabled() ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"), surface, ink, muted, () -> { prefs.setIconBorderEnabled(!prefs.iconBorderEnabled()); showSettings(); });
-        addSettingsRow(content, "✎", isIndonesian() ? "Warna bingkai" : "Border color", prefs.iconBorderColor(), surface, ink, muted, () -> chooseIconBorderColorFromSettings());
+        addModeSelector(content, surface, ink, muted);
+        addSettingsRow(content, "▤", isIndonesian() ? "Posisi Dock" : "Dock Position",
+            dockPositionLabel(prefs.dockPosition()), surface, ink, muted, () -> showDockPositionPicker());
+        addSettingsRow(content, "⌕", isIndonesian() ? "Posisi Pencarian" : "Search Position",
+            "bottom".equals(prefs.searchPosition())
+                ? (isIndonesian() ? "Bawah" : "Bottom") : (isIndonesian() ? "Atas" : "Top"),
+            surface, ink, muted, () -> showSearchPositionPicker());
+        addSettingsRow(content, "☷", isIndonesian() ? "Posisi Kontrol Aplikasi" : "App Controls Position",
+            "top".equals(prefs.appControlsPosition())
+                ? (isIndonesian() ? "Atas" : "Top") : (isIndonesian() ? "Bawah" : "Bottom"),
+            surface, ink, muted, () -> showAppControlsPositionPicker());
+        {
+            String transition = prefs.simplePageTransition();
+            String transitionLabel = "fade".equals(transition) ? "Fade"
+                : "zoom".equals(transition) ? "Zoom"
+                : "none".equals(transition) ? (isIndonesian() ? "Tanpa Animasi" : "None")
+                : (isIndonesian() ? "Geser" : "Slide");
+            addSettingsRow(content, "⇆", isIndonesian() ? "Transisi Halaman" : "Page Transition",
+                transitionLabel, surface, ink, muted, () -> showSimplePageTransitionPicker());
+        }
+
+        addSettingsRow(content, "⌂", isIndonesian() ? "Launcher default" : "Default Launcher",
+            isDefaultHomeLauncher()
+                ? (isIndonesian() ? "Aktif sebagai Home default" : "Currently active as default Home")
+                : (isIndonesian() ? "Belum menjadi Home default" : "Not currently the default Home app"),
+            surface, ink, muted, () -> showDefaultLauncherDialog());
+        LinearLayout appearanceMode = new LinearLayout(this);
+        appearanceMode.setOrientation(LinearLayout.HORIZONTAL);
+        appearanceMode.setPadding(dp(5), dp(5), dp(5), dp(5));
+        appearanceMode.setBackground(round(surface, 15));
+        TextView darkMode = label("Dark Mode", 13, true, prefs.isDark() ? Color.WHITE : muted);
+        darkMode.setGravity(Gravity.CENTER);
+        darkMode.setBackground(round(prefs.isDark() ? ACCENT : Color.TRANSPARENT, 11));
+        TextView lightMode = label("Light Mode", 13, true, prefs.isDark() ? muted : Color.WHITE);
+        lightMode.setGravity(Gravity.CENTER);
+        lightMode.setBackground(round(prefs.isDark() ? Color.TRANSPARENT : ACCENT, 11));
+        appearanceMode.addView(darkMode, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        appearanceMode.addView(lightMode, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        darkMode.setOnClickListener(v -> {
+            if (!prefs.isDark()) {
+                prefs.setDark(true);
+                applySettingsAppearanceInPlace();
+            }
+        });
+        lightMode.setOnClickListener(v -> {
+            if (prefs.isDark()) {
+                prefs.setDark(false);
+                applySettingsAppearanceInPlace();
+            }
+        });
+        LinearLayout.LayoutParams appearanceParams = new LinearLayout.LayoutParams(-1, -2);
+        appearanceParams.bottomMargin = dp(8);
+        content.addView(appearanceMode, appearanceParams);
+        addSettingsRow(content, "▦", isIndonesian() ? "Grid Layar Home" : "Home Screen Grid",
+            workspaceGridColumns() + " × " + workspaceGridRows(), surface, ink, muted,
+            () -> showWorkspaceGridSettings());
+        addSettingsRow(content, "▧", isIndonesian() ? "Pengelola Wallpaper" : "Wallpaper Manager",
+            "", surface, ink, muted, () -> showWallpaperSettings());
+        addSettingsRow(content, "✦", "Icon Manager", "",
+            surface, ink, muted, () -> showCustomIconsScreen());
+        addSettingsRow(content, "▣", "Theme Manager", "",
+            surface, ink, muted, () -> showThemeOrganizer());
+        addSettingsSection(content, isIndonesian() ? "UKURAN & GAYA IKON" : "ICON SIZE & STYLE", surface, ink, muted);
+        LinearLayout appearancePreviews = new LinearLayout(this);
+        appearancePreviews.setGravity(Gravity.CENTER_VERTICAL);
+        appearancePreviews.setPadding(dp(8), dp(6), dp(8), dp(8));
+        ResolveInfo previewApp = apps.isEmpty() ? null : apps.get(0);
+        LinearLayout appPreviewColumn = new LinearLayout(this);
+        appPreviewColumn.setOrientation(LinearLayout.VERTICAL);
+        appPreviewColumn.setGravity(Gravity.CENTER);
+        FrameLayout appPreviewFrame = new FrameLayout(this);
+        ImageView previewIcon = new ImageView(this);
+        final int[] previewSize = {Math.min(72, prefs.iconSizeDp())};
+        if (previewApp != null) configureAppIcon(previewIcon, previewApp, previewSize[0]);
+        appPreviewFrame.addView(previewIcon, new FrameLayout.LayoutParams(dp(previewSize[0]), dp(previewSize[0]), Gravity.CENTER));
+        appPreviewColumn.addView(appPreviewFrame, new LinearLayout.LayoutParams(dp(82), dp(82)));
+        TextView appPreviewLabel = label("Icon", 11, true, ink);
+        appPreviewLabel.setGravity(Gravity.CENTER);
+        appPreviewColumn.addView(appPreviewLabel);
+        appearancePreviews.addView(appPreviewColumn, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout groupPreviewColumn = new LinearLayout(this);
+        groupPreviewColumn.setOrientation(LinearLayout.VERTICAL);
+        groupPreviewColumn.setGravity(Gravity.CENTER);
+        boolean previewStackStyle = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getBoolean("group_stack_style", false);
+        FrameLayout groupPreview = new FrameLayout(this);
+        GradientDrawable groupPreviewBackground = (GradientDrawable) uiSurfaceDrawable(12);
+        groupPreviewBackground.setStroke(uiOutlineStroke(), ACCENT);
+        groupPreview.setBackground(groupPreviewBackground);
+        populateGroupStylePreview(groupPreview, previewStackStyle, ink);
+        groupPreviewColumn.addView(groupPreview, new LinearLayout.LayoutParams(dp(82), dp(82)));
+        TextView groupPreviewLabel = label(previewStackStyle ? "Stack" : "Grid", 11, true, ink);
+        groupPreviewLabel.setGravity(Gravity.CENTER);
+        groupPreviewColumn.addView(groupPreviewLabel);
+        appearancePreviews.addView(groupPreviewColumn, new LinearLayout.LayoutParams(0, -2, 1f));
+        content.addView(appearancePreviews);
+        TextView iconSizeLabel = label((isIndonesian() ? "Ukuran ikon " : "Icon Size ") + prefs.iconSizeDp() + " dp", 13, true, ink);
+        iconSizeLabel.setPadding(dp(4), dp(8), dp(4), 0);
+        content.addView(iconSizeLabel);
+        SeekBar iconSizeControl = new SeekBar(this);
+        tintSeekBar(iconSizeControl);
+        iconSizeControl.setMax(72);
+        iconSizeControl.setProgress(prefs.iconSizeDp() - 24);
+        iconSizeControl.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                iconSizeLabel.setText((isIndonesian() ? "Ukuran ikon " : "Icon Size ") + (value + 24) + " dp");
+                previewSize[0] = Math.min(72, value + 24);
+                if (previewApp != null) configureAppIcon(previewIcon, previewApp, previewSize[0]);
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {
+                prefs.setIconSizeDp(bar.getProgress() + 24);
+                refreshIconSizesInAttachedWorkspace();
+            }
+        });
+        content.addView(iconSizeControl);
+        final TextView[] iconShapeSummary = new TextView[1];
+        iconShapeSummary[0] = addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon Shape",
+            new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted, () -> {
+                prefs.setIconShape((prefs.iconShape() + 1) % 3);
+                if (iconShapeSummary[0] != null)
+                    iconShapeSummary[0].setText(new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()]);
+                if (previewApp != null) configureAppIcon(previewIcon, previewApp, previewSize[0]);
+                refreshIconSizesInAttachedWorkspace();
+            });
+        addSettingsSwitchRow(content, "◌", "Icon Border",
+            prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
+                prefs.setIconBorderEnabled(enabled);
+                showSettings();
+            });
+        boolean groupStackEnabled = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+            .getBoolean("group_stack_style", false);
+        final boolean[] stackStyle = {groupStackEnabled};
+        final TextView[] stackSummary = new TextView[1];
+        stackSummary[0] = addSettingsRow(content, "▣", "Group Stack Style",
+            groupStackEnabled ? "Stack" : "Grid", surface, ink, muted, () -> {
+                stackStyle[0] = !stackStyle[0];
+                getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                    .putBoolean("group_stack_style", stackStyle[0]).apply();
+                if (stackSummary[0] != null) stackSummary[0].setText(stackStyle[0] ? "Stack" : "Grid");
+                populateGroupStylePreview(groupPreview, stackStyle[0], ink);
+                groupPreviewLabel.setText(stackStyle[0] ? "Stack" : "Grid");
+            });
+
+        addSettingsSection(content, "UI COLORS", surface, ink, muted);
+        int accentPreview;
+        try { accentPreview = Color.parseColor(prefs.uiColor()); }
+        catch (Exception ignored) { accentPreview = ACCENT; }
+        addSettingsSwitchRow(content, "▣", "UI Outline",
+            prefs.uiOutlineEnabled(), surface, ink, muted, enabled -> {
+                prefs.setUiOutlineEnabled(enabled);
+                showSettings();
+            });
+        TextView uiOutlineThicknessLabel = label(
+            (isIndonesian() ? "Ketebalan Outline UI: " : "UI Outline Thickness: ")
+                + prefs.uiOutlineThicknessDp() + " dp", 13, true, ink);
+        uiOutlineThicknessLabel.setPadding(dp(4), dp(8), dp(4), 0);
+        content.addView(uiOutlineThicknessLabel);
+        SeekBar uiOutlineThickness = new SeekBar(this);
+        tintSeekBar(uiOutlineThickness);
+        uiOutlineThickness.setMax(7);
+        uiOutlineThickness.setProgress(prefs.uiOutlineThicknessDp() - 1);
+        uiOutlineThickness.setEnabled(prefs.uiOutlineEnabled());
+        uiOutlineThickness.setAlpha(prefs.uiOutlineEnabled() ? 1f : 0.45f);
+        uiOutlineThickness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                uiOutlineThicknessLabel.setText((isIndonesian() ? "Ketebalan Outline UI: " : "UI Outline Thickness: ")
+                    + (value + 1) + " dp");
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {
+                prefs.setUiOutlineThicknessDp(bar.getProgress() + 1);
+            }
+        });
+        content.addView(uiOutlineThickness);
+        addSettingsRow(content, "▱", isIndonesian() ? "Bentuk sudut UI" : "UI Corner Shape",
+            prefs.uiCornerShape() == 0 ? "Rounded" : "Square", surface, ink, muted, () -> {
+                prefs.setUiCornerShape(prefs.uiCornerShape() == 0 ? 1 : 0);
+                showSettings();
+            });
+        addSettingsColorRow(content, "✎", "UI Color", prefs.uiColor(), accentPreview,
+            surface, ink, muted, () -> chooseUiColorFromSettings());
+        addSettingsColorRow(content, "▧", "UI Background Color",
+            String.format(Locale.ROOT, "#%06X", 0xFFFFFF & prefs.uiBackgroundColor()),
+            prefs.uiBackgroundColor(), surface, ink, muted, () -> chooseUiBackgroundColorFromSettings());
+        addSettingsRow(content, "◐", isIndonesian() ? "Transparansi UI" : "UI Transparency",
+            prefs.uiBackgroundOpacity() + "%", surface, ink, muted, () -> showUiTransparencyPicker());
+        addSettingsRow(content, "◌", isIndonesian() ? "Animasi Popup UI" : "UI Popup Animation",
+            prefs.popupAnimation().equals("none") ? "None"
+                : prefs.popupAnimation().equals("fade") ? "Fade"
+                : prefs.popupAnimation().equals("slide") ? "Slide" : "Zoom",
+            surface, ink, muted, () -> {
+                String[] labels = isIndonesian()
+                    ? new String[]{"Tanpa Animasi", "Zoom", "Fade", "Slide"}
+                    : new String[]{"None", "Zoom", "Fade", "Slide"};
+                String[] values = new String[]{"none", "zoom", "fade", "slide"};
+                int selected = java.util.Arrays.asList(values).indexOf(prefs.popupAnimation());
+                showLauncherChoicePanel(isIndonesian() ? "Animasi Popup UI" : "UI Popup Animation",
+                    labels, Math.max(0, selected), which -> {
+                        prefs.setPopupAnimation(values[which]);
+                        showSettings();
+                    });
+            });
+        addSettingsRow(content, "Aa", isIndonesian() ? "Font Launcher" : "Launcher Font",
+            prefs.customFontPath() == null ? (isIndonesian() ? "Font Bawaan" : "Default Font")
+                : (isIndonesian() ? "Font Kustom Aktif" : "Custom Font Active"),
+            surface, ink, muted, () -> openLauncherFontPicker());
+        addSettingsRow(content, "×", isIndonesian() ? "Hapus Font Kustom" : "Clear Custom Font", "",
+            surface, ink, muted, () -> {
+                String oldFont = prefs.customFontPath();
+                prefs.setCustomFontPath(null);
+                customLauncherTypeface = null;
+                if (oldFont != null) {
+                    File old = new File(oldFont);
+                    if (old.getParentFile() != null && old.getParentFile().getName().equals("Fonts")) old.delete();
+                }
+                showSettings();
+            });
+        customBorderStatusView = addSettingsRow(content, "▧", isIndonesian() ? "Border Kustom" : "Custom Border",
+            prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Belum ada" : "Not set") : (isIndonesian() ? "PNG terpasang" : "PNG applied"),
+            surface, ink, muted, () -> openBorderImagePicker());
+        addSettingsRow(content, "×", isIndonesian() ? "Hapus Border Kustom" : "Clear Custom Border", "",
+            surface, ink, muted, () -> {
+                prefs.setIconBorderImageUri(null);
+                cachedBorderUri = null;
+                cachedBorderBitmap = null;
+                if (customBorderStatusView != null)
+                    customBorderStatusView.setText(isIndonesian() ? "Belum ada" : "Not set");
+            });
         addSettingsSection(content, isIndonesian() ? "APLIKASI & KEAMANAN" : "APPS & SECURITY", surface, ink, muted);
-        addSettingsRow(content, "▤", isIndonesian() ? "Manajer aplikasi" : "App manager", isIndonesian() ? "Kelola aplikasi terpasang" : "Manage installed apps", surface, ink, muted, () -> showAppManager());
-        addSettingsRow(content, "●", isIndonesian() ? "Kunci aplikasi" : "App lock", isIndonesian() ? "Atur PIN launcher" : "Set launcher PIN", surface, ink, muted, () -> setOrChangePin());
-        addSettingsRow(content, "Ⅱ", isIndonesian() ? "Pembatasan Freeze" : "Freeze limitations", isIndonesian() ? "Kontrol Android" : "Android system controls", surface, ink, muted, () -> showFreezerLimits());
-        addSettingsSection(content, isIndonesian() ? "TENTANG" : "ABOUT", surface, ink, muted);
-        addSettingsRow(content, "ⓘ", isIndonesian() ? "Tentang QRierrM" : "About QRierrM", "Version 1.0.0", surface, ink, muted, () -> new AlertDialog.Builder(this).setMessage("QRierrM · Lightweight Android Launcher").setPositiveButton("OK", null).show());
+        addSettingsRow(content, "◷", isIndonesian() ? "Akses penggunaan aplikasi" : "App Usage Access",
+            hasUsageStatsAccess() ? (isIndonesian() ? "Aktif — sort memakai data sistem" : "Enabled — sorting uses system data")
+                : (isIndonesian() ? "Opsional — untuk sort akurat" : "Optional — for accurate recent sorting"),
+            surface, ink, muted, () -> requestUsageStatsAccess());
+        addSettingsRow(content, "▤", isIndonesian() ? "Manajer aplikasi" : "App Manager", "", surface, ink, muted, () -> showAppManager());
+        addSettingsRow(content, "🔐", isIndonesian() ? "Metode keamanan perangkat" : "Device Security Method",
+            isIndonesian() ? "PIN • Sandi • Pola • Sidik jari" : "PIN • Password • Pattern • Fingerprint",
+            surface, ink, muted, () -> openDeviceSecuritySettings());
+        addSettingsSwitchRow(content, "🔐", isIndonesian() ? "Kunci menu Pengaturan" : "Lock Settings Menu",
+            prefs.isSettingsLockEnabled(), surface, ink, muted, enabled -> {
+                if (enabled && !hasSecureDeviceCredential()) {
+                    prefs.setSettingsLockEnabled(false);
+                    settingsAuthenticated = false;
+                    showSettings();
+                    showMessage(isIndonesian()
+                        ? "Atur PIN, pola, atau sandi perangkat terlebih dahulu."
+                        : "Set a device PIN, pattern or password first.");
+                    return;
+                }
+                prefs.setSettingsLockEnabled(enabled);
+                settingsAuthenticated = enabled;
+            });
+        addSettingsRow(content, "Ⅱ", "Freezer", "", surface, ink, muted, () -> showFreezerLimits());
+        addSettingsSection(content, isIndonesian() ? "PANDUAN" : "GUIDE", surface, ink, muted);
+        addSettingsRow(content, "☷", isIndonesian() ? "Manual Fitur QRierrM" : "QRierrM Feature Manual",
+            isIndonesian() ? "Gestur tersembunyi dan cara penggunaan" : "Hidden gestures and usage instructions",
+            surface, ink, muted, () -> showFeatureManual());
+        addSettingsSection(content, isIndonesian() ? "CADANGAN PENGATURAN" : "SETTINGS BACKUP", surface, ink, muted);
+        addSettingsRow(content, "▣", isIndonesian() ? "Lokasi penyimpanan" : "Storage Location",
+            backupLocationSummary(),
+            surface, ink, muted, () -> showBackupStoragePicker());
+        addSettingsRow(content, "⇧", isIndonesian() ? "Simpan Pengaturan" : "Save Settings", "", surface, ink, muted, () -> startSettingsExport());
+        addSettingsRow(content, "⇩", isIndonesian() ? "Muat Pengaturan" : "Load Settings", "", surface, ink, muted, () -> startSettingsImport());
+        addSettingsSection(content, isIndonesian() ? "APLIKASI LAUNCHER" : "LAUNCHER APP", surface, ink, muted);
+        addSettingsRow(content, "↺", isIndonesian() ? "Reset Pengaturan" : "Reset Settings", "",
+            surface, ink, muted, () -> requestSettingsReset());
+        addSettingsRow(content, "▣", isIndonesian() ? "Uninstall QRierrM" : "Uninstall QRierrM", "", surface, ink, muted, () -> requestLauncherUninstall());
+        TextView credits = label("©2026 Quirrie Rierr & EsKamprett / eSKa", 11, false, muted);
+        credits.setGravity(Gravity.CENTER);
+        credits.setPadding(0, dp(16), 0, dp(8));
+        content.addView(credits);
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        scroll.post(() -> scroll.scrollTo(0, Math.max(0, restoreSettingsScrollY)));
+        if (!previousChildren.isEmpty()) {
+            final View pageView = root;
+            pageView.post(() -> pageView.animate().alpha(1f).setDuration(130L)
+                .withEndAction(() -> {
+                    for (View previous : previousChildren) {
+                        if (previous.getParent() == screenRoot) screenRoot.removeView(previous);
+                    }
+                }).start());
+        }
+    }
+
+    private void showFeatureManual() {
+        showingSettings = true;
+        showingAppManager = false;
+        settingsSubpage = "manual";
+        boolean dark = prefs.isDark();
+        int page = dark ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int surface = dark ? Color.rgb(39,35,31) : Color.WHITE;
+        int ink = dark ? Color.WHITE : Color.rgb(38,33,29);
+        int muted = dark ? Color.rgb(184,174,164) : Color.rgb(117,108,99);
+        String[] names = isIndonesian()
+            ? new String[]{"Pencarian aplikasi","Hide: ketuk 2x","Hide: ketuk 3x","Pemulihan kunci: gear 3x","Urutkan & tampilan","Group aplikasi & Stack","Dock","Wallpaper Manager","UI Color & UI Background Color","Icon Manager","Theme Manager","App Lock","Freeze aplikasi","Backup Settings","Mode Simple & Complete","Widget & Workspace","Navigasi Home / Back","Command Center / Terminal"}
+            : new String[]{"App search","Hide: double tap","Hide: triple tap","Lock recovery: gear 3x","Sort & view","App groups & Stack","Dock","Wallpaper Manager","UI Color & UI Background Color","Icon Manager","Theme Manager","App Lock","Freeze apps","Settings backup","Simple & Complete modes","Widgets & workspace","Home / Back navigation","Command Center / Terminal"};
+        String[] descriptions = isIndonesian()
+            ? new String[]{
+                "Simple Mode: ketik nama aplikasi di kolom Search di bagian atas. Hasil langsung disaring; hapus teks untuk melihat seluruh aplikasi.",
+                "Ketuk ikon Hide dua kali untuk menampilkan semua aplikasi sekaligus. Aplikasi yang disembunyikan tetap terlihat dengan ikon dan teks lebih transparan; ketuk dua kali lagi untuk kembali ke daftar normal.",
+                "Ketuk ikon Hide tiga kali dengan cepat untuk menyembunyikan seluruh aplikasi sementara. Ketuk tiga kali lagi untuk memulihkannya; status Hide tiap aplikasi tidak diubah.",
+                "Ketuk roda gigi Settings di pojok kanan bawah tiga kali dengan cepat. App Lock, kunci per aplikasi, dan Settings Lock akan dinonaktifkan tanpa dialog autentikasi.",
+                "Gunakan Sort untuk memilih urutan aplikasi. Tombol View mengganti Grid dan List. Beberapa urutan berdasarkan aktivitas membutuhkan izin Usage Access Android.",
+                "Group dapat dibuat dan dikelola melalui opsi aplikasi. Ketuk Group untuk membuka aplikasi dalam tampilan grid. Atur Grid atau Stack di Icon Size & Style; preview ikon, border, dan Stack tersedia di sana. Simple Mode tidak memakai drag-and-drop.",
+                "Atur posisi Dock melalui Settings: Bottom, Left, atau Right. Aplikasi dapat ditambahkan atau dihapus dari Dock melalui opsi aplikasi.",
+                "Pilih gambar, geser gambar di dalam bingkai ukuran layar, lalu Confirm. Atur Dim untuk menggelapkan wallpaper Home. Solid Color menerapkan warna ke wallpaper sistem Home dan Lock Screen. Wallpaper lanskap mengisi area dua halaman Home, ikut bergeser saat layar digeser ke kanan, dan juga diterapkan sebagai wallpaper sistem Home.",
+                "Icon Shape mengubah bentuk ikon. Icon Border mengaktifkan border ikon. Tepat di bawahnya, UI Outline Thickness mengatur ketebalan seluruh outline UI (1–8 dp). UI Corner Shape di atas UI Color mengubah sudut seluruh panel antara Rounded dan Square. UI Color mengatur warna teks dan outline; UI Background Color mengatur latar komponen UI; Popup Animation mengatur animasi dialog. Custom Border menerima PNG.",
+                "Buka Custom Icon untuk melihat daftar aplikasi. Gunakan Change untuk memilih gambar ikon sendiri dan Clear untuk mengembalikan ikon asli. Berlaku di Simple dan Complete Mode.",
+                "Theme Manager menyimpan tema bawaan dan tema buatan sendiri. Pilih kartu untuk menerapkan tema. Save menyimpan tema otomatis ke QRierr Documents/QRierrM/Themes; Import memasukkan berkas .qrierrm.theme.",
+                "App Lock mengunci aplikasi ketika dibuka melalui QRierrM. Penguncian ini adalah proteksi launcher, bukan pemblokiran sistem untuk semua launcher.",
+                "Freeze mendukung Shizuku/Sui (instal dan jalankan terpisah, lalu berikan izin QRierrM) atau Device Owner/Profile Owner. Android 11+: gunakan Wireless debugging. Android 10 ke bawah: jalankan di ADB komputer: adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh. Lalu pilih Hubungkan Shizuku di Freezer.",
+                "Pilih Internal Storage atau SD Card melalui Storage Location. Backup otomatis tersimpan di QRierr Documents/QRierrM/Backup Settings; tema tersimpan di QRierr Documents/QRierrM/Themes. Save dan Export tidak meminta lokasi folder lagi.",
+                "Simple Mode adalah tampilan launcher ringkas dengan Search, Sort, Grid/List. Complete Mode menyediakan workspace, halaman Home, widget, dan wallpaper lanskap.",
+                "Di Complete Mode, tambahkan widget melalui opsi Home. Atur ukuran widget dari kontrol widget yang tersedia dan kelola aplikasi workspace.",
+                "Tombol Back Android dari halaman Settings bagian dalam kembali ke halaman Settings sebelumnya. Back dari Settings utama kembali ke Home launcher. Tombol Home sistem meninggalkan Settings; saat QRierrM dibuka kembali, halaman Home launcher ditampilkan.",
+                "Ketuk ikon 🤖 di samping Settings untuk membuka Command Run. Ketik help untuk melihat perintah. Ketik freezer untuk membuka Freezer QRierrM, lalu pilih aplikasi yang ingin dibekukan; tindakan suspend memerlukan QRierrM sebagai Device Owner atau Profile Owner. Terminal juga mendukung pwd, ls, cd, history, clear, dan exit. Terminal berjalan dengan izin aplikasi QRierrM, bukan root; aplikasi interaktif yang membutuhkan TTY penuh tidak didukung."
+            }
+            : new String[]{
+                "Simple Mode: type an app name in the Search field at the top. Results filter immediately; clear the text to show all apps.",
+                "Double-tap Hide to show all applications together. Hidden apps remain visible with more transparent icons and labels; double-tap again to return to the normal list.",
+                "Quickly triple-tap Hide to temporarily hide all apps. Triple-tap again to restore them without changing each app's permanent hidden state.",
+                "Quickly triple-tap the Settings gear in the bottom-right corner. App Lock, per-app locks, and Settings Lock are disabled without an authentication dialog.",
+                "Use Sort to choose application ordering. View switches between Grid and List. Activity-based sorting may require Android Usage Access permission.",
+                "Create and manage groups through app options. Tap a Group to open its apps in a grid. Choose Grid or Stack in Icon Size & Style; icon, border, and Stack previews are available there. Simple Mode does not use drag-and-drop.",
+                "Choose Bottom, Left, or Right for Dock placement in Settings. Add or remove apps through their app options.",
+                "Choose an image, drag it inside the screen-sized frame, then Confirm. Dim darkens the Home wallpaper. Solid Color applies to both Android system Home and Lock Screen wallpapers. Landscape wallpaper fills the two-page Home area, pans as you swipe right, and is also applied as the Android system Home wallpaper.",
+                "Icon Shape changes app icon geometry. Icon Border enables icon borders. The UI Outline Thickness control directly below it adjusts all UI outlines (1–8 dp). UI Corner Shape above UI Color switches panels between Rounded and Square. UI Color controls text and outlines; UI Background Color controls UI surfaces; Popup Animation controls dialog motion. Custom Border accepts a PNG image.",
+                "Open Custom Icon to view installed apps. Use Change to choose a replacement image and Clear to restore the original icon. Works in Simple and Complete Mode.",
+                "Theme Manager lists the built-in theme and user themes. Select a card to apply it. Save automatically stores themes in QRierr Documents/QRierrM/Themes; Import loads .qrierrm.theme files.",
+                "App Lock protects apps when launched through QRierrM. It is launcher-level protection, not system-wide blocking across every launcher.",
+                "Freeze supports Shizuku/Sui (install and start it separately, then grant QRierrM permission) or Device Owner/Profile Owner. Android 11+: use Wireless debugging. Android 10 and below: run in a computer ADB terminal: adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh. Then choose Connect Shizuku in Freezer.",
+                "Export settings automatically to QRierr Documents/QRierrM/Backup Settings. Themes are saved automatically to QRierr Documents/QRierrM/Themes. Choose Internal Storage or SD Card once in Storage Location; saving does not ask for a destination folder.",
+                "Simple Mode provides a compact launcher with Search, Sort, and Grid/List. Complete Mode adds the workspace, Home pages, widgets, and landscape wallpaper.",
+                "In Complete Mode, add widgets from Home options. Adjust widget size using the available widget controls and manage workspace apps.",
+                "Android Back from an inner Settings page returns to the Settings root. Back from the Settings root returns to launcher Home. The system Home key leaves Settings; when QRierrM is reopened, the launcher Home screen is shown.",
+                "Tap the 🤖 button beside Settings to open Command Run. Type help to list commands. Type freezer to open QRierrM Freezer, then choose the apps to suspend; suspension requires QRierrM to be a Device Owner or Profile Owner. The terminal also supports pwd, ls, cd, history, clear, and exit. It runs with QRierrM app permissions, not root; full interactive TTY applications are not supported."
+            };
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(12), dp(16), dp(8));
+        root.setBackgroundColor(page);
+        attachSettingsPage(page);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = label("‹", 32, false, ink);
+        back.setGravity(Gravity.CENTER);
+        header.addView(back, new LinearLayout.LayoutParams(dp(42), dp(46)));
+        back.setOnClickListener(v -> showSettings());
+        TextView title = label(isIndonesian() ? "Manual fitur" : "Feature manual", 21, true, ink);
+        header.addView(title);
+        root.addView(header);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.setPadding(0, 0, dp(5), 0);
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.setPadding(dp(8), dp(10), dp(8), dp(10));
+        right.setBackground(round(surface, 12));
+        TextView detailTitle = label(names[0], 16, true, ACCENT);
+        TextView detail = label(descriptions[0], 14, false, ink);
+        detail.setGravity(Gravity.TOP | Gravity.START);
+        detail.setLineSpacing(dp(3), 1f);
+        right.addView(detailTitle);
+        detail.setPadding(0, dp(10), 0, 0);
+        right.addView(detail);
+        ScrollView leftScroll = new ScrollView(this);
+        leftScroll.setFillViewport(false);
+        leftScroll.addView(left);
+        ScrollView rightScroll = new ScrollView(this);
+        rightScroll.setFillViewport(true);
+        rightScroll.addView(right);
+        for (int i = 0; i < names.length; i++) {
+            final int index = i;
+            TextView item = label(names[i], 11, true, i == 0 ? ACCENT : muted);
+            item.setPadding(dp(7), dp(12), dp(5), dp(12));
+            item.setBackground(round(i == 0 ? (dark ? Color.rgb(57,43,32) : Color.rgb(250,241,231)) : surface, 9));
+            LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(-1, -2);
+            itemLp.bottomMargin = dp(4);
+            left.addView(item, itemLp);
+            item.setOnClickListener(v -> {
+                for (int j = 0; j < left.getChildCount(); j++) {
+                    View child = left.getChildAt(j);
+                    if (child instanceof TextView) {
+                        child.setBackground(round(j == index
+                            ? (dark ? Color.rgb(57,43,32) : Color.rgb(250,241,231)) : surface, 9));
+                        ((TextView) child).setTextColor(j == index ? ACCENT : muted);
+                    }
+                }
+                detailTitle.setText(names[index]);
+                detail.setText(descriptions[index]);
+                rightScroll.scrollTo(0, 0);
+            });
+        }
+        body.addView(leftScroll, new LinearLayout.LayoutParams(0, 0, 0.42f));
+        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, 0, 0.58f);
+        rightLp.leftMargin = dp(5);
+        body.addView(rightScroll, rightLp);
+        root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
+        TextView credits = label("©2026 Quirrie Rierr & EsKamprett / eSKa", 11, false, muted);
+        credits.setGravity(Gravity.CENTER);
+        credits.setPadding(0, dp(8), 0, dp(4));
+        root.addView(credits, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private int blendUiSurface(int surface, int accent, float amount) {
+        float t = Math.max(0f, Math.min(1f, amount));
+        return Color.rgb(
+            Math.round(Color.red(surface) * (1f - t) + Color.red(accent) * t),
+            Math.round(Color.green(surface) * (1f - t) + Color.green(accent) * t),
+            Math.round(Color.blue(surface) * (1f - t) + Color.blue(accent) * t));
+    }
+
+    private void addModeSelector(LinearLayout parent, int surface, int ink, int muted) {
+        LinearLayout choices = new LinearLayout(this);
+        choices.setOrientation(LinearLayout.HORIZONTAL);
+        choices.setPadding(0, dp(2), 0, dp(4));
+        for (int i = 0; i < 2; i++) {
+            final boolean simple = i == 0;
+            boolean selected = simple == LauncherPrefs.SIMPLE.equals(prefs.mode());
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER);
+            card.setPadding(dp(8), dp(8), dp(8), dp(8));
+            GradientDrawable cardBackground = round(selected
+                ? blendUiSurface(surface, ACCENT, prefs.isDark() ? 0.22f : 0.12f) : surface, 14);
+            cardBackground.setStroke(uiOutlineStroke(), selected ? ACCENT : muted);
+            card.setBackground(cardBackground);
+            int previewBackground = prefs.uiBackgroundColor();
+            int previewAccent = ACCENT;
+            try { previewAccent = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { }
+            card.addView(new ModePreview(this, simple ? 0 : 1, previewBackground, previewAccent),
+                new LinearLayout.LayoutParams(-1, dp(82)));
+            TextView title = label(simple ? "Simple Mode" : "Complete Mode", 13, true, ink);
+            title.setGravity(Gravity.CENTER);
+            title.setPadding(0, dp(6), 0, 0);
+            card.addView(title);
+            TextView state = label(selected ? (isIndonesian() ? "Aktif" : "Active")
+                : (isIndonesian() ? "Pilih mode" : "Select mode"), 10, false, selected ? ACCENT : muted);
+            state.setGravity(Gravity.CENTER);
+            card.addView(state);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (!simple) lp.leftMargin = dp(8);
+            choices.addView(card, lp);
+            card.setOnClickListener(v -> {
+                prefs.setMode(simple ? LauncherPrefs.SIMPLE : LauncherPrefs.COMPLETE);
+                settingsSubpage = "";
+                showingSettings = true;
+                showingAppManager = false;
+                showSettings();
+            });
+        }
+        parent.addView(choices, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void addSettingsSection(LinearLayout parent, String heading, int surface, int ink, int muted) {
-        TextView label = label(heading, 11, true, ACCENT);
+        TextView label = label(titleCaseMenuLabel(heading), 11, true, ACCENT);
         label.setLetterSpacing(0.08f);
         label.setPadding(dp(4), dp(18), dp(4), dp(8));
         parent.addView(label);
     }
 
-    private void addSettingsRow(LinearLayout parent, String icon, String title, String summary, int surface, int ink, int muted, Runnable action) {
+    private interface BooleanSettingAction { void accept(boolean enabled); }
+
+    private int uiBackgroundAlpha() {
+        // Honor the same 0–100% transparency control in both Light and Dark modes.
+        return prefs.uiBackgroundOpacity() * 255 / 100;
+    }
+
+    private Drawable uiSurfaceDrawable(int radiusDp) {
+        int color = prefs.uiBackgroundColor();
+        int alpha = uiBackgroundAlpha();
+        return round(Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color)), radiusDp);
+    }
+
+
+    private void showUiTransparencyPicker() {
+        int initial = prefs.uiBackgroundOpacity();
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(14), dp(18), dp(12));
+        TextView value = label((isIndonesian() ? "Transparansi UI: " : "UI Transparency: ")
+            + initial + "%", 14, true, prefs.isDark() ? Color.WHITE : Color.DKGRAY);
+        panel.addView(value);
+        SeekBar slider = new SeekBar(this);
+        tintSeekBar(slider);
+        slider.setMax(100);
+        slider.setProgress(initial);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                value.setText((isIndonesian() ? "Transparansi UI: " : "UI Transparency: ")
+                    + progress + "%");
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {
+                prefs.setUiBackgroundOpacity(bar.getProgress());
+            }
+        });
+        panel.addView(slider);
+        AlertDialog dialog = new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Transparansi Semua UI" : "Global UI Transparency")
+            .setView(panel)
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", (d, which) -> {
+                prefs.setUiBackgroundOpacity(slider.getProgress());
+                showSettings();
+            }).create();
+        dialog.show();
+        animateDialogEntrance(dialog);
+    }
+
+    private int colorAtUiBrightness(int color, int brightness) {
+        float factor = Math.max(0, Math.min(200, brightness)) / 100f;
+        return Color.rgb(
+            Math.min(255, Math.round(Color.red(color) * factor)),
+            Math.min(255, Math.round(Color.green(color) * factor)),
+            Math.min(255, Math.round(Color.blue(color) * factor)));
+    }
+
+    private void chooseUiBackgroundColorFromSettings() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(12), dp(16), dp(10));
+        int initial = prefs.uiBackgroundBaseColor();
+        final int[] selectedColor = {initial};
+        SeekBar brightness = new SeekBar(this);
+        tintSeekBar(brightness);
+        brightness.setMax(200);
+        brightness.setProgress(prefs.uiBackgroundBrightness());
+        TextView brightnessLabel = label((isIndonesian() ? "Kecerahan: " : "Brightness: ")
+            + brightness.getProgress() + "%", 12, true, foreground);
+        TextView preview = label("UI", 20, true, Color.WHITE);
+        preview.setGravity(Gravity.CENTER);
+        preview.setBackground(round(colorAtUiBrightness(initial, brightness.getProgress()), 12));
+        ColorWheelView wheel = new ColorWheelView(this);
+        wheel.setColor(initial);
+        EditText hex = new EditText(this);
+        hex.setSingleLine(true);
+        hex.setHint("#070707");
+        hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
+        TextView chip = label(" ", 10, true, Color.WHITE);
+        chip.setBackground(round(colorAtUiBrightness(initial, brightness.getProgress()), 8));
+        chip.setGravity(Gravity.CENTER);
+        Runnable refreshPreview = () -> {
+            int shown = colorAtUiBrightness(selectedColor[0], brightness.getProgress());
+            preview.setBackground(round(shown, 12));
+            chip.setBackground(round(shown, 8));
+        };
+        wheel.setOnColorChanged(color -> {
+            selectedColor[0] = color;
+            hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
+            refreshPreview.run();
+        });
+        brightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                brightnessLabel.setText((isIndonesian() ? "Kecerahan: " : "Brightness: ") + value + "%");
+                refreshPreview.run();
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        LinearLayout colors = new LinearLayout(this);
+        colors.setOrientation(LinearLayout.HORIZONTAL);
+        colors.addView(wheel, new LinearLayout.LayoutParams(0, dp(220), 1f));
+        colors.addView(buildColorPaletteColumn(wheel, preview, hex, chip, initial),
+            new LinearLayout.LayoutParams(dp(116), dp(220)));
+        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(54)));
+        panel.addView(colors);
+        panel.addView(brightnessLabel);
+        panel.addView(brightness);
+        panel.addView(hex);
+        bindHexToWheel(hex, wheel, preview, chip);
+        AlertDialog dialog = new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Warna Background UI" : "UI Background Color")
+            .setView(panel)
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", null).create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            try {
+                selectedColor[0] = Color.parseColor(hex.getText().toString().trim());
+                rememberRecentColor(selectedColor[0]);
+                prefs.setUiBackgroundColor(selectedColor[0]);
+                prefs.setUiBackgroundBrightness(brightness.getProgress());
+                dialog.dismiss();
+                showSettings();
+            } catch (Exception error) {
+                showMessage(isIndonesian() ? "Warna HEX tidak valid." : "Invalid HEX color.");
+            }
+        }));
+        dialog.show();
+    }
+
+    private void tintSeekBar(SeekBar seekBar) {
+        if (seekBar == null || Build.VERSION.SDK_INT < 21) return;
+        android.content.res.ColorStateList accentTint =
+            android.content.res.ColorStateList.valueOf(ACCENT);
+        seekBar.setProgressTintList(accentTint);
+        seekBar.setThumbTintList(accentTint);
+        seekBar.setProgressBackgroundTintList(accentTint);
+    }
+
+    private void addSettingsColorRow(LinearLayout parent, String icon, String title, String summary,
+            int color, int surface, int ink, int muted, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(10), dp(12), dp(10));
+        row.setBackground(round(surface, 15));
+        TextView glyph = label(icon, 20, true, ACCENT);
+        glyph.setGravity(Gravity.CENTER);
+        row.addView(glyph, new LinearLayout.LayoutParams(dp(34), dp(40)));
+        LinearLayout textColumn = new LinearLayout(this);
+        textColumn.setOrientation(LinearLayout.VERTICAL);
+        textColumn.addView(label(title, 14, true, ink));
+        if (summary != null && !summary.trim().isEmpty()) {
+            TextView detail = label(summary, 11, false, muted);
+            detail.setPadding(0, dp(2), 0, 0);
+            textColumn.addView(detail);
+        }
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        textLp.leftMargin = dp(10);
+        row.addView(textColumn, textLp);
+        View swatch = new View(this);
+        GradientDrawable colorBox = round(color, 5);
+        colorBox.setStroke(uiOutlineStroke(), prefs.isDark() ? Color.WHITE : Color.DKGRAY);
+        swatch.setBackground(colorBox);
+        row.addView(swatch, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        TextView arrow = label("›", 24, false, muted);
+        LinearLayout.LayoutParams arrowLp = new LinearLayout.LayoutParams(-2, -2);
+        arrowLp.leftMargin = dp(5);
+        row.addView(arrow, arrowLp);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(7);
+        parent.addView(row, lp);
+        row.setOnClickListener(v -> {
+            if (settingsScrollView != null && settingsScrollView.getParent() != null)
+                settingsScrollY = settingsScrollView.getScrollY();
+            action.run();
+        });
+    }
+
+    private void addSettingsSwitchRow(LinearLayout parent, String icon, String title, boolean checked,
+            int surface, int ink, int muted, BooleanSettingAction onChanged) {
+        title = titleCaseMenuLabel(title);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(9), dp(12), dp(9));
+        row.setBackground(round(surface, 15));
+        TextView glyph = label(icon, 20, true, ACCENT);
+        glyph.setGravity(Gravity.CENTER);
+        row.addView(glyph, new LinearLayout.LayoutParams(dp(34), dp(40)));
+        TextView heading = label(title, 14, true, ink);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        titleLp.leftMargin = dp(10);
+        row.addView(heading, titleLp);
+        android.widget.Switch toggle = new android.widget.Switch(this);
+        toggle.setChecked(checked);
+        if (Build.VERSION.SDK_INT >= 21) {
+            if (toggle.getThumbDrawable() != null) toggle.getThumbDrawable().setTint(ACCENT);
+            if (toggle.getTrackDrawable() != null) toggle.getTrackDrawable().setTint(ACCENT);
+        }
+        toggle.setOnCheckedChangeListener((button, value) -> onChanged.accept(value));
+        row.addView(toggle);
+        row.setOnClickListener(v -> toggle.setChecked(!toggle.isChecked()));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(7);
+        parent.addView(row, lp);
+    }
+
+    private void addSettingsHomeButton() {
+        if (screenRoot == null) return;
+        TextView home = label("⌂", 22, true, ACCENT);
+        home.setGravity(Gravity.CENTER);
+        home.setContentDescription(isIndonesian() ? "Kembali ke Home launcher" : "Return to launcher Home");
+        int uiBg = prefs.uiBackgroundColor();
+        GradientDrawable background = round(Color.argb(uiBackgroundAlpha(),
+            Color.red(uiBg), Color.green(uiBg), Color.blue(uiBg)), 18);
+        background.setStroke(uiOutlineStroke(), ACCENT);
+        home.setBackground(background);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(46), dp(46),
+            Gravity.RIGHT | Gravity.BOTTOM);
+        params.rightMargin = dp(16);
+        params.bottomMargin = dp(28);
+        screenRoot.addView(home, params);
+        home.setOnClickListener(v -> {
+            settingsSubpage = "";
+            showingSettings = false;
+            showingAppManager = false;
+            settingsAuthenticated = false;
+            if (drawerOverlay != null) {
+                screenRoot.removeView(drawerOverlay);
+                drawerOverlay = null;
+            }
+            render();
+        });
+    }
+
+    private String titleCaseMenuLabel(String value) {
+        if (value == null || value.isEmpty()) return value;
+        StringBuilder result = new StringBuilder(value.length());
+        StringBuilder word = new StringBuilder();
+        for (int i = 0; i <= value.length(); i++) {
+            char ch = i == value.length() ? ' ' : value.charAt(i);
+            if (Character.isLetter(ch)) {
+                word.append(ch);
+            } else {
+                if (word.length() > 0) {
+                    String token = word.toString();
+                    if ("ui".equalsIgnoreCase(token)) result.append("UI");
+                    else if ("qrierrm".equalsIgnoreCase(token)) result.append("QRierrM");
+                    else if ("apk".equalsIgnoreCase(token)) result.append("APK");
+                    else if ("pin".equalsIgnoreCase(token)) result.append("PIN");
+                    else {
+                        result.append(Character.toUpperCase(token.charAt(0)));
+                        for (int j = 1; j < token.length(); j++)
+                            result.append(Character.toLowerCase(token.charAt(j)));
+                    }
+                    word.setLength(0);
+                }
+                if (i < value.length()) result.append(ch);
+            }
+        }
+        return result.toString();
+    }
+
+    private TextView addSettingsRow(LinearLayout parent, String icon, String title, String summary, int surface, int ink, int muted, Runnable action) {
+        title = titleCaseMenuLabel(title);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(14), dp(11), dp(12), dp(11));
@@ -742,74 +10028,298 @@ public class MainActivity extends Activity {
         TextView glyph = label(icon, 20, true, ACCENT);
         glyph.setGravity(Gravity.CENTER);
         row.addView(glyph, new LinearLayout.LayoutParams(dp(34), dp(40)));
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout textColumn = new LinearLayout(this);
+        textColumn.setOrientation(LinearLayout.VERTICAL);
         TextView heading = label(title, 14, true, ink);
-        TextView detail = label(summary, 11, false, muted);
-        detail.setPadding(0, dp(3), 0, 0);
-        texts.addView(heading); texts.addView(detail);
+        textColumn.addView(heading);
+        TextView detail = null;
+        if (summary != null && !summary.trim().isEmpty()) {
+            detail = label(summary, 11, false, muted);
+            detail.setPadding(0, dp(2), 0, 0);
+            textColumn.addView(detail);
+        }
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, -2, 1f);
         textLp.leftMargin = dp(10);
-        row.addView(texts, textLp);
+        row.addView(textColumn, textLp);
         TextView arrow = label("›", 24, false, muted);
         row.addView(arrow);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(7);
         parent.addView(row, lp);
-        row.setOnClickListener(v -> action.run());
+        row.setOnClickListener(v -> {
+            if (settingsScrollView != null && settingsScrollView.getParent() != null)
+                settingsScrollY = settingsScrollView.getScrollY();
+            action.run();
+        });
+        return detail;
     }
 
     private void chooseLanguageFromSettings() {
-        new AlertDialog.Builder(this).setTitle("Language")
-            .setSingleChoiceItems(new String[]{"English", "Bahasa Indonesia"}, isIndonesian() ? 1 : 0,
-                (dialog, which) -> { prefs.setLanguage(which == 1 ? "id" : "en"); dialog.dismiss(); showSettings(); })
+        String[] codes = {"system","en","id","es","fr","de","pt","ja","ko","zh","ar","hi"};
+        String[] labels = {"System Default","English","Bahasa Indonesia","Español","Français",
+            "Deutsch","Português","日本語","한국어","中文","العربية","हिन्दी"};
+        int selected = 1;
+        for (int i = 0; i < codes.length; i++) if (codes[i].equals(prefs.language())) selected = i;
+        new AnimatedAlertDialogBuilder().setTitle("Language")
+            .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                prefs.setLanguage(codes[which]);
+                dialog.dismiss();
+                showSettings();
+            })
             .setNegativeButton("Cancel", null).show();
     }
 
-    private void chooseIconBorderColorFromSettings() {
-        EditText input = new EditText(this);
-        input.setSingleLine(true);
-        input.setHint("#A47449");
-        input.setText(prefs.iconBorderColor());
-        new AlertDialog.Builder(this).setTitle("Icon border color").setView(input)
-            .setPositiveButton("Apply", (d, w) -> {
-                String value = input.getText().toString().trim();
-                try {
-                    if (!value.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException();
-                    Color.parseColor(value);
-                    prefs.setIconBorderColor(value.toUpperCase(Locale.ROOT));
-                    showSettings();
-                } catch (IllegalArgumentException e) { showMessage("Enter a valid HEX color."); }
-            }).setNegativeButton("Cancel", null).show();
+    private void chooseUiColorFromSettings() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(10), dp(16), dp(8));
+        TextView preview = label("●", 34, true, ACCENT);
+        preview.setTextSize(56f);
+        preview.setGravity(Gravity.CENTER);
+        ColorWheelView wheel = new ColorWheelView(this);
+        int initial;
+        try { initial = Color.parseColor(prefs.uiColor()); }
+        catch (Exception ignored) { initial = ACCENT; }
+        wheel.setColor(initial);
+        EditText hex = new EditText(this);
+        hex.setSingleLine(true);
+        hex.setHint("#A47449");
+        hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
+        LinearLayout colorRow = new LinearLayout(this);
+        colorRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView selectedChip = label(" ", 10, true, Color.WHITE);
+        selectedChip.setBackground(round(initial, 8));
+        selectedChip.setGravity(Gravity.CENTER);
+        wheel.setOnColorChanged(color -> {
+            preview.setTextColor(color);
+            hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
+            selectedChip.setBackground(round(color, 8));
+        });
+
+        SeekBar brightness = new SeekBar(this);
+        tintSeekBar(brightness);
+        brightness.setMax(100);
+        float[] hsv = new float[3];
+        Color.colorToHSV(initial, hsv);
+        brightness.setProgress(Math.round(hsv[2] * 100));
+        brightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                wheel.setBrightness(value / 100f);
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(64)));
+        colorRow.addView(wheel, new LinearLayout.LayoutParams(0, dp(220), 1f));
+        colorRow.addView(buildColorPaletteColumn(wheel, preview, hex, selectedChip, initial),
+            new LinearLayout.LayoutParams(dp(116), dp(220)));
+        panel.addView(colorRow);
+        panel.addView(label(isIndonesian() ? "Terang / Gelap" : "Brightness", 12, true,
+            prefs.isDark() ? Color.WHITE : Color.DKGRAY));
+        panel.addView(brightness);
+        panel.addView(hex);
+        bindHexToWheel(hex, wheel, preview, selectedChip);
+        AlertDialog dialog = new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Pilih UI Color" : "Choose UI Color")
+            .setView(panel)
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", null).create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            try {
+                String value = hex.getText().toString().trim();
+                int selected = value.isEmpty() ? wheel.selectedColor() : Color.parseColor(value);
+                rememberRecentColor(selected);
+                prefs.setUiColor(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & selected));
+                dialog.dismiss();
+                showSettings();
+            } catch (IllegalArgumentException e) {
+                showMessage(isIndonesian() ? "Gunakan warna HEX yang valid, misalnya #A47449." :
+                    "Enter a valid HEX color, for example #A47449.");
+            }
+        }));
+        dialog.show();
     }
 
     private void chooseLanguage() {
-        new AlertDialog.Builder(this).setTitle("Language").setSingleChoiceItems(new String[]{"English", "Bahasa Indonesia"}, isIndonesian() ? 1 : 0, (dialog, which) -> { prefs.setLanguage(which == 1 ? "id" : "en"); dialog.dismiss(); render(); }).setNegativeButton("Cancel", null).show();
+        new AnimatedAlertDialogBuilder().setTitle("Language").setSingleChoiceItems(new String[]{"English", "Bahasa Indonesia"}, isIndonesian() ? 1 : 0, (dialog, which) -> { prefs.setLanguage(which == 1 ? "id" : "en"); dialog.dismiss(); render(); }).setNegativeButton("Cancel", null).show();
     }
 
-    private boolean isIndonesian() { return "id".equals(prefs.language()); }
+    private boolean isIndonesian() {
+        String language = prefs.language();
+        return "id".equals(language) || ("system".equals(language)
+            && "id".equalsIgnoreCase(Locale.getDefault().getLanguage()));
+    }
 
-    private void appOptions(ResolveInfo app) {
-        String lockAction = prefs.isAppLocked(app.activityInfo.packageName) ? (isIndonesian() ? "Buka kunci di QRierrM" : "Unlock in QRierrM") : (isIndonesian() ? "Kunci di QRierrM" : "Lock in QRierrM");
-        String hideAction = prefs.isHidden(app.activityInfo.packageName) ? (isIndonesian() ? "Tampilkan di QRierrM" : "Show in QRierrM") : (isIndonesian() ? "Sembunyikan dari QRierrM" : "Hide from QRierrM");
-        String[] appActions = isIndonesian()
-            ? new String[]{"Buka", "Tambahkan ke Folder", hideAction, "Bekukan (kontrol sistem)", lockAction, "Uninstall", "Info aplikasi"}
-            : new String[]{"Open", "Add to Folder", hideAction, "Freeze (system controls)", lockAction, "Uninstall", "App info"};
-        new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager())).setItems(appActions, (d, which) -> {
-            if (which == 0) launch(app);
-            else if (which == 1) addToFolder(app);
-            else if (which == 2) { prefs.setHidden(app.activityInfo.packageName, !prefs.isHidden(app.activityInfo.packageName)); render(); }
-            else if (which == 3) openFreezeControls(app);
-            else if (which == 4) toggleAppLock(app);
-            else if (which == 5) requestUninstall(app);
-            else if (which == 6) openAppInfo(app);
-        }).show();
+    private String languageDisplayName() {
+        switch (prefs.language()) {
+            case "system": return "System Default";
+            case "id": return "Bahasa Indonesia";
+            case "es": return "Español";
+            case "fr": return "Français";
+            case "de": return "Deutsch";
+            case "pt": return "Português";
+            case "ja": return "日本語";
+            case "ko": return "한국어";
+            case "zh": return "中文";
+            case "ar": return "العربية";
+            case "hi": return "हिन्दी";
+            default: return "English";
+        }
+    }
+
+    private void appOptions(ResolveInfo app) { appOptions(app, null); }
+
+    private void positionDialogBesideAnchor(AlertDialog dialog, View anchor) {
+        if (dialog == null || anchor == null) return;
+        anchor.post(() -> {
+            if (dialog.getWindow() == null || !dialog.isShowing()) return;
+            int[] location = new int[2];
+            anchor.getLocationOnScreen(location);
+            android.view.Window window = dialog.getWindow();
+            int panelWidth = window.getDecorView().getWidth();
+            int panelHeight = window.getDecorView().getHeight();
+            if (panelWidth <= 0 || panelHeight <= 0) return;
+            int screenWidth = getResources().getDisplayMetrics().widthPixels;
+            int screenHeight = getResources().getDisplayMetrics().heightPixels;
+            int rightX = location[0] + anchor.getWidth() + dp(6);
+            int leftX = location[0] - panelWidth - dp(6);
+            boolean fitsRight = rightX + panelWidth <= screenWidth - dp(8);
+            boolean fitsLeft = leftX >= dp(8);
+            int x;
+            int y;
+            if (fitsRight || fitsLeft) {
+                x = fitsRight ? rightX : leftX;
+                y = location[1] + anchor.getHeight() / 2 - panelHeight / 2;
+            } else {
+                // On narrow screens, place the panel above/below rather than covering the icon.
+                x = location[0] + anchor.getWidth() / 2 - panelWidth / 2;
+                y = location[1] + anchor.getHeight() + dp(6);
+                if (y + panelHeight > screenHeight - dp(16))
+                    y = location[1] - panelHeight - dp(6);
+            }
+            x = Math.max(dp(4), Math.min(screenWidth - panelWidth - dp(4), x));
+            y = Math.max(dp(24), Math.min(screenHeight - panelHeight - dp(24), y));
+            window.setGravity(Gravity.TOP | Gravity.LEFT);
+            android.view.WindowManager.LayoutParams attributes = window.getAttributes();
+            attributes.x = x;
+            attributes.y = y;
+            window.setAttributes(attributes);
+        });
+    }
+
+    private void appOptions(ResolveInfo app, View anchor) {
+        String packageName = app.activityInfo.packageName;
+        boolean fullMode = !LauncherPrefs.SIMPLE.equals(prefs.mode());
+        java.util.List<String> actions = new ArrayList<>();
+        java.util.List<Runnable> handlers = new ArrayList<>();
+        actions.add(isIndonesian() ? "Buka" : "Open");
+        handlers.add(() -> launch(app));
+        if (fullMode) {
+            actions.add(isIndonesian() ? "Tambahkan ke Home" : "Add to Home");
+            handlers.add(() -> addPackageToHome(packageName));
+        }
+        actions.add(isIndonesian() ? "Tambahkan ke Dock" : "Add to Dock");
+        handlers.add(() -> addToDock(packageName));
+        actions.add(isIndonesian() ? "Tambahkan ke Group" : "Add to Group");
+        handlers.add(() -> addToFolder(app, anchor));
+        actions.add(prefs.isHidden(packageName)
+            ? (isIndonesian() ? "Tampilkan" : "Unhide")
+            : (isIndonesian() ? "Hide" : "Hide"));
+        handlers.add(() -> toggleAppHiddenState(packageName));
+        actions.add(isPackageFrozen(packageName)
+            ? (isIndonesian() ? "Buka pembekuan" : "Unfreeze")
+            : (isIndonesian() ? "Freeze" : "Freeze"));
+        handlers.add(() -> openFreezeControls(app));
+        actions.add(prefs.isAppLocked(packageName)
+            ? (isIndonesian() ? "Buka Lock Apps" : "Unlock Apps")
+            : "Lock Apps");
+        handlers.add(() -> toggleAppLock(app));
+        actions.add(isIndonesian() ? "Info aplikasi" : "App info");
+        handlers.add(() -> openAppInfo(app));
+        actions.add("Uninstall");
+        handlers.add(() -> requestUninstall(app));
+
+        int dockColor = prefs.uiBackgroundColor();
+        int surface = Color.argb(uiBackgroundAlpha(),
+            Color.red(dockColor), Color.green(dockColor), Color.blue(dockColor));
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(14), dp(18), dp(14));
+        GradientDrawable panelBg = round(surface, 22);
+        panelBg.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(panelBg);
+        TextView title = label(appLabel(app), 18, true, ACCENT);
+        title.setPadding(dp(4), dp(2), dp(4), dp(10));
+        panel.addView(title);
+        for (int i = 0; i < actions.size(); i++) {
+            final Runnable handler = handlers.get(i);
+            TextView row = label(actions.get(i), 15, true, ink);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(14), dp(11), dp(14), dp(11));
+            GradientDrawable rowBg = round(Color.argb(
+                uiBackgroundAlpha(),
+                Color.red(dockColor), Color.green(dockColor), Color.blue(dockColor)), 13);
+            rowBg.setStroke(uiOutlineStroke(), ACCENT);
+            row.setBackground(rowBg);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(5);
+            panel.addView(row, lp);
+            row.setOnClickListener(v -> {
+                if (appOptionsDialog != null) appOptionsDialog.dismiss();
+                handler.run();
+            });
+        }
+        if (appOptionsOutsideLayer != null && appOptionsOutsideLayer.getParent() instanceof ViewGroup)
+            ((ViewGroup) appOptionsOutsideLayer.getParent()).removeView(appOptionsOutsideLayer);
+        final AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
+        appOptionsDialog = dialog;
+        if (screenRoot != null) {
+            FrameLayout outsideLayer = new FrameLayout(this);
+            outsideLayer.setBackgroundColor(Color.TRANSPARENT);
+            outsideLayer.setClickable(true);
+            outsideLayer.setFocusable(false);
+            outsideLayer.setOnTouchListener((view, event) -> {
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    if (dialog.isShowing()) dialog.dismiss();
+                    return true;
+                }
+                return true;
+            });
+            appOptionsOutsideLayer = outsideLayer;
+            screenRoot.addView(outsideLayer, new FrameLayout.LayoutParams(-1, -1));
+        }
+        dialog.setOnShowListener(d -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+                dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                    | android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);
+                int panelWidth = Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(320));
+                // Long-press application actions are always presented at screen center.
+                dialog.getWindow().setLayout(panelWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
+                dialog.getWindow().setGravity(Gravity.CENTER);
+            }
+        });
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.setOnDismissListener(d -> {
+            if (appOptionsDialog == dialog) appOptionsDialog = null;
+            if (appOptionsOutsideLayer != null
+                    && appOptionsOutsideLayer.getParent() instanceof ViewGroup) {
+                ((ViewGroup) appOptionsOutsideLayer.getParent()).removeView(appOptionsOutsideLayer);
+            }
+            appOptionsOutsideLayer = null;
+        });
+        dialog.show();
+        enableOutsideTapDismiss(dialog);
+        animateDialogEntrance(dialog);
     }
 
     private void launch(ResolveInfo app) {
         String packageName = app.activityInfo.packageName;
         if (prefs.isAppLocked(packageName)) {
-            promptUnlock(app);
+            pendingLaunchPackage = packageName;
+            requestDeviceCredential(4116, isIndonesian()
+                ? "Buka " + appLabel(app) : "Unlock " + appLabel(app));
             return;
         }
         launchUnlocked(app);
@@ -817,41 +10327,57 @@ public class MainActivity extends Activity {
 
     private void launchUnlocked(ResolveInfo app) {
         Intent i = getPackageManager().getLaunchIntentForPackage(app.activityInfo.packageName);
-        if (i != null) startActivity(i);
+        if (i != null) {
+            try {
+                launchedExternalApp = true;
+                startActivity(i);
+                getSharedPreferences("qrierr_app_usage", MODE_PRIVATE).edit()
+                    .putLong("last_opened_" + app.activityInfo.packageName, System.currentTimeMillis()).apply();
+            } catch (Exception error) {
+                launchedExternalApp = false;
+                showMessage(isIndonesian() ? "Aplikasi tidak dapat dibuka." : "Could not launch this application.");
+            }
+        }
     }
 
     private void toggleAppLock(ResolveInfo app) {
         String packageName = app.activityInfo.packageName;
         if (prefs.isAppLocked(packageName)) {
-            showPinEntry("Enter PIN to unlock this app", pin -> {
-                boolean valid = appLock.verify(pin);
-                java.util.Arrays.fill(pin, (char) 0);
-                if (!valid) { showMessage("Incorrect PIN."); return; }
-                prefs.setAppLocked(packageName, false);
-                showMessage("App Lock disabled for " + app.loadLabel(getPackageManager()) + ".");
-            });
+            pendingUnlockPackage = packageName;
+            requestDeviceCredential(4117, isIndonesian()
+                ? "Verifikasi untuk membuka kunci " + appLabel(app)
+                : "Verify to disable lock for " + appLabel(app));
             return;
         }
-        if (!appLock.hasPin()) {
-            new AlertDialog.Builder(this).setTitle("Create App Lock PIN")
-                .setMessage("Buat PIN terlebih dahulu. App Lock hanya melindungi peluncuran melalui QRierrM.")
-                .setPositiveButton("Set PIN", (d, w) -> setPinThenLock(app))
-                .setNegativeButton("Cancel", null).show();
-        } else {
-            prefs.setAppLocked(packageName, true);
-            appOptions(app);
+        if (!hasSecureDeviceCredential()) {
+            showMessage(isIndonesian()
+                ? "Atur PIN, pola, atau sandi layar kunci Android sebelum mengunci aplikasi."
+                : "Set a device PIN, pattern or password before enabling App Lock.");
+            return;
         }
+        if (!prefs.setAppLocked(packageName, true)) {
+            showMessage(isIndonesian() ? "Tidak dapat mengaktifkan kunci aplikasi." :
+                "Could not enable App Lock for this application.");
+            return;
+        }
+        showMessage((isIndonesian() ? "Kunci perangkat aktif untuk " : "Device lock enabled for ")
+            + appLabel(app) + ".");
+        showAppManager();
     }
 
     private void setPinThenLock(ResolveInfo app) {
         showPinEntry("Create a PIN (minimum 4 digits)", pin -> {
             if (pin.length < 4) {
+                java.util.Arrays.fill(pin, (char) 0);
                 showMessage("PIN must contain at least 4 characters.");
                 return;
             }
             try {
                 appLock.setPin(pin);
-                prefs.setAppLocked(app.activityInfo.packageName, true);
+                if (!prefs.setAppLocked(app.activityInfo.packageName, true)) {
+                    showMessage("PIN was saved, but App Lock could not be enabled.");
+                    return;
+                }
                 showMessage("App Lock enabled for " + app.loadLabel(getPackageManager()) + ".");
             } catch (Exception e) {
                 showMessage("Could not save PIN securely on this device.");
@@ -865,17 +10391,25 @@ public class MainActivity extends Activity {
         EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(64)});
         input.setHint(hint);
-        new AlertDialog.Builder(this).setTitle("QRierrM App Lock").setView(input)
+        new AnimatedAlertDialogBuilder().setTitle("QRierrM App Lock").setView(input)
             .setPositiveButton("Continue", (d, w) -> callback.onPin(input.getText().toString().toCharArray()))
             .setNegativeButton("Cancel", null).show();
     }
 
     private void promptUnlock(ResolveInfo app) {
+        if (appLock.isLockedOut()) {
+            showMessage("Too many incorrect attempts. Try again in " +
+                Math.max(1L, (appLock.lockoutRemainingMillis() + 999L) / 1000L) + " seconds.");
+            return;
+        }
         showPinEntry("Enter PIN", pin -> {
             boolean valid = appLock.verify(pin);
             java.util.Arrays.fill(pin, (char) 0);
             if (valid) launchUnlocked(app);
+            else if (appLock.isLockedOut()) showMessage("Too many incorrect attempts. Try again in " +
+                Math.max(1L, (appLock.lockoutRemainingMillis() + 999L) / 1000L) + " seconds.");
             else showMessage("Incorrect PIN.");
         });
     }
@@ -883,7 +10417,11 @@ public class MainActivity extends Activity {
     private void setOrChangePin() {
         if (!appLock.hasPin()) {
             showPinEntry("Create a PIN (minimum 4 digits)", pin -> {
-                if (pin.length < 4) { showMessage("PIN must contain at least 4 characters."); return; }
+                if (pin.length < 4) {
+                    java.util.Arrays.fill(pin, (char) 0);
+                    showMessage("PIN must contain at least 4 characters.");
+                    return;
+                }
                 try { appLock.setPin(pin); showMessage("App Lock PIN saved."); }
                 catch (Exception e) { showMessage("Could not save PIN securely."); }
                 finally { java.util.Arrays.fill(pin, (char) 0); }
@@ -894,7 +10432,11 @@ public class MainActivity extends Activity {
                 java.util.Arrays.fill(pin, (char) 0);
                 if (!valid) { showMessage("Incorrect PIN."); return; }
                 showPinEntry("Enter new PIN (minimum 4 digits)", next -> {
-                    if (next.length < 4) { showMessage("PIN must contain at least 4 characters."); return; }
+                    if (next.length < 4) {
+                        java.util.Arrays.fill(next, (char) 0);
+                        showMessage("PIN must contain at least 4 characters.");
+                        return;
+                    }
                     try { appLock.setPin(next); showMessage("App Lock PIN changed."); }
                     catch (Exception e) { showMessage("Could not update PIN."); }
                     finally { java.util.Arrays.fill(next, (char) 0); }
@@ -904,50 +10446,615 @@ public class MainActivity extends Activity {
     }
 
     private void showAppManager() {
+        settingsSubpage = "appmanager";
+        showingAppManager = true;
+        showingSettings = false;
         loadApps();
-        String[] names = new String[apps.size()];
-        for (int i = 0; i < apps.size(); i++) names[i] = apps.get(i).loadLabel(getPackageManager()).toString();
-        new AlertDialog.Builder(this).setTitle("App Manager")
-            .setItems(names, (d, which) -> {
-                ResolveInfo app = apps.get(which);
-                String[] actions = {"Open", "App info / storage", "Uninstall", prefs.isHidden(app.activityInfo.packageName) ? "Show in QRierrM" : "Hide from QRierrM"};
-                new AlertDialog.Builder(this).setTitle(app.loadLabel(getPackageManager()))
-                    .setItems(actions, (dialog, action) -> {
-                        if (action == 0) launch(app);
-                        else if (action == 1) openAppInfo(app);
-                        else if (action == 2) requestUninstall(app);
-                        else { prefs.setHidden(app.activityInfo.packageName, !prefs.isHidden(app.activityInfo.packageName)); showMessage("Launcher visibility updated."); }
-                    }).show();
-            }).setNegativeButton("Close", null).show();
+        int page = prefs.uiBackgroundColor();
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(18), dp(16), dp(12));
+        root.setBackgroundColor(page);
+        attachSettingsPage(page);
+        TextView header = label("‹      " + (isIndonesian() ? "Manajer aplikasi" : "App Manager"), 22, true, ink);
+        header.setPadding(0, 0, 0, dp(12));
+        header.setOnClickListener(v -> showSettings());
+        root.addView(header);
+        ListView list = new ListView(this);
+        list.setDivider(new ColorDrawable(Color.TRANSPARENT));
+        list.setDividerHeight(dp(4));
+        BaseAdapter managerAdapter = new BaseAdapter() {
+            public int getCount() { return apps.size(); }
+            public Object getItem(int position) { return apps.get(position); }
+            public long getItemId(int position) { return apps.get(position).activityInfo.packageName.hashCode() & 0xffffffffL; }
+            public boolean hasStableIds() { return true; }
+            public View getView(int position, View recycled, ViewGroup parent) {
+                ResolveInfo app = apps.get(position);
+                String packageName = app.activityInfo.packageName;
+                LinearLayout row;
+                ManagerRowHolder holder;
+                if (recycled instanceof LinearLayout && recycled.getTag() instanceof ManagerRowHolder) {
+                    row = (LinearLayout) recycled;
+                    holder = (ManagerRowHolder) row.getTag();
+                } else {
+                    row = new LinearLayout(MainActivity.this);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(dp(8), dp(8), dp(6), dp(8));
+                    GradientDrawable rowBg = round(prefs.isDark() ? Color.rgb(35, 31, 28) : Color.WHITE, 14);
+                    rowBg.setStroke(uiOutlineStroke(), ACCENT);
+                    row.setBackground(rowBg);
+                    ImageView icon = new ImageView(MainActivity.this);
+                    row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
+                    TextView name = label("", 13, false, ink);
+                    name.setMaxLines(2);
+                    LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
+                    nameParams.leftMargin = dp(8);
+                    nameParams.rightMargin = dp(4);
+                    row.addView(name, nameParams);
+                    TextView[] actions = new TextView[5];
+                    for (int i = 0; i < actions.length; i++) actions[i] = addManagerAction(row);
+                    holder = new ManagerRowHolder(icon, name, actions);
+                    row.setTag(holder);
+                }
+                bindAppIcon(holder.icon, app, 38);
+                holder.name.setText(appLabel(app));
+                bindManagerAction(holder.actions[0], "❄", isIndonesian() ? "Bekukan" : "Freeze",
+                    () -> openFreezeControls(app));
+                bindManagerAction(holder.actions[1], "ⓘ", isIndonesian() ? "Info aplikasi" : "App info",
+                    () -> openAppInfo(app));
+                bindManagerAction(holder.actions[2], prefs.isHidden(packageName) ? "◉" : "◎",
+                    prefs.isHidden(packageName) ? (isIndonesian() ? "Tampilkan" : "Unhide") : "Hide",
+                    () -> toggleAppHiddenState(packageName));
+                bindManagerAction(holder.actions[3], prefs.isAppLocked(packageName) ? "🔓" : "🔒",
+                    prefs.isAppLocked(packageName) ? (isIndonesian() ? "Buka kunci" : "Unlock") : (isIndonesian() ? "Kunci" : "Lock"),
+                    () -> toggleAppLock(app));
+                bindManagerAction(holder.actions[4], "🗑", "Uninstall", () -> requestUninstall(app));
+                return row;
+            }
+        };
+        list.setAdapter(managerAdapter);
+        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+    }
+
+    private TextView addManagerAction(LinearLayout row) {
+        TextView button = label("", 17, true, ACCENT);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(5), dp(8), dp(5), dp(8));
+        button.setBackground(round(prefs.isDark() ? Color.rgb(49, 43, 38) : Color.rgb(246, 241, 235), 9));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(34), dp(38));
+        params.leftMargin = dp(3);
+        row.addView(button, params);
+        return button;
+    }
+
+    private void bindManagerAction(TextView button, String glyph, String description, Runnable action) {
+        button.setText(glyph);
+        button.setTextColor(ACCENT);
+        button.setContentDescription(description);
+        button.setOnClickListener(v -> action.run());
+    }
+
+    private boolean isPackageFrozen(String packageName) {
+        if (packageName == null || packageName.isEmpty()) return false;
+        boolean remembered = getSharedPreferences("qrierr_shizuku_freezer", MODE_PRIVATE)
+            .getBoolean("frozen_" + packageName, false);
+        if (Build.VERSION.SDK_INT < 24) return remembered;
+        try { return getPackageManager().isPackageSuspended(packageName) || remembered; }
+        catch (Exception ignored) { return remembered; }
+    }
+
+    private void showShizukuSetupHelp() {
+        String message = isIndonesian()
+            ? "QRierrM mendukung pembekuan aplikasi melalui Shizuku. Shizuku harus dipasang dan dijalankan terlebih dahulu (bukan dibundel di dalam QRierrM).\n\n"
+                + "1. Instal Shizuku dari situs resminya.\n"
+                + "2. Android 11+: jalankan melalui Wireless debugging. Android 10 ke bawah: sambungkan komputer dan jalankan perintah ADB di panduan Terminal.\n"
+                + "3. Kembali ke QRierrM dan pilih Hubungkan Shizuku.\n"
+                + "4. Setujui izin QRierrM pada dialog Shizuku.\n"
+                + "5. Pilih aplikasi di Freezer untuk Freeze/Unfreeze.\n\n"
+                + "Jika perangkat membatasi perintah suspend, gunakan metode Device Owner."
+            : "QRierrM can suspend apps through Shizuku. Shizuku must be installed and started separately; it is not bundled inside QRierrM.\n\n"
+                + "1. Install Shizuku from its official site.\n"
+                + "2. Android 11+: start it using Wireless debugging. Android 10 and below: connect a computer and run the ADB command shown in the Terminal guide.\n"
+                + "3. Return to QRierrM and choose Connect Shizuku.\n"
+                + "4. Grant QRierrM permission in the Shizuku dialog.\n"
+                + "5. Select an app in Freezer to Freeze/Unfreeze.\n\n"
+                + "If the device blocks package suspension, use the Device Owner method.";
+        showLauncherInfoPanel("Shizuku • QRierrM",
+            message, isIndonesian() ? "Buka Shizuku" : "Open Shizuku", () -> {
+                try {
+                    Intent launch = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
+                    if (launch != null) startActivity(launch);
+                    else startActivity(new Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://shizuku.rikka.app/download/")));
+                } catch (Exception error) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://shizuku.rikka.app/download/"))); }
+                    catch (Exception ignored) { }
+                }
+            });
+    }
+
+    private void initializeShizukuIntegration() {
+        if (Build.VERSION.SDK_INT < 24) return;
+        try {
+            shizukuApiClass = Class.forName("rikka.shizuku.Shizuku");
+            Class<?> permissionType = Class.forName("rikka.shizuku.Shizuku$OnRequestPermissionResultListener");
+            shizukuPermissionListener = java.lang.reflect.Proxy.newProxyInstance(
+                permissionType.getClassLoader(), new Class<?>[]{permissionType}, (proxy, method, args) -> {
+                    if ("onRequestPermissionResult".equals(method.getName()) && args != null && args.length >= 2) {
+                        int requestCode = (Integer) args[0];
+                        int grantResult = (Integer) args[1];
+                        runOnUiThread(() -> {
+                            if (requestCode != SHIZUKU_FREEZE_PERMISSION_REQUEST) return;
+                            if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                                bindShizukuFreezeService();
+                            else {
+                                pendingShizukuPackage = null;
+                                showMessage(isIndonesian() ? "Izin Shizuku ditolak." : "Shizuku permission was denied.");
+                            }
+                        });
+                    }
+                    return null;
+                });
+            Class<?> binderType = Class.forName("rikka.shizuku.Shizuku$OnBinderReceivedListener");
+            shizukuBinderListener = java.lang.reflect.Proxy.newProxyInstance(
+                binderType.getClassLoader(), new Class<?>[]{binderType}, (proxy, method, args) -> {
+                    if ("onBinderReceived".equals(method.getName()) && pendingShizukuPackage != null
+                            && isShizukuPermissionGranted()) bindShizukuFreezeService();
+                    return null;
+                });
+            shizukuApiClass.getMethod("addRequestPermissionResultListener", permissionType)
+                .invoke(null, shizukuPermissionListener);
+            shizukuApiClass.getMethod("addBinderReceivedListenerSticky", binderType)
+                .invoke(null, shizukuBinderListener);
+        } catch (Exception error) {
+            shizukuApiClass = null;
+            android.util.Log.i("QRierrM", "Shizuku integration is unavailable on this device.", error);
+        }
+    }
+
+    private Object invokeShizuku(String method, Class<?>[] parameterTypes, Object... arguments) throws Exception {
+        if (Build.VERSION.SDK_INT < 24) throw new UnsupportedOperationException("Shizuku requires Android 7.0+ in this build.");
+        if (shizukuApiClass == null) shizukuApiClass = Class.forName("rikka.shizuku.Shizuku");
+        return shizukuApiClass.getMethod(method, parameterTypes).invoke(null, arguments);
+    }
+
+    private boolean isShizukuPermissionGranted() {
+        try {
+            Object result = invokeShizuku("checkSelfPermission", new Class<?>[0]);
+            return result instanceof Integer
+                && ((Integer) result) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        } catch (Exception ignored) { return false; }
+    }
+
+    private boolean isShizukuReady() {
+        try {
+            Object ping = invokeShizuku("pingBinder", new Class<?>[0]);
+            return Boolean.TRUE.equals(ping) && isShizukuPermissionGranted();
+        } catch (Exception ignored) { return false; }
+    }
+
+    private void connectShizuku() {
+        try {
+            if (Build.VERSION.SDK_INT < 24) {
+                showMessage(isIndonesian()
+                    ? "Integrasi Shizuku memerlukan Android 7.0 atau lebih baru."
+                    : "Shizuku integration requires Android 7.0 or newer.");
+                return;
+            }
+            Object ping = invokeShizuku("pingBinder", new Class<?>[0]);
+            if (!Boolean.TRUE.equals(ping)) {
+                showShizukuSetupHelp();
+                return;
+            }
+            if (!isShizukuPermissionGranted()) {
+                invokeShizuku("requestPermission", new Class<?>[]{int.class}, SHIZUKU_FREEZE_PERMISSION_REQUEST);
+                return;
+            }
+            bindShizukuFreezeService();
+            showMessage(isIndonesian()
+                ? "Izin Shizuku aktif. Pilih aplikasi untuk Freeze."
+                : "Shizuku permission is active. Select an app to Freeze.");
+        } catch (Exception error) {
+            android.util.Log.w("QRierrM", "Could not connect to Shizuku.", error);
+            showShizukuSetupHelp();
+        }
+    }
+
+    private void requestShizukuFreeze(String packageName, boolean suspend) {
+        if (packageName == null || packageName.isEmpty()) return;
+        pendingShizukuPackage = packageName;
+        pendingShizukuSuspend = suspend;
+        connectShizuku();
+    }
+
+    private void bindShizukuFreezeService() {
+        try {
+            Object binderReady = invokeShizuku("pingBinder", new Class<?>[0]);
+            if (!Boolean.TRUE.equals(binderReady)) {
+                showShizukuSetupHelp();
+                return;
+            }
+            if (shizukuFreezeBinder != null) {
+                executePendingShizukuFreeze();
+                return;
+            }
+            if (shizukuBinding) return;
+            if (shizukuApiClass == null) shizukuApiClass = Class.forName("rikka.shizuku.Shizuku");
+            if (shizukuUserServiceArgs == null) {
+                Class<?> argsType = Class.forName("rikka.shizuku.Shizuku$UserServiceArgs");
+                shizukuUserServiceArgs = argsType.getConstructor(android.content.ComponentName.class)
+                    .newInstance(new android.content.ComponentName(this, ShizukuFreezeService.class));
+                argsType.getMethod("daemon", boolean.class).invoke(shizukuUserServiceArgs, false);
+                argsType.getMethod("processNameSuffix", String.class).invoke(shizukuUserServiceArgs, "qrierrm-freezer");
+                argsType.getMethod("tag", String.class).invoke(shizukuUserServiceArgs, "qrierrm-freezer");
+                argsType.getMethod("version", int.class).invoke(shizukuUserServiceArgs, 1);
+            }
+            shizukuBinding = true;
+            Class<?> argsType = Class.forName("rikka.shizuku.Shizuku$UserServiceArgs");
+            shizukuApiClass.getMethod("bindUserService", argsType, android.content.ServiceConnection.class)
+                .invoke(null, shizukuUserServiceArgs, shizukuServiceConnection);
+        } catch (Exception error) {
+            shizukuBinding = false;
+            android.util.Log.e("QRierrM", "Could not bind the Shizuku freezer service.", error);
+            showMessage(isIndonesian()
+                ? "Tidak dapat menghubungkan layanan Shizuku. Pastikan Shizuku aktif dan izin diberikan."
+                : "Could not connect to Shizuku. Make sure its service is running and permission is granted.");
+        }
+    }
+
+    private void executePendingShizukuFreeze() {
+        final String packageName = pendingShizukuPackage;
+        final boolean suspend = pendingShizukuSuspend;
+        final android.os.IBinder binder = shizukuFreezeBinder;
+        if (packageName == null || binder == null || isFinishing()) return;
+        pendingShizukuPackage = null;
+        shizukuExecutor.execute(() -> {
+            int exitCode = 1;
+            String output = "Shizuku service did not return a result.";
+            android.os.Parcel data = android.os.Parcel.obtain();
+            android.os.Parcel reply = android.os.Parcel.obtain();
+            try {
+                data.writeInterfaceToken(ShizukuFreezeService.DESCRIPTOR);
+                data.writeString(packageName);
+                data.writeInt(suspend ? 1 : 0);
+                if (!binder.transact(ShizukuFreezeService.TRANSACTION_SET_SUSPENDED, data, reply, 0))
+                    throw new java.io.IOException("Shizuku service rejected the request.");
+                reply.readException();
+                exitCode = reply.readInt();
+                output = reply.readString();
+            } catch (Exception error) {
+                output = error.getClass().getSimpleName() + ": " + String.valueOf(error.getMessage());
+                android.util.Log.e("QRierrM", "Shizuku suspend command failed.", error);
+            } finally {
+                data.recycle();
+                reply.recycle();
+            }
+            final int resultCode = exitCode;
+            final String resultText = output == null ? "" : output;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (resultCode == 0) {
+                    getSharedPreferences("qrierr_shizuku_freezer", MODE_PRIVATE).edit()
+                        .putBoolean("frozen_" + packageName, suspend).apply();
+                    showMessage((suspend
+                        ? (isIndonesian() ? "Aplikasi berhasil di-freeze melalui Shizuku." : "App frozen through Shizuku.")
+                        : (isIndonesian() ? "Aplikasi berhasil di-unfreeze melalui Shizuku." : "App unfrozen through Shizuku.")));
+                    showFreezerLimits();
+                } else {
+                    showMessage((isIndonesian() ? "Shizuku gagal: " : "Shizuku failed: ") + resultText);
+                }
+            });
+        });
+    }
+
+    private void showLauncherInfoPanel(String title, String message, String actionLabel, Runnable action) {
+        int base = prefs.uiBackgroundColor();
+        int surface = Color.argb(uiBackgroundAlpha(), Color.red(base), Color.green(base), Color.blue(base));
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(16), dp(18), dp(14));
+        GradientDrawable panelBackground = round(surface, 20);
+        panelBackground.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(panelBackground);
+        TextView heading = label(title, 18, true, ACCENT);
+        heading.setPadding(0, 0, 0, dp(10));
+        panel.addView(heading);
+        TextView body = label(message, 13, false, ink);
+        body.setLineSpacing(dp(3), 1f);
+        panel.addView(body);
+        TextView button = label(actionLabel, 14, true, Color.WHITE);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(14), dp(11), dp(14), dp(11));
+        button.setBackground(round(ACCENT, 12));
+        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-1, -2);
+        buttonParams.topMargin = dp(16);
+        panel.addView(button, buttonParams);
+        button.setOnClickListener(v -> {
+            dialog.dismiss();
+            if (action != null) action.run();
+        });
+        dialog.setContentView(panel);
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(440)),
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
+    private void showDeviceOwnerProvisioningHelp() {
+        String command = "adb shell dpm set-device-owner app.qrierrapps.m/app.qrierr.launcher.QRierrDeviceAdminReceiver";
+        showLauncherInfoPanel(isIndonesian() ? "Aktivasi Freeze" : "Enable App Freeze",
+            (isIndonesian()
+                ? "Android hanya mengizinkan Device Owner atau Profile Owner membekukan aplikasi. Jalankan perintah berikut melalui Android Platform Tools setelah mengaktifkan USB debugging. Biasanya perangkat harus belum disiapkan atau di-reset pabrik:"
+                : "Android only allows a Device Owner or Profile Owner to suspend apps. Run this command using Android Platform Tools after enabling USB debugging. The device usually must be unprovisioned or factory-reset:")
+                + "\n\n" + command
+                + "\n\n" + (isIndonesian()
+                    ? "QRierrM tidak dapat menjalankan perintah ini sendiri."
+                    : "QRierrM cannot execute this command itself."),
+            isIndonesian() ? "Mengerti" : "Got it", null);
     }
 
     private void openFreezeControls(ResolveInfo app) {
-        new AlertDialog.Builder(this).setTitle("Freeze app").setMessage("Android does not allow a regular launcher to suspend another app silently. Open system app settings to use any available battery, pause, or disable controls.").setPositiveButton("Open app settings", (d, w) -> openAppInfo(app)).setNegativeButton("Cancel", null).show();
+        if (app == null || app.activityInfo == null) {
+            showMessage(isIndonesian() ? "Aplikasi tidak ditemukan." : "Application was not found.");
+            return;
+        }
+        if (Build.VERSION.SDK_INT < 24) {
+            showMessage("App suspension requires Android 7.0 or newer.");
+            return;
+        }
+        android.app.admin.DevicePolicyManager policy =
+            (android.app.admin.DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
+        boolean managedOwner = policy != null && (policy.isDeviceOwnerApp(getPackageName())
+            || policy.isProfileOwnerApp(getPackageName()));
+        if (!managedOwner) {
+            boolean shizukuReady = false;
+            try {
+                shizukuReady = isShizukuReady();
+            } catch (Exception ignored) { }
+            if (shizukuReady) {
+                requestShizukuFreeze(app.activityInfo.packageName, !isPackageFrozen(app.activityInfo.packageName));
+            } else {
+                new AnimatedAlertDialogBuilder()
+                    .setTitle(isIndonesian() ? "Pilih metode Freeze" : "Choose Freeze method")
+                    .setMessage(isIndonesian()
+                        ? "Gunakan Shizuku (lebih sederhana) atau aktifkan QRierrM sebagai Device Owner/Profile Owner."
+                        : "Use Shizuku (simpler) or provision QRierrM as Device Owner/Profile Owner.")
+                    .setPositiveButton("Shizuku", (dialog, which) -> {
+                        pendingShizukuPackage = app.activityInfo.packageName;
+                        pendingShizukuSuspend = !isPackageFrozen(app.activityInfo.packageName);
+                        connectShizuku();
+                    })
+                    .setNeutralButton(isIndonesian() ? "Panduan Device Owner" : "Device Owner guide",
+                        (dialog, which) -> showDeviceOwnerProvisioningHelp())
+                    .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+                    .show();
+            }
+            return;
+        }
+        boolean frozen = isPackageFrozen(app.activityInfo.packageName);
+        try {
+            String[] failed = policy.setPackagesSuspended(
+                new android.content.ComponentName(this, QRierrDeviceAdminReceiver.class),
+                new String[]{app.activityInfo.packageName}, !frozen);
+            if (failed != null && failed.length > 0) {
+                showMessage((isIndonesian() ? "Android menolak membekukan aplikasi: " :
+                    "Android refused to suspend: ") + android.text.TextUtils.join(", ", failed));
+                return;
+            }
+            boolean nowFrozen = isPackageFrozen(app.activityInfo.packageName);
+            if (nowFrozen == frozen) {
+                showMessage(isIndonesian()
+                    ? "Status Freeze tidak berubah. Android mungkin melindungi aplikasi sistem ini."
+                    : "Freeze state did not change. Android may protect this system package.");
+                return;
+            }
+            showMessage(frozen
+                ? (isIndonesian() ? "Aplikasi berhasil di-unfreeze." : "App unfrozen.")
+                : (isIndonesian() ? "Aplikasi berhasil di-freeze." : "App frozen."));
+            showFreezerLimits();
+        } catch (SecurityException e) {
+            showMessage("Android denied package suspension. QRierrM must be device owner.");
+        } catch (Exception e) {
+            showMessage("Could not change the app's frozen state.");
+        }
     }
 
     private void openAppInfo(ResolveInfo app) {
         Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
         intent.setData(android.net.Uri.parse("package:" + app.activityInfo.packageName));
-        startActivity(intent);
+        try { startActivity(intent); }
+        catch (Exception e) { showMessage("Android could not open App Info for this application."); }
+    }
+
+    private void requestSettingsReset() {
+        int base = prefs.uiBackgroundColor();
+        int surface = Color.argb(uiBackgroundAlpha(), Color.red(base), Color.green(base), Color.blue(base));
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(16), dp(18), dp(14));
+        GradientDrawable background = round(surface, 20);
+        background.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(background);
+        TextView title = label(isIndonesian() ? "Reset Pengaturan?" : "Reset Settings?", 18, true, ACCENT);
+        panel.addView(title);
+        TextView message = label(isIndonesian()
+            ? "Semua pengaturan launcher dikembalikan ke nilai awal. Bahasa, mode, dan wallpaper tetap dipertahankan."
+            : "Launcher settings return to their defaults. Your language, mode, and wallpapers are preserved.", 13, false, ink);
+        message.setPadding(0, dp(10), 0, dp(14));
+        panel.addView(message);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        TextView cancel = label(isIndonesian() ? "Batal" : "Cancel", 14, true, ink);
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setPadding(dp(16), dp(10), dp(16), dp(10));
+        actions.addView(cancel);
+        TextView confirm = label(isIndonesian() ? "Reset" : "Reset", 14, true, Color.WHITE);
+        confirm.setGravity(Gravity.CENTER);
+        confirm.setPadding(dp(18), dp(10), dp(18), dp(10));
+        confirm.setBackground(round(ACCENT, 12));
+        LinearLayout.LayoutParams confirmParams = new LinearLayout.LayoutParams(-2, -2);
+        confirmParams.leftMargin = dp(8);
+        actions.addView(confirm, confirmParams);
+        panel.addView(actions);
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        confirm.setOnClickListener(v -> {
+            dialog.dismiss();
+            if (!prefs.resetSettingsPreservingWallpaper()) {
+                showMessage(isIndonesian() ? "Pengaturan gagal direset." : "Settings could not be reset.");
+                return;
+            }
+            settingsAuthenticated = false;
+            settingsScrollY = 0;
+            cachedBorderUri = null;
+            if (cachedBorderBitmap != null && !cachedBorderBitmap.isRecycled()) cachedBorderBitmap.recycle();
+            cachedBorderBitmap = null;
+            cachedLandscapeWallpaperUri = null;
+            if (cachedLandscapeWallpaperBitmap != null && !cachedLandscapeWallpaperBitmap.isRecycled())
+                cachedLandscapeWallpaperBitmap.recycle();
+            cachedLandscapeWallpaperBitmap = null;
+            cachedWallpaperBitmapUri = null;
+            if (cachedWallpaperBitmap != null && !cachedWallpaperBitmap.isRecycled()) cachedWallpaperBitmap.recycle();
+            cachedWallpaperBitmap = null;
+            showSettings();
+        });
+        dialog.setContentView(panel);
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(440)),
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
+    private void requestLauncherUninstall() {
+        showLauncherInfoPanel("Uninstall QRierrM?",
+            isIndonesian()
+                ? "Android akan meminta konfirmasi untuk menghapus QRierrM."
+                : "Android will ask you to confirm removal of QRierrM.",
+            isIndonesian() ? "Lanjutkan" : "Continue", () -> {
+                pendingUninstallPackage = getPackageName();
+                requestDeviceCredential(4115, isIndonesian() ? "Verifikasi untuk uninstall QRierrM" : "Verify to uninstall QRierrM");
+            });
     }
 
     private void requestUninstall(ResolveInfo app) {
         if (getPackageName().equals(app.activityInfo.packageName)) {
-            showMessage("QRierrM cannot uninstall itself from its own App Manager.");
+            showMessage(isIndonesian()
+                ? "QRierrM tidak dapat menghapus dirinya sendiri dari App Manager."
+                : "QRierrM cannot uninstall itself from its own App Manager.");
             return;
         }
-        Intent intent = new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + app.activityInfo.packageName));
+        new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Hapus aplikasi?" : "Uninstall application?")
+            .setMessage((isIndonesian() ? "Android akan meminta konfirmasi sistem untuk menghapus " : "Android will ask for system confirmation to uninstall ")
+                + appLabel(app) + ".")
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Lanjutkan" : "Continue", (dialog, which) -> {
+                pendingUninstallPackage = app.activityInfo.packageName;
+                requestDeviceCredential(4115, isIndonesian()
+                    ? "Verifikasi untuk uninstall " + appLabel(app)
+                    : "Verify to uninstall " + appLabel(app));
+            }).show();
+    }
+
+    private void launchSystemUninstall(String packageName) {
+        Intent intent = new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + packageName));
         try { startActivity(intent); }
-        catch (Exception e) { showMessage("Android did not provide an uninstall screen for this app."); }
+        catch (Exception e) { showMessage(isIndonesian()
+            ? "Android tidak dapat membuka layar penghapusan aplikasi."
+            : "Android could not open the system uninstall screen."); }
+    }
+
+    private void openDeviceSecuritySettings() {
+        showLauncherInfoPanel(isIndonesian() ? "Keamanan perangkat Android" : "Android device security",
+            isIndonesian()
+                ? "QRierrM menggunakan metode keamanan yang diatur di Android untuk App Lock dan kunci Settings. Atur PIN, sandi, pola, atau biometrik melalui pengaturan perangkat."
+                : "QRierrM uses Android's configured security method for App Lock and Settings lock. Configure a PIN, password, pattern or biometrics in Android Settings.",
+            isIndonesian() ? "Buka pengaturan" : "Open settings", () -> {
+                try { startActivity(new Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)); }
+                catch (Exception e) { showMessage(isIndonesian()
+                    ? "Pengaturan keamanan Android tidak tersedia." : "Android security settings are unavailable."); }
+            });
+    }
+
+    private boolean hasSecureDeviceCredential() {
+        android.app.KeyguardManager keyguard = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        return keyguard != null && keyguard.isKeyguardSecure();
+    }
+
+    private void requestDeviceCredential(int requestCode, String title) {
+        if (!hasSecureDeviceCredential()) {
+            showMessage(isIndonesian()
+                ? "Atur PIN, pola, atau sandi layar kunci Android terlebih dahulu."
+                : "Set a device PIN, pattern or password in Android Settings first.");
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                android.hardware.biometrics.BiometricPrompt prompt =
+                    new android.hardware.biometrics.BiometricPrompt.Builder(this)
+                        .setTitle(title)
+                        .setSubtitle(isIndonesian()
+                            ? "Gunakan sidik jari atau biometrik perangkat."
+                            : "Use your device fingerprint or biometric.")
+                        .setNegativeButton(isIndonesian() ? "Gunakan PIN / Pola / Sandi" : "Use PIN / Pattern / Password",
+                            command -> runOnUiThread(command),
+                            (dialog, which) -> launchDeviceCredentialFallback(requestCode, title))
+                        .build();
+                android.os.CancellationSignal cancellation = new android.os.CancellationSignal();
+                prompt.authenticate(cancellation, command -> runOnUiThread(command),
+                    new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                        @Override public void onAuthenticationSucceeded(
+                                android.hardware.biometrics.BiometricPrompt.AuthenticationResult result) {
+                            onActivityResult(requestCode, RESULT_OK, null);
+                        }
+                        @Override public void onAuthenticationError(int errorCode, CharSequence errString) {
+                            if (errorCode == 5 || errorCode == 10) {
+                                showMessage(isIndonesian() ? "Verifikasi biometrik dibatalkan." :
+                                    "Biometric verification was cancelled.");
+                            } else if (errorCode != 13) {
+                                launchDeviceCredentialFallback(requestCode, title);
+                            }
+                        }
+                    });
+                return;
+            } catch (Exception ignored) {
+                // Fall back to Android's device-credential screen on unsupported biometric hardware.
+            }
+        }
+        launchDeviceCredentialFallback(requestCode, title);
+    }
+
+    private void launchDeviceCredentialFallback(int requestCode, String title) {
+        android.app.KeyguardManager keyguard = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        Intent credential = keyguard == null ? null : keyguard.createConfirmDeviceCredentialIntent(title,
+            isIndonesian() ? "Verifikasi identitas melalui keamanan perangkat." : "Verify your identity using device security.");
+        if (credential == null) {
+            showMessage(isIndonesian() ? "Verifikasi keamanan perangkat tidak tersedia." :
+                "Device credential verification is unavailable.");
+            return;
+        }
+        try { startActivityForResult(credential, requestCode); }
+        catch (Exception e) { showMessage(isIndonesian() ? "Tidak dapat membuka verifikasi Android." :
+            "Could not open Android device verification."); }
     }
 
     private void chooseCustomIcon(ResolveInfo app) {
+        preserveSettingsOnNextResume = showingSettings || showingAppManager;
         pendingCustomIconPackage = app.activityInfo.packageName;
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.setType("image/*");
-        pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/png", "image/gif", "image/jpeg", "image/svg+xml"});
-        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        Intent pick = wallpaperGalleryIntent();
         try { startActivityForResult(pick, PICK_CUSTOM_ICON_REQUEST); }
         catch (Exception e) { pendingCustomIconPackage = null; showMessage("No compatible image picker is available."); }
     }
@@ -957,27 +11064,145 @@ public class MainActivity extends Activity {
         input.setSingleLine(true);
         input.setHint("#A47449");
         input.setText(prefs.iconBorderColor());
-        new AlertDialog.Builder(this).setTitle("Icon border color (HEX)").setView(input)
+        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Warna Border Ikon (HEX)" : "Icon Border Color (HEX)").setView(input)
             .setPositiveButton("Apply", (d, w) -> {
                 String value = input.getText().toString().trim();
                 try {
                     if (!value.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException();
                     Color.parseColor(value);
                     prefs.setIconBorderColor(value.toUpperCase(Locale.ROOT));
-                    render();
                 } catch (IllegalArgumentException e) { showMessage("Enter a valid HEX color, for example #A47449."); }
             }).setNegativeButton("Cancel", null).show();
     }
 
     private void showFreezerLimits() {
-        new AlertDialog.Builder(this).setTitle("Freezer · Android limitation")
-            .setMessage("A regular launcher cannot suspend or freeze other apps silently. QRierrM can open Android App Info so you can use system-provided controls where available. True managed freezing requires device-owner privileges, which are not enabled by this app.")
-            .setPositiveButton("Open App Manager", (d, w) -> showAppManager())
-            .setNegativeButton("Close", null).show();
+        settingsSubpage = "freezer";
+        showingSettings = false;
+        showingAppManager = true;
+        loadApps();
+        int page = prefs.uiBackgroundColor();
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(18), dp(16), dp(12));
+        root.setBackgroundColor(page);
+        attachSettingsPage(page);
+        TextView header = label("‹      Freezer", 22, true, ink);
+        header.setPadding(0, 0, 0, dp(12));
+        header.setOnClickListener(v -> showSettings());
+        root.addView(header);
+        TextView filter = label(showAllFreezerApps
+            ? (isIndonesian() ? "Tampilkan yang dibekukan saja" : "Show frozen only")
+            : (isIndonesian() ? "Kelola semua aplikasi" : "Manage all apps"), 13, true, ACCENT);
+        filter.setGravity(Gravity.CENTER);
+        filter.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable filterBg = round(prefs.isDark() ? Color.rgb(39, 34, 30) : Color.WHITE, 14);
+        filterBg.setStroke(uiOutlineStroke(), ACCENT);
+        filter.setBackground(filterBg);
+        filter.setOnClickListener(v -> { showAllFreezerApps = !showAllFreezerApps; showFreezerLimits(); });
+        root.addView(filter);
+        android.app.admin.DevicePolicyManager policy =
+            (android.app.admin.DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
+        boolean managed = policy != null && (policy.isDeviceOwnerApp(getPackageName())
+            || policy.isProfileOwnerApp(getPackageName()));
+        if (!managed) {
+            TextView notice = label(isIndonesian()
+                ? "Pilih Hubungkan Shizuku untuk metode sederhana, atau gunakan Device Owner/Profile Owner."
+                : "Choose Connect Shizuku for the simple method, or use Device Owner/Profile Owner.", 12, false, ACCENT);
+            notice.setPadding(0, 0, 0, dp(12));
+            root.addView(notice);
+            TextView guide = label(isIndonesian() ? "Cara mengaktifkan Device Owner" : "How to enable Device Owner", 13, true, Color.WHITE);
+            guide.setGravity(Gravity.CENTER);
+            guide.setPadding(dp(12), dp(10), dp(12), dp(10));
+            guide.setBackground(round(ACCENT, 12));
+            LinearLayout.LayoutParams guideParams = new LinearLayout.LayoutParams(-1, -2);
+            guideParams.bottomMargin = dp(10);
+            root.addView(guide, guideParams);
+            guide.setOnClickListener(v -> showDeviceOwnerProvisioningHelp());
+            TextView shizukuConnect = label(isIndonesian() ? "Hubungkan Shizuku" : "Connect Shizuku", 13, true, Color.WHITE);
+            shizukuConnect.setGravity(Gravity.CENTER);
+            shizukuConnect.setPadding(dp(12), dp(10), dp(12), dp(10));
+            shizukuConnect.setBackground(round(ACCENT, 12));
+            LinearLayout.LayoutParams shizukuParams = new LinearLayout.LayoutParams(-1, -2);
+            shizukuParams.bottomMargin = dp(10);
+            root.addView(shizukuConnect, shizukuParams);
+            shizukuConnect.setOnClickListener(v -> connectShizuku());
+        }
+        java.util.List<ResolveInfo> freezerApps = new java.util.ArrayList<>();
+        for (ResolveInfo app : apps)
+            if (showAllFreezerApps || isPackageFrozen(app.activityInfo.packageName))
+                freezerApps.add(app);
+        ListView list = new ListView(this);
+        list.setDivider(new ColorDrawable(Color.TRANSPARENT));
+        list.setDividerHeight(dp(6));
+        if (freezerApps.isEmpty()) {
+            TextView empty = label(isIndonesian() ? "Belum ada aplikasi yang dibekukan." : "No frozen applications.", 13, false, muted);
+            empty.setPadding(dp(8), dp(18), dp(8), dp(18));
+            root.addView(empty);
+        }
+        BaseAdapter freezerAdapter = new BaseAdapter() {
+            public int getCount() { return freezerApps.size(); }
+            public Object getItem(int position) { return freezerApps.get(position); }
+            public long getItemId(int position) { return freezerApps.get(position).activityInfo.packageName.hashCode(); }
+            public View getView(int position, View recycled, ViewGroup parent) {
+                ResolveInfo app = freezerApps.get(position);
+                LinearLayout row = new LinearLayout(MainActivity.this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(10), dp(8), dp(10), dp(8));
+                GradientDrawable rowBg = round(prefs.isDark() ? Color.rgb(35, 31, 28) : Color.WHITE, 14);
+                rowBg.setStroke(uiOutlineStroke(), ACCENT);
+                row.setBackground(rowBg);
+                ImageView icon = appIcon(app, 40);
+                row.addView(icon);
+                TextView name = label(appLabel(app), 14, false, ink);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+                lp.leftMargin = dp(12);
+                row.addView(name, lp);
+                TextView state = label(isPackageFrozen(app.activityInfo.packageName) ? "●" : "○", 18, true, ACCENT);
+                row.addView(state);
+                row.setOnClickListener(v -> openFreezeControls(app));
+                return row;
+            }
+        };
+        list.setAdapter(freezerAdapter);
+        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
 
     private void showMessage(String message) {
-        new AlertDialog.Builder(this).setMessage(message).setPositiveButton("OK", null).show();
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(20), dp(16), dp(20), dp(14));
+        GradientDrawable surface = (GradientDrawable) uiSurfaceDrawable(18);
+        surface.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(surface);
+        String lowerMessage = message == null ? "" : message.toLowerCase(Locale.ROOT);
+        boolean verificationError = lowerMessage.contains("verifikasi")
+            || lowerMessage.contains("verification") || lowerMessage.contains("credential");
+        if (verificationError) {
+            TextView heading = label("Error", 18, true, ACCENT);
+            heading.setPadding(0, 0, 0, dp(8));
+            panel.addView(heading);
+        }
+        TextView body = label(message == null ? "" : message, 14, false,
+            prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29));
+        body.setLineSpacing(dp(2), 1f);
+        panel.addView(body);
+        TextView close = label("OK", 14, true, Color.WHITE);
+        close.setGravity(Gravity.CENTER);
+        close.setPadding(dp(18), dp(9), dp(18), dp(9));
+        close.setBackground(round(ACCENT, 12));
+        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(-2, -2);
+        closeParams.gravity = Gravity.END;
+        closeParams.topMargin = dp(16);
+        panel.addView(close, closeParams);
+        AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
+        close.setOnClickListener(v -> dialog.dismiss());
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+        animateDialogEntrance(dialog);
+        if (dialog.getWindow() != null)
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
     }
 
     private boolean isSvgUri(android.net.Uri uri) {
@@ -988,53 +11213,174 @@ public class MainActivity extends Activity {
 
     private ImageView appIcon(ResolveInfo app, int sizeDp) {
         ImageView image = new ImageView(this);
-        String customUri = prefs.customIconUri(app.activityInfo.packageName);
-        if (customUri != null) {
+        configureAppIcon(image, app, sizeDp);
+        return image;
+    }
+
+    private android.graphics.Bitmap loadBorderBitmap(ImageView target, ResolveInfo app, int sizeDp) {
+        String uriValue = prefs.iconBorderImageUri();
+        if (uriValue == null) {
+            cachedBorderUri = null;
+            cachedBorderBitmap = null;
+            return null;
+        }
+        if (!uriValue.equals(cachedBorderUri)) {
+            cachedBorderUri = uriValue;
+            cachedBorderBitmap = null;
+        }
+        if (cachedBorderBitmap == null && pendingBorderBitmapLoads.add(uriValue)) {
             try {
-                android.net.Uri uri = android.net.Uri.parse(customUri);
-                if (isSvgUri(uri)) {
-                    SVG svg = SVG.getFromInputStream(getContentResolver().openInputStream(uri));
-                    PictureDrawable vector = new PictureDrawable(svg.renderToPicture());
-                    image.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-                    image.setImageDrawable(vector);
-                } else if (Build.VERSION.SDK_INT >= 28) {
-                    Drawable drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(getContentResolver(), uri));
-                    image.setImageDrawable(drawable);
-                    if (drawable instanceof AnimatedImageDrawable) ((AnimatedImageDrawable) drawable).start();
-                } else image.setImageURI(uri);
-            } catch (Exception e) { image.setImageDrawable(app.loadIcon(getPackageManager())); }
-        } else image.setImageDrawable(app.loadIcon(getPackageManager()));
+                iconExecutor.execute(() -> {
+                    android.graphics.Bitmap decoded = null;
+                    try {
+                        android.net.Uri uri = android.net.Uri.parse(uriValue);
+                        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                        bounds.inJustDecodeBounds = true;
+                        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                            if (input != null) android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+                        }
+                        if (bounds.outWidth > 0 && bounds.outHeight > 0
+                                && bounds.outWidth <= 8192 && bounds.outHeight <= 8192) {
+                            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+                            options.inSampleSize = Math.max(1,
+                                (int)Math.ceil(Math.max(bounds.outWidth, bounds.outHeight) / 512.0));
+                            try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                                if (input != null) decoded = android.graphics.BitmapFactory.decodeStream(input, null, options);
+                            }
+                        }
+                    } catch (Exception error) {
+                        android.util.Log.w("QRierrM", "Could not decode custom icon border.", error);
+                    }
+                    final android.graphics.Bitmap result = decoded;
+                    gestureHandler.post(() -> {
+                        pendingBorderBitmapLoads.remove(uriValue);
+                        if (!uriValue.equals(prefs.iconBorderImageUri())) {
+                            if (result != null && !result.isRecycled()) result.recycle();
+                            return;
+                        }
+                        cachedBorderUri = uriValue;
+                        cachedBorderBitmap = result;
+                        if (result != null && target != null && app != null
+                                && !isFinishing() && app.activityInfo.packageName.equals(target.getTag())) {
+                            configureAppIcon(target, app, sizeDp);
+                        }
+                        if (appAdapter != null) appAdapter.notifyDataSetChanged();
+                    });
+                });
+            } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                pendingBorderBitmapLoads.remove(uriValue);
+            }
+        }
+        return cachedBorderBitmap;
+    }
+
+    private void refreshIconSizesInAttachedWorkspace() {
+        int normalSize = prefs.iconSizeDp();
+        if (workspacePagerView instanceof ViewGroup)
+            refreshIconViews((ViewGroup) workspacePagerView, normalSize);
+        if (appDockFrame instanceof ViewGroup)
+            refreshIconViews((ViewGroup) appDockFrame, Math.min(56, normalSize));
+        if (simpleAppListHost != null) refreshSimplePresentation();
+        if (appAdapter != null) appAdapter.notifyDataSetChanged();
+    }
+
+    private void refreshIconViews(ViewGroup parent, int sizeDp) {
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View child = parent.getChildAt(i);
+            if (child instanceof ImageView && child.getParent() instanceof LinearLayout) {
+                Object tag = child.getTag();
+                ResolveInfo app = tag instanceof String ? findApp((String)tag) : null;
+                if (app != null) configureAppIcon((ImageView)child, app, sizeDp);
+            }
+            if (child instanceof ViewGroup) refreshIconViews((ViewGroup)child, sizeDp);
+        }
+    }
+
+    private void configureAppIcon(ImageView image, ResolveInfo app, int sizeDp) {
+        // Recycled GridView cells must start clean. Never wrap a previously decorated
+        // drawable with another border layer on every scroll/rebind.
+        image.setImageDrawable(null);
+        image.setBackground(null);
+        image.setPadding(0, 0, 0, 0);
+        image.setLayerType(View.LAYER_TYPE_NONE, null);
+        if (Build.VERSION.SDK_INT >= 21) image.setClipToOutline(false);
+        String packageName = app.activityInfo.packageName;
+        image.setTag(packageName);
+        String customUri = null;
+        String filename = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE)
+            .getString(app.activityInfo.packageName, null);
+        if (filename != null) {
+            File candidate = new File(new File(getFilesDir(), "theme-icons"), filename);
+            if (candidate.isFile()) customUri = android.net.Uri.fromFile(candidate).toString();
+        }
+        if (customUri != null) {
+            Drawable.ConstantState customCached = customIconCache.get(customUri);
+            if (customCached == null) {
+                image.setImageDrawable(getDrawable(android.R.drawable.sym_def_app_icon));
+                requestCustomIconLoad(image, app, customUri, sizeDp);
+            } else {
+                Drawable customDrawable = customCached.newDrawable(getResources()).mutate();
+                image.setImageDrawable(customDrawable);
+                if (customDrawable instanceof PictureDrawable) image.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+                if (customDrawable instanceof AnimatedImageDrawable) ((AnimatedImageDrawable)customDrawable).start();
+            }
+        } else {
+            Drawable.ConstantState cached = appIconCache.get(packageName);
+            if (cached == null) {
+                image.setImageDrawable(getDrawable(android.R.drawable.sym_def_app_icon));
+                requestAppIconLoad(image, app, sizeDp);
+            } else {
+                image.setImageDrawable(cached.newDrawable(getResources()).mutate());
+            }
+        }
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         final int shape = prefs.iconShape();
-        final float radius = shape == 1 ? dp(sizeDp) / 2f : shape == 2 ? 0f : dp(sizeDp) * 0.22f;
-        if (Build.VERSION.SDK_INT >= 21) {
-            image.setClipToOutline(true);
-            image.setOutlineProvider(new android.view.ViewOutlineProvider() {
-                @Override public void getOutline(View view, android.graphics.Outline outline) {
-                    if (shape == 1) outline.setOval(0, 0, view.getWidth(), view.getHeight());
-                    else outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
-                }
-            });
+        if (shape == 2 && Build.VERSION.SDK_INT >= 26
+                && image.getDrawable() instanceof android.graphics.drawable.AdaptiveIconDrawable) {
+            android.graphics.drawable.AdaptiveIconDrawable adaptive =
+                (android.graphics.drawable.AdaptiveIconDrawable) image.getDrawable();
+            Drawable iconBackground = adaptive.getBackground();
+            Drawable iconForeground = adaptive.getForeground();
+            if (iconBackground != null && iconForeground != null) {
+                image.setImageDrawable(new LayerDrawable(new Drawable[]{
+                    iconBackground.mutate(), iconForeground.mutate()
+                }));
+            }
         }
-        if (prefs.iconBorderEnabled()) {
+        final float radius = shape == 1 ? dp(sizeDp) / 2f : shape == 2 ? 0f : dp(sizeDp) * 0.22f;
+        // Clip the actual drawable, not only the ImageView outline. Some adaptive icons
+        // keep their own rounded mask and otherwise remain rounded even in Circle mode.
+        if (Build.VERSION.SDK_INT >= 21) image.setClipToOutline(false);
+        String borderUri = prefs.iconBorderImageUri();
+        android.graphics.Bitmap borderBitmap = loadBorderBitmap(image, app, sizeDp);
+        if (image.getDrawable() != null) {
+            Drawable iconLayer = image.getDrawable();
+            image.setImageDrawable(new ShapeBorderDrawable(iconLayer, borderBitmap, shape, radius));
+        }
+        if (prefs.iconBorderEnabled() && borderUri == null) {
             GradientDrawable border = new GradientDrawable();
             border.setColor(Color.TRANSPARENT);
             if (shape == 1) border.setShape(GradientDrawable.OVAL);
             else border.setCornerRadius(radius);
-            int borderColor;
-            try { borderColor = Color.parseColor(prefs.iconBorderColor()); }
-            catch (IllegalArgumentException e) { borderColor = ACCENT; }
-            border.setStroke(dp(2), borderColor);
-            image.setBackground(border);
-            image.setPadding(dp(3), dp(3), dp(3), dp(3));
+            border.setStroke(dp(prefs.iconBorderThicknessDp()), ACCENT);
+            // Keep the full outline inside the ImageView bounds so Dock/list cells
+            // cannot clip the right-hand stroke on tight layouts.
+            image.setBackground(new android.graphics.drawable.InsetDrawable(border, dp(1)));
+            image.setPadding(dp(4), dp(4), dp(4), dp(4));
         }
-        image.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
-        return image;
+        // Preserve the parent's LayoutParams subtype (FrameLayout, GridView, etc.).
+        // Replacing it with LinearLayout.LayoutParams crashes preview cells when Icon Shape changes.
+        ViewGroup.LayoutParams currentParams = image.getLayoutParams();
+        if (currentParams != null) {
+            currentParams.width = dp(sizeDp);
+            currentParams.height = dp(sizeDp);
+            image.setLayoutParams(currentParams);
+        }
     }
 
     private String modeName() {
         if (LauncherPrefs.SIMPLE.equals(prefs.mode())) return "Simple Mode";
-        if (LauncherPrefs.EXTENDED.equals(prefs.mode())) return "Extended Mode";
+        
         return "Complete Mode";
     }
 
@@ -1043,56 +11389,219 @@ public class MainActivity extends Activity {
         v.setText(text);
         v.setTextSize(size);
         v.setTextColor(color);
-        if (bold) v.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        if (customLauncherTypeface != null)
+            v.setTypeface(Typeface.create(customLauncherTypeface, bold ? Typeface.BOLD : Typeface.NORMAL));
+        else if (bold) v.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return v;
+    }
+
+    private int uiOutlineStroke() {
+        return prefs != null && prefs.uiOutlineEnabled() ? dp(prefs.uiOutlineThicknessDp()) : 0;
     }
 
     private GradientDrawable round(int color, int radius) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color);
-        d.setCornerRadius(dp(radius));
+        int effectiveRadius = prefs != null && prefs.uiCornerShape() == 1 ? 0 : radius;
+        d.setCornerRadius(dp(effectiveRadius));
         return d;
     }
 
     private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
+    private static final class AppRowHolder {
+        final ImageView icon;
+        final TextView name;
+        AppRowHolder(ImageView icon, TextView name) { this.icon = icon; this.name = name; }
+    }
+
+    private static final class ManagerRowHolder {
+        final ImageView icon;
+        final TextView name;
+        final TextView[] actions;
+        ManagerRowHolder(ImageView icon, TextView name, TextView[] actions) {
+            this.icon = icon; this.name = name; this.actions = actions;
+        }
+    }
+
+    private String appLabel(ResolveInfo app) {
+        if (app == null || app.activityInfo == null) return "";
+        String packageName = app.activityInfo.packageName;
+        String cached = appLabelCache.get(packageName);
+        if (cached != null) return cached;
+        String label;
+        try {
+            CharSequence loaded = app.loadLabel(getPackageManager());
+            label = loaded == null ? packageName : loaded.toString();
+        } catch (Exception ignored) { label = packageName; }
+        appLabelCache.put(packageName, label);
+        return label;
+    }
+
+    private void requestCustomIconLoad(ImageView target, ResolveInfo app, String uriValue, int sizeDp) {
+        if (app == null || app.activityInfo == null || uriValue == null) return;
+        if (!pendingCustomIconLoads.add(uriValue)) return;
+        try {
+            iconExecutor.execute(() -> {
+                Drawable.ConstantState state = null;
+                try {
+                    android.net.Uri uri = android.net.Uri.parse(uriValue);
+                    Drawable decoded;
+                    if (isSvgUri(uri)) {
+                        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                            if (input == null) throw new java.io.IOException("Cannot read SVG icon.");
+                            SVG svg = SVG.getFromInputStream(input);
+                            if (svg == null) throw new java.io.IOException("Invalid SVG icon.");
+                            decoded = new PictureDrawable(svg.renderToPicture());
+                        }
+                    } else {
+                        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                        bounds.inJustDecodeBounds = true;
+                        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                            if (input == null) throw new java.io.IOException("Cannot read custom icon.");
+                            android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+                        }
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
+                            throw new java.io.IOException("Unsupported custom icon image.");
+                        int targetPixels = Math.max(48, dp(sizeDp) * 2);
+                        int sample = 1;
+                        while (bounds.outWidth / sample > targetPixels * 2
+                                || bounds.outHeight / sample > targetPixels * 2) sample *= 2;
+                        android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+                        options.inSampleSize = sample;
+                        options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+                        android.graphics.Bitmap bitmap;
+                        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                            if (input == null) throw new java.io.IOException("Cannot read custom icon.");
+                            bitmap = android.graphics.BitmapFactory.decodeStream(input, null, options);
+                        }
+                        if (bitmap == null) throw new java.io.IOException("Custom icon decode failed.");
+                        decoded = new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
+                    }
+                    state = decoded.getConstantState();
+                    if (state != null) customIconCache.put(uriValue, state);
+                } catch (Exception error) {
+                    android.util.Log.w("QRierrM", "Could not decode custom icon.", error);
+                } finally {
+                    pendingCustomIconLoads.remove(uriValue);
+                }
+                if (state != null) {
+                    gestureHandler.post(() -> {
+                        if (!isFinishing() && app.activityInfo.packageName.equals(target.getTag())) {
+                            configureAppIcon(target, app, sizeDp);
+                        }
+                    });
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            pendingCustomIconLoads.remove(uriValue);
+        }
+    }
+
+    private void requestAppIconLoad(ImageView target, ResolveInfo app, int sizeDp) {
+        if (app == null || app.activityInfo == null) return;
+        final String packageName = app.activityInfo.packageName;
+        if (!pendingAppIconLoads.add(packageName)) return;
+        try {
+            iconExecutor.execute(() -> {
+                try {
+                    Drawable loaded = safeAppIcon(app);
+                    Drawable.ConstantState state = loaded == null ? null : loaded.getConstantState();
+                    if (state != null) appIconCache.put(packageName, state);
+                } catch (Exception error) {
+                    android.util.Log.w("QRierrM", "Could not preload app icon: " + packageName, error);
+                } finally {
+                    pendingAppIconLoads.remove(packageName);
+                }
+                gestureHandler.post(() -> {
+                    if (!isFinishing() && packageName.equals(target.getTag())) {
+                        configureAppIcon(target, app, sizeDp);
+                    }
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            pendingAppIconLoads.remove(packageName);
+        }
+    }
+
+    private Drawable safeAppIcon(ResolveInfo app) {
+        try {
+            Drawable icon = app == null ? null : app.loadIcon(getPackageManager());
+            if (icon != null) return icon;
+        } catch (Exception ignored) { }
+        return getDrawable(android.R.drawable.sym_def_app_icon);
+    }
+
+    private void bindAppIcon(ImageView image, ResolveInfo app, int sizeDp) {
+        configureAppIcon(image, app, sizeDp);
+    }
+
     private final class AppAdapter extends BaseAdapter {
         private final boolean grid;
         private final int color;
-        AppAdapter(boolean grid, int color) { this.grid = grid; this.color = color; }
+        private final int iconSize;
+        private final int cellHeight;
+        AppAdapter(boolean grid, int color) { this(grid, color, prefs.iconSizeDp(), 0); }
+        AppAdapter(boolean grid, int color, int iconSize) { this(grid, color, iconSize, 0); }
+        AppAdapter(boolean grid, int color, int iconSize, int cellHeight) {
+            this.grid = grid; this.color = color; this.iconSize = iconSize; this.cellHeight = cellHeight;
+        }
         public int getCount() { return visibleApps.size(); }
         public Object getItem(int p) { return visibleApps.get(p); }
-        public long getItemId(int p) { return p; }
+        public long getItemId(int p) { return visibleApps.get(p).activityInfo.packageName.hashCode() & 0xffffffffL; }
+        public boolean hasStableIds() { return true; }
         public View getView(int p, View convert, ViewGroup parent) {
             ResolveInfo app = visibleApps.get(p);
-            LinearLayout cell = new LinearLayout(MainActivity.this);
-            cell.setGravity(Gravity.CENTER);
+            LinearLayout cell;
+            ImageView icon;
+            TextView name;
+            if (convert instanceof LinearLayout && convert.getTag() instanceof AppRowHolder) {
+                cell = (LinearLayout) convert;
+                AppRowHolder holder = (AppRowHolder) cell.getTag();
+                icon = holder.icon;
+                name = holder.name;
+            } else {
+                cell = new LinearLayout(MainActivity.this);
+                cell.setGravity(Gravity.CENTER);
+                cell.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+                cell.setPadding(dp(4), dp(2), dp(4), dp(2));
+                if (grid && cellHeight > 0) cell.setMinimumHeight(dp(cellHeight));
+                icon = new ImageView(MainActivity.this);
+                icon.setLayoutParams(new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)));
+                cell.addView(icon);
+                name = label("", 12, false, color);
+                name.setGravity(grid ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+                name.setMaxLines(2);
+                LinearLayout.LayoutParams nameParams = grid
+                    ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (grid) nameParams.topMargin = dp(5); else nameParams.leftMargin = dp(12);
+                cell.addView(name, nameParams);
+                cell.setTag(new AppRowHolder(icon, name));
+            }
             cell.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-            cell.setPadding(dp(8), dp(8), dp(8), dp(8));
-            ImageView icon = appIcon(app, grid ? 42 : 36);
-            attachAppDragGesture(icon, app);
-            cell.addView(icon);
-            TextView name = label(app.loadLabel(getPackageManager()).toString(), 12, false, color);
-            name.setGravity(grid ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
-            name.setMaxLines(2);
-            LinearLayout.LayoutParams nameParams = grid
-                ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (grid) nameParams.topMargin = dp(5); else nameParams.leftMargin = dp(12);
-            cell.addView(name, nameParams);
+            cell.setGravity(grid ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+            if (grid && cellHeight > 0) cell.setLayoutParams(new GridView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(cellHeight)));
+            bindAppIcon(icon, app, iconSize);
+            boolean hiddenPreview = showingHiddenSimpleApps && prefs.isHidden(app.activityInfo.packageName);
+            icon.setAlpha(hiddenPreview ? 0.48f : 1f);
+            name.setAlpha(hiddenPreview ? 0.58f : 1f);
+            name.setText(appLabel(app));
             cell.setOnClickListener(v -> launch(app));
-            cell.setOnLongClickListener(v -> { appOptions(app); return true; });
+            cell.setOnLongClickListener(v -> { appOptions(app, cell); return true; });
             cell.setOnDragListener((v, event) -> {
-                if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null) {
-                    String packageName = event.getClipData().getItemAt(0).getText().toString();
+                if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null
+                        && event.getClipData().getItemCount() > 0) {
+                    CharSequence dropped = event.getClipData().getItemAt(0).getText();
+                    String packageName = dropped == null ? "" : dropped.toString();
                     if (!packageName.equals(app.activityInfo.packageName)) {
                         String folder = prefs.folderFor(app.activityInfo.packageName);
                         if (folder.isEmpty()) {
-                            String nameValue = app.loadLabel(getPackageManager()).toString();
-                            prefs.setFolderFor(packageName, nameValue);
-                            prefs.setFolderFor(app.activityInfo.packageName, nameValue);
-                        } else prefs.setFolderFor(packageName, folder);
-                        render();
+                            String nameValue = uniqueFolderName(appLabel(app));
+                            if (!assignPackagesToFolder(nameValue, packageName, app.activityInfo.packageName)) return true;
+                        } else if (!assignPackagesToFolder(folder, packageName)) return true;
+                        refreshVisibleAppsWithoutFlicker();
                     }
                     return true;
                 }

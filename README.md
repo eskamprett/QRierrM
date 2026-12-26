@@ -1,33 +1,54 @@
 # QRierrM
 
-A lightweight Android launcher project built around three selectable experiences:
+QRierrM is a native Android launcher with two experiences: **Simple Mode** and **Complete Mode**.
 
-- **Simple Mode** — a compact single-surface app launcher with configurable tile shape, orientation and alphabetical ordering.
-- **Complete Mode** — the planned conventional launcher experience with home pages, app drawer, grid/list layouts and Android widgets.
-- **Extended Mode** — the planned customization-focused experience with custom app artwork and an image-library widget.
+## Product modes
 
-## Product constraints
+### Simple Mode
+- Compact launcher focused on installed applications.
+- App icons and labels with configurable icon size, shape and border.
+- Grid/list presentation and app sorting.
+- Hidden-app recovery controls and app grouping.
 
-- Native Android implementation (Java + Android Views), with no mandatory third-party runtime libraries.
-- Target APK size: **under 5 MB**. This is a release-build goal and has not yet been measured.
-- Accent color: `#A47449`; dark and light themes.
-- Long-press the workspace to open launcher actions and settings.
-- App lock, freezer and app management must respect Android platform restrictions and user consent.
+### Complete Mode
+- Home workspace with app shortcuts, groups, widgets and horizontally paged content.
+- Separate app drawer with search, grid/list presentation and sorting.
+- Swipe-up opens the app drawer.
+- Landscape wallpaper is shown on Home pages and moves with horizontal page scrolling.
 
-## Implemented source features
+## Shared features
+- Dark and light appearance; accent color `#A47449`.
+- English and Bahasa Indonesia interface localization.
+- App Manager actions for app info, hide/show, lock/unlock and uninstall.
+- Native Android biometric/device-credential verification for supported protected actions.
+- Settings backup/import under `QRierr Documents/QRierrM/Setting Backups`.
+- Wallpaper selection for Home and Lock Screen, plus Complete Mode landscape wallpaper.
+- User-selected `QRierr Documents` storage root via Android Storage Access Framework.
 
-- Android HOME activity and first-run selection among the three modes.
-- Persistent mode, theme, tile orientation/shape, presentation and sorting preferences.
-- Installed launcher-app discovery, real app icons and live application-name search.
-- Simple Mode vertical tiles and horizontally scrollable compact tiles.
-- Complete/Extended app presentation with grid/list layouts and a basic Android AppWidgetHost picker/restore surface.
-- Configurable app-icon border visibility, rounded/circle/square border shape, and HEX border color.
-- Per-app launcher PIN gate using a random salt and PBKDF2-HMAC-SHA256 credential hash; unlocking a protected app from QRierrM requires the PIN.
-- App Manager shortcuts to Android App Info/storage settings, user-confirmed uninstall, and hide/restore apps within QRierrM.
-- Launcher-level hide/restore for unused apps, plus Freezer limitation information explaining why ordinary launchers cannot silently suspend apps.
+## Platform and design constraints
+- Native Android implementation (Java + Android Views).
+- Application ID: `app.qrierrapps.m`.
+- Minimum SDK 21; compile/target SDK 35.
+- Version 1.0.0.
+- App hiding and App Lock affect QRierrM's own launcher surfaces/launch flow; they do not control every Android launch route.
+- App freezing requires QRierrM to be provisioned as Android Device Owner. It is not available to an ordinary installation.
+- Android controls the final uninstall confirmation and system wallpaper behavior.
+- Target release APK size: below 5 MB. This is a goal, not a verified measurement.
 
-## Not implemented or not verified yet
+## Implementation and verification status
 
-Editable multi-page home screens, widget resizing/removal and polished workspace placement, custom PNG/JPG/JPEG/GIF/SVG app-icon overrides are implemented; the image-library widget, hue picker, advanced icon editor, privileged app freezing, cache clearing/force-stop controls, and final performance/security hardening remain planned. Android App Lock is only a QRierrM launch gate; it cannot prevent launching the same app from other launchers or system entry points.
+The current implementation branch contains the two-mode launcher foundation, app discovery and sorting, grouping/hiding, Home workspace and widget foundations, wallpaper controls, App Manager, native device-authentication gates, and settings backup/import.
 
-The app is exposed both as a normal app-drawer launch target and as an optional Android HOME handler. Opening QRierrM from its app icon does **not** require selecting it as the default launcher. First launch presents three visual mode cards (brand above the preview, mode title below it). English is the default language; Bahasa Indonesia is selectable in Settings. Per-app overflow menus include Open, Hide/Show, Freeze guidance, Lock/Unlock, Uninstall, App info and custom icon selection. Custom icons accept PNG, JPG/JPEG, GIF and SVG; SVG is rendered with AndroidSVG.\n\nThe latest source changes are committed, but the build for the final commit and installation/runtime behavior still need verification. See [implementation plan](docs/IMPLEMENTATION-PLAN.md).
+The following remain incomplete or require verification:
+- Additional interface languages beyond English and Bahasa Indonesia. A third language must cover the complete UI; it must not be exposed as a partial or misleading translation.
+- Full source compatibility/build verification on the current staging revision.
+- Android device testing for wallpaper positioning/system application, landscape page parallax, biometric/device-credential flows, uninstall flow, Usage Access sorting, Dock/group behavior, and lock recovery.
+- Device Owner provisioning and freezer runtime verification.
+- Accessibility, lifecycle, performance and broader security review.
+- Actual APK compilation, installation and release APK size measurement.
+
+## Build policy
+
+Do not run intermediate APK builds while implementation and audit work are in progress. The manual GitHub Actions workflow builds debug and release APKs and runs JVM unit tests; it also enforces the release APK size target. Run one final build only after the implementation and static audit are complete and the staging changes are explicitly moved to the workflow-enabled build branch.
+
+Implementation work remains isolated on `work/launcher-completion-staging`. Do not merge to `main` without explicit approval.
