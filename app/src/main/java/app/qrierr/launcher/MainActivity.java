@@ -2576,7 +2576,22 @@ public class MainActivity extends Activity {
         final boolean[] drawerOpened = {false};
         final float[] swipeStartX = new float[1];
         final int[] swipeStartPage = new int[1];
+        android.view.GestureDetector pagerGestures = new android.view.GestureDetector(this,
+            new android.view.GestureDetector.SimpleOnGestureListener() {
+                @Override public boolean onDown(android.view.MotionEvent event) { return true; }
+                @Override public boolean onDoubleTap(android.view.MotionEvent event) {
+                    String action = workspaceGestureAction("gesture_double_tap", "none");
+                    if ("none".equals(action)) return false;
+                    runWorkspaceGestureAction(action, textColor);
+                    return true;
+                }
+                @Override public void onLongPress(android.view.MotionEvent event) {
+                    if (!drawerOpened[0] && widgetResizeOverlay == null)
+                        runWorkspaceGestureAction(workspaceGestureAction("gesture_long_press", "options"), textColor);
+                }
+            });
         pager.setOnTouchListener((view, event) -> {
+            pagerGestures.onTouchEvent(event);
             if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
                 swipeStart[0] = event.getY();
                 swipeStartX[0] = event.getX();
