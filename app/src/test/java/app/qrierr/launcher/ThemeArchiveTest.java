@@ -69,6 +69,7 @@ public class ThemeArchiveTest {
         return new JSONObject().put("format", "qrierrm-homepack").put("version", 1).put("mode", "complete")
                 .put("gridColumns", 4).put("gridRows", 5).put("pageCount", 1)
                 .put("currentPage", 0).put("defaultPage", 0).put("workspaceLocked", false)
+                .put("infiniteScroll", true).put("showPageIndicator", true)
                 .put("pageGrids", new JSONObject().put("0", new JSONObject().put("columns", 3).put("rows", 4)))
                 .put("pageWallpaperAssets", new JSONObject())
                 .put("hiddenApps", new org.json.JSONArray())
@@ -171,6 +172,17 @@ public class ThemeArchiveTest {
         ThemeArchive.exportTheme(archive, "Twelve Grid", new JSONObject().put("homepack", homepack),
                 new JSONObject(), Collections.emptyMap());
         assertTrue(archive.isFile());
+    }
+
+    @Test public void exportRejectsMalformedHomepackPagingFlags() throws Exception {
+        JSONObject invalid = validHomepack().put("infiniteScroll", "yes");
+        try {
+            ThemeArchive.exportTheme(new File(temporary.getRoot(), "bad-paging-flags" + ThemeArchive.EXTENSION),
+                    "Invalid", new JSONObject().put("homepack", invalid), new JSONObject(), Collections.emptyMap());
+            fail("Expected invalid Homepack paging flags to be rejected.");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("boolean setting"));
+        }
     }
 
     @Test public void exportRejectsInvalidHomepackGrid() throws Exception {
