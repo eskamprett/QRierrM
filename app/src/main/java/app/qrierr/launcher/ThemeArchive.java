@@ -434,7 +434,7 @@ final class ThemeArchive {
         }
         String lower = path.toLowerCase(java.util.Locale.ROOT);
         if (!(lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
-                || lower.endsWith(".gif") || lower.endsWith(".svg"))) {
+                || lower.endsWith(".gif") || lower.endsWith(".svg") || lower.endsWith(".webp"))) {
             throw new IOException("Unsupported theme media type.");
         }
         return path;
