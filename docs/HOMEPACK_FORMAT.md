@@ -21,7 +21,7 @@ media/
     <icon-assets>
 ```
 
-The manifest is UTF-8 JSON, written with indentation for inspection and troubleshooting. Assets are referenced by safe relative paths below `media/`. The archive reader rejects path traversal, duplicate entries, undeclared assets, missing references, unsupported media extensions, excessive entry counts, and oversized content.
+The manifest is UTF-8 JSON, written with indentation for inspection and troubleshooting. Assets are referenced by safe relative paths below `media/`. The archive reader rejects path traversal, duplicate entries, undeclared assets, missing references, unsupported media extensions (except supported WebP), excessive entry counts, and oversized content.
 
 ## Homepack payload
 
@@ -33,7 +33,6 @@ The manifest is UTF-8 JSON, written with indentation for inspection and troubles
 - `pageCount`, `currentPage`, `defaultPage`: workspace page count, active page, and preferred start page.
 - `pageGrids{}`: optional per-page column, row, and icon-spacing overrides.
 - `pageWallpaperAssets{}`: optional page-index-to-image asset mapping.
-- `gestures{}`: configured swipe-up, swipe-down, double-tap, and long-press actions.
 - `pageTransition`: Complete Mode page transition (`none`, `fade`, or `zoom`).
 - `workspaceLocked`: whether Home Screen editing was locked when the Homepack was saved.
 - `shortcuts[]`: package name, page, slot, folder, relative order, and per-shortcut hidden state.
