@@ -111,6 +111,40 @@ public class ThemeArchiveTest {
         assertTrue(new File(destination, "media/page-wallpaper.png").isFile());
     }
 
+    @Test public void exportAndImportAcceptWebpAssets() throws Exception {
+        File asset = temporary.newFile("wallpaper.webp");
+        try (FileOutputStream out = new FileOutputStream(asset)) { out.write(new byte[]{'R', 'I', 'F', 'F'}); }
+        File archive = new File(temporary.getRoot(), "webp" + ThemeArchive.EXTENSION);
+        ThemeArchive.exportTheme(archive, "WebP", new JSONObject(), new JSONObject(),
+                Collections.singletonMap("media/wallpaper.webp", asset));
+        File destination = new File(temporary.getRoot(), "WebpImported");
+        ThemeArchive.importTheme(archive, destination);
+        assertTrue(new File(destination, "media/wallpaper.webp").isFile());
+    }
+
+    @Test public void exportRejectsDuplicateHiddenApps() throws Exception {
+        JSONObject invalid = validHomepack().put("hiddenApps",
+                new org.json.JSONArray().put("com.example.hidden").put("com.example.hidden"));
+        try {
+            ThemeArchive.exportTheme(new File(temporary.getRoot(), "duplicate-hidden" + ThemeArchive.EXTENSION),
+                    "Invalid", new JSONObject().put("homepack", invalid), new JSONObject(), Collections.emptyMap());
+            fail("Expected duplicate hidden apps to be rejected.");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("hidden app"));
+        }
+    }
+
+    @Test public void exportRejectsMalformedOptionalHomepackMetadata() throws Exception {
+        JSONObject invalid = validHomepack().put("pageGrids", "not-an-object");
+        try {
+            ThemeArchive.exportTheme(new File(temporary.getRoot(), "bad-page-grid" + ThemeArchive.EXTENSION),
+                    "Invalid", new JSONObject().put("homepack", invalid), new JSONObject(), Collections.emptyMap());
+            fail("Expected malformed page grids to be rejected.");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("page grid"));
+        }
+    }
+
     @Test public void exportRejectsInvalidHomepackGrid() throws Exception {
         JSONObject invalid = validHomepack().put("gridColumns", 99);
         try {
