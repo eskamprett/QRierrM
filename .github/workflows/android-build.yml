@@ -6,6 +6,7 @@ on:
     branches:
       - feature/launcher-foundation
       - work/launcher-completion
+      - fix/wallpaper-widget-regressions
   pull_request:
     branches:
       - feature/launcher-foundation
