@@ -441,6 +441,11 @@ public class MainActivity extends Activity {
         if (hasStorageIntegrationReady()) ensureSharedStorageFolders();
     }
 
+    private android.content.SharedPreferences modeContentPreferences() {
+        String suffix = LauncherPrefs.COMPLETE.equals(prefs.mode()) ? "complete" : "simple";
+        return getSharedPreferences("qrierr_mode_" + suffix, MODE_PRIVATE);
+    }
+
     private void setWorkspaceBehindDrawerVisible(boolean visible) {
         if (!LauncherPrefs.COMPLETE.equals(prefs.mode()) || workspaceGestureArea == null) return;
         workspaceGestureArea.setVisibility(visible && !temporaryHideAll ? View.VISIBLE : View.INVISIBLE);
@@ -6058,7 +6063,7 @@ public class MainActivity extends Activity {
             Collections.sort(members, Comparator.comparing(a -> appLabel(a).toLowerCase(Locale.ROOT)));
             for (int i = 0; i < Math.min(4, members.size()); i++) {
                 int cellSize = dp(26);
-                boolean stackStyle = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false);
+                boolean stackStyle = modeContentPreferences().getBoolean("group_stack_style", false);
                 int left = stackStyle ? dp(10 + i * 4) : (i % 2) * dp(29) + dp(5);
                 int top = stackStyle ? dp(9 + i * 3) : (i / 2) * dp(29) + dp(5);
                 if (i == 3 && members.size() > 4) {
@@ -7083,8 +7088,7 @@ public class MainActivity extends Activity {
         content.addView(groupStyleRow, groupStyleLp);
         groupStyleRow.setOnClickListener(v -> {
             stackGroupsState[0] = !stackGroupsState[0];
-            getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
-                .putBoolean("group_stack_style", stackGroupsState[0]).apply();
+            modeContentPreferences().edit().putBoolean("group_stack_style", stackGroupsState[0]).apply();
             groupValue.setText(stackGroupsState[0] ? "Stack" : "Grid");
             populateGroupStylePreview(groupFrame, stackGroupsState[0]);
         });
@@ -9126,7 +9130,7 @@ public class MainActivity extends Activity {
     private java.util.List<String> orderedDockApps() {
         java.util.Set<String> installed = prefs.dockApps();
         java.util.List<String> result = new java.util.ArrayList<>();
-        String saved = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getString("dock_app_order", "");
+        String saved = modeContentPreferences().getString("dock_app_order", "");
         if (!saved.isEmpty()) for (String name : saved.split("\n"))
             if (installed.contains(name) && !result.contains(name)) result.add(name);
         java.util.List<String> missing = new java.util.ArrayList<>(installed);
@@ -9141,7 +9145,7 @@ public class MainActivity extends Activity {
         java.util.Set<String> previous = prefs.dockApps();
         java.util.Set<String> values = new java.util.LinkedHashSet<>(order);
         if (!prefs.setDockApps(values)) return false;
-        boolean savedOrder = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+        boolean savedOrder = modeContentPreferences().edit()
             .putString("dock_app_order", android.text.TextUtils.join("\n", order)).commit();
         if (!savedOrder) prefs.setDockApps(previous);
         return savedOrder;
@@ -12230,8 +12234,7 @@ public class MainActivity extends Activity {
         stackSummary[0] = addSettingsRow(content, "▣", "Group Stack Style",
             groupStackEnabled ? "Stack" : "Grid", surface, ink, muted, () -> {
                 stackStyle[0] = !stackStyle[0];
-                getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
-                    .putBoolean("group_stack_style", stackStyle[0]).apply();
+                modeContentPreferences().edit().putBoolean("group_stack_style", stackStyle[0]).apply();
                 if (stackSummary[0] != null) stackSummary[0].setText(stackStyle[0] ? "Stack" : "Grid");
                 populateGroupStylePreview(groupPreview, stackStyle[0], ink);
                 groupPreviewLabel.setText(stackStyle[0] ? "Stack" : "Grid");
