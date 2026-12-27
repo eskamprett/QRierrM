@@ -151,7 +151,9 @@ final class LauncherPrefs {
                 }
             }
         }
-        return editor.commit();
+        boolean globalSaved = editor.commit();
+        boolean modeSaved = modePrefs().edit().clear().commit();
+        return globalSaved && modeSaved;
     }
     String searchPosition() {
         String value = prefs.getString("search_position", "top");
