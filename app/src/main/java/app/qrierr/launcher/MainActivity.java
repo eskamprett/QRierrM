@@ -7447,7 +7447,7 @@ public class MainActivity extends Activity {
             radius = Math.min(centerX, centerY) - dp(12);
             if (radius <= 0) return;
             paint.setShader(new android.graphics.SweepGradient(centerX, centerY,
-                new int[]{Color.RED, Color.MAGENTA, Color.BLUE, Color.CYAN, Color.GREEN, Color.YELLOW, Color.RED}, null));
+                new int[]{Color.RED, Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA, Color.RED}, null));
             canvas.drawCircle(centerX, centerY, radius, paint);
             paint.setShader(new android.graphics.RadialGradient(centerX, centerY, radius,
                 new int[]{Color.WHITE, Color.TRANSPARENT}, null, android.graphics.Shader.TileMode.CLAMP));
