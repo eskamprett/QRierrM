@@ -30,6 +30,18 @@ final class WorkspaceLayout {
         return -1;
     }
 
+    static int findAvailableSlotFromBottomLeft(boolean[] occupied, int columns, int rows) {
+        if (occupied == null || columns <= 0 || rows <= 0
+                || (long) columns * rows > occupied.length) return -1;
+        for (int row = rows - 1; row >= 0; row--) {
+            for (int column = 0; column < columns; column++) {
+                int slot = row * columns + column;
+                if (!occupied[slot]) return slot;
+            }
+        }
+        return -1;
+    }
+
     static int nextPage(int currentPage, int direction, int pageCount, boolean infinite) {
         if (pageCount <= 0) return 0;
         int current = Math.max(0, Math.min(pageCount - 1, currentPage));
