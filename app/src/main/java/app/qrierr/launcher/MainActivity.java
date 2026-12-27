@@ -8077,7 +8077,6 @@ public class MainActivity extends Activity {
             } else {
                 prefs.setWallpaperSolidColor(Color.TRANSPARENT);
                 prefs.setWallpaperUri(uri.toString());
-                applySystemHomeWallpaper(uri, offsetX, offsetY, zoom);
                 wallpaperPrefs.edit()
                     .putFloat("wallpaper_position_x", offsetX)
                     .putFloat("wallpaper_position_y", offsetY)
@@ -8086,6 +8085,7 @@ public class MainActivity extends Activity {
                     .apply();
                 cachedWallpaperBitmapUri = null;
                 cachedWallpaperBitmap = null;
+                applySystemHomeWallpaper(uri, offsetX, offsetY, zoom);
             }
             boolean returnToWallpaperManager = wallpaperPickerFromSettings
                 || (showingSettings && "wallpaper".equals(settingsSubpage));
