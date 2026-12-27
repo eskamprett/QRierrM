@@ -8353,6 +8353,7 @@ public class MainActivity extends Activity {
             confirm.setText(isIndonesian() ? "Menerapkan..." : "Applying...");
             wallpaperConfirmed[0] = true;
             if (landscape) {
+                landscapeWallpaperGeneration++;
                 prefs.setLandscapeWallpaperUri(uri.toString());
                 wallpaperPrefs.edit()
                     .putFloat("landscape_wallpaper_position_x", offsetX)
