@@ -7229,19 +7229,19 @@ public class MainActivity extends Activity {
             if (bitmap == null || bitmap.isRecycled()) return;
             android.graphics.Rect bounds = getBounds();
             if (bounds.isEmpty()) return;
-            // Restore the previously accepted two-page panorama scaling. It keeps the
-            // source aspect ratio, covers the virtual two-page workspace and pans by at
-            // most one viewport width as Home moves from its first page to the next.
-            float virtualWidth = bounds.width() * 2f;
-            float scale = Math.max(virtualWidth / (float) bitmap.getWidth(),
-                bounds.height() / (float) bitmap.getHeight()) * zoom;
+            // Fit the image to the Home viewport height without forcing a two-screen
+            // width. Preserve its native aspect ratio: short/narrow source images therefore
+            // have little or no horizontal travel, while wide images pan through their
+            // complete visible overflow from the original left edge to the right edge.
+            float scale = (bounds.height() / (float) bitmap.getHeight()) * zoom;
             float width = bitmap.getWidth() * scale;
             float height = bitmap.getHeight() * scale;
             float overflowX = Math.max(0f, width - bounds.width());
             float overflowY = Math.max(0f, height - bounds.height());
-            float pageTravel = Math.min(overflowX, (float) bounds.width());
-            float left = bounds.left - pageTravel * panFraction - overflowX * offsetX * 0.25f;
-            float top = bounds.top + (bounds.height() - height) / 2f - overflowY * offsetY * 0.5f;
+            float left = bounds.left - overflowX * panFraction
+                - overflowX * offsetX * 0.5f;
+            float top = bounds.top + (bounds.height() - height) / 2f
+                - overflowY * offsetY * 0.5f;
             canvas.save();
             canvas.clipRect(bounds);
             canvas.drawBitmap(bitmap, null, new RectF(left, top, left + width, top + height), paint);
@@ -7492,9 +7492,9 @@ public class MainActivity extends Activity {
                     .apply();
                 cachedLandscapeWallpaperUri = null;
                 cachedLandscapeWallpaperBitmap = null;
-                // Android has one system Home wallpaper for both orientations; apply the
-                // selected landscape image there too, while QRierrM pans it across two pages.
-                applySystemLandscapeWallpaper(uri, offsetX, offsetY, zoom);
+                // Landscape is a launcher-only panorama. Do not write it to Android's
+                // shared system Home wallpaper surface: that would overwrite the normal
+                // Home wallpaper and make Home clear/apply operations affect Landscape.
             } else if (lockScreen) {
                 wallpaperPrefs.edit()
                     .putString("lock_wallpaper_preview_uri", uri.toString())
@@ -7929,16 +7929,9 @@ public class MainActivity extends Activity {
             }
             return;
         }
-        String landscapeUri = prefs.landscapeWallpaperUri();
-        if (landscapeUri != null && !landscapeUri.isEmpty()) {
-            android.content.SharedPreferences wp = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
-            applySystemLandscapeWallpaper(android.net.Uri.parse(landscapeUri),
-                wp.getFloat("landscape_wallpaper_position_x", 0f),
-                wp.getFloat("landscape_wallpaper_position_y", 0f),
-                wp.getFloat("landscape_wallpaper_zoom", 1f), true);
-        } else {
-            clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_SYSTEM);
-        }
+        // Home and Landscape are independent surfaces. Clearing Home must never
+        // re-apply the Landscape image to Android's system wallpaper.
+        clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_SYSTEM);
         prefs.setWallpaperUri(null);
         prefs.setWallpaperSolidColor(Color.TRANSPARENT);
         prefs.setWallpaperDimOpacity(0);
