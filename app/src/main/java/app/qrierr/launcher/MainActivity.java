@@ -441,6 +441,11 @@ public class MainActivity extends Activity {
         if (hasStorageIntegrationReady()) ensureSharedStorageFolders();
     }
 
+    private void setWorkspaceBehindDrawerVisible(boolean visible) {
+        if (!LauncherPrefs.COMPLETE.equals(prefs.mode()) || workspaceGestureArea == null) return;
+        workspaceGestureArea.setVisibility(visible && !temporaryHideAll ? View.VISIBLE : View.INVISIBLE);
+    }
+
     private void closeDrawerAndReturnHomePage() {
         // Persist the currently visible workspace page before dismissing the drawer.
         if (workspacePagerView instanceof HorizontalScrollView) {
@@ -455,6 +460,7 @@ public class MainActivity extends Activity {
             drawerOverlay = null;
         }
         drawerSortToggle = null;
+        setWorkspaceBehindDrawerVisible(true);
     }
 
     private void clearSearchState(boolean closeDrawer) {
@@ -564,6 +570,7 @@ public class MainActivity extends Activity {
             drawerOverlay = null;
         }
         drawerSortToggle = null;
+        setWorkspaceBehindDrawerVisible(true);
         boolean leavingSettings = showingSettings || showingAppManager;
         settingsAuthenticated = false;
         showingSettings = false;
@@ -3976,6 +3983,10 @@ public class MainActivity extends Activity {
         dialog.show();
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            android.view.WindowManager.LayoutParams widgetPickerWindow = dialog.getWindow().getAttributes();
+            widgetPickerWindow.dimAmount = 0.78f;
+            dialog.getWindow().setAttributes(widgetPickerWindow);
             dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(460)),
                 Math.min(getResources().getDisplayMetrics().heightPixels - dp(100), dp(520)));
         }
@@ -4649,6 +4660,7 @@ public class MainActivity extends Activity {
                 if (screenRoot != null && drawerOverlay == overlay) {
                     screenRoot.removeView(overlay);
                     drawerOverlay = null;
+                    setWorkspaceBehindDrawerVisible(true);
                 }
                 return true;
             }
@@ -4684,10 +4696,12 @@ public class MainActivity extends Activity {
             if (screenRoot != null && drawerOverlay == overlay) {
                 screenRoot.removeView(overlay);
                 drawerOverlay = null;
+                setWorkspaceBehindDrawerVisible(true);
             }
         });
         if (drawerOverlay != null) screenRoot.removeView(drawerOverlay);
         drawerOverlay = overlay;
+        setWorkspaceBehindDrawerVisible(false);
         screenRoot.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
         screenRoot.bringChildToFront(overlay);
     }
@@ -4852,6 +4866,22 @@ public class MainActivity extends Activity {
                 tileBg.setStroke(uiOutlineStroke(), prefs.isDark()
                     ? Color.argb(100, 255, 255, 255) : Color.argb(90, 0, 0, 0));
                 tile.setBackground(tileBg);
+                FrameLayout preview = new FrameLayout(MainActivity.this);
+                preview.setBackground(round(Color.argb(90, 128, 128, 128), 10));
+                Drawable widgetPreview = null;
+                try { widgetPreview = info.loadPreviewImage(MainActivity.this,
+                    getResources().getDisplayMetrics().densityDpi); }
+                catch (Exception ignored) { }
+                if (widgetPreview != null) {
+                    ImageView previewImage = new ImageView(MainActivity.this);
+                    previewImage.setImageDrawable(widgetPreview);
+                    previewImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    preview.addView(previewImage, new FrameLayout.LayoutParams(-1, -1));
+                } else {
+                    TextView placeholder = label("▦", 30, true, ACCENT);
+                    placeholder.setGravity(Gravity.CENTER);
+                    preview.addView(placeholder, new FrameLayout.LayoutParams(-1, -1));
+                }
                 ImageView icon = new ImageView(MainActivity.this);
                 Drawable drawable = null;
                 try { drawable = getPackageManager().getApplicationIcon(info.provider.getPackageName()); }
@@ -4861,7 +4891,15 @@ public class MainActivity extends Activity {
                 if (drawable != null) icon.setImageDrawable(drawable);
                 else icon.setImageResource(android.R.drawable.ic_menu_view);
                 icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                tile.addView(icon, new LinearLayout.LayoutParams(dp(54), dp(54)));
+                GradientDrawable iconBadge = round(Color.rgb(Color.red(surface),
+                    Color.green(surface), Color.blue(surface)), 8);
+                iconBadge.setStroke(dp(1), ACCENT);
+                icon.setBackground(iconBadge);
+                FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(dp(34), dp(34), Gravity.RIGHT | Gravity.BOTTOM);
+                iconParams.rightMargin = dp(3);
+                iconParams.bottomMargin = dp(3);
+                preview.addView(icon, iconParams);
+                tile.addView(preview, new LinearLayout.LayoutParams(-1, dp(82)));
                 TextView name = label(String.valueOf(info.loadLabel(getPackageManager())), 11, true, ink);
                 name.setGravity(Gravity.CENTER);
                 name.setMaxLines(2);
