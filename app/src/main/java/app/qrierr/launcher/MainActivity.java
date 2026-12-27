@@ -10529,8 +10529,8 @@ public class MainActivity extends Activity {
         if (homepack == null) return;
         if (!"qrierrm-homepack".equals(homepack.optString("format"))
                 || homepack.optInt("version", -1) != 1) throw new java.io.IOException("Unsupported QRierrM Homepack version.");
-        int columns = Math.max(2, Math.min(12, homepack.optInt("gridColumns", 4)));
-        int rows = Math.max(2, Math.min(12, homepack.optInt("gridRows", 5)));
+        int columns = Math.max(2, Math.min(20, homepack.optInt("gridColumns", 4)));
+        int rows = Math.max(2, Math.min(20, homepack.optInt("gridRows", 5)));
         int pages = Math.max(1, Math.min(WorkspaceLayout.MAX_PAGES, homepack.optInt("pageCount", 1)));
         JSONObject pageGrids = homepack.optJSONObject("pageGrids");
         JSONArray shortcuts = homepack.optJSONArray("shortcuts");
@@ -10554,8 +10554,8 @@ public class MainActivity extends Activity {
             homeApps.add(packageName);
             int page = Math.max(0, Math.min(pages - 1, item.optInt("page", 0)));
             JSONObject pageGrid = pageGrids == null ? null : pageGrids.optJSONObject(String.valueOf(page));
-            int pageColumns = pageGrid == null ? columns : Math.max(2, Math.min(12, pageGrid.optInt("columns", columns)));
-            int pageRows = pageGrid == null ? rows : Math.max(2, Math.min(12, pageGrid.optInt("rows", rows)));
+            int pageColumns = pageGrid == null ? columns : Math.max(2, Math.min(20, pageGrid.optInt("columns", columns)));
+            int pageRows = pageGrid == null ? rows : Math.max(2, Math.min(20, pageGrid.optInt("rows", rows)));
             int pageCapacity = pageColumns * pageRows;
             int requestedSlot = item.optInt("slot", -1);
             int slot = requestedSlot < 0 ? -1 : Math.max(0, Math.min(pageCapacity - 1, requestedSlot));
@@ -10603,9 +10603,9 @@ public class MainActivity extends Activity {
                     JSONObject grid = pageGrids.optJSONObject(key);
                     if (page >= 0 && page < pages && grid != null) {
                         workspaceEdit.putInt("grid_columns_" + page,
-                            Math.max(2, Math.min(12, grid.optInt("columns", columns))));
+                            Math.max(2, Math.min(20, grid.optInt("columns", columns))));
                         workspaceEdit.putInt("grid_rows_" + page,
-                            Math.max(2, Math.min(12, grid.optInt("rows", rows))))
+                            Math.max(2, Math.min(20, grid.optInt("rows", rows))))
                             .putInt("grid_spacing_" + page,
                                 Math.max(0, Math.min(16, grid.optInt("spacing", homepack.optInt("gridSpacing", 3)))));
                     }
@@ -11749,14 +11749,14 @@ public class MainActivity extends Activity {
             int page = 0;
             int slot = 0;
             for (String packageName : order) {
-                int pageColumns = Math.max(2, Math.min(12, workspace.getInt("grid_columns_" + page, cols)));
-                int pageRows = Math.max(2, Math.min(12, workspace.getInt("grid_rows_" + page, rowCount)));
+                int pageColumns = Math.max(2, Math.min(20, workspace.getInt("grid_columns_" + page, cols)));
+                int pageRows = Math.max(2, Math.min(20, workspace.getInt("grid_rows_" + page, rowCount)));
                 int capacity = pageColumns * pageRows;
                 if (slot >= capacity) {
                     page++;
                     slot = 0;
-                    pageColumns = Math.max(2, Math.min(12, workspace.getInt("grid_columns_" + page, cols)));
-                    pageRows = Math.max(2, Math.min(12, workspace.getInt("grid_rows_" + page, rowCount)));
+                    pageColumns = Math.max(2, Math.min(20, workspace.getInt("grid_columns_" + page, cols)));
+                    pageRows = Math.max(2, Math.min(20, workspace.getInt("grid_rows_" + page, rowCount)));
                     capacity = pageColumns * pageRows;
                 }
                 if (page >= WorkspaceLayout.MAX_PAGES) {
