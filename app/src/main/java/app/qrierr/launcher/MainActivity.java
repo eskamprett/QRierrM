@@ -448,7 +448,7 @@ public class MainActivity extends Activity {
 
     private File themeIconDirectoryForMode(String mode) {
         String suffix = LauncherPrefs.COMPLETE.equals(mode) ? "complete" : "simple";
-        return new File(themeIconDirectory(), suffix);
+        return new File(new File(getFilesDir(), "theme-icons"), suffix);
     }
 
     private android.content.SharedPreferences themeIconPreferences() {
