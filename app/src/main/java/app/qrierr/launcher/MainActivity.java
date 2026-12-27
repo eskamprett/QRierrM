@@ -8326,6 +8326,7 @@ public class MainActivity extends Activity {
         if (which == android.app.WallpaperManager.FLAG_LOCK && Build.VERSION.SDK_INT < 24) return;
         wallpaperExecutor.execute(() -> {
             android.graphics.Bitmap bitmap = null;
+            boolean retainHomeBitmap = false;
             try {
                 int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
                 int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
@@ -8336,6 +8337,15 @@ public class MainActivity extends Activity {
                     manager.setBitmap(bitmap, null, true, which);
                 else
                     manager.setBitmap(bitmap);
+                if (which == android.app.WallpaperManager.FLAG_SYSTEM) {
+                    // Keep the exact crop used by WallpaperManager for the next launcher
+                    // render. Re-decoding it immediately after leaving the manager caused
+                    // a visible gap while the Home background was rebuilt.
+                    cachedWallpaperBitmapUri = uri.toString() + "|" + targetWidth + "x" + targetHeight
+                        + "|" + offsetX + "|" + offsetY + "|" + zoom;
+                    cachedWallpaperBitmap = bitmap;
+                    retainHomeBitmap = true;
+                }
                 gestureHandler.post(() -> {
                     if (isFinishing()) return;
                     // Refresh only the preview that belongs to the updated system surface.
@@ -8353,7 +8363,7 @@ public class MainActivity extends Activity {
                     ? "Wallpaper " + surfaceName + " tersimpan, tetapi penerapan sistem gagal."
                     : surfaceName + " wallpaper was saved, but the system update failed."));
             } finally {
-                if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+                if (!retainHomeBitmap && bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
                 gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
             }
         });
