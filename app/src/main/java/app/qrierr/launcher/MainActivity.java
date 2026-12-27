@@ -123,6 +123,9 @@ public class MainActivity extends Activity {
     private View simpleBottomBar;
     private View completeBottomBar;
     private View workspacePagerView;
+    private View workspaceGridOverlay;
+    private View workspaceEditDoneButton;
+    private boolean workspaceEditMode;
     private ScrollView settingsScrollView;
     private TextView customBorderStatusView;
     private static final int SHIZUKU_FREEZE_PERMISSION_REQUEST = 7412;
@@ -2620,6 +2623,56 @@ public class MainActivity extends Activity {
         pagerParams.bottomMargin = dp(58);
         host.setVisibility(View.VISIBLE);
         host.addView(pager, pagerParams);
+
+        View gridOverlay = new View(this) {
+            private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                if (!workspaceEditMode) return;
+                int visiblePage = Math.max(0, Math.min(workspacePageCount - 1,
+                    Math.round(pager.getScrollX() / (float) Math.max(1, pageWidth))));
+                int columns = workspaceGridColumns(visiblePage);
+                int rows = workspaceGridRows(visiblePage);
+                float left = dp(4);
+                float right = Math.max(left, getWidth() - dp(4));
+                float top = dp(8);
+                float cellWidth = (right - left) / Math.max(1, columns);
+                float cellHeight = dp(workspaceCellHeightDp(rows));
+                float bottom = Math.min(getHeight(), top + rows * cellHeight);
+                gridPaint.setColor(Color.argb(135, Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)));
+                gridPaint.setStrokeWidth(Math.max(1f, dp(1)));
+                gridPaint.setStyle(Paint.Style.STROKE);
+                gridPaint.setPathEffect(new android.graphics.DashPathEffect(new float[]{dp(4), dp(4)}, 0));
+                for (int column = 0; column <= columns; column++) {
+                    float x = left + column * cellWidth;
+                    canvas.drawLine(x, top, x, bottom, gridPaint);
+                }
+                for (int row = 0; row <= rows; row++) {
+                    float y = top + row * cellHeight;
+                    canvas.drawLine(left, y, right, y, gridPaint);
+                }
+                gridPaint.setPathEffect(null);
+            }
+        };
+        gridOverlay.setClickable(false);
+        gridOverlay.setFocusable(false);
+        workspaceGridOverlay = gridOverlay;
+        gridOverlay.setVisibility(workspaceEditMode ? View.VISIBLE : View.GONE);
+        host.addView(gridOverlay, new FrameLayout.LayoutParams(-1, -1));
+
+        TextView doneEditing = label(isIndonesian() ? "✓  Selesai" : "✓  Done", 12, true, Color.WHITE);
+        doneEditing.setGravity(Gravity.CENTER);
+        doneEditing.setPadding(dp(14), dp(7), dp(14), dp(7));
+        doneEditing.setBackground(round(ACCENT, 18));
+        doneEditing.setElevation(dp(8));
+        doneEditing.setOnClickListener(v -> setWorkspaceEditMode(false));
+        workspaceEditDoneButton = doneEditing;
+        doneEditing.setVisibility(workspaceEditMode ? View.VISIBLE : View.GONE);
+        FrameLayout.LayoutParams doneParams = new FrameLayout.LayoutParams(-2, dp(38), Gravity.TOP | Gravity.RIGHT);
+        doneParams.topMargin = dp(10);
+        doneParams.rightMargin = dp(12);
+        host.addView(doneEditing, doneParams);
+
         if (workspacePageCount > 1 && getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
                 .getBoolean("show_page_indicator", true)) {
             LinearLayout indicator = new LinearLayout(this);
@@ -2641,6 +2694,16 @@ public class MainActivity extends Activity {
             indicatorParams.bottomMargin = dp(32);
             host.addView(indicator, indicatorParams);
         }
+    }
+
+    private void setWorkspaceEditMode(boolean enabled) {
+        workspaceEditMode = enabled && !isWorkspaceLocked();
+        if (workspaceGridOverlay != null) {
+            workspaceGridOverlay.setVisibility(workspaceEditMode ? View.VISIBLE : View.GONE);
+            workspaceGridOverlay.invalidate();
+        }
+        if (workspaceEditDoneButton != null)
+            workspaceEditDoneButton.setVisibility(workspaceEditMode ? View.VISIBLE : View.GONE);
     }
 
     private int currentWorkspacePage() {
@@ -3063,6 +3126,7 @@ public class MainActivity extends Activity {
                 "Home Screen is locked. Unlock it from Settings.");
             return;
         }
+        setWorkspaceEditMode(true);
         int surface = prefs.isDark() ? Color.rgb(34, 30, 27) : Color.rgb(250, 248, 245);
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(40, 34, 29);
         LinearLayout panel = new LinearLayout(this);
@@ -4796,6 +4860,7 @@ public class MainActivity extends Activity {
 
     private boolean startWidgetDrag(FrameLayout frame, int id) {
         if (isWorkspaceLocked()) return false;
+        setWorkspaceEditMode(true);
         android.content.ClipData data = android.content.ClipData.newPlainText("qrierr-widget", String.valueOf(id));
         View.DragShadowBuilder shadow = new View.DragShadowBuilder(frame);
         if (Build.VERSION.SDK_INT >= 24) return frame.startDragAndDrop(data, shadow, null, 0);
@@ -5588,6 +5653,7 @@ public class MainActivity extends Activity {
                         && event.getEventTime() - downTime[0]
                             >= android.view.ViewConfiguration.getLongPressTimeout()) {
                     dragging[0] = true;
+                    setWorkspaceEditMode(true);
                     android.content.ClipData data = android.content.ClipData.newPlainText("qrierr-package", app.activityInfo.packageName);
                     if (Build.VERSION.SDK_INT >= 24) view.startDragAndDrop(data, new View.DragShadowBuilder(view), null, 0);
                     else view.startDrag(data, new View.DragShadowBuilder(view), null, 0);
