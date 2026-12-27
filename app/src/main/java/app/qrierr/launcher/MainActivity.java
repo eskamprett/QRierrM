@@ -2774,7 +2774,8 @@ public class MainActivity extends Activity {
                     if (Math.abs(dy) >= threshold && Math.abs(dy) > Math.abs(dx) * 1.08f) {
                         String key = dy < 0 ? "gesture_swipe_up" : "gesture_swipe_down";
                         String fallback = "gesture_swipe_up".equals(key) ? "drawer" : "none";
-                        String action = workspaceGestureAction(key, fallback);
+                        String action = trailingPage == null && "gesture_swipe_up".equals(key)
+                            ? "drawer" : workspaceGestureAction(key, fallback);
                         if (!"none".equals(action)) {
                             drawerGestureConsumed = true;
                             if (trailingPage != null && "drawer".equals(action)) {
@@ -3492,8 +3493,12 @@ public class MainActivity extends Activity {
             try {
                 int id = Integer.parseInt(value);
                 int oldPage = widgetStore.getInt("page_" + id, 0);
-                if (oldPage == page) widgetEdit.putInt("page_" + id, destination);
-                else if (oldPage > page) widgetEdit.putInt("page_" + id, oldPage - 1);
+                if (oldPage >= page) {
+                    int newPage = oldPage == page ? destination : oldPage - 1;
+                    int newX = Math.max(0,
+                        widgetStore.getInt("x_" + id, oldPage * launcherPageWidthPx()) - launcherPageWidthPx());
+                    widgetEdit.putInt("page_" + id, newPage).putInt("x_" + id, newX);
+                }
             } catch (Exception ignored) { }
         }
         for (int i = page; i < count; i++) {
@@ -3736,6 +3741,7 @@ public class MainActivity extends Activity {
     }
 
     private void showWorkspaceOptions() {
+        if (!LauncherPrefs.COMPLETE.equals(prefs.mode())) return;
         if (isWorkspaceLocked()) {
             showMessage(isIndonesian() ? "Home Screen terkunci. Buka kunci melalui Pengaturan." :
                 "Home Screen is locked. Unlock it from Settings.");
