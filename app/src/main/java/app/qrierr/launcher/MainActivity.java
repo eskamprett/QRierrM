@@ -7467,8 +7467,8 @@ public class MainActivity extends Activity {
                 android.graphics.Bitmap previous = cachedLandscapeWallpaperBitmap;
                 cachedLandscapeWallpaperBitmap = decoded;
                 cachedLandscapeWallpaperUri = saved;
-                if (previous != null && previous != decoded && !previous.isRecycled()) previous.recycle();
                 if (homeShell != null) homeShell.setBackground(landscapeWallpaperBackground(decoded));
+                if (previous != null && previous != decoded && !previous.isRecycled()) previous.recycle();
             });
         });
     }
