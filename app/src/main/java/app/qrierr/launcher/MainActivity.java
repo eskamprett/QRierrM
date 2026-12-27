@@ -93,9 +93,37 @@ public class MainActivity extends Activity {
             "qrierr_workspace", "qrierr_workspace_" + modeStorageSuffix(legacyOwner));
         boolean widgetsCopied = copyPreferenceFileIfEmpty(
             "qrierr_widgets", "qrierr_widgets_" + modeStorageSuffix(legacyOwner));
-        if (workspaceCopied && widgetsCopied
+        boolean modeContentCopied = copyModeContentPreferences(legacyOwner);
+        if (workspaceCopied && widgetsCopied && modeContentCopied
                 && migration.edit().putBoolean("mode_workspace_storage_v1_migrated", true).commit())
             workspaceModeStorageMigrated = true;
+    }
+
+    private boolean copyModeContentPreferences(String mode) {
+        android.content.SharedPreferences legacy = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        android.content.SharedPreferences target = getSharedPreferences(
+            "qrierr_mode_" + modeStorageSuffix(mode), MODE_PRIVATE);
+        android.content.SharedPreferences.Editor edit = target.edit();
+        boolean changed = false;
+        for (java.util.Map.Entry<String, ?> entry : legacy.getAll().entrySet()) {
+            String key = entry.getKey();
+            if (!("dock_apps".equals(key) || "dock_folders".equals(key)
+                    || "dock_position".equals(key) || key.startsWith("hidden_")
+                    || key.startsWith("folder_app_"))) continue;
+            if (target.contains(key)) continue;
+            Object value = entry.getValue();
+            if (value instanceof String) edit.putString(key, (String) value);
+            else if (value instanceof Boolean) edit.putBoolean(key, (Boolean) value);
+            else if (value instanceof Integer) edit.putInt(key, (Integer) value);
+            else if (value instanceof Long) edit.putLong(key, (Long) value);
+            else if (value instanceof java.util.Set) {
+                @SuppressWarnings("unchecked")
+                java.util.Set<String> values = new java.util.HashSet<>((java.util.Set<String>) value);
+                edit.putStringSet(key, values);
+            }
+            changed = true;
+        }
+        return !changed || edit.commit();
     }
 
     private boolean copyPreferenceFileIfEmpty(String sourceName, String targetName) {
@@ -10749,7 +10777,7 @@ public class MainActivity extends Activity {
                 }
             }
         }
-        android.content.SharedPreferences launcherStore = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        android.content.SharedPreferences launcherStore = getSharedPreferences("qrierr_mode_complete", MODE_PRIVATE);
         java.util.Map<String, ?> launcherSnapshot = new java.util.HashMap<>(launcherStore.getAll());
         android.content.SharedPreferences.Editor launcherEdit = launcherStore.edit();
         for (String key : launcherStore.getAll().keySet()) {
