@@ -5520,11 +5520,13 @@ public class MainActivity extends Activity {
 
             // Older saved widget coordinates may predate app/widget collision checks.
             // Revalidate every restored position before adding the frame to Home.
-            if (widgetContainer.getWidth() > 0 && widgetContainer.getHeight() > 0
-                    && !isWidgetPlacementFree(left, top, width, height, id)) {
+            if (!isWidgetPlacementFree(left, top, width, height, id)) {
                 boolean restoredToFreeCell = false;
+                int availableWorkspaceWidth = widgetContainer.getWidth() > 0
+                    ? widgetContainer.getWidth()
+                    : pageWidth * Math.max(1, workspacePageCountIncludingWidgets());
                 int pageCount = Math.max(1, Math.min(WorkspaceLayout.MAX_PAGES,
-                    (widgetContainer.getWidth() + pageWidth - 1) / Math.max(1, pageWidth)));
+                    (availableWorkspaceWidth + pageWidth - 1) / Math.max(1, pageWidth)));
                 for (int candidatePage = 0; candidatePage < pageCount && !restoredToFreeCell; candidatePage++) {
                     int candidateColumns = workspaceGridColumns(candidatePage);
                     int candidateRows = workspaceGridRows(candidatePage);
@@ -5661,7 +5663,10 @@ public class MainActivity extends Activity {
     private boolean isWidgetPlacementFree(int left, int top, int width, int height, int excludedWidgetId) {
         if (widgetContainer == null || width <= 0 || height <= 0) return false;
         int pageWidth = launcherPageWidthPx();
-        if (left < 0 || top < workspaceGridTopPx() || left + width > widgetContainer.getWidth()
+        int availableWorkspaceWidth = widgetContainer.getWidth() > 0
+            ? widgetContainer.getWidth()
+            : pageWidth * Math.max(1, workspacePageCountIncludingWidgets());
+        if (left < 0 || top < workspaceGridTopPx() || left + width > availableWorkspaceWidth
                 || top + height > workspaceGridBottomPx()) return false;
         android.graphics.Rect candidate = new android.graphics.Rect(left, top, left + width, top + height);
         for (int i = 0; i < widgetContainer.getChildCount(); i++) {
