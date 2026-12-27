@@ -3881,77 +3881,189 @@ public class MainActivity extends Activity {
 
     private void pickAndroidWidget() {
         if (isWorkspaceLocked()) {
-            showMessage(isIndonesian() ? "Buka kunci Home Screen untuk menambah widget." :
-                "Unlock the Home Screen to add widgets.");
+            showMessage(isIndonesian() ? "Buka kunci Home Screen untuk menambah widget."
+                : "Unlock the Home Screen to add widgets.");
             return;
         }
         pendingHomepackWidgetGeometry = null;
-        java.util.List<AppWidgetProviderInfo> providers=AppWidgetManager.getInstance(this).getInstalledProviders();
-        if(providers==null||providers.isEmpty()){showMessage(isIndonesian()?"Tidak ada widget yang tersedia.":"No widgets are available.");return;}
-        int surface=prefs.uiBackgroundColor();
-        int ink=prefs.isDark()?Color.WHITE:Color.rgb(40,34,29);
-        LinearLayout panel=new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(14),dp(12),dp(14),dp(12));
-        GradientDrawable bg=round(surface,18); bg.setStroke(uiOutlineStroke(),ACCENT); panel.setBackground(bg);
-        panel.addView(label(isIndonesian()?"Pilih Widget":"Choose Widget",18,true,ACCENT));
-        GridView grid=new GridView(this); grid.setNumColumns(3); grid.setHorizontalSpacing(dp(8));
-        grid.setVerticalSpacing(dp(8)); grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        grid.setSelector(android.R.color.transparent); grid.setPadding(0,dp(10),0,0);
-        grid.setAdapter(new BaseAdapter(){
-            @Override public int getCount(){return providers.size();}
-            @Override public Object getItem(int p){return providers.get(p);}
-            @Override public long getItemId(int p){return p;}
-            @Override public View getView(int p,View recycled,ViewGroup parent){
-                AppWidgetProviderInfo info=providers.get(p);
-                LinearLayout tile=new LinearLayout(MainActivity.this); tile.setOrientation(LinearLayout.VERTICAL);
-                tile.setGravity(Gravity.CENTER); tile.setPadding(dp(5),dp(9),dp(5),dp(9));
-                tile.setBackground(round(prefs.isDark()?Color.rgb(48,42,37):Color.rgb(242,238,232),12));
-                ImageView icon=new ImageView(MainActivity.this); Drawable drawable=null;
-                try{drawable=info.loadPreviewImage(MainActivity.this,0);}catch(Exception ignored){}
-                if(drawable==null)try{drawable=info.loadIcon(MainActivity.this,0);}catch(Exception ignored){}
-                if(drawable!=null)icon.setImageDrawable(drawable);else icon.setImageResource(android.R.drawable.ic_menu_view);
-                icon.setScaleType(ImageView.ScaleType.FIT_CENTER); tile.addView(icon,new LinearLayout.LayoutParams(dp(54),dp(54)));
-                TextView name=label(String.valueOf(info.loadLabel(getPackageManager())),11,true,ink);
-                name.setGravity(Gravity.CENTER);name.setMaxLines(2);tile.addView(name,new LinearLayout.LayoutParams(-1,-2));
+        java.util.List<AppWidgetProviderInfo> providers =
+            new java.util.ArrayList<>(AppWidgetManager.getInstance(this).getInstalledProviders());
+        providers.removeIf(info -> info == null || info.provider == null);
+        java.util.Collections.sort(providers, (left, right) ->
+            String.valueOf(left.loadLabel(getPackageManager())).compareToIgnoreCase(
+                String.valueOf(right.loadLabel(getPackageManager()))));
+        if (providers.isEmpty()) {
+            showMessage(isIndonesian() ? "Tidak ada widget yang tersedia."
+                : "No installed widget providers are available.");
+            return;
+        }
+
+        final java.util.List<AppWidgetProviderInfo> visibleProviders = new java.util.ArrayList<>(providers);
+        final java.util.List<String> packageTabs = new java.util.ArrayList<>();
+        final java.util.List<String> tabLabels = new java.util.ArrayList<>();
+        packageTabs.add("");
+        tabLabels.add(isIndonesian() ? "Semua" : "All");
+        java.util.Set<String> seenPackages = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (AppWidgetProviderInfo provider : providers) {
+            String packageName = provider.provider.getPackageName();
+            if (!seenPackages.add(packageName)) continue;
+            packageTabs.add(packageName);
+            String appName;
+            try {
+                appName = String.valueOf(getPackageManager().getApplicationLabel(
+                    getPackageManager().getApplicationInfo(packageName, 0)));
+            } catch (Exception error) {
+                appName = packageName;
+            }
+            tabLabels.add(appName);
+        }
+
+        int surface = prefs.uiBackgroundColor();
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(40, 34, 29);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(14), dp(12), dp(14), dp(12));
+        GradientDrawable bg = round(Color.argb(uiBackgroundAlpha(), Color.red(surface),
+            Color.green(surface), Color.blue(surface)), 18);
+        bg.setStroke(uiOutlineStroke(), ACCENT);
+        panel.setBackground(bg);
+
+        TextView heading = label(isIndonesian() ? "Pilih Widget" : "Choose a Widget", 18, true, ACCENT);
+        heading.setGravity(Gravity.CENTER);
+        panel.addView(heading, new LinearLayout.LayoutParams(-1, dp(34)));
+
+        HorizontalScrollView tabsScroll = new HorizontalScrollView(this);
+        tabsScroll.setHorizontalScrollBarEnabled(false);
+        tabsScroll.setFillViewport(true);
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setGravity(Gravity.CENTER);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabsScroll.addView(tabs, new HorizontalScrollView.LayoutParams(-1, dp(44)));
+        LinearLayout.LayoutParams tabsParams = new LinearLayout.LayoutParams(-1, dp(48));
+        tabsParams.topMargin = dp(5);
+        panel.addView(tabsScroll, tabsParams);
+
+        GridView grid = new GridView(this);
+        grid.setNumColumns(3);
+        grid.setHorizontalSpacing(dp(8));
+        grid.setVerticalSpacing(dp(8));
+        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        grid.setSelector(android.R.color.transparent);
+        grid.setPadding(0, dp(8), 0, dp(4));
+        BaseAdapter adapter = new BaseAdapter() {
+            @Override public int getCount() { return visibleProviders.size(); }
+            @Override public Object getItem(int position) { return visibleProviders.get(position); }
+            @Override public long getItemId(int position) {
+                return visibleProviders.get(position).provider.flattenToString().hashCode();
+            }
+            @Override public View getView(int position, View recycled, ViewGroup parent) {
+                AppWidgetProviderInfo info = visibleProviders.get(position);
+                LinearLayout tile = new LinearLayout(MainActivity.this);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setGravity(Gravity.CENTER);
+                tile.setPadding(dp(5), dp(9), dp(5), dp(9));
+                GradientDrawable tileBg = round(Color.argb(uiBackgroundAlpha(),
+                    Color.red(surface), Color.green(surface), Color.blue(surface)), 12);
+                tileBg.setStroke(uiOutlineStroke(), prefs.isDark()
+                    ? Color.argb(100, 255, 255, 255) : Color.argb(90, 0, 0, 0));
+                tile.setBackground(tileBg);
+                ImageView icon = new ImageView(MainActivity.this);
+                Drawable drawable = null;
+                try { drawable = info.loadPreviewImage(MainActivity.this, 0); }
+                catch (Exception ignored) { }
+                if (drawable == null) try { drawable = info.loadIcon(MainActivity.this, 0); }
+                catch (Exception ignored) { }
+                if (drawable != null) icon.setImageDrawable(drawable);
+                else icon.setImageResource(android.R.drawable.ic_menu_view);
+                icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                tile.addView(icon, new LinearLayout.LayoutParams(dp(54), dp(54)));
+                TextView name = label(String.valueOf(info.loadLabel(getPackageManager())), 11, true, ink);
+                name.setGravity(Gravity.CENTER);
+                name.setMaxLines(2);
+                tile.addView(name, new LinearLayout.LayoutParams(-1, -2));
                 return tile;
             }
-        });
-        panel.addView(grid,new LinearLayout.LayoutParams(-1,dp(380)));
-        AlertDialog dialog=new AnimatedAlertDialogBuilder().setView(panel).create();
-        grid.setOnItemClickListener((parent,view,position,itemId)->{
-            AppWidgetProviderInfo provider=providers.get(position);
-            int widgetId=widgetHost.allocateAppWidgetId(); pendingPickWidgetId=widgetId; dialog.dismiss();
-            try{
-                boolean bound=Build.VERSION.SDK_INT >= 26
-                    && AppWidgetManager.getInstance(this).bindAppWidgetIdIfAllowed(widgetId,provider.provider);
-                if(bound){
-                    pendingPickWidgetId=AppWidgetManager.INVALID_APPWIDGET_ID;
-                    if(provider.configure!=null){
-                        configuringWidgetId=widgetId;
-                        Intent configure=new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
-                        configure.setComponent(provider.configure);
-                        configure.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,widgetId);
-                        startActivityForResult(configure,CONFIGURE_WIDGET_REQUEST);
-                    }else addWidgetView(widgetId);
-                }else{
-                    Intent bind=new Intent(AppWidgetManager.ACTION_APPWIDGET_BIND);
-                    bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,widgetId);
-                    bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER,provider.provider);
-                    startActivityForResult(bind,PICK_WIDGET_REQUEST);
+        };
+        grid.setAdapter(adapter);
+        panel.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        final java.util.List<TextView> tabViews = new java.util.ArrayList<>();
+        final int[] selectedTab = {0};
+        Runnable refreshTabs = () -> {
+            for (int i = 0; i < tabViews.size(); i++) {
+                TextView tab = tabViews.get(i);
+                boolean selected = i == selectedTab[0];
+                GradientDrawable tabBg = round(selected ? ACCENT
+                    : Color.argb(uiBackgroundAlpha(), Color.red(surface), Color.green(surface), Color.blue(surface)), 18);
+                if (!selected) tabBg.setStroke(uiOutlineStroke(), ACCENT);
+                tab.setBackground(tabBg);
+                tab.setTextColor(selected ? Color.WHITE : ink);
+            }
+        };
+        for (int i = 0; i < packageTabs.size(); i++) {
+            final int tabIndex = i;
+            TextView tab = label(tabLabels.get(i), 12, true, ink);
+            tab.setGravity(Gravity.CENTER);
+            tab.setPadding(dp(13), dp(7), dp(13), dp(7));
+            LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-2, dp(36));
+            tabParams.leftMargin = dp(3);
+            tabParams.rightMargin = dp(3);
+            tabs.addView(tab, tabParams);
+            tabViews.add(tab);
+            tab.setOnClickListener(v -> {
+                selectedTab[0] = tabIndex;
+                String selectedPackage = packageTabs.get(tabIndex);
+                visibleProviders.clear();
+                for (AppWidgetProviderInfo provider : providers) {
+                    if (selectedPackage.isEmpty()
+                            || selectedPackage.equals(provider.provider.getPackageName()))
+                        visibleProviders.add(provider);
                 }
-            }catch(Exception error){
-                pendingPickWidgetId=AppWidgetManager.INVALID_APPWIDGET_ID;
-                configuringWidgetId=AppWidgetManager.INVALID_APPWIDGET_ID;
-                try{widgetHost.deleteAppWidgetId(widgetId);}catch(Exception ignored){}
-                showMessage(isIndonesian()?"Widget tidak dapat ditambahkan.":"Could not add this widget.");
-                android.util.Log.w("QRierrM","Widget provider binding failed.",error);
+                adapter.notifyDataSetChanged();
+                refreshTabs.run();
+                tabsScroll.smoothScrollTo(Math.max(0, tab.getLeft()
+                    - (tabsScroll.getWidth() - tab.getWidth()) / 2), 0);
+            });
+        }
+        refreshTabs.run();
+
+        AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
+        grid.setOnItemClickListener((parent, view, position, itemId) -> {
+            AppWidgetProviderInfo provider = visibleProviders.get(position);
+            int widgetId = widgetHost.allocateAppWidgetId();
+            pendingPickWidgetId = widgetId;
+            dialog.dismiss();
+            try {
+                boolean bound = Build.VERSION.SDK_INT >= 26
+                    && AppWidgetManager.getInstance(this).bindAppWidgetIdIfAllowed(widgetId, provider.provider);
+                if (bound) {
+                    pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+                    if (provider.configure != null) {
+                        configuringWidgetId = widgetId;
+                        Intent configure = new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
+                        configure.setComponent(provider.configure);
+                        configure.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+                        startActivityForResult(configure, CONFIGURE_WIDGET_REQUEST);
+                    } else addWidgetView(widgetId);
+                } else {
+                    Intent bind = new Intent(AppWidgetManager.ACTION_APPWIDGET_BIND);
+                    bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+                    bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider.provider);
+                    startActivityForResult(bind, PICK_WIDGET_REQUEST);
+                }
+            } catch (Exception error) {
+                pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+                configuringWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+                try { widgetHost.deleteAppWidgetId(widgetId); } catch (Exception ignored) { }
+                showMessage(isIndonesian() ? "Widget tidak dapat ditambahkan." : "Could not add this widget.");
+                android.util.Log.w("QRierrM", "Widget provider binding failed.", error);
             }
         });
         dialog.show();
-        if(dialog.getWindow()!=null){
+        if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-dp(28),dp(460)),
-                Math.min(getResources().getDisplayMetrics().heightPixels-dp(80),dp(540)));
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(460)),
+                Math.min(getResources().getDisplayMetrics().heightPixels - dp(80), dp(600)));
         }
         enableOutsideTapDismiss(dialog);
     }
