@@ -1587,13 +1587,20 @@ public class MainActivity extends Activity {
 
     private void updateLandscapeWallpaperPan(int scrollX, int pageWidth) {
         if (homeShell == null || pageWidth <= 0) return;
+        int maxScroll = pageWidth;
+        if (workspacePagerView instanceof HorizontalScrollView) {
+            HorizontalScrollView pager = (HorizontalScrollView) workspacePagerView;
+            if (pager.getChildCount() > 0) {
+                maxScroll = Math.max(0, pager.getChildAt(0).getWidth() - pager.getWidth());
+                if (maxScroll == 0) maxScroll = pageWidth;
+            }
+        }
+        float fraction = Math.max(0f, Math.min(1f, scrollX / (float) Math.max(1, maxScroll)));
         Drawable background = homeShell.getBackground();
         if (background instanceof LayerDrawable) {
             Drawable image = ((LayerDrawable) background).getDrawable(0);
-            if (image instanceof LandscapeWallpaperDrawable) {
-                ((LandscapeWallpaperDrawable) image).setPanFraction(
-                    Math.max(0f, Math.min(1f, scrollX / (float) pageWidth)));
-            }
+            if (image instanceof LandscapeWallpaperDrawable)
+                ((LandscapeWallpaperDrawable) image).setPanFraction(fraction);
         }
     }
 
