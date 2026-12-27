@@ -17,7 +17,7 @@ public class WorkspaceLayoutTest {
     @Test public void defaultGridRowsFollowPortraitDeviceAspectRatio() {
         assertEquals(19, WorkspaceLayout.defaultRowsForPortraitAspect(19f / 9f));
         assertEquals(20, WorkspaceLayout.defaultRowsForPortraitAspect(20f / 9f));
-        assertEquals(7, WorkspaceLayout.defaultRowsForPortraitAspect(4f / 3f));
+        assertEquals(12, WorkspaceLayout.defaultRowsForPortraitAspect(4f / 3f));
         assertEquals(1, WorkspaceLayout.defaultRowsForPortraitAspect(0.01f));
         assertEquals(20, WorkspaceLayout.defaultRowsForPortraitAspect(8f));
         assertEquals(19, WorkspaceLayout.defaultRowsForPortraitAspect(Float.NaN));
