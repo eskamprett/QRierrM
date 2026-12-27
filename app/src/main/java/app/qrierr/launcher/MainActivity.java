@@ -2640,6 +2640,7 @@ public class MainActivity extends Activity {
                     if (!"none".equals(action)) {
                         drawerOpened[0] = true;
                         if (trailingPage != null && "drawer".equals(action)) {
+                            simpleStartOnAppsPage = true;
                             pager.smoothScrollTo(workspacePageLimit[0] * pageWidth, 0);
                         } else {
                             runWorkspaceGestureAction(action, textColor);
@@ -2664,6 +2665,7 @@ public class MainActivity extends Activity {
                             workspacePageCount, infinite);
                     }
                     int target = next * pageWidth;
+                    if (trailingPage != null) simpleStartOnAppsPage = next >= workspacePageCount;
                     if (next < workspacePageCount) {
                         getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
                             .putInt("home_current_page", next).apply();
@@ -2743,7 +2745,10 @@ public class MainActivity extends Activity {
                 TextView dot = label(page == currentPage ? "●" : "○", 10, true, Color.WHITE);
                 dot.setGravity(Gravity.CENTER);
                 dot.setPadding(dp(5), 0, dp(5), 0);
-                dot.setOnClickListener(v -> navigateSimplePage(pager, target * pageWidth));
+                dot.setOnClickListener(v -> {
+                    if (trailingPage != null) simpleStartOnAppsPage = false;
+                    navigateSimplePage(pager, target * pageWidth);
+                });
                 pageDots.add(dot);
                 indicator.addView(dot, new LinearLayout.LayoutParams(-2, dp(18)));
             }
