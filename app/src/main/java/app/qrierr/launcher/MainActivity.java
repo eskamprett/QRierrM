@@ -3338,9 +3338,9 @@ public class MainActivity extends Activity {
         LinearLayout pickers = new LinearLayout(this);
         pickers.setGravity(Gravity.CENTER);
         NumberPicker columns = new NumberPicker(this);
-        columns.setMinValue(2); columns.setMaxValue(12); columns.setValue(columnsValue);
+        columns.setMinValue(2); columns.setMaxValue(20); columns.setValue(columnsValue);
         NumberPicker rows = new NumberPicker(this);
-        rows.setMinValue(2); rows.setMaxValue(12); rows.setValue(rowsValue);
+        rows.setMinValue(2); rows.setMaxValue(20); rows.setValue(rowsValue);
         pickers.addView(columns, new LinearLayout.LayoutParams(dp(92), dp(132)));
         pickers.addView(label("×", 22, true, ACCENT), new LinearLayout.LayoutParams(dp(34), dp(132)));
         pickers.addView(rows, new LinearLayout.LayoutParams(dp(92), dp(132)));
@@ -11446,9 +11446,9 @@ public class MainActivity extends Activity {
         LinearLayout pickers = new LinearLayout(this);
         pickers.setGravity(Gravity.CENTER);
         NumberPicker columns = new NumberPicker(this);
-        columns.setMinValue(2); columns.setMaxValue(12); columns.setValue(workspaceGridColumns());
+        columns.setMinValue(2); columns.setMaxValue(20); columns.setValue(workspaceGridColumns());
         NumberPicker rows = new NumberPicker(this);
-        rows.setMinValue(2); rows.setMaxValue(12); rows.setValue(workspaceGridRows());
+        rows.setMinValue(2); rows.setMaxValue(20); rows.setValue(workspaceGridRows());
         TextView multiply = label("×", 22, true, ACCENT);
         multiply.setGravity(Gravity.CENTER);
         pickers.addView(columns, new LinearLayout.LayoutParams(dp(92), dp(132)));
