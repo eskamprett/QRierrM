@@ -7443,6 +7443,7 @@ public class MainActivity extends Activity {
                     if ((which & android.app.WallpaperManager.FLAG_LOCK) != 0
                             && wallpaperLockPreview != null)
                         bindWallpaperPreview(wallpaperLockPreview, true);
+                    if (isWallpaperManagerVisible()) restoreWallpaperManagerScrollPosition();
                 });
             } catch (Throwable error) {
                 android.util.Log.e("QRierrM", surfaceName + " system wallpaper could not be updated.", error);
@@ -7512,6 +7513,7 @@ public class MainActivity extends Activity {
                     if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
                     if (wallpaperLockPreview != null && which == android.app.WallpaperManager.FLAG_LOCK)
                         bindWallpaperPreview(wallpaperLockPreview, true);
+                    if (isWallpaperManagerVisible()) restoreWallpaperManagerScrollPosition();
                 });
             } catch (Exception error) {
                 android.util.Log.w("QRierrM", "System wallpaper clear failed.", error);
