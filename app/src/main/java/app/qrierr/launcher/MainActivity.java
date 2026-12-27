@@ -4065,7 +4065,7 @@ public class MainActivity extends Activity {
         appList.setVerticalScrollBarEnabled(true);
         appList.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         appList.setOnTouchListener((view, event) -> {
-            ViewParent parent = view.getParent();
+            android.view.ViewParent parent = view.getParent();
             if (parent != null) {
                 int action = event.getActionMasked();
                 parent.requestDisallowInterceptTouchEvent(
