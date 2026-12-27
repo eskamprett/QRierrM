@@ -5689,42 +5689,73 @@ public class MainActivity extends Activity {
         final float[] down = new float[2];
         final long[] downTime = new long[1];
         final boolean[] dragging = new boolean[1];
+        final Runnable[] longPress = new Runnable[1];
         target.setOnTouchListener((view, event) -> {
-            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN) {
                 down[0] = event.getRawX();
                 down[1] = event.getRawY();
                 downTime[0] = event.getEventTime();
                 dragging[0] = false;
-                return true;
-            }
-            if (isWorkspaceLocked()) {
-                if (event.getAction() == android.view.MotionEvent.ACTION_UP
-                        && event.getEventTime() - downTime[0] < android.view.ViewConfiguration.getLongPressTimeout())
-                    launch(app);
-                dragging[0] = false;
-                return true;
-            }
-            if (event.getAction() == android.view.MotionEvent.ACTION_MOVE && !dragging[0]) {
-                float dx = event.getRawX() - down[0];
-                float dy = event.getRawY() - down[1];
-                float threshold = android.view.ViewConfiguration.get(this).getScaledTouchSlop() * 2.5f;
-                if ((dx * dx) + (dy * dy) > threshold * threshold
-                        && event.getEventTime() - downTime[0]
-                            >= android.view.ViewConfiguration.getLongPressTimeout()) {
-                    dragging[0] = true;
-                    setWorkspaceEditMode(true);
-                    android.content.ClipData data = android.content.ClipData.newPlainText("qrierr-package", app.activityInfo.packageName);
-                    if (Build.VERSION.SDK_INT >= 24) view.startDragAndDrop(data, new View.DragShadowBuilder(view), null, 0);
-                    else view.startDrag(data, new View.DragShadowBuilder(view), null, 0);
+                if (!isWorkspaceLocked()) {
+                    longPress[0] = () -> {
+                        if (!dragging[0] && view.isAttachedToWindow() && !isWorkspaceLocked()) {
+                            setWorkspaceEditMode(true);
+                            view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                        }
+                    };
+                    gestureHandler.postDelayed(longPress[0],
+                        android.view.ViewConfiguration.getLongPressTimeout());
                 }
                 return true;
             }
-            if (event.getAction() == android.view.MotionEvent.ACTION_UP || event.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+
+            if (action == android.view.MotionEvent.ACTION_MOVE && !dragging[0]) {
+                float dx = event.getRawX() - down[0];
+                float dy = event.getRawY() - down[1];
+                float distance = (float) Math.hypot(dx, dy);
+                int touchSlop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+                long held = event.getEventTime() - downTime[0];
+                long longPressTimeout = android.view.ViewConfiguration.getLongPressTimeout();
+                if (!isWorkspaceLocked() && held >= longPressTimeout
+                        && distance > touchSlop * 2.5f) {
+                    if (longPress[0] != null) gestureHandler.removeCallbacks(longPress[0]);
+                    dragging[0] = true;
+                    setWorkspaceEditMode(true);
+                    android.view.ViewParent parent = view.getParent();
+                    if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
+                    android.content.ClipData data = android.content.ClipData.newPlainText(
+                        "qrierr-package", app.activityInfo.packageName);
+                    if (Build.VERSION.SDK_INT >= 24)
+                        view.startDragAndDrop(data, new View.DragShadowBuilder(view), null, 0);
+                    else
+                        view.startDrag(data, new View.DragShadowBuilder(view), null, 0);
+                    return true;
+                }
+                // Let the Apps Screen and workspace pager take ordinary scroll gestures.
+                // Only a stationary long-press followed by movement becomes a drag.
+                if (distance > touchSlop && held < longPressTimeout) {
+                    if (longPress[0] != null) gestureHandler.removeCallbacks(longPress[0]);
+                    android.view.ViewParent parent = view.getParent();
+                    if (parent != null) parent.requestDisallowInterceptTouchEvent(false);
+                    return false;
+                }
+                return true;
+            }
+
+            if (action == android.view.MotionEvent.ACTION_UP
+                    || action == android.view.MotionEvent.ACTION_CANCEL) {
+                if (longPress[0] != null) {
+                    gestureHandler.removeCallbacks(longPress[0]);
+                    longPress[0] = null;
+                }
                 boolean wasDragging = dragging[0];
                 long held = event.getEventTime() - downTime[0];
                 dragging[0] = false;
-                if (!wasDragging && event.getAction() == android.view.MotionEvent.ACTION_UP) {
-                    if (held >= android.view.ViewConfiguration.getLongPressTimeout()) {
+                if (action == android.view.MotionEvent.ACTION_UP && !wasDragging) {
+                    if (isWorkspaceLocked()) {
+                        if (held < android.view.ViewConfiguration.getLongPressTimeout()) launch(app);
+                    } else if (held >= android.view.ViewConfiguration.getLongPressTimeout()) {
                         appOptions(app, view);
                     } else {
                         launch(app);
