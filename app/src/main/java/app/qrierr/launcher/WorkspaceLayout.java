@@ -21,6 +21,13 @@ final class WorkspaceLayout {
 
     private WorkspaceLayout() {}
 
+    static int defaultRowsForPortraitAspect(float heightOverWidth) {
+        if (Float.isNaN(heightOverWidth) || Float.isInfinite(heightOverWidth)
+                || heightOverWidth <= 0f) return 19;
+        int rows = Math.round(19f * heightOverWidth / (19f / 9f));
+        return Math.max(1, Math.min(20, rows));
+    }
+
     static int findAvailableSlot(boolean[] occupied, int preferredSlot) {
         if (occupied == null || occupied.length == 0) return -1;
         if (preferredSlot >= 0 && preferredSlot < occupied.length && !occupied[preferredSlot])
