@@ -4613,7 +4613,7 @@ public class MainActivity extends Activity {
             private boolean dragStarted;
             private Runnable armDrag;
 
-            @Override public boolean onInterceptTouchEvent(android.view.MotionEvent event) {
+            @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
                 int action = event.getActionMasked();
                 if (action == android.view.MotionEvent.ACTION_DOWN) {
                     downX = event.getRawX();
@@ -4627,38 +4627,28 @@ public class MainActivity extends Activity {
                             dragArmed = true;
                             setWorkspaceEditMode(true);
                             showWidgetEditControls(this);
-                            android.view.ViewParent parent = getParent();
-                            if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
                             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
                         };
                         postDelayed(armDrag, android.view.ViewConfiguration.getLongPressTimeout());
                     }
-                    return false;
-                }
-                if (action == android.view.MotionEvent.ACTION_MOVE && dragArmed && !dragStarted) {
+                } else if (action == android.view.MotionEvent.ACTION_MOVE && dragArmed && !dragStarted) {
                     float distance = (float)Math.hypot(event.getRawX() - downX, event.getRawY() - downY);
                     int slop = android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop();
                     if (distance > slop * 1.5f) {
                         if (armDrag != null) removeCallbacks(armDrag);
                         dragStarted = startWidgetDrag(this, id);
-                        return dragStarted;
+                        if (dragStarted) return true;
                     }
-                }
-                if (action == android.view.MotionEvent.ACTION_UP
+                } else if (action == android.view.MotionEvent.ACTION_UP
                         || action == android.view.MotionEvent.ACTION_CANCEL) {
                     if (armDrag != null) removeCallbacks(armDrag);
                     armDrag = null;
                     dragArmed = false;
-                    if (!dragStarted) {
-                        android.view.ViewParent parent = getParent();
-                        if (parent != null) parent.requestDisallowInterceptTouchEvent(false);
-                    }
+                    dragStarted = false;
                 }
-                return dragStarted;
-            }
-
-            @Override public boolean onTouchEvent(android.view.MotionEvent event) {
-                return dragStarted;
+                // Observe the complete widget touch stream without consuming normal
+                // taps, scrolling, toggles, or provider-specific interactions.
+                return super.dispatchTouchEvent(event);
             }
         };
         frame.setTag("qrierr_widget_" + id);
