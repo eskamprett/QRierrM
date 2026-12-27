@@ -370,6 +370,11 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
+        if (selectedWidgetEditFrame != null) {
+            showWidgetEditControls(null);
+            setWorkspaceEditMode(false);
+            return;
+        }
         if (widgetResizeOverlay != null) {
             finishWidgetResize();
             return;
@@ -6525,9 +6530,6 @@ public class MainActivity extends Activity {
         settingsSubpage = "icons";
         showingSettings = true;
         showingAppManager = false;
-        // The external picker can leave fullscreen/layout flags on the Activity window.
-        // Reapply the same system-bar inset contract every time Wallpaper Manager opens.
-        applyWallpaperManagerWindowInsets();
         int page = prefs.uiBackgroundColor();
         int surface = prefs.uiBackgroundColor();
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
@@ -6771,6 +6773,9 @@ public class MainActivity extends Activity {
         settingsSubpage = "wallpaper";
         showingSettings = true;
         showingAppManager = false;
+        // External pickers may leave fullscreen flags behind. Keep the same stable
+        // system-bar insets before constructing the manager's fixed header and scroll area.
+        applyWallpaperManagerWindowInsets();
         int page = prefs.uiBackgroundColor();
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
         int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
