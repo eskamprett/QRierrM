@@ -164,6 +164,7 @@ public class MainActivity extends Activity {
     private boolean wallpaperManagerReturnProtected;
     private boolean wallpaperOperationFinished;
     private int pendingFirstRunPermissionMask;
+    private boolean waitingForUsagePermissionReturn;
     private Runnable wallpaperManagerProtectionRelease;
     private AlertDialog appOptionsDialog;
     private View appOptionsOutsideLayer;
@@ -489,6 +490,7 @@ public class MainActivity extends Activity {
         if ((pendingFirstRunPermissionMask & 2) != 0) {
             pendingFirstRunPermissionMask &= ~2;
             if (!hasUsageStatsAccess()) {
+                waitingForUsagePermissionReturn = true;
                 requestUsageStatsAccess();
                 return;
             }
@@ -839,7 +841,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (pendingFirstRunPermissionMask != 0) runFirstRunPermissionSetup();
+        if (waitingForUsagePermissionReturn) {
+            waitingForUsagePermissionReturn = false;
+            runFirstRunPermissionSetup();
+        }
         if (hasSharedStorageAccess()) ensureSharedStorageFolders();
         if ((wallpaperPickerFromSettings || wallpaperManagerReturnProtected)
                 && isWallpaperManagerVisible()) {
@@ -989,6 +994,7 @@ public class MainActivity extends Activity {
                 pendingSettingsBackup = false;
                 showMessage(isIndonesian() ? "Pemilihan folder dibatalkan." : "Folder selection cancelled.");
             }
+            if (pendingFirstRunPermissionMask != 0) runFirstRunPermissionSetup();
             return;
         }
         if (requestCode == IMPORT_THEME_REQUEST) {
