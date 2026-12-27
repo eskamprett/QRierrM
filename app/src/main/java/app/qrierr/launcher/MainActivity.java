@@ -1806,8 +1806,7 @@ public class MainActivity extends Activity {
         iconBox.setClipToPadding(true);
         java.util.List<String> members = visiblePackagesInFolder(folder);
         Collections.sort(members, String.CASE_INSENSITIVE_ORDER);
-        boolean stackStyle = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
-            .getBoolean("group_stack_style", false);
+        boolean stackStyle = modeContentPreferences().getBoolean("group_stack_style", false);
         int miniSize = stackStyle
             ? Math.max(22, Math.min(sizeDp - 8, Math.round(sizeDp * 0.68f)))
             : Math.max(14, sizeDp / 2 - 8);
@@ -10690,7 +10689,7 @@ public class MainActivity extends Activity {
                 })
                 .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", (dialog, which) -> {
                     try {
-                        applyThemeDirectory(directory);
+                        applyThemeDirectory(directory, LauncherPrefs.COMPLETE);
                         applyHomepackDirectory(directory);
                         selectedThemeDirectory = directory;
                         selectedThemeName = name;
@@ -11615,7 +11614,8 @@ public class MainActivity extends Activity {
         for (String name : new String[]{"qrierr_launcher", "qrierr_workspace", "qrierr_widgets",
                 "qrierr_workspace_simple", "qrierr_workspace_complete",
                 "qrierr_widgets_simple", "qrierr_widgets_complete",
-                "qrierr_mode_simple", "qrierr_mode_complete"}) {
+                "qrierr_mode_simple", "qrierr_mode_complete",
+                "qrierr_theme_icons_simple", "qrierr_theme_icons_complete"}) {
             JSONObject values = new JSONObject();
             for (Map.Entry<String, ?> entry : getSharedPreferences(name, MODE_PRIVATE).getAll().entrySet()) {
                 Object value = entry.getValue();
@@ -11668,7 +11668,8 @@ public class MainActivity extends Activity {
         String[] names = {"qrierr_launcher", "qrierr_workspace", "qrierr_widgets",
             "qrierr_workspace_simple", "qrierr_workspace_complete",
             "qrierr_widgets_simple", "qrierr_widgets_complete",
-            "qrierr_mode_simple", "qrierr_mode_complete"};
+            "qrierr_mode_simple", "qrierr_mode_complete",
+            "qrierr_theme_icons_simple", "qrierr_theme_icons_complete"};
         java.util.Map<String, JSONObject> validated = new java.util.LinkedHashMap<>();
         for (int nameIndex = 0; nameIndex < names.length; nameIndex++) {
             String name = names[nameIndex];
