@@ -874,7 +874,9 @@ public class MainActivity extends Activity {
             // the manager back toward the top of the page.
             exitSettingsOnResume = false;
             launchedExternalApp = false;
-            restoreWallpaperManagerScrollPosition();
+            // Do not force-scroll the live manager after a wallpaper operation.
+            // The same ScrollView is still attached; Android's inset/layout pass should
+            // not be followed by a second scrollTo that can visibly shift the whole page.
             return;
         }
         if (exitSettingsOnResume && isWallpaperManagerVisible()) {
@@ -4018,7 +4020,11 @@ public class MainActivity extends Activity {
         sortToggle.setOnClickListener(v -> showSortDialog(sortToggle));
         hiddenToggle.setOnClickListener(v -> handleHiddenControlTap());
         FrameLayout listHost = new FrameLayout(this);
+        listHost.setFocusable(false);
+        listHost.setClipToPadding(false);
+        listHost.setClipChildren(false);
         LinearLayout.LayoutParams hostParams = new LinearLayout.LayoutParams(-1, 0, 1f);
+        hostParams.height = 0;
         hostParams.topMargin = dp(8);
         drawer.addView(listHost, hostParams);
         View appList;
@@ -4049,6 +4055,10 @@ public class MainActivity extends Activity {
             grid.setAdapter(appAdapter);
             appList = grid;
         }
+        appList.setFocusable(true);
+        appList.setFocusableInTouchMode(false);
+        appList.setVerticalScrollBarEnabled(true);
+        appList.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         listHost.addView(appList, new FrameLayout.LayoutParams(-1, -1));
         if ("bottom".equals(prefs.searchPosition())) drawer.addView(searchPanel, searchParams);
         if ("bottom".equals(prefs.appControlsPosition())) {
@@ -7730,9 +7740,14 @@ public class MainActivity extends Activity {
                     manager.setBitmap(bitmap);
                 gestureHandler.post(() -> {
                     if (isFinishing()) return;
-                    // The manager previews are updated from the selected source URI at
-                    // confirmation time. Do not reload the system drawable here: some
-                    // wallpaper providers briefly return a stale/blank frame after setBitmap().
+                    // Refresh only the preview that belongs to the updated system surface.
+                    // Keep the existing Wallpaper Manager hierarchy and scroll position intact.
+                    if ((which & android.app.WallpaperManager.FLAG_SYSTEM) != 0
+                            && wallpaperHomePreview != null && isWallpaperManagerVisible())
+                        bindWallpaperPreview(wallpaperHomePreview, false);
+                    if ((which & android.app.WallpaperManager.FLAG_LOCK) != 0
+                            && wallpaperLockPreview != null && isWallpaperManagerVisible())
+                        bindWallpaperPreview(wallpaperLockPreview, true);
                 });
             } catch (Throwable error) {
                 android.util.Log.e("QRierrM", surfaceName + " system wallpaper could not be updated.", error);
