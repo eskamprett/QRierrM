@@ -2371,6 +2371,10 @@ public class MainActivity extends Activity {
                 }
                 for (int i = 0; i < pageDots.size(); i++)
                     pageDots.get(i).setText(i == activePage ? "●" : "○");
+                View indicator = host.findViewWithTag("qrierr_workspace_page_indicator");
+                if (indicator != null)
+                    indicator.setVisibility(activePage < workspacePageLimit[0] ? View.VISIBLE : View.GONE);
+                if (workspaceGridOverlay != null) workspaceGridOverlay.invalidate();
                 if (activePage < workspacePageLimit[0] && activePage != lastPersistedPage[0]) {
                     lastPersistedPage[0] = activePage;
                     getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
@@ -2543,6 +2547,29 @@ public class MainActivity extends Activity {
         workspaceCanvas.addView(widgetLayer, new FrameLayout.LayoutParams(pageWidth * pageCount, -1));
         pager.addView(workspaceCanvas, new HorizontalScrollView.LayoutParams(pageWidth * pagerPageCount, -1));
         workspacePagerView = pager;
+        final long[] lastEdgePageSwitch = {0L};
+        pager.setOnDragListener((view, event) -> {
+            boolean packageDrag = event.getClipDescription() != null
+                && "qrierr-package".contentEquals(event.getClipDescription().getLabel());
+            if (!packageDrag) return false;
+            if (event.getAction() == android.view.DragEvent.ACTION_DRAG_STARTED) return true;
+            if (event.getAction() == android.view.DragEvent.ACTION_DRAG_LOCATION) {
+                long now = android.os.SystemClock.uptimeMillis();
+                int active = Math.max(0, Math.round(pager.getScrollX() / (float) Math.max(1, pageWidth)));
+                if (now - lastEdgePageSwitch[0] >= 550L && event.getX() <= dp(28) && active > 0) {
+                    lastEdgePageSwitch[0] = now;
+                    pager.smoothScrollTo((active - 1) * pageWidth, 0);
+                } else if (now - lastEdgePageSwitch[0] >= 550L
+                        && event.getX() >= pager.getWidth() - dp(28)
+                        && active < workspacePageCount - 1) {
+                    lastEdgePageSwitch[0] = now;
+                    pager.smoothScrollTo((active + 1) * pageWidth, 0);
+                }
+            }
+            if (event.getAction() == android.view.DragEvent.ACTION_DRAG_ENDED)
+                lastEdgePageSwitch[0] = 0L;
+            return true;
+        });
         pager.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
         int currentPage = Math.max(0, Math.min(pageCount - 1,
             getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getInt("home_current_page", 0)));
@@ -2683,6 +2710,7 @@ public class MainActivity extends Activity {
             indicator.setOrientation(LinearLayout.HORIZONTAL);
             indicator.setPadding(dp(10), dp(2), dp(10), dp(2));
             indicator.setBackground(round(Color.argb(110, 20, 20, 20), 16));
+            indicator.setTag("qrierr_workspace_page_indicator");
             for (int page = 0; page < workspacePageCount; page++) {
                 final int target = page;
                 TextView dot = label(page == currentPage ? "●" : "○", 10, true, Color.WHITE);
