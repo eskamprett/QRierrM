@@ -3541,8 +3541,10 @@ public class MainActivity extends Activity {
                 int oldPage = widgetStore.getInt("page_" + id, 0);
                 if (oldPage >= page) {
                     int newPage = oldPage == page ? destination : oldPage - 1;
-                    int newX = Math.max(0,
-                        widgetStore.getInt("x_" + id, oldPage * launcherPageWidthPx()) - launcherPageWidthPx());
+                    int pageWidth = Math.max(1, launcherPageWidthPx());
+                    int oldX = widgetStore.getInt("x_" + id, oldPage * pageWidth);
+                    int localX = Math.max(0, oldX - oldPage * pageWidth);
+                    int newX = newPage * pageWidth + localX;
                     widgetEdit.putInt("page_" + id, newPage).putInt("x_" + id, newX);
                 }
             } catch (Exception ignored) { }
@@ -4670,6 +4672,7 @@ public class MainActivity extends Activity {
             if (screenRoot != null && drawerOverlay == overlay) {
                 screenRoot.removeView(overlay);
                 drawerOverlay = null;
+                setWorkspaceBehindDrawerVisible(true);
             }
         });
         drawer.setOnClickListener(v -> { });
