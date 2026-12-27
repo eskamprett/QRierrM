@@ -7463,8 +7463,9 @@ public class MainActivity extends Activity {
             float height = bitmap.getHeight() * scale;
             float overflowX = Math.max(0f, width - bounds.width());
             float overflowY = Math.max(0f, height - bounds.height());
-            float left = bounds.left - overflowX * panFraction
-                - overflowX * offsetX * 0.5f;
+            float left = width > bounds.width()
+                ? bounds.left - overflowX * panFraction - overflowX * offsetX * 0.5f
+                : bounds.left + (bounds.width() - width) / 2f;
             float top = bounds.top + (bounds.height() - height) / 2f
                 - overflowY * offsetY * 0.5f;
             canvas.save();
