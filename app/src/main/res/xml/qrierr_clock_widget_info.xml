@@ -6,6 +6,7 @@
     android:minResizeHeight="56dp"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_qrierr_clock"
+    android:previewImage="@drawable/ic_qrierr_clock_preview"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:description="@string/qrierr_clock_widget_description" />
