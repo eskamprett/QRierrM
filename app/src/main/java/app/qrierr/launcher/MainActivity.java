@@ -3334,7 +3334,7 @@ public class MainActivity extends Activity {
             isIndonesian() ? "Hapus wallpaper halaman" : "Clear page wallpaper",
             isIndonesian() ? "Pindah ke kiri" : "Move left",
             isIndonesian() ? "Pindah ke kanan" : "Move right",
-            isIndonesian() ? "Hapus halaman kosong" : "Delete empty page"
+            isIndonesian() ? "Hapus halaman" : "Delete page"
         };
         AlertDialog dialog = new AnimatedAlertDialogBuilder()
             .setTitle((isIndonesian() ? "Halaman " : "Page ") + (page + 1))
@@ -3348,7 +3348,7 @@ public class MainActivity extends Activity {
                 else if (which == 3) clearPageWallpaper(page);
                 else if (which == 4) reorderWorkspacePage(page, page - 1);
                 else if (which == 5) reorderWorkspacePage(page, page + 1);
-                else if (which == 6) deleteEmptyWorkspacePage(page);
+                else if (which == 6) confirmDeleteWorkspacePage(page);
             })
             .setPositiveButton(isIndonesian() ? "Tambah Halaman" : "Add Page", (d, which) -> addWorkspacePage())
             .setNegativeButton(isIndonesian() ? "Kembali" : "Back", (d, which) -> showWorkspacePageManager())
@@ -3448,56 +3448,82 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void deleteEmptyWorkspacePage(int page) {
+    private void confirmDeleteWorkspacePage(int page) {
+        int count = workspacePageCountIncludingWidgets();
+        if (count <= 1 || page < 0 || page >= count) return;
+        new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Hapus halaman?" : "Delete page?")
+            .setMessage(isIndonesian()
+                ? "Aplikasi dan widget pada halaman ini akan dipindahkan ke halaman terdekat. Halaman setelahnya akan bergeser."
+                : "Apps and widgets on this page will be moved to the nearest remaining page. Later pages will shift left.")
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Hapus" : "Delete", (dialog, which) -> deleteWorkspacePage(page))
+            .show();
+    }
+
+    private void deleteWorkspacePage(int page) {
         if (isWorkspaceLocked()) return;
         int count = workspacePageCountIncludingWidgets();
         if (count <= 1 || page < 0 || page >= count) return;
-        if (WorkspaceLayout.countOnPage(allWorkspacePackages(), null, page, this::homePageFor) > 0) {
-            showMessage(isIndonesian() ? "Pindahkan atau hapus aplikasi dari halaman ini terlebih dahulu." :
-                "Move or remove the apps on this page first.");
-            return;
-        }
+        android.content.SharedPreferences workspace = workspacePreferences();
         android.content.SharedPreferences widgetStore = widgetPreferences();
+        java.util.Map<String, ?> workspaceSnapshot = new java.util.HashMap<>(workspace.getAll());
+        java.util.Map<String, ?> widgetSnapshot = new java.util.HashMap<>(widgetStore.getAll());
+        int destination = Math.max(0, page - 1);
+        android.content.SharedPreferences.Editor workspaceEdit = workspace.edit();
+        for (String packageName : allWorkspacePackages()) {
+            int oldPage = homePageFor(packageName);
+            if (oldPage == page) {
+                workspaceEdit.putInt("home_page_" + packageName, destination)
+                    .putInt("home_slot_" + packageName, -1);
+            } else if (oldPage > page) {
+                workspaceEdit.putInt("home_page_" + packageName, oldPage - 1)
+                    .putInt("home_slot_" + packageName, -1);
+            }
+        }
+        android.content.SharedPreferences.Editor widgetEdit = widgetStore.edit();
         java.util.Set<String> ids = widgetStore.getStringSet("ids", new java.util.HashSet<>());
         if (ids != null) for (String value : ids) {
             try {
-                if (widgetStore.getInt("page_" + Integer.parseInt(value), 0) == page) {
-                    showMessage(isIndonesian() ? "Pindahkan atau hapus widget dari halaman ini terlebih dahulu." :
-                        "Move or remove the widgets on this page first.");
-                    return;
-                }
+                int id = Integer.parseInt(value);
+                int oldPage = widgetStore.getInt("page_" + id, 0);
+                if (oldPage == page) widgetEdit.putInt("page_" + id, destination);
+                else if (oldPage > page) widgetEdit.putInt("page_" + id, oldPage - 1);
             } catch (Exception ignored) { }
         }
-        android.content.SharedPreferences workspace = workspacePreferences();
-        android.content.SharedPreferences.Editor edit = workspace.edit();
-        for (String packageName : allWorkspacePackages()) {
-            int oldPage = homePageFor(packageName);
-            if (oldPage > page) edit.putInt("home_page_" + packageName, oldPage - 1);
-        }
         for (int i = page; i < count; i++) {
-            edit.remove("grid_columns_" + i).remove("grid_rows_" + i).remove("grid_spacing_" + i)
-                .remove("wallpaper_page_" + i);
+            workspaceEdit.remove("grid_columns_" + i).remove("grid_rows_" + i)
+                .remove("grid_spacing_" + i).remove("wallpaper_page_" + i);
             if (i + 1 < count) {
                 if (workspace.contains("grid_columns_" + (i + 1)))
-                    edit.putInt("grid_columns_" + i, workspace.getInt("grid_columns_" + (i + 1), workspaceGridColumns()));
+                    workspaceEdit.putInt("grid_columns_" + i, workspace.getInt("grid_columns_" + (i + 1), workspaceGridColumns()));
                 if (workspace.contains("grid_rows_" + (i + 1)))
-                    edit.putInt("grid_rows_" + i, workspace.getInt("grid_rows_" + (i + 1), workspaceGridRows()));
+                    workspaceEdit.putInt("grid_rows_" + i, workspace.getInt("grid_rows_" + (i + 1), workspaceGridRows()));
                 if (workspace.contains("grid_spacing_" + (i + 1)))
-                    edit.putInt("grid_spacing_" + i, workspace.getInt("grid_spacing_" + (i + 1), workspaceGridSpacing()));
+                    workspaceEdit.putInt("grid_spacing_" + i, workspace.getInt("grid_spacing_" + (i + 1), workspaceGridSpacing()));
                 if (workspace.contains("wallpaper_page_" + (i + 1)))
-                    edit.putString("wallpaper_page_" + i, workspace.getString("wallpaper_page_" + (i + 1), ""));
+                    workspaceEdit.putString("wallpaper_page_" + i, workspace.getString("wallpaper_page_" + (i + 1), ""));
             }
         }
         int current = currentWorkspacePage();
         if (current > page) current--;
-        else if (current == page) current = Math.max(0, page - 1);
+        else if (current == page) current = destination;
         int defaultPage = workspace.getInt("home_default_page", 0);
         if (defaultPage > page) defaultPage--;
-        else if (defaultPage == page) defaultPage = Math.max(0, page - 1);
-        edit.putInt("home_page_count", count - 1).putInt("home_current_page", current)
+        else if (defaultPage == page) defaultPage = destination;
+        workspaceEdit.putInt("home_page_count", count - 1).putInt("home_current_page", current)
             .putInt("home_default_page", defaultPage);
-        if (edit.commit()) render();
-        else showMessage(isIndonesian() ? "Halaman gagal dihapus." : "Could not delete page.");
+        if (!widgetEdit.commit()) {
+            showMessage(isIndonesian() ? "Posisi widget gagal diperbarui." : "Could not update widget pages.");
+            return;
+        }
+        if (!workspaceEdit.commit()) {
+            restorePreferenceSnapshot(widgetStore, widgetSnapshot);
+            restorePreferenceSnapshot(workspace, workspaceSnapshot);
+            showMessage(isIndonesian() ? "Halaman gagal dihapus." : "Could not delete page.");
+            return;
+        }
+        render();
     }
 
     private void showWorkspaceGridSettings(int page) {
@@ -3732,6 +3758,12 @@ public class MainActivity extends Activity {
             if (dialogHolder[0] != null) dialogHolder[0].dismiss();
             showAddAppPicker();
         });
+        if (LauncherPrefs.COMPLETE.equals(prefs.mode())) {
+            addWorkspaceAction(panel, isIndonesian() ? "▤  Pengelola Halaman" : "▤  Page Manager", ink, ACCENT, () -> {
+                if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+                showWorkspacePageManager();
+            });
+        }
         AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
         dialogHolder[0] = dialog;
         dialog.setOnShowListener(d -> {
