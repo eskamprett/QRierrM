@@ -1783,13 +1783,15 @@ public class MainActivity extends Activity {
             list.setDivider(new ColorDrawable(Color.TRANSPARENT));
             list.setDividerHeight(dp(1));
             list.setCacheColorHint(Color.TRANSPARENT);
-            list.setScrollingCacheEnabled(false);
+            list.setScrollingCacheEnabled(true);
             list.setSmoothScrollbarEnabled(true);
             list.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
-            list.setVerticalScrollBarEnabled(false);
-            list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            list.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
+            list.setVerticalScrollBarEnabled(true);
+            list.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
             appAdapter = new SimpleModeAdapter(false, textColor, prefs.iconSizeDp(), 0);
             list.setAdapter(appAdapter);
+            installAppsVerticalScrollFocus(list);
             return list;
         }
         int density = Math.max(1, (int) getResources().getDisplayMetrics().density);
@@ -1805,13 +1807,44 @@ public class MainActivity extends Activity {
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
         grid.setSelector(android.R.color.transparent);
         grid.setVerticalScrollBarEnabled(false);
-        grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        grid.setScrollingCacheEnabled(false);
+        grid.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        grid.setVerticalScrollBarEnabled(true);
+        grid.setScrollingCacheEnabled(true);
         grid.setSmoothScrollbarEnabled(true);
         grid.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
         appAdapter = new SimpleModeAdapter(true, textColor, fittedIconDp, cellHeightDp);
         grid.setAdapter(appAdapter);
+        installAppsVerticalScrollFocus(grid);
         return grid;
+    }
+
+    private void installAppsVerticalScrollFocus(View list) {
+        final float[] down = new float[2];
+        list.setOnTouchListener((view, event) -> {
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN) {
+                down[0] = event.getRawX();
+                down[1] = event.getRawY();
+            }
+            boolean vertical = action == android.view.MotionEvent.ACTION_DOWN
+                || (action == android.view.MotionEvent.ACTION_MOVE
+                    && Math.abs(event.getRawY() - down[1])
+                        >= Math.abs(event.getRawX() - down[0]) * 0.85f);
+            android.view.ViewParent parent = view.getParent();
+            while (parent != null) {
+                parent.requestDisallowInterceptTouchEvent(vertical);
+                parent = parent.getParent();
+            }
+            if (action == android.view.MotionEvent.ACTION_UP
+                    || action == android.view.MotionEvent.ACTION_CANCEL) {
+                android.view.ViewParent release = view.getParent();
+                while (release != null) {
+                    release.requestDisallowInterceptTouchEvent(false);
+                    release = release.getParent();
+                }
+            }
+            return false;
+        });
     }
 
     private void refreshSimplePresentation() {
@@ -3939,7 +3972,7 @@ public class MainActivity extends Activity {
 
     private int workspaceGridCellHeightPx(int rows) {
         int top = dp(8);
-        int bottomInset = dp(54);
+        int bottomInset = dp(20);
         int height = widgetContainer != null && widgetContainer.getHeight() > 0
             ? widgetContainer.getHeight()
             : workspacePagerView != null && workspacePagerView.getHeight() > 0
@@ -3955,7 +3988,7 @@ public class MainActivity extends Activity {
             ? widgetContainer.getHeight()
             : workspacePagerView != null && workspacePagerView.getHeight() > 0
                 ? workspacePagerView.getHeight() : getResources().getDisplayMetrics().heightPixels;
-        return Math.max(workspaceGridTopPx(), height - dp(54));
+        return Math.max(workspaceGridTopPx(), height - dp(20));
     }
 
     private int snapWidgetWidthPx(int width, int page) {
@@ -4148,8 +4181,9 @@ public class MainActivity extends Activity {
             grid.setHorizontalSpacing(dp(6));
             grid.setSelector(android.R.color.transparent);
             grid.setCacheColorHint(Color.TRANSPARENT);
-            grid.setScrollingCacheEnabled(false);
+            grid.setScrollingCacheEnabled(true);
             grid.setSmoothScrollbarEnabled(true);
+            grid.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
             grid.setVerticalScrollBarEnabled(false);
             grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
             appAdapter = new AppAdapter(true, textColor);
@@ -4963,7 +4997,7 @@ public class MainActivity extends Activity {
         int rows = workspaceGridRows(page);
         int column = Math.max(0, Math.min(columns - 1, localX * columns / pageWidth));
         int row = Math.max(0, Math.min(rows - 1,
-            lp.topMargin / Math.max(1, dp(workspaceCellHeightDp(rows)))));
+            (lp.topMargin - workspaceGridTopPx()) / Math.max(1, workspaceGridCellHeightPx(rows))));
         int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
         int widthPercent = Math.max(0, Math.min(100, (frame.getWidth() * 100 / available - 35) * 100 / 65));
         int heightPercent = Math.max(0, Math.min(100,
