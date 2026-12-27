@@ -166,7 +166,8 @@ final class LauncherPrefs {
         prefs.edit().putString("app_controls_position", value).apply();
     }
     String dockPosition() {
-        String value = prefs.getString("dock_position", "bottom");
+        SharedPreferences mode = modePrefs();
+        String value = mode.getString("dock_position", "bottom");
         if (!"left".equals(value) && !"right".equals(value)) {
             if (!"bottom".equals(value)) mode.edit().putString("dock_position", "bottom").apply();
             return "bottom";
@@ -197,7 +198,7 @@ final class LauncherPrefs {
     }
     boolean setFolderAssignments(Map<String, String> assignments) {
         if (assignments == null || assignments.isEmpty()) return false;
-        SharedPreferences.Editor editor = prefs.edit();
+        SharedPreferences.Editor editor = modePrefs().edit();
         for (Map.Entry<String, String> item : assignments.entrySet()) {
             String packageName = item.getKey();
             if (packageName == null || packageName.trim().isEmpty()) return false;
@@ -213,10 +214,11 @@ final class LauncherPrefs {
     }
     boolean pruneMissingFolderPackages(Set<String> installedPackages) {
         if (installedPackages == null) return false;
-        SharedPreferences.Editor editor = prefs.edit();
+        SharedPreferences mode = modePrefs();
+        SharedPreferences.Editor editor = mode.edit();
         boolean changed = false;
         Set<String> remainingFolders = new HashSet<>();
-        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+        for (Map.Entry<String, ?> entry : mode.getAll().entrySet()) {
             if (!entry.getKey().startsWith("folder_app_") || !(entry.getValue() instanceof String)) continue;
             String packageName = entry.getKey().substring("folder_app_".length());
             String folder = ((String) entry.getValue()).trim();
@@ -238,7 +240,7 @@ final class LauncherPrefs {
 
     Set<String> folderNames() {
         Set<String> result = new HashSet<>();
-        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+        for (Map.Entry<String, ?> entry : modePrefs().getAll().entrySet()) {
             if (entry.getKey().startsWith("folder_app_") && entry.getValue() instanceof String) {
                 String value = ((String) entry.getValue()).trim();
                 if (!value.isEmpty()) result.add(value);
@@ -266,8 +268,9 @@ final class LauncherPrefs {
             if (!name.equals(oldValue) && name.equalsIgnoreCase(newValue)) return false;
         }
         if (oldValue.equals(newValue)) return true;
-        SharedPreferences.Editor editor = prefs.edit();
-        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+        SharedPreferences mode = modePrefs();
+        SharedPreferences.Editor editor = mode.edit();
+        for (Map.Entry<String, ?> entry : mode.getAll().entrySet()) {
             if (entry.getKey().startsWith("folder_app_") && oldValue.equals(entry.getValue())) {
                 editor.putString(entry.getKey(), newValue);
             }
@@ -281,8 +284,9 @@ final class LauncherPrefs {
     boolean deleteFolder(String name) {
         if (name == null || name.trim().isEmpty()) return false;
         String target = name.trim();
-        SharedPreferences.Editor editor = prefs.edit();
-        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+        SharedPreferences mode = modePrefs();
+        SharedPreferences.Editor editor = mode.edit();
+        for (Map.Entry<String, ?> entry : mode.getAll().entrySet()) {
             if (entry.getKey().startsWith("folder_app_") && target.equals(entry.getValue())) {
                 editor.remove(entry.getKey());
             }
