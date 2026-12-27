@@ -2381,6 +2381,45 @@ public class MainActivity extends Activity {
         final int[] lastPersistedPage = {-1};
         final java.util.List<TextView> pageDots = new java.util.ArrayList<>();
         HorizontalScrollView pager = new HorizontalScrollView(this) {
+            private float gestureDownX;
+            private float gestureDownY;
+            private boolean drawerGestureConsumed;
+
+            @Override public boolean onInterceptTouchEvent(android.view.MotionEvent event) {
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    gestureDownX = event.getX();
+                    gestureDownY = event.getY();
+                    drawerGestureConsumed = false;
+                } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE
+                        && !drawerGestureConsumed) {
+                    float dx = event.getX() - gestureDownX;
+                    float dy = event.getY() - gestureDownY;
+                    float threshold = Math.max(dp(13),
+                        android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop() * 1.15f);
+                    if (Math.abs(dy) >= threshold && Math.abs(dy) > Math.abs(dx) * 1.08f) {
+                        String key = dy < 0 ? "gesture_swipe_up" : "gesture_swipe_down";
+                        String fallback = "gesture_swipe_up".equals(key) ? "drawer" : "none";
+                        String action = workspaceGestureAction(key, fallback);
+                        if (!"none".equals(action)) {
+                            drawerGestureConsumed = true;
+                            runWorkspaceGestureAction(action, textColor);
+                            return true;
+                        }
+                    }
+                }
+                return super.onInterceptTouchEvent(event);
+            }
+
+            @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+                if (drawerGestureConsumed) {
+                    if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                            || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL)
+                        drawerGestureConsumed = false;
+                    return true;
+                }
+                return super.onTouchEvent(event);
+            }
+
             @Override protected void onScrollChanged(int l, int t, int oldl, int oldt) {
                 super.onScrollChanged(l, t, oldl, oldt);
                 updateLandscapeWallpaperPan(l, pageWidth);
@@ -2614,7 +2653,7 @@ public class MainActivity extends Activity {
             } else if (event.getAction() == android.view.MotionEvent.ACTION_MOVE && !drawerOpened[0]) {
                 float gestureDx = swipeStartX[0] - event.getX();
                 float gestureDy = swipeStart[0] - event.getY();
-                if (Math.abs(gestureDy) > dp(24) && Math.abs(gestureDy) > Math.abs(gestureDx) * 1.2f) {
+                if (Math.abs(gestureDy) > dp(14) && Math.abs(gestureDy) > Math.abs(gestureDx) * 1.08f) {
                     String key = gestureDy > 0 ? "gesture_swipe_up" : "gesture_swipe_down";
                     String fallback = "gesture_swipe_up".equals(key) ? "drawer" : "none";
                     String action = workspaceGestureAction(key, fallback);
@@ -3515,7 +3554,7 @@ public class MainActivity extends Activity {
             }
             if ((event.getAction() == android.view.MotionEvent.ACTION_MOVE
                     || event.getAction() == android.view.MotionEvent.ACTION_UP) && !drawerOpened[0]
-                    && Math.abs(touchStartY[0] - event.getY()) > dp(24)) {
+                    && Math.abs(touchStartY[0] - event.getY()) > dp(14)) {
                 String key = touchStartY[0] - event.getY() > 0 ? "gesture_swipe_up" : "gesture_swipe_down";
                 String fallback = "gesture_swipe_up".equals(key) ? "drawer" : "none";
                 String action = workspaceGestureAction(key, fallback);
