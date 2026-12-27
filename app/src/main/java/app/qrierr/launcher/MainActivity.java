@@ -1827,124 +1827,20 @@ public class MainActivity extends Activity {
             appsPage.addView(searchRow, new LinearLayout.LayoutParams(-1, dp(44)));
 
 
-        FrameLayout mainPage = new FrameLayout(this);
-        mainPage.setLayoutParams(pageParams);
-        LinearLayout clockPanel = new LinearLayout(this);
-        clockPanel.setOrientation(LinearLayout.VERTICAL);
-        clockPanel.setGravity(Gravity.CENTER);
-        android.widget.TextClock clock = new android.widget.TextClock(this);
-        android.text.SpannableString clock12 = new android.text.SpannableString("h:mm a");
-        clock12.setSpan(new android.text.style.RelativeSizeSpan(0.55f), 5, 6,
-            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        clock.setFormat12Hour(clock12);
-        clock.setFormat24Hour("HH:mm");
-        clock.setTextSize(64);
-        clock.setTypeface(customLauncherTypeface != null ? customLauncherTypeface
-            : Typeface.create("sans-serif-light", Typeface.NORMAL));
-        clock.setTextColor(textColor);
-        TextView date = label(new java.text.SimpleDateFormat("EEEE, d MMMM", Locale.getDefault())
-            .format(new java.util.Date()), 14, false, textColor);
-        date.setGravity(Gravity.CENTER);
-        date.setAlpha(0.78f);
-        clockPanel.addView(clock);
-        clockPanel.addView(date);
-        clock.setOnClickListener(v -> openClockApp());
-        date.setOnClickListener(v -> openClockApp());
-        clockPanel.setOnClickListener(v -> openClockApp());
-        clockPanel.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
-        clock.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
-        date.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
-        LinearLayout simpleWidgetContainer = new LinearLayout(this);
-        simpleWidgetContainer.setOrientation(LinearLayout.VERTICAL);
-        widgetContainer = simpleWidgetContainer;
-        // Widgets are workspace objects, not content inside a nested scrolling panel.
-        // Let the widget host measure its real height and keep widget gestures intact.
-        clockPanel.addView(widgetContainer, new LinearLayout.LayoutParams(-1, -2));
-        restoreAndroidWidgets();
-
-        java.util.List<ResolveInfo> homeShortcuts = new ArrayList<>();
-        for (String packageName : orderedHomePackages()) {
-            ResolveInfo shortcut = findApp(packageName);
-            if (shortcut != null && !prefs.isHidden(packageName)) homeShortcuts.add(shortcut);
-        }
-        if (!homeShortcuts.isEmpty()) {
-            GridView shortcutGrid = new GridView(this);
-            shortcutGrid.setNumColumns(4);
-            shortcutGrid.setHorizontalSpacing(dp(4));
-            shortcutGrid.setVerticalSpacing(dp(4));
-            shortcutGrid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-            shortcutGrid.setSelector(android.R.color.transparent);
-            shortcutGrid.setVerticalScrollBarEnabled(false);
-            shortcutGrid.setAdapter(new BaseAdapter() {
-                public int getCount() { return homeShortcuts.size(); }
-                public Object getItem(int position) { return homeShortcuts.get(position); }
-                public long getItemId(int position) {
-                    return homeShortcuts.get(position).activityInfo.packageName.hashCode() & 0xffffffffL;
-                }
-                public View getView(int position, View recycled, ViewGroup parent) {
-                    ResolveInfo app = homeShortcuts.get(position);
-                    LinearLayout cell = new LinearLayout(MainActivity.this);
-                    cell.setOrientation(LinearLayout.VERTICAL);
-                    cell.setGravity(Gravity.CENTER);
-                    cell.setPadding(dp(3), dp(5), dp(3), dp(5));
-                    ImageView icon = appIcon(app, Math.min(52, prefs.iconSizeDp()));
-                    attachAppDragGesture(icon, app);
-                    cell.addView(icon);
-                    TextView name = label(appLabel(app), 11, false, textColor);
-                    name.setGravity(Gravity.CENTER);
-                    name.setMaxLines(2);
-                    cell.addView(name, new LinearLayout.LayoutParams(-1, -2));
-                    cell.setOnClickListener(v -> launch(app));
-                    cell.setOnLongClickListener(v -> { appOptions(app, cell); return true; });
-                    return cell;
+        // Simple and Complete share the exact same Home workspace renderer.
+        // Simple keeps its own lightweight Apps Screen as the trailing pager page.
+        FrameLayout simpleHomeHost = new FrameLayout(this);
+        root.addView(simpleHomeHost, new LinearLayout.LayoutParams(-1, 0, 1f));
+        renderWorkspacePages(simpleHomeHost, textColor, appsPage);
+        if (simpleStartOnAppsPage) {
+            simpleHomeHost.post(() -> {
+                View activePager = workspacePagerView;
+                if (activePager instanceof HorizontalScrollView) {
+                    int homePages = workspacePageCountIncludingWidgets();
+                    ((HorizontalScrollView) activePager).scrollTo(homePages * pageWidth, 0);
                 }
             });
-            clockPanel.addView(shortcutGrid, new LinearLayout.LayoutParams(-1, dp(176)));
         }
-        FrameLayout.LayoutParams clockParams = new FrameLayout.LayoutParams(-1, -2,
-            Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        clockParams.topMargin = dp(72);
-        mainPage.addView(clockPanel, clockParams);
-        mainPage.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
-        mainPage.setOnDragListener((target, event) -> {
-            boolean packageDrag = event.getClipDescription() != null
-                && "qrierr-package".contentEquals(event.getClipDescription().getLabel());
-            if (event.getAction() == android.view.DragEvent.ACTION_DRAG_STARTED) return packageDrag;
-            if (!packageDrag) return false;
-            if (event.getAction() == android.view.DragEvent.ACTION_DROP
-                    && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
-                CharSequence value = event.getClipData().getItemAt(0).getText();
-                if (value != null) {
-                    int columns = 4;
-                    int cellWidth = Math.max(1, target.getWidth() / columns);
-                    int column = Math.max(0, Math.min(columns - 1, (int)(event.getX() / cellWidth)));
-                    int row = Math.max(0, Math.min(workspaceGridRows() - 1,
-                        (int)(Math.max(0, event.getY() - dp(220)) / dp(88))));
-                    moveHomePackageToSlot(value.toString(), 0,
-                        Math.min(workspaceGridCapacity() - 1, row * columns + column));
-                }
-            }
-            return true;
-        });
-
-        clock.setGravity(Gravity.CENTER);
-        LinearLayout pages = new LinearLayout(this);
-        pages.setOrientation(LinearLayout.HORIZONTAL);
-        pages.addView(mainPage, new LinearLayout.LayoutParams(pageWidth, -1));
-        pages.addView(appsPage, new LinearLayout.LayoutParams(pageWidth, -1));
-        if (prefs.landscapeWallpaperUri() != null) requestLandscapeWallpaper(pages);
-        SnapPageScrollView pager = new SnapPageScrollView(this, pageWidth);
-        workspacePagerView = pager;
-        pager.setHorizontalScrollBarEnabled(false);
-        pager.setVerticalScrollBarEnabled(false);
-        pager.setFillViewport(false);
-        pager.setSmoothScrollingEnabled(false);
-        pager.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        pager.addView(pages, new HorizontalScrollView.LayoutParams(pageWidth * 2, -1));
-        FrameLayout pagerFrame = new FrameLayout(this);
-        pagerFrame.addView(pager, new FrameLayout.LayoutParams(-1, -1));
-        root.addView(pagerFrame, new LinearLayout.LayoutParams(-1, 0, 1f));
-        pager.post(() -> pager.scrollTo(simpleStartOnAppsPage ? pageWidth : 0, 0));
     }
 
     private void filterSimpleApps() {
@@ -2386,6 +2282,10 @@ public class MainActivity extends Activity {
     }
 
     private void renderWorkspacePages(FrameLayout host, int textColor) {
+        renderWorkspacePages(host, textColor, null);
+    }
+
+    private void renderWorkspacePages(FrameLayout host, int textColor, View trailingPage) {
         java.util.List<ResolveInfo> pinned = new ArrayList<>();
         for (String packageName : (temporaryHideAll ? java.util.Collections.<String>emptyList() : orderedHomePackages())) {
             ResolveInfo app = findApp(packageName);
@@ -2393,6 +2293,7 @@ public class MainActivity extends Activity {
         }
         final int pageWidth = launcherPageWidthPx();
         final int[] lastPersistedPage = {-1};
+        final int[] workspacePageLimit = {Integer.MAX_VALUE};
         final java.util.List<TextView> pageDots = new java.util.ArrayList<>();
         HorizontalScrollView pager = new HorizontalScrollView(this) {
             private float gestureDownX;
@@ -2416,7 +2317,11 @@ public class MainActivity extends Activity {
                         String action = workspaceGestureAction(key, fallback);
                         if (!"none".equals(action)) {
                             drawerGestureConsumed = true;
-                            runWorkspaceGestureAction(action, textColor);
+                            if (trailingPage != null && "drawer".equals(action)) {
+                                post(() -> smoothScrollTo(workspacePageLimit[0] * pageWidth, 0));
+                            } else {
+                                runWorkspaceGestureAction(action, textColor);
+                            }
                             return true;
                         }
                     }
@@ -2462,7 +2367,7 @@ public class MainActivity extends Activity {
                 }
                 for (int i = 0; i < pageDots.size(); i++)
                     pageDots.get(i).setText(i == activePage ? "●" : "○");
-                if (activePage != lastPersistedPage[0]) {
+                if (activePage < workspacePageLimit[0] && activePage != lastPersistedPage[0]) {
                     lastPersistedPage[0] = activePage;
                     getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
                         .putInt("home_current_page", activePage).apply();
@@ -2484,6 +2389,8 @@ public class MainActivity extends Activity {
         }
         pageCount = Math.min(WorkspaceLayout.MAX_PAGES, pageCount);
         final int workspacePageCount = pageCount;
+        workspacePageLimit[0] = workspacePageCount;
+        final int pagerPageCount = workspacePageCount + (trailingPage == null ? 0 : 1);
         for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
             final int targetPage = pageIndex;
             LinearLayout page = new LinearLayout(this);
@@ -2617,6 +2524,9 @@ public class MainActivity extends Activity {
             pages.addView(page, new LinearLayout.LayoutParams(pageWidth, -1));
         }
         requestLandscapeWallpaper(pages);
+        if (trailingPage != null) {
+            pages.addView(trailingPage, new LinearLayout.LayoutParams(pageWidth, -1));
+        }
         FrameLayout workspaceCanvas = new FrameLayout(this);
         workspaceCanvas.setClipChildren(false);
         workspaceCanvas.setClipToPadding(false);
@@ -2627,7 +2537,7 @@ public class MainActivity extends Activity {
         widgetContainer = widgetLayer;
         widgetLayer.setOnDragListener((target, event) -> handleWidgetCanvasDrag(target, event, pageWidth));
         workspaceCanvas.addView(widgetLayer, new FrameLayout.LayoutParams(pageWidth * pageCount, -1));
-        pager.addView(workspaceCanvas, new HorizontalScrollView.LayoutParams(pageWidth * pageCount, -1));
+        pager.addView(workspaceCanvas, new HorizontalScrollView.LayoutParams(pageWidth * pagerPageCount, -1));
         workspacePagerView = pager;
         pager.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
         int currentPage = Math.max(0, Math.min(pageCount - 1,
@@ -2673,7 +2583,11 @@ public class MainActivity extends Activity {
                     String action = workspaceGestureAction(key, fallback);
                     if (!"none".equals(action)) {
                         drawerOpened[0] = true;
-                        runWorkspaceGestureAction(action, textColor);
+                        if (trailingPage != null && "drawer".equals(action)) {
+                            pager.smoothScrollTo(workspacePageLimit[0] * pageWidth, 0);
+                        } else {
+                            runWorkspaceGestureAction(action, textColor);
+                        }
                         return true;
                     }
                 }
