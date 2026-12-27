@@ -170,6 +170,8 @@ public class MainActivity extends Activity {
     private View appOptionsOutsideLayer;
     private FrameLayout widgetResizeOverlay;
     private FrameLayout editingWidgetFrame;
+    private FrameLayout selectedWidgetEditFrame;
+    private LandscapeWallpaperDrawable activeLandscapeWallpaperDrawable;
     private int editingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private int editingWidgetOriginalWidth;
     private int editingWidgetOriginalHeight;
@@ -405,7 +407,60 @@ public class MainActivity extends Activity {
             render();
             return;
         }
+        if (returnToFirstWorkspacePage()) return;
         // A launcher home surface must not finish and expose a different HOME app.
+    }
+
+    @Override public boolean onKeyDown(int keyCode, android.view.KeyEvent event) {
+        if (keyCode == android.view.KeyEvent.KEYCODE_HOME) {
+            returnToLauncherHome();
+            return true;
+        }
+        if ((keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER
+                || keyCode == android.view.KeyEvent.KEYCODE_ENTER)
+                && (showingSettings || showingAppManager || drawerOverlay != null
+                    || isWorkspacePastFirstPage())) {
+            returnToLauncherHome();
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    private boolean isWorkspacePastFirstPage() {
+        return workspacePagerView instanceof HorizontalScrollView
+            && ((HorizontalScrollView) workspacePagerView).getScrollX() > dp(24);
+    }
+
+    private boolean returnToFirstWorkspacePage() {
+        if (!(workspacePagerView instanceof HorizontalScrollView) || !isWorkspacePastFirstPage())
+            return false;
+        HorizontalScrollView pager = (HorizontalScrollView) workspacePagerView;
+        pager.smoothScrollTo(0, 0);
+        getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            .putInt("home_current_page", 0).apply();
+        simpleStartOnAppsPage = false;
+        return true;
+    }
+
+    private void returnToLauncherHome() {
+        if (widgetResizeOverlay != null) finishWidgetResize();
+        if (selectedWidgetEditFrame != null) {
+            showWidgetEditControls(null);
+            setWorkspaceEditMode(false);
+        }
+        clearSearchState(false);
+        if (drawerOverlay != null && screenRoot != null) {
+            screenRoot.removeView(drawerOverlay);
+            drawerOverlay = null;
+        }
+        drawerSortToggle = null;
+        boolean leavingSettings = showingSettings || showingAppManager;
+        settingsAuthenticated = false;
+        showingSettings = false;
+        showingAppManager = false;
+        settingsSubpage = "";
+        if (leavingSettings) render();
+        else returnToFirstWorkspacePage();
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {
@@ -825,12 +880,25 @@ public class MainActivity extends Activity {
                 render();
             } else if (drawerOverlay != null && screenRoot != null) {
                 closeDrawerAndReturnHomePage();
+                return;
             }
-            // If QRierrM is already on Home, do not rebuild the screen on every system Home press.
+            returnToFirstWorkspacePage();
+            // If QRierrM is already on the first Home page, leave its view hierarchy intact.
         }
     }
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN
+                && selectedWidgetEditFrame != null) {
+            android.graphics.Rect selectedBounds = new android.graphics.Rect();
+            boolean visible = selectedWidgetEditFrame.isAttachedToWindow()
+                && selectedWidgetEditFrame.getGlobalVisibleRect(selectedBounds);
+            if (!visible || !selectedBounds.contains(Math.round(event.getRawX()),
+                    Math.round(event.getRawY()))) {
+                showWidgetEditControls(null);
+                setWorkspaceEditMode(false);
+            }
+        }
         if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
             int touchX = Math.round(event.getRawX());
             int touchY = Math.round(event.getRawY());
@@ -868,6 +936,7 @@ public class MainActivity extends Activity {
         if (hasSharedStorageAccess()) ensureSharedStorageFolders();
         if ((wallpaperPickerFromSettings || wallpaperManagerReturnProtected)
                 && isWallpaperManagerVisible()) {
+            applyWallpaperManagerWindowInsets();
             // Keep the already-attached Wallpaper Manager hierarchy in place while the
             // system wallpaper service returns. Restore the exact scroll offset after
             // Android has reapplied window insets so clearing a wallpaper cannot jump
@@ -1703,18 +1772,22 @@ public class MainActivity extends Activity {
 
     private void updateLandscapeWallpaperPan(int scrollX, int pageWidth) {
         if (homeShell == null || pageWidth <= 0) return;
-        // The panorama spans Home workspace pages only. In Simple Mode the
-        // trailing Apps Screen is not part of the wallpaper's horizontal travel.
+        // The panorama spans Home pages only; Simple Mode's trailing Apps Screen
+        // never adds extra image travel.
         int homePages = workspacePageCountIncludingWidgets();
         int maxScroll = Math.max(0, (homePages - 1) * pageWidth);
         float fraction = maxScroll == 0 ? 0f
             : Math.max(0f, Math.min(1f, scrollX / (float) maxScroll));
-        Drawable background = homeShell.getBackground();
-        if (background instanceof LayerDrawable) {
-            Drawable image = ((LayerDrawable) background).getDrawable(0);
-            if (image instanceof LandscapeWallpaperDrawable)
-                ((LandscapeWallpaperDrawable) image).setPanFraction(fraction);
+        LandscapeWallpaperDrawable drawable = activeLandscapeWallpaperDrawable;
+        if (drawable == null) {
+            Drawable background = homeShell.getBackground();
+            if (background instanceof LayerDrawable) {
+                Drawable image = ((LayerDrawable) background).getDrawable(0);
+                if (image instanceof LandscapeWallpaperDrawable)
+                    drawable = (LandscapeWallpaperDrawable) image;
+            }
         }
+        if (drawable != null) drawable.setPanFraction(fraction);
     }
 
     private final class SnapPageScrollView extends HorizontalScrollView {
@@ -4894,6 +4967,7 @@ public class MainActivity extends Activity {
 
     private void showWidgetEditControls(FrameLayout selected) {
         if (isWorkspaceLocked() || widgetContainer == null) return;
+        selectedWidgetEditFrame = selected;
         for (int i = 0; i < widgetContainer.getChildCount(); i++) {
             View child = widgetContainer.getChildAt(i);
             if (!(child instanceof FrameLayout) || child.getTag() == null
@@ -6451,6 +6525,9 @@ public class MainActivity extends Activity {
         settingsSubpage = "icons";
         showingSettings = true;
         showingAppManager = false;
+        // The external picker can leave fullscreen/layout flags on the Activity window.
+        // Reapply the same system-bar inset contract every time Wallpaper Manager opens.
+        applyWallpaperManagerWindowInsets();
         int page = prefs.uiBackgroundColor();
         int surface = prefs.uiBackgroundColor();
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
@@ -6670,6 +6747,19 @@ public class MainActivity extends Activity {
             prefs.uiColor(), page, ink, ink, () -> chooseUiColorFromSettings());
     }
 
+    private void applyWallpaperManagerWindowInsets() {
+        int color = prefs.uiBackgroundColor();
+        getWindow().setStatusBarColor(color);
+        getWindow().setNavigationBarColor(color);
+        if (Build.VERSION.SDK_INT >= 29) {
+            getWindow().setStatusBarContrastEnforced(false);
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
+        int flags = prefs.isDark() ? 0
+            : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+    }
+
     private void showWallpaperSettings() {
         wallpaperManagerReturnProtected = false;
         wallpaperOperationFinished = false;
@@ -6791,6 +6881,7 @@ public class MainActivity extends Activity {
                     .remove("landscape_wallpaper_zoom")
                     .apply();
                 landscapeWallpaperGeneration++;
+                activeLandscapeWallpaperDrawable = null;
                 cachedLandscapeWallpaperUri = null;
                 cachedLandscapeWallpaperBitmap = null;
                 if (wallpaperLandscapePreview != null) bindLandscapeWallpaperPreview(wallpaperLandscapePreview);
@@ -6962,8 +7053,16 @@ public class MainActivity extends Activity {
         float offsetX = values.getFloat("landscape_wallpaper_position_x", 0f);
         float offsetY = values.getFloat("landscape_wallpaper_position_y", 0f);
         float zoom = values.getFloat("landscape_wallpaper_zoom", 1f);
-        return new LayerDrawable(new Drawable[]{
-            new LandscapeWallpaperDrawable(bitmap, offsetX, offsetY, zoom), shade});
+        activeLandscapeWallpaperDrawable =
+            new LandscapeWallpaperDrawable(bitmap, offsetX, offsetY, zoom);
+        int pageWidth = Math.max(1, launcherPageWidthPx());
+        int scrollX = workspacePagerView instanceof HorizontalScrollView
+            ? ((HorizontalScrollView) workspacePagerView).getScrollX() : 0;
+        int homePages = workspacePageCountIncludingWidgets();
+        int maxScroll = Math.max(0, (homePages - 1) * pageWidth);
+        activeLandscapeWallpaperDrawable.setPanFraction(maxScroll == 0 ? 0f
+            : Math.max(0f, Math.min(1f, scrollX / (float) maxScroll)));
+        return new LayerDrawable(new Drawable[]{activeLandscapeWallpaperDrawable, shade});
     }
 
     private void requestLandscapeWallpaper(LinearLayout pages) {
