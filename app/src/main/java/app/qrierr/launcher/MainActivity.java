@@ -9866,7 +9866,7 @@ public class MainActivity extends Activity {
             }
             settingsCommitted = true;
             modeContentPreferencesForMode(targetMode).edit().putBoolean("group_stack_style", groupStackStyle).apply();
-            prefs.setDockPosition(dockPosition);
+            modeContentPreferencesForMode(targetMode).edit().putString("dock_position", dockPosition).apply();
             if (wallpaperUri != null) applySystemHomeWallpaper(android.net.Uri.parse(wallpaperUri));
             else if (solidWallpaperColor != Color.TRANSPARENT) applySystemSolidWallpaper(solidWallpaperColor);
             else wallpaperExecutor.execute(() -> {
