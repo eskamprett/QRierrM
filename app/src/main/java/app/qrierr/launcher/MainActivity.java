@@ -282,6 +282,8 @@ public class MainActivity extends Activity {
             pendingLockWallpaper = state.getBoolean("pending_lock_wallpaper", false);
             pendingLandscapeWallpaper = state.getBoolean("pending_landscape_wallpaper", false);
             wallpaperOperationFinished = state.getBoolean("wallpaper_operation_finished", false);
+            wallpaperManagerScrollY = Math.max(0, state.getInt("wallpaper_manager_scroll_y", 0));
+            wallpaperManagerPendingRestoreScrollY = wallpaperManagerScrollY;
             if (restoreWallpaperManager) {
                 settingsSubpage = "wallpaper";
                 showingSettings = true;
@@ -419,6 +421,8 @@ public class MainActivity extends Activity {
         outState.putBoolean("pending_lock_wallpaper", pendingLockWallpaper);
         outState.putBoolean("pending_landscape_wallpaper", pendingLandscapeWallpaper);
         outState.putBoolean("wallpaper_operation_finished", wallpaperOperationFinished);
+        outState.putInt("wallpaper_manager_scroll_y", wallpaperManagerScrollView == null
+            ? wallpaperManagerScrollY : Math.max(0, wallpaperManagerScrollView.getScrollY()));
         super.onSaveInstanceState(outState);
     }
 
