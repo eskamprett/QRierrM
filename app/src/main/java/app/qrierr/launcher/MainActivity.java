@@ -202,6 +202,8 @@ public class MainActivity extends Activity {
     private ImageView wallpaperHomePreview;
     private ImageView wallpaperLockPreview;
     private ImageView wallpaperLandscapePreview;
+    private ScrollView wallpaperManagerScrollView;
+    private int wallpaperManagerScrollY;
 
     private boolean wallpaperPickerForLock;
     private static final int EXPORT_SETTINGS_REQUEST = 4112;
@@ -1841,14 +1843,10 @@ public class MainActivity extends Activity {
         LinearLayout simpleWidgetContainer = new LinearLayout(this);
         simpleWidgetContainer.setOrientation(LinearLayout.VERTICAL);
         widgetContainer = simpleWidgetContainer;
-        ScrollView simpleWidgetScroll = new ScrollView(this);
-        simpleWidgetScroll.setFillViewport(false);
-        simpleWidgetScroll.setVerticalScrollBarEnabled(false);
-        simpleWidgetScroll.setVisibility(View.GONE);
-        simpleWidgetScroll.addView(widgetContainer, new FrameLayout.LayoutParams(-1, -2));
-        clockPanel.addView(simpleWidgetScroll, new LinearLayout.LayoutParams(-1, dp(170)));
+        // Widgets are workspace objects, not content inside a nested scrolling panel.
+        // Let the widget host measure its real height and keep widget gestures intact.
+        clockPanel.addView(widgetContainer, new LinearLayout.LayoutParams(-1, -2));
         restoreAndroidWidgets();
-        if (widgetContainer.getChildCount() > 0) simpleWidgetScroll.setVisibility(View.VISIBLE);
 
         java.util.List<ResolveInfo> homeShortcuts = new ArrayList<>();
         for (String packageName : orderedHomePackages()) {
@@ -3424,21 +3422,15 @@ public class MainActivity extends Activity {
             wallpaperManagerProtectionRelease = null;
             return;
         }
-        // The page is already attached. Ignore only a short delayed HOME callback from
-        // WallpaperManager; after that, the user's own Home action works normally.
+        // Keep the Wallpaper Manager protected for as long as that page is visible.
+        // System wallpaper updates can deliver delayed HOME intents well after the
+        // binder operation returns; a short timeout caused the manager to jump/flash.
         wallpaperOperationFinished = true;
         wallpaperPickerFromSettings = false;
         preserveSettingsOnNextResume = false;
         if (wallpaperManagerProtectionRelease != null)
             gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
-        wallpaperManagerProtectionRelease = () -> {
-            wallpaperManagerReturnProtected = false;
-            wallpaperOperationFinished = false;
-            preserveSettingsOnNextResume = false;
-            wallpaperPickerFromSettings = false;
-            wallpaperManagerProtectionRelease = null;
-        };
-        gestureHandler.postDelayed(wallpaperManagerProtectionRelease, 1800L);
+        wallpaperManagerProtectionRelease = null;
     }
 
     private void chooseWorkspaceWallpaper(boolean lockScreen) {
@@ -4231,7 +4223,7 @@ public class MainActivity extends Activity {
         addWidgetResizeHandle(frame, id, Gravity.RIGHT | Gravity.BOTTOM);
         TextView removeHandle = label("×", 20, true, Color.WHITE);
         removeHandle.setGravity(Gravity.CENTER);
-        removeHandle.setBackground(round(Color.rgb(190, 55, 55), 8));
+        removeHandle.setBackground(round(ACCENT, 8));
         removeHandle.setTag("qrierr_widget_control");
         removeHandle.setVisibility(View.GONE);
         FrameLayout.LayoutParams removeParams = new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
@@ -4262,7 +4254,7 @@ public class MainActivity extends Activity {
         View handle = new View(this);
         GradientDrawable marker = new GradientDrawable();
         marker.setShape(GradientDrawable.OVAL);
-        marker.setColor(Color.WHITE);
+        marker.setColor(prefs.uiBackgroundColor());
         marker.setStroke(Math.max(dp(1), uiOutlineStroke()), ACCENT);
         handle.setBackground(marker);
         handle.setTag("qrierr_widget_control");
@@ -4799,6 +4791,7 @@ public class MainActivity extends Activity {
                 continue;
             }
             try {
+                if (widgetContainer.findViewWithTag("qrierr_widget_" + id) != null) continue;
                 AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
                 if (info == null) {
                     remaining.remove(value);
@@ -5951,6 +5944,10 @@ public class MainActivity extends Activity {
         });
         root.addView(header);
         ScrollView wallpaperScroll = new ScrollView(this);
+        wallpaperManagerScrollView = wallpaperScroll;
+        wallpaperScroll.setFillViewport(true);
+        wallpaperScroll.setVerticalScrollBarEnabled(false);
+        final int restoreWallpaperScrollY = Math.max(0, wallpaperManagerScrollY);
         LinearLayout wallpaperContent = new LinearLayout(this);
         wallpaperContent.setOrientation(LinearLayout.VERTICAL);
         wallpaperContent.setPadding(0, 0, 0, dp(14));
@@ -6092,6 +6089,12 @@ public class MainActivity extends Activity {
         solidRow.setOnClickListener(v -> showSolidWallpaperPicker());
         wallpaperContent.addView(new View(this), new LinearLayout.LayoutParams(1, dp(12)));
         root.addView(wallpaperScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        wallpaperScroll.post(() -> {
+            if (wallpaperManagerScrollView == wallpaperScroll)
+                wallpaperScroll.scrollTo(0, restoreWallpaperScrollY);
+        });
+        wallpaperScroll.setOnScrollChangeListener((View view, int x, int y, int oldX, int oldY) ->
+            wallpaperManagerScrollY = y);
     }
 
     private void showWallpaperPreviewDialog(boolean lockScreen) {
@@ -6680,17 +6683,17 @@ public class MainActivity extends Activity {
             if (bitmap == null || bitmap.isRecycled()) return;
             android.graphics.Rect bounds = getBounds();
             if (bounds.isEmpty()) return;
-            // Match the previously accepted two-page panorama: cover the full virtual
-            // workspace, then move by one screen width as the user changes Home pages.
-            float virtualWidth = bounds.width() * 2f;
-            float scale = Math.max(virtualWidth / (float) bitmap.getWidth(),
-                bounds.height() / (float) bitmap.getHeight()) * zoom;
+            // Preserve the source aspect ratio and fit its height to the actual Home
+            // viewport. Horizontal travel is exactly the image overflow: narrow images
+            // barely move, while wide panoramas expose their complete left-to-right span.
+            float scale = (bounds.height() / (float) bitmap.getHeight()) * zoom;
             float width = bitmap.getWidth() * scale;
             float height = bitmap.getHeight() * scale;
             float overflowX = Math.max(0f, width - bounds.width());
             float overflowY = Math.max(0f, height - bounds.height());
-            float pageTravel = Math.min(overflowX, (float) bounds.width());
-            float left = bounds.left - pageTravel * panFraction - overflowX * offsetX * 0.25f;
+            float left = overflowX > 0f
+                ? bounds.left - overflowX * panFraction
+                : bounds.left + (bounds.width() - width) / 2f;
             float top = bounds.top + (bounds.height() - height) / 2f - overflowY * offsetY * 0.5f;
             canvas.save();
             canvas.clipRect(bounds);
@@ -7134,16 +7137,11 @@ public class MainActivity extends Activity {
             viewport.set(frameL, frameT, frameL + frameW, frameT + frameH);
             canvas.save();
             canvas.clipRect(viewport);
-            float scale = (preserveSourceRatio
-                ? Math.min(frameW / bitmap.getWidth(), frameH / bitmap.getHeight())
-                : Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight())) * zoom;
+            // Always preserve the original image ratio. Landscape editing uses a
+            // cover crop so horizontal dragging changes the visible source region.
+            float scale = Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight()) * zoom;
             float drawW = bitmap.getWidth() * scale;
             float drawH = bitmap.getHeight() * scale;
-            if (preserveSourceRatio) {
-                // Fill any letterbox area with a soft, stretched copy of the same source;
-                // the sharp foreground remains at its original aspect ratio.
-                canvas.drawBitmap(bitmap, null, viewport, landscapeFillPaint);
-            }
             float travelX = Math.abs(drawW - frameW) / 2f;
             float travelY = Math.abs(drawH - frameH) / 2f;
             float left = frameL + (frameW - drawW) / 2f - travelX * offsetX;
@@ -7179,13 +7177,12 @@ public class MainActivity extends Activity {
                 float frameW = getWidth() - dp(20);
                 float frameH = Math.min(getHeight() - dp(20), frameW / Math.max(0.2f, ratio));
                 frameW = frameH * ratio;
-                float scale = (preserveSourceRatio
-                    ? Math.min(frameW / bitmap.getWidth(), frameH / bitmap.getHeight())
-                    : Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight())) * zoom;
+                float scale = Math.max(frameW / bitmap.getWidth(), frameH / bitmap.getHeight()) * zoom;
                 float overflowX = Math.max(1f, Math.abs(bitmap.getWidth() * scale - frameW) / 2f);
                 float overflowY = Math.max(1f, Math.abs(bitmap.getHeight() * scale - frameH) / 2f);
                 offsetX = Math.max(-1f, Math.min(1f, downOffsetX - (event.getX() - downX) / overflowX));
-                offsetY = Math.max(-1f, Math.min(1f, downOffsetY - (event.getY() - downY) / overflowY));
+                if (!preserveSourceRatio)
+                    offsetY = Math.max(-1f, Math.min(1f, downOffsetY - (event.getY() - downY) / overflowY));
                 invalidate();
                 return true;
             }
@@ -13122,6 +13119,8 @@ public class MainActivity extends Activity {
             icon.setAlpha(hiddenPreview ? 0.48f : 1f);
             name.setAlpha(hiddenPreview ? 0.58f : 1f);
             name.setText(appLabel(app));
+            attachAppDragGesture(icon, app);
+            attachAppDragGesture(name, app);
             cell.setOnClickListener(v -> launch(app));
             cell.setOnLongClickListener(v -> { appOptions(app, cell); return true; });
             cell.setOnDragListener((v, event) -> {
