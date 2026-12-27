@@ -3882,7 +3882,7 @@ public class MainActivity extends Activity {
         int viewportHeight = workspaceGestureArea != null && workspaceGestureArea.getHeight() > 0
             ? workspaceGestureArea.getHeight()
             : workspacePagerView != null && workspacePagerView.getHeight() > 0
-                ? workspacePagerView.getHeight() + dp(58)
+                ? workspacePagerView.getHeight() + dp(34)
                 : getResources().getDisplayMetrics().heightPixels;
         int availablePx = viewportHeight - dp(34 + 8 + 20);
         if (availablePx <= 0) {
