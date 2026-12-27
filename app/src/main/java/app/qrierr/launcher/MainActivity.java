@@ -2370,14 +2370,24 @@ public class MainActivity extends Activity {
         if (isWorkspaceLocked() || findApp(packageName) == null) return;
         java.util.Set<String> pinned = homePackages();
         java.util.List<String> order = orderedHomePackages();
-        int requestedPage = Math.max(0, Math.min(24, page));
+        int requestedPage = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, page));
         pinned.add(packageName);
         order.remove(packageName);
 
-        // Respect each page's configured grid capacity rather than persisting invisible shortcuts.
-        int safePage = findAvailableWorkspacePage(pinned, packageName, requestedPage);
-        if (safePage < 0) {
-            showMessage("All workspace pages are full. Remove a shortcut before adding another app.");
+        // New shortcuts start at the bottom-left and never claim a cell occupied by a widget.
+        int safePage = -1;
+        int safeSlot = -1;
+        for (int offset = 0; offset < WorkspaceLayout.MAX_PAGES; offset++) {
+            int candidatePage = (requestedPage + offset) % WorkspaceLayout.MAX_PAGES;
+            int candidateSlot = findAvailableWorkspaceSlotFromBottomLeft(candidatePage, packageName);
+            if (candidateSlot >= 0) {
+                safePage = candidatePage;
+                safeSlot = candidateSlot;
+                break;
+            }
+        }
+        if (safePage < 0 || safeSlot < 0) {
+            showMessage("All workspace pages are full. Move or remove a shortcut or widget first.");
             return;
         }
 
@@ -2387,6 +2397,7 @@ public class MainActivity extends Activity {
             .putStringSet("home_apps", new java.util.HashSet<>(pinned))
             .putString("home_app_order", android.text.TextUtils.join("\n", order))
             .putInt("home_page_" + packageName, safePage)
+            .putInt("home_slot_" + packageName, safeSlot)
             .putInt("home_page_count", Math.max(homePageCount(), safePage + 1))
             .putInt("home_current_page", safePage).commit();
         if (!saved) {
@@ -2474,6 +2485,10 @@ public class MainActivity extends Activity {
         if (isWorkspaceLocked() || findApp(packageName) == null) return;
         int safePage = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, page));
         int safeSlot = Math.max(0, Math.min(workspaceGridCapacity(safePage) - 1, slot));
+        if (isWorkspaceSlotBlockedByWidget(safePage, safeSlot)) {
+            showMessage("That grid cell is occupied by a widget. Choose an empty cell.");
+            return;
+        }
         android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
         java.util.Set<String> pinned = homePackages();
         java.util.List<String> order = orderedHomePackages();
@@ -5451,6 +5466,50 @@ public class MainActivity extends Activity {
         for (int slot = 0; slot < slots.length; slot++)
             if (packageName.equals(slots[slot])) return slot;
         return -1;
+    }
+
+    private boolean isWorkspaceSlotBlockedByWidget(int page, int slot) {
+        if (widgetContainer == null || slot < 0) return false;
+        int columns = workspaceGridColumns(page);
+        int rows = workspaceGridRows(page);
+        if (slot >= columns * rows) return false;
+        int pageWidth = launcherPageWidthPx();
+        int cellWidth = Math.max(1, pageWidth / columns);
+        int cellHeight = workspaceGridCellHeightPx(rows);
+        int left = page * pageWidth + (slot % columns) * cellWidth;
+        int top = workspaceGridTopPx() + (slot / columns) * cellHeight;
+        android.graphics.Rect cell = new android.graphics.Rect(left, top,
+            left + cellWidth, top + cellHeight);
+        for (int i = 0; i < widgetContainer.getChildCount(); i++) {
+            View child = widgetContainer.getChildAt(i);
+            if (!(child instanceof FrameLayout) || child.getTag() == null
+                    || !String.valueOf(child.getTag()).startsWith("qrierr_widget_")) continue;
+            ViewGroup.LayoutParams raw = child.getLayoutParams();
+            if (!(raw instanceof FrameLayout.LayoutParams)) continue;
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) raw;
+            int width = child.getWidth() > 0 ? child.getWidth() : lp.width;
+            int height = child.getHeight() > 0 ? child.getHeight() : lp.height;
+            if (width <= 0 || height <= 0) continue;
+            android.graphics.Rect occupied = new android.graphics.Rect(lp.leftMargin, lp.topMargin,
+                lp.leftMargin + width, lp.topMargin + height);
+            if (android.graphics.Rect.intersects(cell, occupied)) return true;
+        }
+        return false;
+    }
+
+    private int findAvailableWorkspaceSlotFromBottomLeft(int page, String excludedPackage) {
+        int columns = workspaceGridColumns(page);
+        int rows = workspaceGridRows(page);
+        boolean[] occupied = new boolean[columns * rows];
+        for (String packageName : orderedHomePackages()) {
+            if (packageName == null || packageName.equals(excludedPackage) || homePageFor(packageName) != page)
+                continue;
+            int existingSlot = workspaceSlotForPackage(packageName, page);
+            if (existingSlot >= 0 && existingSlot < occupied.length) occupied[existingSlot] = true;
+        }
+        for (int slot = 0; slot < occupied.length; slot++)
+            if (isWorkspaceSlotBlockedByWidget(page, slot)) occupied[slot] = true;
+        return WorkspaceLayout.findAvailableSlotFromBottomLeft(occupied, columns, rows);
     }
 
     private boolean isWidgetPlacementFree(int left, int top, int width, int height, int excludedWidgetId) {
