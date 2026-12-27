@@ -9725,6 +9725,7 @@ public class MainActivity extends Activity {
                 throw new java.io.IOException("Could not save theme settings; previous icon mappings were restored.");
             }
             settingsCommitted = true;
+            prefs.setDockPosition(dockPosition);
             if (wallpaperUri != null) applySystemHomeWallpaper(android.net.Uri.parse(wallpaperUri));
             else if (solidWallpaperColor != Color.TRANSPARENT) applySystemSolidWallpaper(solidWallpaperColor);
             else wallpaperExecutor.execute(() -> {
@@ -9781,6 +9782,7 @@ public class MainActivity extends Activity {
             .putFloat("wallpaper_position_y", 0f)
             .putInt("wallpaper_solid_color", Color.TRANSPARENT)
             .apply();
+        prefs.setDockPosition("bottom");
         getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit().clear().apply();
         File icons = new File(getFilesDir(), "theme-icons");
         if (icons.isDirectory()) {
