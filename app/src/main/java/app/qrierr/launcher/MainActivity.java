@@ -3504,7 +3504,12 @@ public class MainActivity extends Activity {
                 if (page == from) next = to;
                 else if (from < to && page > from && page <= to) next = page - 1;
                 else if (from > to && page >= to && page < from) next = page + 1;
-                if (next != page) widgetEdit.putInt("page_" + id, next);
+                if (next != page) {
+                    int pageWidth = Math.max(1, launcherPageWidthPx());
+                    int oldX = widgetStore.getInt("x_" + id, page * pageWidth);
+                    int localX = Math.max(0, oldX - page * pageWidth);
+                    widgetEdit.putInt("page_" + id, next).putInt("x_" + id, next * pageWidth + localX);
+                }
             } catch (Exception ignored) { }
         }
         if (!widgetEdit.commit()) {
