@@ -5477,6 +5477,51 @@ public class MainActivity extends Activity {
             height = snapWidgetHeightPx(height, rows);
             left = snapWidgetLeftPx(left, page, width);
             top = snapWidgetTopPx(top, rows, height);
+
+            // Older saved widget coordinates may predate app/widget collision checks.
+            // Revalidate every restored position before adding the frame to Home.
+            if (widgetContainer.getWidth() > 0 && widgetContainer.getHeight() > 0
+                    && !isWidgetPlacementFree(left, top, width, height, id)) {
+                boolean restoredToFreeCell = false;
+                int pageCount = Math.max(1, Math.min(WorkspaceLayout.MAX_PAGES,
+                    (widgetContainer.getWidth() + pageWidth - 1) / Math.max(1, pageWidth)));
+                for (int candidatePage = 0; candidatePage < pageCount && !restoredToFreeCell; candidatePage++) {
+                    int candidateColumns = workspaceGridColumns(candidatePage);
+                    int candidateRows = workspaceGridRows(candidatePage);
+                    int candidateCellWidth = Math.max(dp(1), pageWidth / candidateColumns);
+                    int candidateCellHeight = workspaceGridCellHeightPx(candidateRows);
+                    int candidateWidth = snapWidgetWidthPx(width, candidatePage);
+                    int candidateHeight = snapWidgetHeightPx(height, candidateRows);
+                    for (int candidateRow = candidateRows - 1; candidateRow >= 0 && !restoredToFreeCell; candidateRow--) {
+                        for (int candidateColumn = 0; candidateColumn < candidateColumns; candidateColumn++) {
+                            int candidateLeft = candidatePage * pageWidth + candidateColumn * candidateCellWidth;
+                            int candidateTop = workspaceGridTopPx() + candidateRow * candidateCellHeight;
+                            if (candidateLeft + candidateWidth <= (candidatePage + 1) * pageWidth
+                                    && candidateTop + candidateHeight <= workspaceGridBottomPx()
+                                    && isWidgetPlacementFree(candidateLeft, candidateTop,
+                                        candidateWidth, candidateHeight, id)) {
+                                page = candidatePage;
+                                columns = candidateColumns;
+                                rows = candidateRows;
+                                cellWidth = candidateCellWidth;
+                                cellHeight = candidateCellHeight;
+                                width = candidateWidth;
+                                height = candidateHeight;
+                                left = candidateLeft;
+                                top = candidateTop;
+                                restoredToFreeCell = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (!restoredToFreeCell) {
+                    android.util.Log.w("QRierrM", "Widget " + id
+                        + " was not restored because no collision-free Home area is available.");
+                    return;
+                }
+            }
+
             int snappedColumn = Math.max(0, Math.min(columns - 1,
                 (left - page * pageWidth) / Math.max(1, cellWidth)));
             int snappedRow = Math.max(0, Math.min(rows - 1,
