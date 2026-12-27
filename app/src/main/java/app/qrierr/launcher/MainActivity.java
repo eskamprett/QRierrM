@@ -11590,11 +11590,18 @@ public class MainActivity extends Activity {
         JSONObject document = new JSONObject(json.toString());
         if (!"qrierrm-settings".equals(document.optString("format")) || document.optInt("version") != 1)
             throw new java.io.IOException("Unsupported QRierrM settings backup.");
-        String[] names = {"qrierr_launcher", "qrierr_workspace", "qrierr_widgets"};
+        String[] names = {"qrierr_launcher", "qrierr_workspace", "qrierr_widgets",
+            "qrierr_workspace_simple", "qrierr_workspace_complete",
+            "qrierr_widgets_simple", "qrierr_widgets_complete",
+            "qrierr_mode_simple", "qrierr_mode_complete"};
         java.util.Map<String, JSONObject> validated = new java.util.LinkedHashMap<>();
-        for (String name : names) {
+        for (int nameIndex = 0; nameIndex < names.length; nameIndex++) {
+            String name = names[nameIndex];
             JSONObject values = document.optJSONObject(name);
-            if (values == null) throw new java.io.IOException("Backup is missing " + name + ".");
+            if (values == null) {
+                if (nameIndex < 3) throw new java.io.IOException("Backup is missing " + name + ".");
+                values = new JSONObject();
+            }
             java.util.Iterator<String> keys = values.keys();
             while (keys.hasNext()) {
                 String key = keys.next();
