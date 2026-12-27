@@ -509,6 +509,8 @@ public class MainActivity extends Activity {
     }
 
     private void showModePicker(boolean firstRun) {
+        try { ACCENT = Color.parseColor(prefs.uiColor()); }
+        catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
         boolean dark = prefs.isDark();
         int ink = dark ? Color.WHITE : Color.rgb(35,31,27);
         int surface = dark ? Color.BLACK : Color.WHITE;
@@ -2567,6 +2569,7 @@ public class MainActivity extends Activity {
                     title.setMaxLines(gridRows >= 10 ? 1 : 2);
                     attachAppDragGesture(title, app);
                     cell.addView(title, new LinearLayout.LayoutParams(-1, -2));
+                    attachAppDragGesture(cell, app);
                     cell.setOnClickListener(v -> {
                 launch(app);
             });
