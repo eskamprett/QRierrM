@@ -3899,6 +3899,66 @@ public class MainActivity extends Activity {
         return Math.max(36, Math.round((availablePx / density) / Math.max(1, rows)));
     }
 
+    private int workspaceGridCellWidthPx(int page) {
+        return Math.max(dp(1), launcherPageWidthPx() / Math.max(1, workspaceGridColumns(page)));
+    }
+
+    private int workspaceGridCellHeightPx(int rows) {
+        int top = dp(8);
+        int bottomInset = dp(54);
+        int height = widgetContainer != null && widgetContainer.getHeight() > 0
+            ? widgetContainer.getHeight()
+            : workspacePagerView != null && workspacePagerView.getHeight() > 0
+                ? workspacePagerView.getHeight() : getResources().getDisplayMetrics().heightPixels;
+        int usable = Math.max(dp(1), height - top - bottomInset);
+        return Math.max(dp(1), usable / Math.max(1, rows));
+    }
+
+    private int workspaceGridTopPx() { return dp(8); }
+
+    private int workspaceGridBottomPx() {
+        int height = widgetContainer != null && widgetContainer.getHeight() > 0
+            ? widgetContainer.getHeight()
+            : workspacePagerView != null && workspacePagerView.getHeight() > 0
+                ? workspacePagerView.getHeight() : getResources().getDisplayMetrics().heightPixels;
+        return Math.max(workspaceGridTopPx(), height - dp(54));
+    }
+
+    private int snapWidgetWidthPx(int width, int page) {
+        int cell = workspaceGridCellWidthPx(page);
+        int pageWidth = launcherPageWidthPx();
+        int minimum = Math.min(pageWidth, Math.max(dp(140), cell));
+        int snapped = Math.round(Math.max(minimum, width) / (float) cell) * cell;
+        return Math.max(minimum, Math.min(pageWidth, snapped));
+    }
+
+    private int snapWidgetHeightPx(int height, int rows) {
+        int cell = workspaceGridCellHeightPx(rows);
+        int available = Math.max(cell, workspaceGridBottomPx() - workspaceGridTopPx());
+        int minimum = Math.min(available, Math.max(dp(100), cell));
+        int snapped = Math.round(Math.max(minimum, height) / (float) cell) * cell;
+        return Math.max(minimum, Math.min(available, snapped));
+    }
+
+    private int snapWidgetLeftPx(int left, int page, int width) {
+        int pageWidth = launcherPageWidthPx();
+        int pageLeft = Math.max(0, page) * pageWidth;
+        int cell = workspaceGridCellWidthPx(page);
+        int maxLocal = Math.max(0, pageWidth - width);
+        int local = Math.max(0, Math.min(maxLocal, left - pageLeft));
+        int snapped = Math.round(local / (float) cell) * cell;
+        return pageLeft + Math.max(0, Math.min(maxLocal, snapped));
+    }
+
+    private int snapWidgetTopPx(int top, int rows, int height) {
+        int gridTop = workspaceGridTopPx();
+        int maxTop = Math.max(gridTop, workspaceGridBottomPx() - height);
+        int cell = workspaceGridCellHeightPx(rows);
+        int local = Math.max(0, top - gridTop);
+        int snapped = gridTop + Math.round(local / (float) cell) * cell;
+        return Math.max(gridTop, Math.min(maxTop, snapped));
+    }
+
     private int homeDropSlot(float x, float y, View overlay) {
         int page = currentWorkspacePage();
         int columns = workspaceGridColumns(page);
@@ -5076,10 +5136,11 @@ public class MainActivity extends Activity {
             int column = Math.max(0, Math.min(columns - 1, store.getInt("column_" + id, defaultIndex % columns)));
             int row = Math.max(0, Math.min(rows - 1, store.getInt("row_" + id, (defaultIndex % Math.max(1, capacity)) / columns)));
             int cellWidth = Math.max(dp(1), pageWidth / columns);
-            int cellHeightDp = workspaceCellHeightDp(rows);
-            int cellHeight = dp(cellHeightDp);
+            int cellHeight = workspaceGridCellHeightPx(rows);
+            width = snapWidgetWidthPx(width, page);
+            height = snapWidgetHeightPx(height, rows);
             int defaultLeft = page * pageWidth + column * cellWidth;
-            int defaultTop = row * cellHeight;
+            int defaultTop = dp(8) + row * cellHeight;
             int left = store.contains("x_" + id) ? store.getInt("x_" + id, defaultLeft) : defaultLeft;
             int top = store.contains("y_" + id) ? store.getInt("y_" + id, defaultTop) : defaultTop;
             if (!store.contains("x_" + id) && widgetContainer.getWidth() > 0
@@ -5110,8 +5171,16 @@ public class MainActivity extends Activity {
                         .putInt("row_" + id, row).putInt("x_" + id, left).putInt("y_" + id, top).apply();
                 }
             }
-            left = Math.max(page * pageWidth, Math.min((page + 1) * pageWidth - width, left));
-            top = Math.max(0, Math.min(Math.max(0, widgetContainer.getHeight() - height), top));
+            width = snapWidgetWidthPx(width, page);
+            height = snapWidgetHeightPx(height, rows);
+            left = snapWidgetLeftPx(left, page, width);
+            top = snapWidgetTopPx(top, rows, height);
+            int snappedColumn = Math.max(0, Math.min(columns - 1,
+                (left - page * pageWidth) / Math.max(1, cellWidth)));
+            int snappedRow = Math.max(0, Math.min(rows - 1,
+                (top - workspaceGridTopPx()) / Math.max(1, cellHeight)));
+            store.edit().putInt("page_" + id, page).putInt("column_" + id, snappedColumn)
+                .putInt("row_" + id, snappedRow).putInt("x_" + id, left).putInt("y_" + id, top).apply();
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height);
             params.leftMargin = left;
             params.topMargin = top;
