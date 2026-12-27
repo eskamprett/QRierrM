@@ -770,9 +770,12 @@ public class MainActivity extends Activity {
         if ((wallpaperPickerFromSettings || wallpaperManagerReturnProtected)
                 && isWallpaperManagerVisible()) {
             // Keep the already-attached Wallpaper Manager hierarchy in place while the
-            // picker/apply handoff completes. Do not reset its page or scroll layout.
+            // system wallpaper service returns. Restore the exact scroll offset after
+            // Android has reapplied window insets so clearing a wallpaper cannot jump
+            // the manager back toward the top of the page.
             exitSettingsOnResume = false;
             launchedExternalApp = false;
+            restoreWallpaperManagerScrollPosition();
             return;
         }
         if (exitSettingsOnResume && isWallpaperManagerVisible()) {
@@ -3366,6 +3369,18 @@ public class MainActivity extends Activity {
 
     private boolean isWallpaperManagerVisible() {
         return showingSettings && "wallpaper".equals(settingsSubpage);
+    }
+
+    private void restoreWallpaperManagerScrollPosition() {
+        final ScrollView target = wallpaperManagerScrollView;
+        if (target == null) return;
+        final int requestedY = Math.max(0, wallpaperManagerScrollY);
+        target.post(() -> {
+            if (target != wallpaperManagerScrollView || !target.isAttachedToWindow()
+                    || target.getChildCount() == 0) return;
+            int maxY = Math.max(0, target.getChildAt(0).getHeight() - target.getHeight());
+            target.scrollTo(0, Math.min(requestedY, maxY));
+        });
     }
 
     private void protectWallpaperManagerReturn() {
