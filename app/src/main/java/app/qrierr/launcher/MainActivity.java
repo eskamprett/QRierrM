@@ -2482,6 +2482,11 @@ public class MainActivity extends Activity {
                         }
                     }
                 }
+                // While a Home item is selected for move/resize, freeze the pager.
+                // This prevents the parent screen from stealing the drag and switching
+                // to Apps Screen; Android drag targets still receive DragEvent callbacks.
+                if (workspaceEditMode && event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE)
+                    return false;
                 return super.onInterceptTouchEvent(event);
             }
 
@@ -4059,6 +4064,16 @@ public class MainActivity extends Activity {
         appList.setFocusableInTouchMode(false);
         appList.setVerticalScrollBarEnabled(true);
         appList.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        appList.setOnTouchListener((view, event) -> {
+            ViewParent parent = view.getParent();
+            if (parent != null) {
+                int action = event.getActionMasked();
+                parent.requestDisallowInterceptTouchEvent(
+                    action == android.view.MotionEvent.ACTION_DOWN
+                    || action == android.view.MotionEvent.ACTION_MOVE);
+            }
+            return false;
+        });
         listHost.addView(appList, new FrameLayout.LayoutParams(-1, -1));
         if ("bottom".equals(prefs.searchPosition())) drawer.addView(searchPanel, searchParams);
         if ("bottom".equals(prefs.appControlsPosition())) {
