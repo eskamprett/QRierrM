@@ -7130,6 +7130,14 @@ public class MainActivity extends Activity {
     }
 
     private void bindWallpaperPreview(ImageView view, boolean lock) {
+        // Landscape is a launcher-only parallax layer. Keep the ordinary Home wallpaper
+        // preview intentionally empty while it is active; never mirror the panorama here.
+        if (!lock && prefs.landscapeWallpaperUri() != null) {
+            view.setTag("home:landscape-empty");
+            view.setImageDrawable(null);
+            view.setBackgroundColor(prefs.uiBackgroundColor());
+            return;
+        }
         final String saved = lock
             ? getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getString("lock_wallpaper_preview_uri", null)
             : prefs.wallpaperUri();
