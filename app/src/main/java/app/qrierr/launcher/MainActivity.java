@@ -2653,8 +2653,10 @@ public class MainActivity extends Activity {
                             workspacePageCount, infinite);
                     }
                     int target = next * pageWidth;
-                    getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
-                        .putInt("home_current_page", next).apply();
+                    if (next < workspacePageCount) {
+                        getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+                            .putInt("home_current_page", next).apply();
+                    }
                     navigateSimplePage(pager, target);
                     return true;
                 }
