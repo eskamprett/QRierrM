@@ -673,7 +673,7 @@ public class MainActivity extends Activity {
         animateDialogEntrance(modeDialog);
         android.view.Window window = modeDialog.getWindow();
         if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(dark ? Color.BLACK : Color.WHITE));
+            window.setBackgroundDrawable(uiSurfaceDrawable(18));
             window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(520)), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
     }
