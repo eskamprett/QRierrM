@@ -684,7 +684,7 @@ public class MainActivity extends Activity {
                 TextView unavailable = label(isIndonesian()
                     ? "Kartu SD tidak tersedia; penyimpanan internal digunakan."
                     : "No mounted SD card is available; internal storage will be used.",
-                    10, false, muted);
+                    10, false, dark ? Color.LTGRAY : Color.DKGRAY);
                 unavailable.setPadding(0, dp(3), 0, 0);
                 storagePanel.addView(unavailable);
             }
