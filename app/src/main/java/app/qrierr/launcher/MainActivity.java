@@ -1409,7 +1409,7 @@ public class MainActivity extends Activity {
                     ? usage.get(packageName) : lastOpenedAt(app));
             }
             Comparator<ResolveInfo> byUsage = Comparator.comparingLong(
-                app -> openedAt.getOrDefault(app.activityInfo.packageName, 0L));
+                (ResolveInfo app) -> openedAt.getOrDefault(app.activityInfo.packageName, 0L));
             comparator = "recent".equals(order)
                 ? byUsage.reversed().thenComparing(byName)
                 : byUsage.thenComparing(byName);
@@ -1419,7 +1419,7 @@ public class MainActivity extends Activity {
             for (ResolveInfo app : apps)
                 installTimes.put(app.activityInfo.packageName, installedAt(app));
             Comparator<ResolveInfo> byInstallTime = Comparator.comparingLong(
-                app -> installTimes.getOrDefault(app.activityInfo.packageName, 0L));
+                (ResolveInfo app) -> installTimes.getOrDefault(app.activityInfo.packageName, 0L));
             comparator = "installed_newest".equals(order)
                 ? byInstallTime.reversed().thenComparing(byName)
                 : byInstallTime.thenComparing(byName);
