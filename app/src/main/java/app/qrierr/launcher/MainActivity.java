@@ -7455,15 +7455,19 @@ public class MainActivity extends Activity {
             return;
         }
         wallpaperExecutor.execute(() -> {
-            android.graphics.Bitmap bitmap = loadLandscapeWallpaperBitmap(saved);
-            if (bitmap != null) {
-                cachedLandscapeWallpaperBitmap = bitmap;
-                cachedLandscapeWallpaperUri = saved;
-            }
-            final android.graphics.Bitmap decoded = bitmap;
+            final android.graphics.Bitmap decoded = loadLandscapeWallpaperBitmap(saved);
             gestureHandler.post(() -> {
                 if (isFinishing() || generation != landscapeWallpaperGeneration
-                        || !saved.equals(prefs.landscapeWallpaperUri()) || decoded == null) return;
+                        || !saved.equals(prefs.landscapeWallpaperUri())) {
+                    if (decoded != null && decoded != cachedLandscapeWallpaperBitmap
+                            && !decoded.isRecycled()) decoded.recycle();
+                    return;
+                }
+                if (decoded == null) return;
+                android.graphics.Bitmap previous = cachedLandscapeWallpaperBitmap;
+                cachedLandscapeWallpaperBitmap = decoded;
+                cachedLandscapeWallpaperUri = saved;
+                if (previous != null && previous != decoded && !previous.isRecycled()) previous.recycle();
                 if (homeShell != null) homeShell.setBackground(landscapeWallpaperBackground(decoded));
             });
         });
