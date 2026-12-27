@@ -12022,6 +12022,7 @@ public class MainActivity extends Activity {
     }
 
     private void launch(ResolveInfo app) {
+        setWorkspaceEditMode(false);
         String packageName = app.activityInfo.packageName;
         if (prefs.isAppLocked(packageName)) {
             pendingLaunchPackage = packageName;
