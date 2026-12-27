@@ -4483,7 +4483,60 @@ public class MainActivity extends Activity {
     }
 
     private FrameLayout createWidgetFrame(AppWidgetHostView widget, int id) {
-        FrameLayout frame = new FrameLayout(this);
+        FrameLayout frame = new FrameLayout(this) {
+            private float downX, downY;
+            private boolean dragArmed;
+            private boolean dragStarted;
+            private Runnable armDrag;
+
+            @Override public boolean onInterceptTouchEvent(android.view.MotionEvent event) {
+                int action = event.getActionMasked();
+                if (action == android.view.MotionEvent.ACTION_DOWN) {
+                    downX = event.getRawX();
+                    downY = event.getRawY();
+                    dragArmed = false;
+                    dragStarted = false;
+                    if (armDrag != null) removeCallbacks(armDrag);
+                    if (!isWorkspaceLocked()) {
+                        armDrag = () -> {
+                            if (!isAttachedToWindow() || isWorkspaceLocked()) return;
+                            dragArmed = true;
+                            setWorkspaceEditMode(true);
+                            showWidgetEditControls(this);
+                            android.view.ViewParent parent = getParent();
+                            if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
+                            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                        };
+                        postDelayed(armDrag, android.view.ViewConfiguration.getLongPressTimeout());
+                    }
+                    return false;
+                }
+                if (action == android.view.MotionEvent.ACTION_MOVE && dragArmed && !dragStarted) {
+                    float distance = (float)Math.hypot(event.getRawX() - downX, event.getRawY() - downY);
+                    int slop = android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop();
+                    if (distance > slop * 1.5f) {
+                        if (armDrag != null) removeCallbacks(armDrag);
+                        dragStarted = startWidgetDrag(this, id);
+                        return dragStarted;
+                    }
+                }
+                if (action == android.view.MotionEvent.ACTION_UP
+                        || action == android.view.MotionEvent.ACTION_CANCEL) {
+                    if (armDrag != null) removeCallbacks(armDrag);
+                    armDrag = null;
+                    dragArmed = false;
+                    if (!dragStarted) {
+                        android.view.ViewParent parent = getParent();
+                        if (parent != null) parent.requestDisallowInterceptTouchEvent(false);
+                    }
+                }
+                return dragStarted;
+            }
+
+            @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+                return dragStarted;
+            }
+        };
         frame.setTag("qrierr_widget_" + id);
         ViewGroup.LayoutParams widgetParams = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
@@ -4491,14 +4544,6 @@ public class MainActivity extends Activity {
         frame.setBackground(round(Color.TRANSPARENT, 12));
         frame.setClipChildren(false);
         frame.setClipToPadding(false);
-        frame.setOnLongClickListener(v -> {
-            showWidgetEditControls(frame);
-            return startWidgetDrag(frame, id);
-        });
-        widget.setOnLongClickListener(v -> {
-            showWidgetEditControls(frame);
-            return startWidgetDrag(frame, id);
-        });
         addWidgetResizeHandle(frame, id, Gravity.LEFT | Gravity.TOP);
         addWidgetResizeHandle(frame, id, Gravity.RIGHT | Gravity.TOP);
         addWidgetResizeHandle(frame, id, Gravity.LEFT | Gravity.BOTTOM);
