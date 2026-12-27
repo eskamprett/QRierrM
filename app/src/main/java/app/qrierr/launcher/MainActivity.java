@@ -5982,7 +5982,12 @@ public class MainActivity extends Activity {
             showSettings();
         });
         root.addView(header);
-        ScrollView wallpaperScroll = new ScrollView(this);
+        ScrollView wallpaperScroll = new ScrollView(this) {
+            @Override protected void onScrollChanged(int x, int y, int oldX, int oldY) {
+                super.onScrollChanged(x, y, oldX, oldY);
+                wallpaperManagerScrollY = y;
+            }
+        };
         wallpaperManagerScrollView = wallpaperScroll;
         wallpaperScroll.setFillViewport(true);
         wallpaperScroll.setVerticalScrollBarEnabled(false);
@@ -6132,8 +6137,6 @@ public class MainActivity extends Activity {
             if (wallpaperManagerScrollView == wallpaperScroll)
                 wallpaperScroll.scrollTo(0, restoreWallpaperScrollY);
         });
-        wallpaperScroll.setOnScrollChangeListener((View view, int x, int y, int oldX, int oldY) ->
-            wallpaperManagerScrollY = y);
     }
 
     private void showWallpaperPreviewDialog(boolean lockScreen) {
