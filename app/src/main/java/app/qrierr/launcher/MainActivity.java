@@ -155,10 +155,13 @@ public class MainActivity extends Activity {
     private void switchLauncherMode(String targetMode) {
         if (targetMode == null || (!LauncherPrefs.SIMPLE.equals(targetMode)
                 && !LauncherPrefs.COMPLETE.equals(targetMode))) return;
-        // Migrate the legacy shared workspace into the mode that currently owns it
-        // before changing the active mode. The other mode starts with an empty store.
-        workspacePreferencesForMode(prefs.mode());
-        widgetPreferencesForMode(prefs.mode());
+        // On first launch after an upgrade, the old single workspace belongs to
+        // the mode the user chooses now. Later mode switches keep both saved stores.
+        String currentMode = prefs.mode();
+        String migrationOwner = currentMode == null || currentMode.isEmpty()
+            ? targetMode : currentMode;
+        workspacePreferencesForMode(migrationOwner);
+        widgetPreferencesForMode(migrationOwner);
         prefs.setMode(targetMode);
     }
 
