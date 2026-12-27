@@ -163,6 +163,7 @@ public class MainActivity extends Activity {
     private boolean wallpaperPickerFromSettings;
     private boolean wallpaperManagerReturnProtected;
     private boolean wallpaperOperationFinished;
+    private int pendingFirstRunPermissionMask;
     private Runnable wallpaperManagerProtectionRelease;
     private AlertDialog appOptionsDialog;
     private View appOptionsOutsideLayer;
@@ -476,6 +477,35 @@ public class MainActivity extends Activity {
             .show();
     }
 
+    private void runFirstRunPermissionSetup() {
+        if ((pendingFirstRunPermissionMask & 1) != 0) {
+            pendingFirstRunPermissionMask &= ~1;
+            if (!hasStorageIntegrationReady()) {
+                if (Build.VERSION.SDK_INT == 29) requestDocumentsRoot();
+                else requestSharedStorageAccess();
+                return;
+            }
+        }
+        if ((pendingFirstRunPermissionMask & 2) != 0) {
+            pendingFirstRunPermissionMask &= ~2;
+            if (!hasUsageStatsAccess()) {
+                requestUsageStatsAccess();
+                return;
+            }
+        }
+        if ((pendingFirstRunPermissionMask & 4) != 0) {
+            pendingFirstRunPermissionMask &= ~4;
+            try {
+                if (!isShizukuReady()) showShizukuSetupHelp();
+            } catch (Exception ignored) { showShizukuSetupHelp(); }
+        }
+        if (pendingFirstRunPermissionMask == 0) {
+            showMessage(isIndonesian()
+                ? "Pemeriksaan izin selesai. Izin yang ditolak dapat diaktifkan nanti melalui pengaturan Android."
+                : "Permission setup finished. Denied permissions can be enabled later in Android Settings.");
+        }
+    }
+
     private void showModePicker(boolean firstRun) {
         boolean dark = prefs.isDark();
         int ink = dark ? Color.WHITE : Color.rgb(35,31,27);
@@ -529,34 +559,69 @@ public class MainActivity extends Activity {
             });
         }
         content.addView(choices, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        int permissionBase = prefs.uiBackgroundColor();
+        int permissionSurface = Color.argb(uiBackgroundAlpha(), Color.red(permissionBase),
+            Color.green(permissionBase), Color.blue(permissionBase));
         LinearLayout permissionPanel = new LinearLayout(this);
         permissionPanel.setOrientation(LinearLayout.VERTICAL);
         permissionPanel.setPadding(dp(12), dp(10), dp(12), dp(10));
-        permissionPanel.setBackground(round(dark ? Color.rgb(25, 25, 25) : Color.rgb(246, 243, 239), 14));
+        GradientDrawable permissionBackground = round(permissionSurface, 14);
+        permissionBackground.setStroke(uiOutlineStroke(), ACCENT);
+        permissionPanel.setBackground(permissionBackground);
         LinearLayout.LayoutParams permissionParams = new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT);
-        permissionParams.topMargin = dp(16);
-        TextView permissionTitle = label(isIndonesian() ? "Integrasi Izin QRierrM" : "QRierrM Permission Setup", 13, true, ink);
+        permissionParams.topMargin = dp(14);
+        TextView permissionTitle = label(isIndonesian() ? "Integrasi Izin QRierrM" : "QRierrM Permission Setup", 13, true, ACCENT);
         permissionPanel.addView(permissionTitle);
+
         boolean storageGranted = hasStorageIntegrationReady();
         boolean usageGranted = hasUsageStatsAccess();
         boolean shizukuGranted = false;
         try { shizukuGranted = isShizukuReady(); } catch (Exception ignored) { }
+        android.widget.CheckBox storagePermission = new android.widget.CheckBox(this);
+        storagePermission.setText(isIndonesian() ? "Akses penyimpanan bersama" : "Shared storage access");
+        storagePermission.setTextColor(ink);
+        storagePermission.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        storagePermission.setChecked(!storageGranted);
+        storagePermission.setEnabled(!storageGranted);
+        permissionPanel.addView(storagePermission);
+        android.widget.CheckBox usagePermission = new android.widget.CheckBox(this);
+        usagePermission.setText(isIndonesian() ? "Akses penggunaan aplikasi (opsional untuk sortir aktivitas)" : "App Usage Access (optional, for activity sorting)");
+        usagePermission.setTextColor(ink);
+        usagePermission.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        usagePermission.setChecked(!usageGranted);
+        usagePermission.setEnabled(!usageGranted);
+        permissionPanel.addView(usagePermission);
+        android.widget.CheckBox shizukuPermission = new android.widget.CheckBox(this);
+        shizukuPermission.setText(isIndonesian() ? "Shizuku (opsional untuk Freeze)" : "Shizuku (optional for Freeze)");
+        shizukuPermission.setTextColor(ink);
+        shizukuPermission.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        shizukuPermission.setChecked(false);
+        shizukuPermission.setEnabled(!shizukuGranted);
+        permissionPanel.addView(shizukuPermission);
+
         TextView permissionHint = label(isIndonesian()
-            ? "Penyimpanan: " + (storageGranted ? "Aktif" : "Belum aktif")
-                + "  •  Usage Access: " + (usageGranted ? "Aktif" : "Belum aktif")
-                + "  •  Shizuku: " + (shizukuGranted ? "Terhubung" : "Opsional")
-            : "Storage: " + (storageGranted ? "Ready" : "Not enabled")
-                + "  •  Usage Access: " + (usageGranted ? "Ready" : "Not enabled")
-                + "  •  Shizuku: " + (shizukuGranted ? "Connected" : "Optional"), 11, false,
+            ? "Tandai izin yang ingin diaktifkan. Android tetap meminta persetujuan langsung untuk setiap izin khusus."
+            : "Select the access you want to enable. Android still requires direct approval for each special permission.", 10, false,
             dark ? Color.LTGRAY : Color.DKGRAY);
         permissionHint.setPadding(0, dp(4), 0, dp(8));
         permissionPanel.addView(permissionHint);
-        TextView permissionButton = label(isIndonesian() ? "Periksa & atur izin  ›" : "Review & configure permissions  ›", 12, true, Color.WHITE);
+        TextView permissionButton = label(isIndonesian() ? "Aktifkan izin yang dipilih" : "Enable selected permissions", 12, true, Color.WHITE);
         permissionButton.setGravity(Gravity.CENTER);
         permissionButton.setPadding(dp(12), dp(10), dp(12), dp(10));
         permissionButton.setBackground(round(ACCENT, 10));
         permissionPanel.addView(permissionButton, new LinearLayout.LayoutParams(-1, dp(42)));
-        permissionButton.setOnClickListener(v -> showFirstRunPermissionSetup());
+        permissionButton.setOnClickListener(v -> {
+            int mask = 0;
+            if (storagePermission.isChecked() && !hasStorageIntegrationReady()) mask |= 1;
+            if (usagePermission.isChecked() && !hasUsageStatsAccess()) mask |= 2;
+            if (shizukuPermission.isChecked() && !isShizukuReady()) mask |= 4;
+            pendingFirstRunPermissionMask = mask;
+            if (mask == 0) {
+                showMessage(isIndonesian() ? "Semua izin yang dipilih sudah aktif." : "All selected permissions are already enabled.");
+            } else {
+                runFirstRunPermissionSetup();
+            }
+        });
         content.addView(permissionPanel, permissionParams);
         confirm.setGravity(Gravity.CENTER);
         confirm.setBackground(round(ACCENT, 24));
@@ -774,6 +839,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (pendingFirstRunPermissionMask != 0) runFirstRunPermissionSetup();
         if (hasSharedStorageAccess()) ensureSharedStorageFolders();
         if ((wallpaperPickerFromSettings || wallpaperManagerReturnProtected)
                 && isWallpaperManagerVisible()) {
@@ -822,6 +888,7 @@ public class MainActivity extends Activity {
             } else showMessage(isIndonesian()
                 ? "Izinkan akses penyimpanan agar folder QRierr Documents dapat dibuat."
                 : "Allow storage access so QRierr Documents folders can be created.");
+            if (pendingFirstRunPermissionMask != 0) runFirstRunPermissionSetup();
         }
     }
 
@@ -836,6 +903,7 @@ public class MainActivity extends Activity {
             } else showMessage(isIndonesian()
                 ? "Izinkan akses semua file agar QRierrM dapat membuat folder bersama."
                 : "Allow all-files access so QRierrM can create its shared folders.");
+            if (pendingFirstRunPermissionMask != 0) runFirstRunPermissionSetup();
             return;
         }
         if (requestCode == 4110) {
