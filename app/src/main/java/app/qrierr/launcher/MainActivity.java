@@ -4820,48 +4820,98 @@ public class MainActivity extends Activity {
         handle.setBackground(marker);
         handle.setTag("qrierr_widget_control");
         handle.setVisibility(View.GONE);
-        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(dp(20), dp(20), gravity);
-        hp.setMargins(dp(3), dp(3), dp(3), dp(3));
+        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(dp(24), dp(24), gravity);
+        hp.setMargins(dp(2), dp(2), dp(2), dp(2));
         frame.addView(handle, hp);
         handle.setContentDescription(isIndonesian() ? "Ubah ukuran widget" : "Resize widget");
         handle.setOnTouchListener(new View.OnTouchListener() {
-            float startX, startY;
-            int startWidth, startHeight, startLeft, startTop;
-            public boolean onTouch(View v, android.view.MotionEvent event) {
-                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
-                    if (isWorkspaceLocked()) return false;
-                    startX = event.getRawX(); startY = event.getRawY();
-                    startWidth = frame.getWidth(); startHeight = frame.getHeight();
-                    ViewGroup.LayoutParams raw = frame.getLayoutParams();
-                    if (raw instanceof FrameLayout.LayoutParams) {
-                        startLeft = ((FrameLayout.LayoutParams) raw).leftMargin;
-                        startTop = ((FrameLayout.LayoutParams) raw).topMargin;
-                    }
+            float downX, downY;
+            int page, rows, cellWidth, cellHeight;
+            int startLeft, startTop, startWidth, startHeight;
+            int startRight, startBottom;
+            public boolean onTouch(View view, android.view.MotionEvent event) {
+                int action = event.getActionMasked();
+                if (action == android.view.MotionEvent.ACTION_DOWN) {
+                    if (isWorkspaceLocked() || widgetContainer == null) return false;
+                    downX = event.getRawX();
+                    downY = event.getRawY();
+                    FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) frame.getLayoutParams();
+                    int pageWidth = Math.max(dp(160), launcherPageWidthPx());
+                    page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, lp.leftMargin / pageWidth));
+                    rows = workspaceGridRows(page);
+                    cellWidth = workspaceGridCellWidthPx(page);
+                    cellHeight = workspaceGridCellHeightPx(rows);
+                    startWidth = snapWidgetWidthPx(frame.getWidth(), page);
+                    startHeight = snapWidgetHeightPx(frame.getHeight(), rows);
+                    startLeft = snapWidgetLeftPx(lp.leftMargin, page, startWidth);
+                    startTop = snapWidgetTopPx(lp.topMargin, rows, startHeight);
+                    startRight = startLeft + startWidth;
+                    startBottom = startTop + startHeight;
+                    lp.width = startWidth;
+                    lp.height = startHeight;
+                    lp.leftMargin = startLeft;
+                    lp.topMargin = startTop;
+                    frame.setLayoutParams(lp);
+                    android.view.ViewParent parent = frame.getParent();
+                    if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
+                    setWorkspaceEditMode(true);
                     return true;
                 }
-                if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
-                    float dx = event.getRawX() - startX, dy = event.getRawY() - startY;
-                    boolean left = (gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.LEFT;
-                    boolean top = (gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.TOP;
+                if (action == android.view.MotionEvent.ACTION_MOVE) {
+                    float dx = event.getRawX() - downX;
+                    float dy = event.getRawY() - downY;
+                    boolean leftHandle = (gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.LEFT;
+                    boolean topHandle = (gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.TOP;
                     int pageWidth = Math.max(dp(160), launcherPageWidthPx());
-                    int pageLeft = (startLeft / pageWidth) * pageWidth;
-                    int maxWidth = Math.max(dp(140), pageWidth - dp(12));
-                    int maxHeight = Math.max(dp(100), widgetContainer == null ? dp(900) : widgetContainer.getHeight() - dp(12));
-                    int width = Math.max(dp(140), Math.min(maxWidth, startWidth + (int)(left ? -dx : dx)));
-                    int height = Math.max(dp(100), Math.min(maxHeight, startHeight + (int)(top ? -dy : dy)));
-                    int newLeft = startLeft + (left ? startWidth - width : 0);
-                    int newTop = startTop + (top ? startHeight - height : 0);
+                    int pageLeft = page * pageWidth;
+                    int gridTop = workspaceGridTopPx();
+                    int gridBottom = workspaceGridBottomPx();
+                    int minimumWidth = Math.min(pageWidth, Math.max(dp(140), cellWidth));
+                    int minimumHeight = Math.min(Math.max(cellHeight, gridBottom - gridTop),
+                        Math.max(dp(100), cellHeight));
+                    int width;
+                    int height;
+                    int newLeft;
+                    int newTop;
+                    if (leftHandle) {
+                        int desiredLeft = startLeft + Math.round(dx);
+                        int snappedLeft = pageLeft
+                            + Math.round((desiredLeft - pageLeft) / (float) cellWidth) * cellWidth;
+                        snappedLeft = Math.max(pageLeft, Math.min(startRight - minimumWidth, snappedLeft));
+                        width = snapWidgetWidthPx(startRight - snappedLeft, page);
+                        newLeft = startRight - width;
+                    } else {
+                        width = snapWidgetWidthPx(startWidth + Math.round(dx), page);
+                        newLeft = startLeft;
+                    }
+                    if (topHandle) {
+                        int desiredTop = startTop + Math.round(dy);
+                        int snappedTop = gridTop
+                            + Math.round((desiredTop - gridTop) / (float) cellHeight) * cellHeight;
+                        snappedTop = Math.max(gridTop, Math.min(startBottom - minimumHeight, snappedTop));
+                        height = snapWidgetHeightPx(startBottom - snappedTop, rows);
+                        newTop = startBottom - height;
+                    } else {
+                        height = snapWidgetHeightPx(startHeight + Math.round(dy), rows);
+                        newTop = startTop;
+                    }
+                    width = Math.min(width, pageWidth);
+                    height = Math.min(height, Math.max(1, gridBottom - gridTop));
                     newLeft = Math.max(pageLeft, Math.min(pageLeft + pageWidth - width, newLeft));
-                    int containerHeight = widgetContainer == null ? maxHeight : widgetContainer.getHeight();
-                    newTop = Math.max(0, Math.min(Math.max(0, containerHeight - height), newTop));
+                    newTop = Math.max(gridTop, Math.min(gridBottom - height, newTop));
                     FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) frame.getLayoutParams();
-                    lp.width = width; lp.height = height; lp.leftMargin = newLeft; lp.topMargin = newTop;
+                    lp.width = width;
+                    lp.height = height;
+                    lp.leftMargin = newLeft;
+                    lp.topMargin = newTop;
                     frame.setLayoutParams(lp);
                     return true;
                 }
-                if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
-                        || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                if (action == android.view.MotionEvent.ACTION_UP
+                        || action == android.view.MotionEvent.ACTION_CANCEL) {
                     persistWidgetGeometry(frame, id);
+                    android.view.ViewParent parent = frame.getParent();
+                    if (parent != null) parent.requestDisallowInterceptTouchEvent(false);
                     return true;
                 }
                 return true;
