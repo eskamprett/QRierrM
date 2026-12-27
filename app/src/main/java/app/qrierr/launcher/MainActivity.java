@@ -89,16 +89,19 @@ public class MainActivity extends Activity {
         }
         String legacyOwner = LauncherPrefs.COMPLETE.equals(requestedMode)
             ? LauncherPrefs.COMPLETE : LauncherPrefs.SIMPLE;
-        copyPreferenceFileIfEmpty("qrierr_workspace", "qrierr_workspace_" + modeStorageSuffix(legacyOwner));
-        copyPreferenceFileIfEmpty("qrierr_widgets", "qrierr_widgets_" + modeStorageSuffix(legacyOwner));
-        if (migration.edit().putBoolean("mode_workspace_storage_v1_migrated", true).commit())
+        boolean workspaceCopied = copyPreferenceFileIfEmpty(
+            "qrierr_workspace", "qrierr_workspace_" + modeStorageSuffix(legacyOwner));
+        boolean widgetsCopied = copyPreferenceFileIfEmpty(
+            "qrierr_widgets", "qrierr_widgets_" + modeStorageSuffix(legacyOwner));
+        if (workspaceCopied && widgetsCopied
+                && migration.edit().putBoolean("mode_workspace_storage_v1_migrated", true).commit())
             workspaceModeStorageMigrated = true;
     }
 
-    private void copyPreferenceFileIfEmpty(String sourceName, String targetName) {
+    private boolean copyPreferenceFileIfEmpty(String sourceName, String targetName) {
         android.content.SharedPreferences source = getSharedPreferences(sourceName, MODE_PRIVATE);
         android.content.SharedPreferences target = getSharedPreferences(targetName, MODE_PRIVATE);
-        if (source.getAll().isEmpty() || !target.getAll().isEmpty()) return;
+        if (source.getAll().isEmpty() || !target.getAll().isEmpty()) return true;
         android.content.SharedPreferences.Editor editor = target.edit();
         for (java.util.Map.Entry<String, ?> entry : source.getAll().entrySet()) {
             Object value = entry.getValue();
@@ -114,8 +117,10 @@ public class MainActivity extends Activity {
                 editor.putStringSet(key, values);
             }
         }
-        if (!editor.commit())
+        boolean saved = editor.commit();
+        if (!saved)
             android.util.Log.e("QRierrM", "Could not migrate legacy " + sourceName + " preferences.");
+        return saved;
     }
 
     private void switchLauncherMode(String targetMode) {
@@ -4375,7 +4380,9 @@ public class MainActivity extends Activity {
         int drawerRightInset = "right".equals(prefs.dockPosition()) ? sideDockWidthDp() + 18 : 16;
         drawer.setPadding(dp(drawerLeftInset), Math.max(dp(8), statusInset),
             dp(drawerRightInset), dp(8) + navigationInset);
-        drawer.setBackgroundColor(Color.TRANSPARENT);
+        int drawerSurface = prefs.uiBackgroundColor();
+        drawer.setBackgroundColor(Color.rgb(Color.red(drawerSurface),
+            Color.green(drawerSurface), Color.blue(drawerSurface)));
         TextView heading = label(isIndonesian() ? "Aplikasi" : "Applications", 20, true, textColor);
         drawer.addView(heading);
         LinearLayout searchPanel = new LinearLayout(this);
@@ -4755,7 +4762,7 @@ public class MainActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(14), dp(12), dp(14), dp(12));
-        GradientDrawable bg = round(Color.argb(uiBackgroundAlpha(), Color.red(surface),
+        GradientDrawable bg = round(Color.rgb(Color.red(surface),
             Color.green(surface), Color.blue(surface)), 18);
         bg.setStroke(uiOutlineStroke(), ACCENT);
         panel.setBackground(bg);
