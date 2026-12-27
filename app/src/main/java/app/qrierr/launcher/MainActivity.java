@@ -2346,9 +2346,16 @@ public class MainActivity extends Activity {
             .getInt("grid_columns", 6)));
     }
 
+    private int defaultWorkspaceGridRows() {
+        android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+        float shortSide = Math.max(1f, Math.min(metrics.widthPixels, metrics.heightPixels));
+        float longSide = Math.max(1f, Math.max(metrics.widthPixels, metrics.heightPixels));
+        return WorkspaceLayout.defaultRowsForPortraitAspect(longSide / shortSide);
+    }
+
     private int workspaceGridRows() {
         return Math.max(1, Math.min(20, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
-            .getInt("grid_rows", 19)));
+            .getInt("grid_rows", defaultWorkspaceGridRows())));
     }
 
     private int workspaceGridCapacity() { return workspaceGridColumns() * workspaceGridRows(); }
