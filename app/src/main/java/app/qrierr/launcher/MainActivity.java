@@ -208,6 +208,7 @@ public class MainActivity extends Activity {
     private LinearLayout homeShell;
     private FrameLayout screenRoot;
     private FrameLayout drawerOverlay;
+    private int workspaceSelectionOverlayDepth;
     private LinearLayout simplePanel;
     private final List<ResolveInfo> apps = new ArrayList<>();
     private boolean appsLoaded;
@@ -502,7 +503,20 @@ public class MainActivity extends Activity {
 
     private void setWorkspaceBehindDrawerVisible(boolean visible) {
         if (!LauncherPrefs.COMPLETE.equals(prefs.mode()) || workspaceGestureArea == null) return;
-        workspaceGestureArea.setVisibility(visible && !temporaryHideAll ? View.VISIBLE : View.INVISIBLE);
+        workspaceGestureArea.setVisibility(visible && !temporaryHideAll
+            && workspaceSelectionOverlayDepth == 0 ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    private void beginWorkspaceSelectionOverlay() {
+        if (!LauncherPrefs.COMPLETE.equals(prefs.mode())) return;
+        workspaceSelectionOverlayDepth++;
+        setWorkspaceBehindDrawerVisible(false);
+    }
+
+    private void endWorkspaceSelectionOverlay() {
+        if (!LauncherPrefs.COMPLETE.equals(prefs.mode())) return;
+        workspaceSelectionOverlayDepth = Math.max(0, workspaceSelectionOverlayDepth - 1);
+        setWorkspaceBehindDrawerVisible(true);
     }
 
     private void closeDrawerAndReturnHomePage() {
@@ -3984,6 +3998,8 @@ public class MainActivity extends Activity {
         });
         panel.addView(grid,new LinearLayout.LayoutParams(-1,dp(390)));
         AlertDialog dialog=new AnimatedAlertDialogBuilder().setView(panel).create();
+        dialog.setOnDismissListener(d -> endWorkspaceSelectionOverlay());
+        beginWorkspaceSelectionOverlay();
         uiColor.setOnClickListener(v->chooseUiColorFromSettings());
         bgColor.setOnClickListener(v->chooseUiBackgroundColorFromSettings());
         grid.setOnItemClickListener((parent,view,position,id)->{
@@ -4039,6 +4055,8 @@ public class MainActivity extends Activity {
             }
         });
         AlertDialog dialog = new AnimatedAlertDialogBuilder().setTitle(folder).setView(grid).create();
+        dialog.setOnDismissListener(d -> endWorkspaceSelectionOverlay());
+        beginWorkspaceSelectionOverlay();
         grid.setOnItemClickListener((parent, view, position, id) -> {
             if (position >= 0 && position < choices.size()) {
                 addPackageToHome(choices.get(position).activityInfo.packageName);
@@ -5017,6 +5035,8 @@ public class MainActivity extends Activity {
         refreshTabs.run();
 
         AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
+        dialog.setOnDismissListener(d -> endWorkspaceSelectionOverlay());
+        beginWorkspaceSelectionOverlay();
         grid.setOnItemClickListener((parent, view, position, itemId) -> {
             AppWidgetProviderInfo provider = visibleProviders.get(position);
             int widgetId = widgetHost.allocateAppWidgetId();
