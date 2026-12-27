@@ -2551,7 +2551,9 @@ public class MainActivity extends Activity {
         pager.setOnDragListener((view, event) -> {
             boolean packageDrag = event.getClipDescription() != null
                 && "qrierr-package".contentEquals(event.getClipDescription().getLabel());
-            if (!packageDrag) return false;
+            boolean widgetDrag = event.getClipDescription() != null
+                && "qrierr-widget".contentEquals(event.getClipDescription().getLabel());
+            if (!packageDrag && !widgetDrag) return false;
             if (event.getAction() == android.view.DragEvent.ACTION_DRAG_STARTED) return true;
             if (event.getAction() == android.view.DragEvent.ACTION_DRAG_LOCATION) {
                 long now = android.os.SystemClock.uptimeMillis();
@@ -2566,7 +2568,7 @@ public class MainActivity extends Activity {
                     pager.smoothScrollTo((active + 1) * pageWidth, 0);
                 }
             }
-            if (event.getAction() == android.view.DragEvent.ACTION_DROP
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP && packageDrag
                     && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
                 int targetPage = Math.max(0, Math.min(workspacePageCount - 1,
                     Math.round(pager.getScrollX() / (float) Math.max(1, pageWidth))));
@@ -2580,9 +2582,12 @@ public class MainActivity extends Activity {
                 moveHomePackageToSlot(packageName, targetPage, row * columns + column);
                 return true;
             }
-            if (event.getAction() == android.view.DragEvent.ACTION_DRAG_ENDED)
+            if (event.getAction() == android.view.DragEvent.ACTION_DRAG_ENDED) {
                 lastEdgePageSwitch[0] = 0L;
-            return event.getAction() != android.view.DragEvent.ACTION_DRAG_ENDED;
+                return false;
+            }
+            // Widget drops are committed by the full-size widget layer below the page strip.
+            return !widgetDrag;
         });
         pager.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
         int currentPage = Math.max(0, Math.min(pageCount - 1,
