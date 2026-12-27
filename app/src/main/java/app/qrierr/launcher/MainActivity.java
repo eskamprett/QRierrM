@@ -1959,20 +1959,37 @@ public class MainActivity extends Activity {
 
     private void installAppsVerticalScrollFocus(View list) {
         final float[] down = new float[2];
+        final boolean[] horizontalSwipe = {false};
         list.setOnTouchListener((view, event) -> {
             int action = event.getActionMasked();
             if (action == android.view.MotionEvent.ACTION_DOWN) {
                 down[0] = event.getRawX();
                 down[1] = event.getRawY();
+                horizontalSwipe[0] = false;
             }
+            float dx = event.getRawX() - down[0];
+            float dy = event.getRawY() - down[1];
+            boolean horizontal = action == android.view.MotionEvent.ACTION_MOVE
+                && Math.abs(dx) > dp(20) && Math.abs(dx) > Math.abs(dy) * 1.2f;
+            if (horizontal) horizontalSwipe[0] = true;
             boolean vertical = action == android.view.MotionEvent.ACTION_DOWN
                 || (action == android.view.MotionEvent.ACTION_MOVE
-                    && Math.abs(event.getRawY() - down[1])
-                        >= Math.abs(event.getRawX() - down[0]) * 0.85f);
+                    && !horizontal
+                    && Math.abs(dy) >= Math.abs(dx) * 0.85f);
             android.view.ViewParent parent = view.getParent();
+            SnapPageScrollView simplePager = null;
             while (parent != null) {
                 parent.requestDisallowInterceptTouchEvent(vertical);
+                if (parent instanceof SnapPageScrollView) simplePager = (SnapPageScrollView) parent;
                 parent = parent.getParent();
+            }
+            if (action == android.view.MotionEvent.ACTION_UP && horizontalSwipe[0]
+                    && simpleStartOnAppsPage && simplePager != null
+                    && dx >= dp(64) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                simpleStartOnAppsPage = false;
+                navigateSimplePage(simplePager, 0);
+                horizontalSwipe[0] = false;
+                return true;
             }
             if (action == android.view.MotionEvent.ACTION_UP
                     || action == android.view.MotionEvent.ACTION_CANCEL) {
@@ -1981,6 +1998,7 @@ public class MainActivity extends Activity {
                     release.requestDisallowInterceptTouchEvent(false);
                     release = release.getParent();
                 }
+                horizontalSwipe[0] = false;
             }
             return false;
         });
