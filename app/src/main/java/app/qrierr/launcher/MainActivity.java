@@ -2897,6 +2897,25 @@ public class MainActivity extends Activity {
         return Math.max(1, Math.min(WorkspaceLayout.MAX_PAGES, count));
     }
 
+    private void showUiStyledPageDialog(AlertDialog dialog) {
+        dialog.show();
+        if (dialog.getWindow() != null)
+            dialog.getWindow().setBackgroundDrawable(uiSurfaceDrawable(18));
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38, 33, 29);
+        for (int which : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE,
+                AlertDialog.BUTTON_NEUTRAL}) {
+            android.widget.Button button = dialog.getButton(which);
+            if (button != null) button.setTextColor(ACCENT);
+        }
+        android.widget.ListView items = dialog.getListView();
+        if (items != null) items.post(() -> {
+            for (int i = 0; i < items.getChildCount(); i++) {
+                View child = items.getChildAt(i);
+                if (child instanceof TextView) ((TextView) child).setTextColor(ink);
+            }
+        });
+    }
+
     private void showWorkspacePageManager() {
         if (isWorkspaceLocked()) {
             showMessage(isIndonesian() ? "Buka kunci Home Screen sebelum mengubah halaman." :
@@ -2911,10 +2930,12 @@ public class MainActivity extends Activity {
             pages[i] = (isIndonesian() ? "Halaman " : "Page ") + (i + 1)
                 + "  •  " + workspaceGridColumns(i) + " × " + workspaceGridRows(i) + marker;
         }
-        new AnimatedAlertDialogBuilder().setTitle(isIndonesian() ? "Kelola Halaman Home" : "Manage Home Pages")
-            .setItems(pages, (dialog, which) -> showWorkspacePageActions(which))
-            .setPositiveButton(isIndonesian() ? "Tambah Halaman" : "Add Page", (dialog, which) -> addWorkspacePage())
-            .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).show();
+        AlertDialog dialog = new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Kelola Halaman Home" : "Manage Home Pages")
+            .setItems(pages, (d, which) -> showWorkspacePageActions(which))
+            .setPositiveButton(isIndonesian() ? "Tambah Halaman" : "Add Page", (d, which) -> addWorkspacePage())
+            .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null).create();
+        showUiStyledPageDialog(dialog);
     }
 
     private void showWorkspacePageActions(int page) {
@@ -2933,8 +2954,9 @@ public class MainActivity extends Activity {
             isIndonesian() ? "Pindah ke kanan" : "Move right",
             isIndonesian() ? "Hapus halaman kosong" : "Delete empty page"
         };
-        new AnimatedAlertDialogBuilder().setTitle((isIndonesian() ? "Halaman " : "Page ") + (page + 1))
-            .setItems(actions, (dialog, which) -> {
+        AlertDialog dialog = new AnimatedAlertDialogBuilder()
+            .setTitle((isIndonesian() ? "Halaman " : "Page ") + (page + 1))
+            .setItems(actions, (d, which) -> {
                 if (which == 0) {
                     getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
                         .putInt("home_default_page", page).putInt("home_current_page", page).commit();
@@ -2946,9 +2968,10 @@ public class MainActivity extends Activity {
                 else if (which == 5) reorderWorkspacePage(page, page + 1);
                 else if (which == 6) deleteEmptyWorkspacePage(page);
             })
-            .setPositiveButton(isIndonesian() ? "Tambah Halaman" : "Add Page", (dialog, which) -> addWorkspacePage())
-            .setNegativeButton(isIndonesian() ? "Kembali" : "Back", (dialog, which) -> showWorkspacePageManager())
-            .show();
+            .setPositiveButton(isIndonesian() ? "Tambah Halaman" : "Add Page", (d, which) -> addWorkspacePage())
+            .setNegativeButton(isIndonesian() ? "Kembali" : "Back", (d, which) -> showWorkspacePageManager())
+            .create();
+        showUiStyledPageDialog(dialog);
     }
 
     private void addWorkspacePage() {
@@ -3239,7 +3262,11 @@ public class MainActivity extends Activity {
     }
 
     private String workspaceGestureAction(String key, String fallback) {
-        return getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getString(key, fallback);
+        // Home interactions are fixed to launcher conventions: swipe up opens Apps,
+        // and a long-press on empty space opens only the add-widget/add-app menu.
+        if ("gesture_swipe_up".equals(key)) return "drawer";
+        if ("gesture_long_press".equals(key)) return "options";
+        return fallback;
     }
 
     private void runWorkspaceGestureAction(String action, int textColor) {
@@ -3614,7 +3641,7 @@ public class MainActivity extends Activity {
                     || target.getChildCount() == 0) return;
             int maxY = Math.max(0, target.getChildAt(0).getHeight() - target.getHeight());
             int safeY = Math.min(requestedY, maxY);
-            target.scrollTo(0, safeY);
+            if (target.getScrollY() != safeY) target.scrollTo(0, safeY);
             wallpaperManagerScrollY = safeY;
             wallpaperManagerPendingRestoreScrollY = safeY;
         });
