@@ -442,6 +442,15 @@ public class MainActivity extends Activity {
         if (hasStorageIntegrationReady()) ensureSharedStorageFolders();
     }
 
+    private android.content.SharedPreferences themeIconPreferences() {
+        return themeIconPreferencesForMode(prefs.mode());
+    }
+
+    private android.content.SharedPreferences themeIconPreferencesForMode(String mode) {
+        String suffix = LauncherPrefs.COMPLETE.equals(mode) ? "complete" : "simple";
+        return getSharedPreferences("qrierr_theme_icons_" + suffix, MODE_PRIVATE);
+    }
+
     private android.content.SharedPreferences modeContentPreferences() {
         String suffix = LauncherPrefs.COMPLETE.equals(prefs.mode()) ? "complete" : "simple";
         return getSharedPreferences("qrierr_mode_" + suffix, MODE_PRIVATE);
@@ -1382,7 +1391,7 @@ public class MainActivity extends Activity {
                     } finally {
                         if (temporary.exists()) temporary.delete();
                     }
-                    android.content.SharedPreferences iconPrefs = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE);
+                    android.content.SharedPreferences iconPrefs = themeIconPreferences();
                     String previous = iconPrefs.getString(pendingCustomIconPackage, null);
                     if (!iconPrefs.edit().putString(pendingCustomIconPackage, filename).commit()) {
                         target.delete();
@@ -6780,7 +6789,7 @@ public class MainActivity extends Activity {
     }
 
     private void clearCustomIcon(String packageName) {
-        android.content.SharedPreferences iconPrefs = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE);
+        android.content.SharedPreferences iconPrefs = themeIconPreferences();
         String filename = iconPrefs.getString(packageName, null);
         if (!iconPrefs.edit().remove(packageName).commit()) {
             showMessage(isIndonesian() ? "Ikon kustom tidak dapat dihapus." : "Could not clear the custom icon.");
@@ -6912,7 +6921,7 @@ public class MainActivity extends Activity {
                 TextView clear = (TextView)holder[3];
                 bindAppIcon(icon, app, 42);
                 name.setText(appLabel(app));
-                boolean customized = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE)
+                boolean customized = themeIconPreferences()
                     .contains(packageName);
                 clear.setEnabled(customized);
                 clear.setAlpha(customized ? 1f : 0.38f);
@@ -9486,7 +9495,7 @@ public class MainActivity extends Activity {
                 prefs.setOrientation("vertical");
                 prefs.setWallpaperUri(null);
                 prefs.setWallpaperDimOpacity(0);
-                if (!getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit().clear().commit()) {
+                if (!themeIconPreferences().edit().clear().commit()) {
                     showMessage("Could not clear active theme icon mappings.");
                     return;
                 }
@@ -9619,6 +9628,10 @@ public class MainActivity extends Activity {
     }
 
     private void applyThemeDirectory(File directory) throws java.io.IOException {
+        applyThemeDirectory(directory, prefs.mode());
+    }
+
+    private void applyThemeDirectory(File directory, String targetMode) throws java.io.IOException {
         org.json.JSONObject manifest = ThemeArchive.readManifest(directory);
         org.json.JSONObject settings = manifest.optJSONObject("settings");
         org.json.JSONObject mappings = manifest.optJSONObject("iconMappings");
@@ -9742,7 +9755,7 @@ public class MainActivity extends Activity {
                 installedAssets.add(destination);
             }
 
-            android.content.SharedPreferences iconStore = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE);
+            themeIconPreferencesForMode(targetMode);
             java.util.Map<String, ?> oldIcons = iconStore.getAll();
             android.content.SharedPreferences.Editor iconEditor = iconStore.edit().clear();
             for (java.util.Map.Entry<String, String> item : iconFiles.entrySet())
@@ -9768,8 +9781,7 @@ public class MainActivity extends Activity {
                 .putInt("dock_surface_opacity", dockSurfaceOpacity)
                 .putInt("search_surface_color", searchSurfaceColor)
                 .putInt("search_surface_opacity", searchSurfaceOpacity)
-                .putBoolean("group_stack_style", groupStackStyle)
-                .putFloat("wallpaper_position_x", wallpaperPositionX)
+                                .putFloat("wallpaper_position_x", wallpaperPositionX)
                 .putFloat("wallpaper_position_y", wallpaperPositionY);
             if (installedBorderUri == null) launcherEditor.remove("icon_border_image_uri");
             else launcherEditor.putString("icon_border_image_uri", installedBorderUri);
@@ -9785,6 +9797,7 @@ public class MainActivity extends Activity {
                 throw new java.io.IOException("Could not save theme settings; previous icon mappings were restored.");
             }
             settingsCommitted = true;
+            modeContentPreferences().edit().putBoolean("group_stack_style", groupStackStyle).apply();
             prefs.setDockPosition(dockPosition);
             if (wallpaperUri != null) applySystemHomeWallpaper(android.net.Uri.parse(wallpaperUri));
             else if (solidWallpaperColor != Color.TRANSPARENT) applySystemSolidWallpaper(solidWallpaperColor);
@@ -9842,7 +9855,8 @@ public class MainActivity extends Activity {
             .putInt("wallpaper_solid_color", Color.TRANSPARENT)
             .apply();
         prefs.setDockPosition("bottom");
-        getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).edit().clear().apply();
+        modeContentPreferences().edit().putBoolean("group_stack_style", false).apply();
+        themeIconPreferences().edit().clear().apply();
         File icons = new File(getFilesDir(), "theme-icons");
         if (icons.isDirectory()) {
             File[] files = icons.listFiles();
@@ -10338,7 +10352,7 @@ public class MainActivity extends Activity {
 
     private void showThemeIconActions(ResolveInfo app) {
         String packageName = app.activityInfo.packageName;
-        String existing = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).getString(packageName, null);
+        String existing = themeIconPreferences().getString(packageName, null);
         String[] actions = existing == null
             ? new String[]{"Choose replacement image"}
             : new String[]{"Choose replacement image", "Restore original app icon"};
@@ -10346,7 +10360,7 @@ public class MainActivity extends Activity {
             .setItems(actions, (dialog, which) -> {
                 if (which == 0) chooseCustomIcon(app);
                 else {
-                    android.content.SharedPreferences iconPrefs = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE);
+                    android.content.SharedPreferences iconPrefs = themeIconPreferences();
                     if (!iconPrefs.edit().remove(packageName).commit()) {
                         showMessage("Could not restore the original app icon.");
                         return;
@@ -10568,7 +10582,7 @@ public class MainActivity extends Activity {
             settings.put("homepack", homepack);
 
             File iconDirectory = new File(getFilesDir(), "theme-icons");
-            java.util.Map<String, ?> savedIcons = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).getAll();
+            java.util.Map<String, ?> savedIcons = themeIconPreferences().getAll();
             for (java.util.Map.Entry<String, ?> entry : savedIcons.entrySet()) {
                 if (!(entry.getValue() instanceof String)) continue;
                 File asset = new File(iconDirectory, (String) entry.getValue());
@@ -10950,7 +10964,7 @@ public class MainActivity extends Activity {
             settings.put("dockSurfaceOpacity", prefs.dockSurfaceOpacity());
             settings.put("searchSurfaceColor", prefs.searchSurfaceColor());
             settings.put("searchSurfaceOpacity", prefs.searchSurfaceOpacity());
-            settings.put("groupStackStyle", getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false));
+            settings.put("groupStackStyle", modeContentPreferences().getBoolean("group_stack_style", false));
             android.content.SharedPreferences wallpaperPositionPrefs = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
             settings.put("wallpaperPositionX", wallpaperPositionPrefs.getFloat("wallpaper_position_x", 0f));
             settings.put("wallpaperPositionY", wallpaperPositionPrefs.getFloat("wallpaper_position_y", 0f));
@@ -10961,7 +10975,7 @@ public class MainActivity extends Activity {
             org.json.JSONObject iconMappings = new org.json.JSONObject();
             java.util.Map<String, File> media = new java.util.HashMap<>();
             java.io.File iconDirectory = new File(getFilesDir(), "theme-icons");
-            java.util.Map<String, ?> savedIcons = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE).getAll();
+            java.util.Map<String, ?> savedIcons = themeIconPreferences().getAll();
             for (java.util.Map.Entry<String, ?> entry : savedIcons.entrySet()) {
                 if (!(entry.getValue() instanceof String)) continue;
                 File asset = new File(iconDirectory, (String) entry.getValue());
@@ -14123,7 +14137,7 @@ public class MainActivity extends Activity {
         String packageName = app.activityInfo.packageName;
         image.setTag(packageName);
         String customUri = null;
-        String filename = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE)
+        String filename = themeIconPreferences()
             .getString(app.activityInfo.packageName, null);
         if (filename != null) {
             File candidate = new File(new File(getFilesDir(), "theme-icons"), filename);
