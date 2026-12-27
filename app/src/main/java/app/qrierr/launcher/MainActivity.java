@@ -630,6 +630,67 @@ public class MainActivity extends Activity {
             });
         }
         content.addView(choices, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        if (firstRun) {
+            LinearLayout storagePanel = new LinearLayout(this);
+            storagePanel.setOrientation(LinearLayout.VERTICAL);
+            storagePanel.setPadding(dp(12), dp(9), dp(12), dp(9));
+            GradientDrawable storageBackground = round(prefs.uiBackgroundColor(), 14);
+            storageBackground.setStroke(uiOutlineStroke(), ACCENT);
+            storagePanel.setBackground(storageBackground);
+            LinearLayout.LayoutParams storageParams = new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT);
+            storageParams.topMargin = dp(10);
+            TextView storageTitle = label(isIndonesian() ? "Lokasi Penyimpanan QRierr Documents" : "QRierr Documents Storage Location",
+                13, true, ACCENT);
+            storagePanel.addView(storageTitle);
+            android.widget.RadioGroup storageChoices = new android.widget.RadioGroup(this);
+            storageChoices.setOrientation(android.widget.RadioGroup.HORIZONTAL);
+            android.widget.RadioButton internalStorage = new android.widget.RadioButton(this);
+            internalStorage.setId(View.generateViewId());
+            internalStorage.setText(isIndonesian() ? "Internal" : "Internal");
+            internalStorage.setTextColor(ink);
+            internalStorage.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+            storageChoices.addView(internalStorage, new android.widget.RadioGroup.LayoutParams(0, -2, 1f));
+            android.widget.RadioButton sdStorage = new android.widget.RadioButton(this);
+            sdStorage.setId(View.generateViewId());
+            sdStorage.setText(isIndonesian() ? "Kartu SD" : "SD Card");
+            sdStorage.setTextColor(ink);
+            sdStorage.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+            boolean removableStorageAvailable = hasRemovableBackupStorage();
+            sdStorage.setEnabled(removableStorageAvailable);
+            storageChoices.addView(sdStorage, new android.widget.RadioGroup.LayoutParams(0, -2, 1f));
+            storagePanel.addView(storageChoices);
+            String selectedStorage = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
+                .getString("backup_storage", "internal");
+            if ("sd".equals(selectedStorage) && !removableStorageAvailable) {
+                selectedStorage = "internal";
+                getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                    .putString("backup_storage", "internal").apply();
+            }
+            storageChoices.check("sd".equals(selectedStorage) ? sdStorage.getId() : internalStorage.getId());
+            storageChoices.setOnCheckedChangeListener((group, checkedId) -> {
+                String value = checkedId == sdStorage.getId() ? "sd" : "internal";
+                getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                    .putString("backup_storage", value).apply();
+                ensureSharedStorageFolders();
+            });
+            TextView storageHint = label(isIndonesian()
+                ? "Folder tujuan: QRierr Documents/QRierrM/ (Backup Settings dan Themes)."
+                : "Destination: QRierr Documents/QRierrM/ (Backup Settings and Themes).",
+                10, false, dark ? Color.LTGRAY : Color.DKGRAY);
+            storageHint.setPadding(0, dp(3), 0, 0);
+            storagePanel.addView(storageHint);
+            if (!removableStorageAvailable) {
+                TextView unavailable = label(isIndonesian()
+                    ? "Kartu SD tidak tersedia; penyimpanan internal digunakan."
+                    : "No mounted SD card is available; internal storage will be used.",
+                    10, false, muted);
+                unavailable.setPadding(0, dp(3), 0, 0);
+                storagePanel.addView(unavailable);
+            }
+            content.addView(storagePanel, storageParams);
+        }
+
         int permissionBase = prefs.uiBackgroundColor();
         int permissionSurface = Color.argb(uiBackgroundAlpha(), Color.red(permissionBase),
             Color.green(permissionBase), Color.blue(permissionBase));
