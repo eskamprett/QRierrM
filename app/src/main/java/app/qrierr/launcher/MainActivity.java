@@ -2734,6 +2734,16 @@ public class MainActivity extends Activity {
         final java.util.List<TextView> pageDots = new java.util.ArrayList<>();
         final TextView[] removeFromHomeTargetRef = new TextView[1];
         HorizontalScrollView pager = new HorizontalScrollView(this) {
+            private final android.view.GestureDetector pageLongPressDetector =
+                new android.view.GestureDetector(MainActivity.this,
+                    new android.view.GestureDetector.SimpleOnGestureListener() {
+                        @Override public boolean onDown(android.view.MotionEvent event) { return true; }
+                        @Override public void onLongPress(android.view.MotionEvent event) {
+                            if (!gestureDownOnShortcut && !gestureDownOnWidget
+                                    && !workspaceEditMode && !isWorkspaceLocked())
+                                showWorkspaceOptions();
+                        }
+                    });
             private float gestureDownX;
             private float gestureDownY;
             private boolean drawerGestureConsumed;
@@ -2849,6 +2859,7 @@ public class MainActivity extends Activity {
             }
 
             @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+                pageLongPressDetector.onTouchEvent(event);
                 if (drawerGestureConsumed) {
                     if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
                             || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL)
