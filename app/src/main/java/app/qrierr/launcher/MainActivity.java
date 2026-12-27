@@ -4184,7 +4184,8 @@ public class MainActivity extends Activity {
                         > Math.abs(touchStartX[0] - event.getX()) * 1.30f) {
                 String key = touchStartY[0] - event.getY() > 0 ? "gesture_swipe_up" : "gesture_swipe_down";
                 String fallback = "gesture_swipe_up".equals(key) ? "drawer" : "none";
-                String action = workspaceGestureAction(key, fallback);
+                String action = "gesture_swipe_up".equals(key)
+                    ? "drawer" : workspaceGestureAction(key, fallback);
                 if (!"none".equals(action)) {
                     drawerOpened[0] = true;
                     runWorkspaceGestureAction(action, textColor);
@@ -9011,13 +9012,8 @@ public class MainActivity extends Activity {
             }
             if (refreshWorkspace && workspaceGestureArea != null) {
                 workspaceGestureArea.removeAllViews();
-                TextView handle = label("⌃", 22, true, ACCENT);
-                handle.setGravity(Gravity.CENTER);
-                workspaceGestureArea.addView(handle,
-                    new FrameLayout.LayoutParams(-1, dp(28), Gravity.BOTTOM));
                 renderWorkspacePages(workspaceGestureArea, foreground);
                 restoreAndroidWidgets();
-                handle.setOnClickListener(v -> showAppDrawer(foreground));
             }
             if (appDockFrame != null && appDockFrame.getParent() instanceof ViewGroup)
                 ((ViewGroup) appDockFrame.getParent()).removeView(appDockFrame);
