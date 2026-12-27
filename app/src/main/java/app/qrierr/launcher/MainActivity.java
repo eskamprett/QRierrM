@@ -7277,6 +7277,46 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Home, Lock Screen and Landscape use one identical device-screen crop pipeline.
+    // Landscape's two-page panorama remains a separate launcher drawable; Android's
+    // system wallpaper surface always receives this correctly cropped one-screen bitmap.
+    private void applySystemWallpaperSurface(android.net.Uri uri, float offsetX, float offsetY,
+            float zoom, int which, String surfaceName, boolean silent) {
+        if (uri == null) return;
+        if (which == android.app.WallpaperManager.FLAG_LOCK && Build.VERSION.SDK_INT < 24) return;
+        wallpaperExecutor.execute(() -> {
+            android.graphics.Bitmap bitmap = null;
+            try {
+                int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
+                int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+                bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY, zoom);
+                if (bitmap == null) throw new java.io.IOException(surfaceName + " wallpaper crop failed.");
+                android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                if (Build.VERSION.SDK_INT >= 24)
+                    manager.setBitmap(bitmap, null, true, which);
+                else
+                    manager.setBitmap(bitmap);
+                gestureHandler.post(() -> {
+                    if (isFinishing()) return;
+                    if ((which & android.app.WallpaperManager.FLAG_SYSTEM) != 0
+                            && wallpaperHomePreview != null)
+                        bindWallpaperPreview(wallpaperHomePreview, false);
+                    if ((which & android.app.WallpaperManager.FLAG_LOCK) != 0
+                            && wallpaperLockPreview != null)
+                        bindWallpaperPreview(wallpaperLockPreview, true);
+                });
+            } catch (Throwable error) {
+                android.util.Log.e("QRierrM", surfaceName + " system wallpaper could not be updated.", error);
+                if (!silent) gestureHandler.post(() -> showMessage(isIndonesian()
+                    ? "Wallpaper " + surfaceName + " tersimpan, tetapi penerapan sistem gagal."
+                    : surfaceName + " wallpaper was saved, but the system update failed."));
+            } finally {
+                if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+                gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
+            }
+        });
+    }
+
     private void applySystemHomeWallpaper(android.net.Uri uri, float offsetX, float offsetY) {
         applySystemHomeWallpaper(uri, offsetX, offsetY, 1f, false);
     }
@@ -7289,33 +7329,10 @@ public class MainActivity extends Activity {
         applySystemHomeWallpaper(uri, offsetX, offsetY, 1f, silent);
     }
 
-    private void applySystemHomeWallpaper(android.net.Uri uri, float offsetX, float offsetY, float zoom, boolean silent) {
-        if (uri == null) return;
-        wallpaperExecutor.execute(() -> {
-            android.graphics.Bitmap bitmap = null;
-            try {
-                int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
-                int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
-                bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY, zoom);
-                if (bitmap == null) throw new java.io.IOException("Positioned wallpaper could not be decoded.");
-                android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
-                if (Build.VERSION.SDK_INT >= 24)
-                    manager.setBitmap(bitmap, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
-                else manager.setBitmap(bitmap);
-                gestureHandler.post(() -> {
-                    if (!isFinishing() && wallpaperHomePreview != null)
-                        bindWallpaperPreview(wallpaperHomePreview, false);
-                });
-            } catch (Throwable error) {
-                android.util.Log.e("QRierrM", "Positioned system Home wallpaper could not be updated.", error);
-                if (!silent) gestureHandler.post(() -> showMessage(isIndonesian()
-                    ? "Wallpaper launcher tersimpan, tetapi wallpaper sistem gagal diperbarui: " + error.getMessage()
-                    : "Launcher wallpaper was saved, but the system wallpaper could not be updated: " + error.getMessage()));
-            } finally {
-                if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
-                gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
-            }
-        });
+    private void applySystemHomeWallpaper(android.net.Uri uri, float offsetX, float offsetY,
+            float zoom, boolean silent) {
+        applySystemWallpaperSurface(uri, offsetX, offsetY, zoom,
+            android.app.WallpaperManager.FLAG_SYSTEM, "Home", silent);
     }
 
     private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY) {
@@ -7330,36 +7347,10 @@ public class MainActivity extends Activity {
         applySystemLandscapeWallpaper(uri, offsetX, offsetY, 1f, silent);
     }
 
-    private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY, float zoom, boolean silent) {
-        if (uri == null) return;
-        wallpaperExecutor.execute(() -> {
-            android.graphics.Bitmap bitmap = null;
-            try {
-                // Android's system wallpaper surface is one device screen, while the
-                // QRierrM Home workspace uses the original source as a two-page panorama.
-                // Keep those rendering paths separate: crop the system copy to the exact
-                // device-screen aspect ratio and honor the same saved position/zoom controls.
-                // The original source remains untouched for LandscapeWallpaperDrawable.
-                int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
-                int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
-                bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY, zoom);
-                if (bitmap == null) throw new java.io.IOException("Landscape wallpaper could not be decoded for the device screen.");
-                android.app.WallpaperManager.getInstance(this).setBitmap(
-                    bitmap, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
-                gestureHandler.post(() -> {
-                    if (!isFinishing() && wallpaperHomePreview != null)
-                        bindWallpaperPreview(wallpaperHomePreview, false);
-                });
-            } catch (Throwable error) {
-                android.util.Log.e("QRierrM", "Panoramic system Home wallpaper could not be updated.", error);
-                if (!silent) gestureHandler.post(() -> showMessage(isIndonesian()
-                    ? "Wallpaper lanskap tersimpan, tetapi wallpaper sistem gagal diperbarui."
-                    : "Landscape wallpaper was saved, but the system wallpaper could not be updated."));
-            } finally {
-                if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
-                gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
-            }
-        });
+    private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY,
+            float zoom, boolean silent) {
+        applySystemWallpaperSurface(uri, offsetX, offsetY, zoom,
+            android.app.WallpaperManager.FLAG_SYSTEM, "Landscape", silent);
     }
 
     private void applySystemLockWallpaper(android.net.Uri uri, float offsetX, float offsetY) {
@@ -7367,30 +7358,8 @@ public class MainActivity extends Activity {
     }
 
     private void applySystemLockWallpaper(android.net.Uri uri, float offsetX, float offsetY, float zoom) {
-        if (uri == null || Build.VERSION.SDK_INT < 24) return;
-        wallpaperExecutor.execute(() -> {
-            android.graphics.Bitmap bitmap = null;
-            try {
-                int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
-                int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
-                bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY, zoom);
-                if (bitmap == null) throw new java.io.IOException("Positioned lock wallpaper could not be decoded.");
-                android.app.WallpaperManager.getInstance(this).setBitmap(
-                    bitmap, null, true, android.app.WallpaperManager.FLAG_LOCK);
-                gestureHandler.post(() -> {
-                    if (!isFinishing() && wallpaperLockPreview != null)
-                        bindWallpaperPreview(wallpaperLockPreview, true);
-                });
-            } catch (Throwable error) {
-                android.util.Log.e("QRierrM", "Positioned system Lock Screen wallpaper could not be updated.", error);
-                gestureHandler.post(() -> showMessage(isIndonesian()
-                    ? "Wallpaper tersimpan, tetapi wallpaper Lock Screen sistem gagal diperbarui."
-                    : "Wallpaper was saved, but the system Lock Screen wallpaper could not be updated."));
-            } finally {
-                if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
-                gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
-            }
-        });
+        applySystemWallpaperSurface(uri, offsetX, offsetY, zoom,
+            android.app.WallpaperManager.FLAG_LOCK, "Lock Screen", false);
     }
 
     private void clearSystemWallpaperSilently(int which) {
@@ -7414,23 +7383,12 @@ public class MainActivity extends Activity {
     }
 
     private void applySystemHomeWallpaper(android.net.Uri uri) {
-        if (uri == null) return;
-        wallpaperExecutor.execute(() -> {
-            try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
-                if (input == null) throw new java.io.IOException("Wallpaper image cannot be opened.");
-                android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
-                if (Build.VERSION.SDK_INT >= 24) {
-                    manager.setStream(input, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
-                } else {
-                    manager.setStream(input);
-                }
-            } catch (Exception error) {
-                android.util.Log.e("QRierrM", "System Home wallpaper could not be updated.", error);
-                gestureHandler.post(() -> showMessage(isIndonesian()
-                    ? "Wallpaper launcher tersimpan, tetapi wallpaper sistem gagal diperbarui: " + error.getMessage()
-                    : "Launcher wallpaper was saved, but the system wallpaper could not be updated: " + error.getMessage()));
-            }
-        });
+        android.content.SharedPreferences wallpaperPrefs =
+            getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        applySystemHomeWallpaper(uri,
+            wallpaperPrefs.getFloat("wallpaper_position_x", 0f),
+            wallpaperPrefs.getFloat("wallpaper_position_y", 0f),
+            wallpaperPrefs.getFloat("wallpaper_zoom", 1f), false);
     }
 
     private void applySystemSolidWallpaper(int color) {
