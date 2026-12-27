@@ -7095,6 +7095,8 @@ public class MainActivity extends Activity {
                 cachedLandscapeWallpaperUri = null;
                 cachedLandscapeWallpaperBitmap = null;
                 if (wallpaperLandscapePreview != null) bindLandscapeWallpaperPreview(wallpaperLandscapePreview);
+                // Restore the ordinary Home preview now that Landscape no longer owns it.
+                if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
                 // Landscape is launcher-only from this version onward. Do not mutate the
                 // system wallpaper when clearing it; Home and Lock remain independent.
                 showingSettings = true;
