@@ -2392,7 +2392,8 @@ public class MainActivity extends Activity {
         pages.setOrientation(LinearLayout.HORIZONTAL);
         // Start with one empty workspace page and grow it as apps are dropped.
         int pageCount = homePageCount();
-        for (ResolveInfo app : pinned) pageCount = Math.max(pageCount, homePageFor(app.activityInfo.packageName) + 1);
+        for (String packageName : allWorkspacePackages())
+            pageCount = Math.max(pageCount, homePageFor(packageName) + 1);
         android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
         java.util.Set<String> savedWidgetIds = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
         if (savedWidgetIds != null) for (String widgetId : savedWidgetIds) {
