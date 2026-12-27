@@ -461,7 +461,11 @@ public class MainActivity extends Activity {
     }
 
     private android.content.SharedPreferences modeContentPreferences() {
-        String suffix = LauncherPrefs.COMPLETE.equals(prefs.mode()) ? "complete" : "simple";
+        return modeContentPreferencesForMode(prefs.mode());
+    }
+
+    private android.content.SharedPreferences modeContentPreferencesForMode(String mode) {
+        String suffix = LauncherPrefs.COMPLETE.equals(mode) ? "complete" : "simple";
         return getSharedPreferences("qrierr_mode_" + suffix, MODE_PRIVATE);
     }
 
@@ -9805,7 +9809,7 @@ public class MainActivity extends Activity {
                 throw new java.io.IOException("Could not save theme settings; previous icon mappings were restored.");
             }
             settingsCommitted = true;
-            modeContentPreferences().edit().putBoolean("group_stack_style", groupStackStyle).apply();
+            modeContentPreferencesForMode(targetMode).edit().putBoolean("group_stack_style", groupStackStyle).apply();
             prefs.setDockPosition(dockPosition);
             if (wallpaperUri != null) applySystemHomeWallpaper(android.net.Uri.parse(wallpaperUri));
             else if (solidWallpaperColor != Color.TRANSPARENT) applySystemSolidWallpaper(solidWallpaperColor);
