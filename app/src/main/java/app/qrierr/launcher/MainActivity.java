@@ -3924,6 +3924,16 @@ public class MainActivity extends Activity {
             view.setDivider(new ColorDrawable(Color.TRANSPARENT));
             view.setDividerHeight(dp(1));
             appAdapter = new AppAdapter(false, textColor);
+            view.setScrollingCacheEnabled(true);
+            view.setSmoothScrollbarEnabled(true);
+            view.setVerticalScrollBarEnabled(true);
+            view.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+            view.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
+            view.setScrollingCacheEnabled(true);
+            view.setSmoothScrollbarEnabled(true);
+            view.setVerticalScrollBarEnabled(true);
+            view.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+            view.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
             view.setAdapter(appAdapter);
             list = view;
         } else {
@@ -4194,13 +4204,29 @@ public class MainActivity extends Activity {
         appList.setFocusableInTouchMode(false);
         appList.setVerticalScrollBarEnabled(true);
         appList.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        final float[] drawerTouchDown = new float[2];
         appList.setOnTouchListener((view, event) -> {
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN) {
+                drawerTouchDown[0] = event.getRawX();
+                drawerTouchDown[1] = event.getRawY();
+            }
+            boolean verticalScroll = action == android.view.MotionEvent.ACTION_DOWN
+                || (action == android.view.MotionEvent.ACTION_MOVE
+                    && Math.abs(event.getRawY() - drawerTouchDown[1])
+                        >= Math.abs(event.getRawX() - drawerTouchDown[0]) * 0.85f);
             android.view.ViewParent parent = view.getParent();
-            if (parent != null) {
-                int action = event.getActionMasked();
-                parent.requestDisallowInterceptTouchEvent(
-                    action == android.view.MotionEvent.ACTION_DOWN
-                    || action == android.view.MotionEvent.ACTION_MOVE);
+            while (parent != null) {
+                parent.requestDisallowInterceptTouchEvent(verticalScroll);
+                parent = parent.getParent();
+            }
+            if (action == android.view.MotionEvent.ACTION_UP
+                    || action == android.view.MotionEvent.ACTION_CANCEL) {
+                android.view.ViewParent release = view.getParent();
+                while (release != null) {
+                    release.requestDisallowInterceptTouchEvent(false);
+                    release = release.getParent();
+                }
             }
             return false;
         });
@@ -4233,6 +4259,8 @@ public class MainActivity extends Activity {
         FrameLayout overlay = new FrameLayout(this);
         overlay.setBackgroundColor(Color.argb(82, 0, 0, 0));
         overlay.setClickable(true);
+        overlay.setFocusable(true);
+        overlay.setFocusableInTouchMode(true);
         overlay.setOnDragListener((view, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DRAG_STARTED) {
                 drawer.setVisibility(View.INVISIBLE);
