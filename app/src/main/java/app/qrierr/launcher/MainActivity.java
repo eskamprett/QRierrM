@@ -108,7 +108,8 @@ public class MainActivity extends Activity {
         for (java.util.Map.Entry<String, ?> entry : legacy.getAll().entrySet()) {
             String key = entry.getKey();
             if (!("dock_apps".equals(key) || "dock_folders".equals(key)
-                    || "dock_position".equals(key) || key.startsWith("hidden_")
+                    || "dock_position".equals(key) || "dock_app_order".equals(key)
+                    || "group_stack_style".equals(key) || key.startsWith("hidden_")
                     || key.startsWith("folder_app_"))) continue;
             if (target.contains(key)) continue;
             Object value = entry.getValue();
@@ -6969,7 +6970,7 @@ public class MainActivity extends Activity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(0, 0, 0, dp(12));
         iconScroll.addView(content, new ViewGroup.LayoutParams(-1, -2));
-        final boolean[] stackGroupsState = { getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false) };
+        final boolean[] stackGroupsState = { modeContentPreferences().getBoolean("group_stack_style", false) };
 
         addSettingsSection(content, isIndonesian() ? "PRATINJAU" : "PREVIEW", surface, ink, muted);
         LinearLayout previews = new LinearLayout(this);
@@ -10420,7 +10421,7 @@ public class MainActivity extends Activity {
             settings.put("dockSurfaceOpacity", prefs.dockSurfaceOpacity());
             settings.put("searchSurfaceColor", prefs.searchSurfaceColor());
             settings.put("searchSurfaceOpacity", prefs.searchSurfaceOpacity());
-            settings.put("groupStackStyle", getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("group_stack_style", false));
+            settings.put("groupStackStyle", modeContentPreferences().getBoolean("group_stack_style", false));
 
             JSONObject homepack = new JSONObject();
             homepack.put("format", "qrierrm-homepack");
