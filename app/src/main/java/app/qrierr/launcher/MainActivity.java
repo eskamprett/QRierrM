@@ -7264,7 +7264,7 @@ public class MainActivity extends Activity {
         float offsetY = values.getFloat("landscape_wallpaper_position_y", 0f);
         float zoom = values.getFloat("landscape_wallpaper_zoom", 1f);
         activeLandscapeWallpaperDrawable =
-            new LandscapeWallpaperDrawable(bitmap, offsetY, zoom);
+            new LandscapeWallpaperDrawable(bitmap, offsetX, offsetY, zoom);
         int pageWidth = Math.max(1, launcherPageWidthPx());
         int scrollX = workspacePagerView instanceof HorizontalScrollView
             ? ((HorizontalScrollView) workspacePagerView).getScrollX() : 0;
@@ -7762,17 +7762,24 @@ public class MainActivity extends Activity {
 
     private static final class LandscapeWallpaperDrawable extends Drawable {
         private final android.graphics.Bitmap bitmap;
+        private final float offsetX;
         private final float offsetY;
         private final float zoom;
         private float panFraction;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        LandscapeWallpaperDrawable(android.graphics.Bitmap bitmap, float offsetY, float zoom) {
+        LandscapeWallpaperDrawable(android.graphics.Bitmap bitmap, float offsetX, float offsetY, float zoom) {
             this.bitmap = bitmap;
+            this.offsetX = Math.max(-1f, Math.min(1f, offsetX));
             this.offsetY = Math.max(-1f, Math.min(1f, offsetY));
             this.zoom = Math.max(1f, Math.min(4f, zoom));
         }
         void setPanFraction(float value) {
-            panFraction = Math.max(0f, Math.min(1f, value));
+            float progress = Math.max(0f, Math.min(1f, value));
+            float start = (offsetX + 1f) * 0.5f;
+            // Begin at the selected editor offset, then travel smoothly toward the
+            // right edge as Home pages advance. A left-edge selection reaches the
+            // full panorama's right edge on the last Home page.
+            panFraction = start + progress * (1f - start);
             invalidateSelf();
         }
         @Override public void draw(Canvas canvas) {
