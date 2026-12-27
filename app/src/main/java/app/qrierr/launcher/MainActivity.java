@@ -495,13 +495,20 @@ public class MainActivity extends Activity {
                 return;
             }
         }
+        boolean openedShizukuHelp = false;
         if ((pendingFirstRunPermissionMask & 4) != 0) {
             pendingFirstRunPermissionMask &= ~4;
             try {
-                if (!isShizukuReady()) showShizukuSetupHelp();
-            } catch (Exception ignored) { showShizukuSetupHelp(); }
+                if (!isShizukuReady()) {
+                    showShizukuSetupHelp();
+                    openedShizukuHelp = true;
+                }
+            } catch (Exception ignored) {
+                showShizukuSetupHelp();
+                openedShizukuHelp = true;
+            }
         }
-        if (pendingFirstRunPermissionMask == 0) {
+        if (pendingFirstRunPermissionMask == 0 && !openedShizukuHelp) {
             showMessage(isIndonesian()
                 ? "Pemeriksaan izin selesai. Izin yang ditolak dapat diaktifkan nanti melalui pengaturan Android."
                 : "Permission setup finished. Denied permissions can be enabled later in Android Settings.");
