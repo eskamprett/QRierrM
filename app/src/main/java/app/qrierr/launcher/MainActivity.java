@@ -1397,23 +1397,32 @@ public class MainActivity extends Activity {
         Comparator<ResolveInfo> byName = Comparator.comparing(
             a -> appLabel(a).trim().toLowerCase(Locale.ROOT));
         String order = prefs.sorting();
-        java.util.Map<String, Long> usage = ("recent".equals(order) || "least_recent".equals(order))
-            ? querySystemLastUsedTimes() : java.util.Collections.emptyMap();
         Comparator<ResolveInfo> comparator = byName;
-        if ("recent".equals(order)) {
-            comparator = Comparator.comparingLong((ResolveInfo app) -> {
+        if ("recent".equals(order) || "least_recent".equals(order)) {
+            java.util.Map<String, Long> usage = querySystemLastUsedTimes();
+            java.util.Map<String, Long> openedAt = new java.util.HashMap<>();
+            // Resolve each fallback timestamp once. Calling SharedPreferences from the
+            // comparator caused O(n log n) lookups while the Apps Screen was opening.
+            for (ResolveInfo app : apps) {
                 String packageName = app.activityInfo.packageName;
-                return usage.containsKey(packageName) ? usage.get(packageName) : lastOpenedAt(app);
-            }).reversed().thenComparing(byName);
-        } else if ("least_recent".equals(order)) {
-            comparator = Comparator.comparingLong((ResolveInfo app) -> {
-                String packageName = app.activityInfo.packageName;
-                return usage.containsKey(packageName) ? usage.get(packageName) : lastOpenedAt(app);
-            }).thenComparing(byName);
-        } else if ("installed_newest".equals(order)) {
-            comparator = Comparator.comparingLong(this::installedAt).reversed().thenComparing(byName);
-        } else if ("installed_oldest".equals(order)) {
-            comparator = Comparator.comparingLong(this::installedAt).thenComparing(byName);
+                openedAt.put(packageName, usage.containsKey(packageName)
+                    ? usage.get(packageName) : lastOpenedAt(app));
+            }
+            Comparator<ResolveInfo> byUsage = Comparator.comparingLong(
+                app -> openedAt.getOrDefault(app.activityInfo.packageName, 0L));
+            comparator = "recent".equals(order)
+                ? byUsage.reversed().thenComparing(byName)
+                : byUsage.thenComparing(byName);
+        } else if ("installed_newest".equals(order) || "installed_oldest".equals(order)) {
+            java.util.Map<String, Long> installTimes = new java.util.HashMap<>();
+            // PackageManager queries are expensive; never perform one per comparator call.
+            for (ResolveInfo app : apps)
+                installTimes.put(app.activityInfo.packageName, installedAt(app));
+            Comparator<ResolveInfo> byInstallTime = Comparator.comparingLong(
+                app -> installTimes.getOrDefault(app.activityInfo.packageName, 0L));
+            comparator = "installed_newest".equals(order)
+                ? byInstallTime.reversed().thenComparing(byName)
+                : byInstallTime.thenComparing(byName);
         } else if ("reverse".equals(order)) {
             comparator = byName.reversed();
         }
