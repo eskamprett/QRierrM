@@ -3481,26 +3481,30 @@ public class MainActivity extends Activity {
         return showingSettings && "wallpaper".equals(settingsSubpage);
     }
 
+    private void captureWallpaperManagerScrollPosition() {
+        if (wallpaperManagerScrollView == null) return;
+        int currentY = Math.max(0, wallpaperManagerScrollView.getScrollY());
+        wallpaperManagerScrollY = currentY;
+        wallpaperManagerPendingRestoreScrollY = currentY;
+    }
+
     private void restoreWallpaperManagerScrollPosition() {
         final ScrollView target = wallpaperManagerScrollView;
         if (target == null) return;
         final int requestedY = Math.max(0, wallpaperManagerPendingRestoreScrollY);
-        Runnable restore = () -> {
+        target.post(() -> {
             if (target != wallpaperManagerScrollView || !target.isAttachedToWindow()
                     || target.getChildCount() == 0) return;
             int maxY = Math.max(0, target.getChildAt(0).getHeight() - target.getHeight());
             int safeY = Math.min(requestedY, maxY);
             target.scrollTo(0, safeY);
             wallpaperManagerScrollY = safeY;
-        };
-        target.post(restore);
-        target.postDelayed(restore, 120L);
-        target.postDelayed(restore, 320L);
+            wallpaperManagerPendingRestoreScrollY = safeY;
+        });
     }
 
     private void protectWallpaperManagerReturn() {
-        wallpaperManagerPendingRestoreScrollY = wallpaperManagerScrollView == null
-            ? wallpaperManagerScrollY : Math.max(0, wallpaperManagerScrollView.getScrollY());
+        captureWallpaperManagerScrollPosition();
         wallpaperManagerReturnProtected = true;
         wallpaperOperationFinished = false;
         preserveSettingsOnNextResume = true;
@@ -3537,6 +3541,7 @@ public class MainActivity extends Activity {
     }
 
     private void chooseWorkspaceWallpaper(boolean lockScreen) {
+        if (isWallpaperManagerVisible()) captureWallpaperManagerScrollPosition();
         preserveSettingsOnNextResume = true;
         pendingLockWallpaper = lockScreen;
         pendingLandscapeWallpaper = false;
@@ -3554,6 +3559,7 @@ public class MainActivity extends Activity {
     }
 
     private void chooseLandscapeWallpaper() {
+        if (isWallpaperManagerVisible()) captureWallpaperManagerScrollPosition();
         preserveSettingsOnNextResume = true;
         pendingLockWallpaper = false;
         pendingLandscapeWallpaper = true;
