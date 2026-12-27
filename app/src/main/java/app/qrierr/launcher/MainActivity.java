@@ -4621,7 +4621,19 @@ public class MainActivity extends Activity {
                     dragArmed = false;
                     dragStarted = false;
                     if (armDrag != null) removeCallbacks(armDrag);
-                    if (!isWorkspaceLocked()) {
+                    boolean onWidgetControl = false;
+                    for (int childIndex = 1; childIndex < getChildCount(); childIndex++) {
+                        View control = getChildAt(childIndex);
+                        if (!"qrierr_widget_control".equals(control.getTag())
+                                || control.getVisibility() != View.VISIBLE) continue;
+                        android.graphics.Rect hit = new android.graphics.Rect();
+                        control.getHitRect(hit);
+                        if (hit.contains((int)event.getX(), (int)event.getY())) {
+                            onWidgetControl = true;
+                            break;
+                        }
+                    }
+                    if (!onWidgetControl && !isWorkspaceLocked()) {
                         armDrag = () -> {
                             if (!isAttachedToWindow() || isWorkspaceLocked()) return;
                             dragArmed = true;
