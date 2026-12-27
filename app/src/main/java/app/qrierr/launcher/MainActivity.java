@@ -1835,6 +1835,7 @@ public class MainActivity extends Activity {
         FrameLayout simpleHomeHost = new FrameLayout(this);
         root.addView(simpleHomeHost, new LinearLayout.LayoutParams(-1, 0, 1f));
         renderWorkspacePages(simpleHomeHost, textColor, appsPage);
+        if (widgetHostListening) restoreAndroidWidgets();
         if (simpleStartOnAppsPage) {
             simpleHomeHost.post(() -> {
                 View activePager = workspacePagerView;
