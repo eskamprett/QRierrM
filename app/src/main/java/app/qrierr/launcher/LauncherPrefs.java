@@ -250,7 +250,7 @@ final class LauncherPrefs {
     }
     Set<String> packagesInFolder(String folder) {
         Set<String> result = new HashSet<>();
-        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+        for (Map.Entry<String, ?> entry : modePrefs().getAll().entrySet()) {
             if (entry.getKey().startsWith("folder_app_") && folder.equals(entry.getValue())) {
                 result.add(entry.getKey().substring("folder_app_".length()));
             }
