@@ -2327,6 +2327,7 @@ public class MainActivity extends Activity {
                         if (!"none".equals(action)) {
                             drawerGestureConsumed = true;
                             if (trailingPage != null && "drawer".equals(action)) {
+                                simpleStartOnAppsPage = true;
                                 post(() -> smoothScrollTo(workspacePageLimit[0] * pageWidth, 0));
                             } else {
                                 runWorkspaceGestureAction(action, textColor);
@@ -2630,24 +2631,6 @@ public class MainActivity extends Activity {
                 swipeStartPage[0] = Math.max(0, Math.min(pagerPageCount - 1,
                     Math.round(pager.getScrollX() / (float)Math.max(1, pageWidth))));
                 drawerOpened[0] = false;
-            } else if (event.getAction() == android.view.MotionEvent.ACTION_MOVE && !drawerOpened[0]) {
-                float gestureDx = swipeStartX[0] - event.getX();
-                float gestureDy = swipeStart[0] - event.getY();
-                if (Math.abs(gestureDy) > dp(14) && Math.abs(gestureDy) > Math.abs(gestureDx) * 1.08f) {
-                    String key = gestureDy > 0 ? "gesture_swipe_up" : "gesture_swipe_down";
-                    String fallback = "gesture_swipe_up".equals(key) ? "drawer" : "none";
-                    String action = workspaceGestureAction(key, fallback);
-                    if (!"none".equals(action)) {
-                        drawerOpened[0] = true;
-                        if (trailingPage != null && "drawer".equals(action)) {
-                            simpleStartOnAppsPage = true;
-                            pager.smoothScrollTo(workspacePageLimit[0] * pageWidth, 0);
-                        } else {
-                            runWorkspaceGestureAction(action, textColor);
-                        }
-                        return true;
-                    }
-                }
             } else if (event.getAction() == android.view.MotionEvent.ACTION_UP && !drawerOpened[0]) {
                 float dx = swipeStartX[0] - event.getX();
                 float dy = swipeStart[0] - event.getY();
