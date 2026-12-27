@@ -7482,6 +7482,12 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {}
         });
+        wheel.setOnColorChanged(color -> {
+            preview.setTextColor(color);
+            hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
+            selectedChip.setBackground(round(color, 8));
+            brightness.setProgress(Math.round(wheel.selectedBrightness() * 100));
+        });
         panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(64)));
         colorRow.addView(wheel, new LinearLayout.LayoutParams(0, dp(230), 1f));
         colorRow.addView(buildColorPaletteColumn(wheel, preview, hex, selectedChip, initial),
@@ -7639,12 +7645,14 @@ public class MainActivity extends Activity {
         ColorWheelView(android.content.Context context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
         void setOnColorChanged(ColorChangeListener callback) { listener = callback; }
         int selectedColor() { return color; }
+        float selectedBrightness() { return value; }
         void setColor(int selected) {
             float[] hsv = new float[3];
             Color.colorToHSV(selected, hsv);
             hue = hsv[0]; saturation = hsv[1]; value = hsv[2];
             color = selected;
             invalidate();
+            if (listener != null) listener.onColorChanged(color);
         }
         void setBrightness(float brightness) {
             value = Math.max(0f, Math.min(1f, brightness));
@@ -12667,6 +12675,12 @@ public class MainActivity extends Activity {
             }
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        wheel.setOnColorChanged(color -> {
+            preview.setTextColor(color);
+            hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
+            selectedChip.setBackground(round(color, 8));
+            brightness.setProgress(Math.round(wheel.selectedBrightness() * 100));
         });
         panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(64)));
         colorRow.addView(wheel, new LinearLayout.LayoutParams(0, dp(220), 1f));
