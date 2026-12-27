@@ -136,6 +136,7 @@ final class LauncherPrefs {
         for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
             String key = entry.getKey();
             if ("mode".equals(key) || "language".equals(key)
+                    || "mode_workspace_storage_v1_migrated".equals(key)
                     || key.startsWith("wallpaper_") || key.startsWith("landscape_wallpaper_")
                     || key.startsWith("lock_wallpaper_")) {
                 Object value = entry.getValue();
