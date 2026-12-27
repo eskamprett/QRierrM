@@ -56,6 +56,78 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private static int ACCENT = Color.rgb(164, 116, 73);
+    private boolean workspaceModeStorageMigrated;
+
+    private android.content.SharedPreferences workspacePreferences() {
+        return workspacePreferencesForMode(prefs == null ? LauncherPrefs.SIMPLE : prefs.mode());
+    }
+
+    private android.content.SharedPreferences widgetPreferences() {
+        return widgetPreferencesForMode(prefs == null ? LauncherPrefs.SIMPLE : prefs.mode());
+    }
+
+    private android.content.SharedPreferences workspacePreferencesForMode(String mode) {
+        ensureModeWorkspaceStorage(mode);
+        return getSharedPreferences("qrierr_workspace_" + modeStorageSuffix(mode), MODE_PRIVATE);
+    }
+
+    private android.content.SharedPreferences widgetPreferencesForMode(String mode) {
+        ensureModeWorkspaceStorage(mode);
+        return getSharedPreferences("qrierr_widgets_" + modeStorageSuffix(mode), MODE_PRIVATE);
+    }
+
+    private String modeStorageSuffix(String mode) {
+        return LauncherPrefs.COMPLETE.equals(mode) ? "complete" : "simple";
+    }
+
+    private void ensureModeWorkspaceStorage(String requestedMode) {
+        if (workspaceModeStorageMigrated) return;
+        android.content.SharedPreferences migration = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        if (migration.getBoolean("mode_workspace_storage_v1_migrated", false)) {
+            workspaceModeStorageMigrated = true;
+            return;
+        }
+        String legacyOwner = LauncherPrefs.COMPLETE.equals(requestedMode)
+            ? LauncherPrefs.COMPLETE : LauncherPrefs.SIMPLE;
+        copyPreferenceFileIfEmpty("qrierr_workspace", "qrierr_workspace_" + modeStorageSuffix(legacyOwner));
+        copyPreferenceFileIfEmpty("qrierr_widgets", "qrierr_widgets_" + modeStorageSuffix(legacyOwner));
+        if (migration.edit().putBoolean("mode_workspace_storage_v1_migrated", true).commit())
+            workspaceModeStorageMigrated = true;
+    }
+
+    private void copyPreferenceFileIfEmpty(String sourceName, String targetName) {
+        android.content.SharedPreferences source = getSharedPreferences(sourceName, MODE_PRIVATE);
+        android.content.SharedPreferences target = getSharedPreferences(targetName, MODE_PRIVATE);
+        if (source.getAll().isEmpty() || !target.getAll().isEmpty()) return;
+        android.content.SharedPreferences.Editor editor = target.edit();
+        for (java.util.Map.Entry<String, ?> entry : source.getAll().entrySet()) {
+            Object value = entry.getValue();
+            String key = entry.getKey();
+            if (value instanceof String) editor.putString(key, (String) value);
+            else if (value instanceof Boolean) editor.putBoolean(key, (Boolean) value);
+            else if (value instanceof Integer) editor.putInt(key, (Integer) value);
+            else if (value instanceof Long) editor.putLong(key, (Long) value);
+            else if (value instanceof Float) editor.putFloat(key, (Float) value);
+            else if (value instanceof java.util.Set) {
+                @SuppressWarnings("unchecked")
+                java.util.Set<String> values = new java.util.HashSet<>((java.util.Set<String>) value);
+                editor.putStringSet(key, values);
+            }
+        }
+        if (!editor.commit())
+            android.util.Log.e("QRierrM", "Could not migrate legacy " + sourceName + " preferences.");
+    }
+
+    private void switchLauncherMode(String targetMode) {
+        if (targetMode == null || (!LauncherPrefs.SIMPLE.equals(targetMode)
+                && !LauncherPrefs.COMPLETE.equals(targetMode))) return;
+        // Migrate the legacy shared workspace into the mode that currently owns it
+        // before changing the active mode. The other mode starts with an empty store.
+        workspacePreferencesForMode(prefs.mode());
+        widgetPreferencesForMode(prefs.mode());
+        prefs.setMode(targetMode);
+    }
+
     private LauncherPrefs prefs;
     private Typeface customLauncherTypeface;
     private AppLock appLock;
@@ -296,7 +368,7 @@ public class MainActivity extends Activity {
         }
         if (LauncherPrefs.EXTENDED.equals(prefs.mode())) prefs.setMode(LauncherPrefs.COMPLETE);
         if (state == null && LauncherPrefs.COMPLETE.equals(prefs.mode())) {
-            android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+            android.content.SharedPreferences workspace = workspacePreferences();
             int defaultPage = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
                 workspace.getInt("home_default_page", 0)));
             workspace.edit().putInt("home_current_page", defaultPage).apply();
@@ -342,7 +414,7 @@ public class MainActivity extends Activity {
             int width = Math.max(1, launcherPageWidthPx());
             int page = Math.max(0, Math.round(
                 ((HorizontalScrollView) workspacePagerView).getScrollX() / (float) width));
-            getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+            workspacePreferences().edit()
                 .putInt("home_current_page", page).apply();
         }
         if (drawerOverlay != null && screenRoot != null) {
@@ -441,7 +513,7 @@ public class MainActivity extends Activity {
             return false;
         HorizontalScrollView pager = (HorizontalScrollView) workspacePagerView;
         pager.smoothScrollTo(0, 0);
-        getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+        workspacePreferences().edit()
             .putInt("home_current_page", 0).apply();
         simpleStartOnAppsPage = false;
         return true;
@@ -783,7 +855,7 @@ public class MainActivity extends Activity {
             .create();
         confirm.setOnClickListener(v -> {
             if (pendingModeSelection < 0) return;
-            prefs.setMode(pendingModeSelection == 0 ? LauncherPrefs.SIMPLE : LauncherPrefs.COMPLETE);
+            switchLauncherMode(pendingModeSelection == 0 ? LauncherPrefs.SIMPLE : LauncherPrefs.COMPLETE);
             modeDialog.dismiss();
             pendingModeSelection = -1;
             render();
@@ -2341,7 +2413,7 @@ public class MainActivity extends Activity {
     private int darkAccent() { return ACCENT; }
 
     private java.util.Set<String> homePackages() {
-        return new java.util.HashSet<>(getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+        return new java.util.HashSet<>(workspacePreferences()
             .getStringSet("home_apps", new java.util.HashSet<>()));
     }
 
@@ -2353,7 +2425,7 @@ public class MainActivity extends Activity {
                 eligible.add(packageName);
         }
         java.util.List<String> ordered = new java.util.ArrayList<>();
-        String saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getString("home_app_order", "");
+        String saved = workspacePreferences().getString("home_app_order", "");
         if (!saved.isEmpty()) for (String packageName : saved.split("\n"))
             if (eligible.contains(packageName) && !ordered.contains(packageName)) ordered.add(packageName);
         java.util.List<String> missing = new java.util.ArrayList<>(eligible);
@@ -2369,7 +2441,7 @@ public class MainActivity extends Activity {
     }
 
     private int workspaceGridColumns() {
-        return Math.max(1, Math.min(20, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+        return Math.max(1, Math.min(20, workspacePreferences()
             .getInt("grid_columns", 6)));
     }
 
@@ -2381,18 +2453,18 @@ public class MainActivity extends Activity {
     }
 
     private int workspaceGridRows() {
-        return Math.max(1, Math.min(20, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+        return Math.max(1, Math.min(20, workspacePreferences()
             .getInt("grid_rows", defaultWorkspaceGridRows())));
     }
 
     private int workspaceGridCapacity() { return workspaceGridColumns() * workspaceGridRows(); }
     private int workspaceGridColumns(int page) {
-        return Math.max(1, Math.min(20, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+        return Math.max(1, Math.min(20, workspacePreferences()
             .getInt("grid_columns_" + Math.max(0, page), workspaceGridColumns())));
     }
 
     private int workspaceGridRows(int page) {
-        return Math.max(1, Math.min(20, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+        return Math.max(1, Math.min(20, workspacePreferences()
             .getInt("grid_rows_" + Math.max(0, page), workspaceGridRows())));
     }
 
@@ -2400,12 +2472,12 @@ public class MainActivity extends Activity {
         return workspaceGridColumns(page) * workspaceGridRows(page);
     }
     private int workspaceGridSpacing() {
-        return Math.max(0, Math.min(16, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+        return Math.max(0, Math.min(16, workspacePreferences()
             .getInt("grid_spacing", 3)));
     }
 
     private int workspaceGridSpacing(int page) {
-        return Math.max(0, Math.min(16, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+        return Math.max(0, Math.min(16, workspacePreferences()
             .getInt("grid_spacing_" + Math.max(0, page), workspaceGridSpacing())));
     }
 
@@ -2432,7 +2504,7 @@ public class MainActivity extends Activity {
 
     private int homePageFor(String packageName) {
         return Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
-            getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            workspacePreferences()
                 .getInt("home_page_" + packageName, 0)));
     }
 
@@ -2457,7 +2529,7 @@ public class MainActivity extends Activity {
 
     private int homePageCount() {
         return Math.max(1, Math.min(WorkspaceLayout.MAX_PAGES,
-            getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            workspacePreferences()
                 .getInt("home_page_count", 1)));
     }
 
@@ -2488,7 +2560,7 @@ public class MainActivity extends Activity {
 
         int insert = WorkspaceLayout.insertionIndex(order, safePage, this::homePageFor);
         order.add(insert, packageName);
-        boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+        boolean saved = workspacePreferences().edit()
             .putStringSet("home_apps", new java.util.HashSet<>(pinned))
             .putString("home_app_order", android.text.TextUtils.join("\n", order))
             .putInt("home_page_" + packageName, safePage)
@@ -2512,7 +2584,7 @@ public class MainActivity extends Activity {
             showMessage("That workspace page is full. Move or remove a shortcut first.");
             return;
         }
-        boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+        boolean saved = workspacePreferences().edit()
             .putInt("home_page_" + packageName, safePage)
             .putInt("home_page_count", Math.max(homePageCount(), safePage + 1))
             .putInt("home_current_page", safePage).commit();
@@ -2520,7 +2592,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean saveHomePackageOrder(java.util.List<String> order) {
-        return getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+        return workspacePreferences().edit()
             .putString("home_app_order", android.text.TextUtils.join("\n", order)).commit();
     }
 
@@ -2553,7 +2625,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean saveWorkspaceState(java.util.Set<String> pinned, java.util.List<String> order) {
-        return getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+        return workspacePreferences().edit()
             .putStringSet("home_apps", new java.util.HashSet<>(pinned))
             .putString("home_app_order", android.text.TextUtils.join("\n", order))
             .commit();
@@ -2584,7 +2656,7 @@ public class MainActivity extends Activity {
             showMessage("That grid cell is occupied by a widget. Choose an empty cell.");
             return;
         }
-        android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        android.content.SharedPreferences store = workspacePreferences();
         java.util.Set<String> pinned = homePackages();
         java.util.List<String> order = orderedHomePackages();
         boolean isNew = pinned.add(packageName);
@@ -2763,7 +2835,7 @@ public class MainActivity extends Activity {
                 int totalPages = pageStrip == null ? 1 : Math.max(1, pageStrip.getChildCount());
                 int activePage = Math.max(0, Math.min(totalPages - 1,
                     Math.round(l / (float) Math.max(1, pageWidth))));
-                String transition = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                String transition = workspacePreferences()
                     .getString("page_transition", "none");
                 if (pageStrip != null) for (int i = 0; i < pageStrip.getChildCount(); i++) {
                     View child = pageStrip.getChildAt(i);
@@ -2786,7 +2858,7 @@ public class MainActivity extends Activity {
                 if (workspaceGridOverlay != null) workspaceGridOverlay.invalidate();
                 if (activePage < workspacePageLimit[0] && activePage != lastPersistedPage[0]) {
                     lastPersistedPage[0] = activePage;
-                    getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+                    workspacePreferences().edit()
                         .putInt("home_current_page", activePage).apply();
                 }
             }
@@ -2799,7 +2871,7 @@ public class MainActivity extends Activity {
         int pageCount = homePageCount();
         for (String packageName : allWorkspacePackages())
             pageCount = Math.max(pageCount, homePageFor(packageName) + 1);
-        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        android.content.SharedPreferences widgetPrefs = widgetPreferences();
         java.util.Set<String> savedWidgetIds = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
         if (savedWidgetIds != null) for (String widgetId : savedWidgetIds) {
             try { pageCount = Math.max(pageCount, widgetPrefs.getInt("page_" + Integer.parseInt(widgetId), 0) + 1); }
@@ -2825,9 +2897,9 @@ public class MainActivity extends Activity {
             for (ResolveInfo candidate : pinned)
                 if (homePageFor(candidate.activityInfo.packageName) == pageIndex) pageApps.add(candidate);
             java.util.Collections.sort(pageApps, (left, right) -> {
-                int leftSlot = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                int leftSlot = workspacePreferences()
                     .getInt("home_slot_" + left.activityInfo.packageName, -1);
-                int rightSlot = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                int rightSlot = workspacePreferences()
                     .getInt("home_slot_" + right.activityInfo.packageName, -1);
                 if (leftSlot >= 0 && rightSlot >= 0 && leftSlot != rightSlot) return Integer.compare(leftSlot, rightSlot);
                 if (leftSlot >= 0) return -1;
@@ -2837,7 +2909,7 @@ public class MainActivity extends Activity {
             });
             for (int index = 0; index < pageApps.size(); index++) {
                 ResolveInfo candidate = pageApps.get(index);
-                int requestedSlot = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                int requestedSlot = workspacePreferences()
                     .getInt("home_slot_" + candidate.activityInfo.packageName, -1);
                 boolean[] occupied = new boolean[slotCount];
                 for (int slot = 0; slot < slotCount; slot++) occupied[slot] = slotApps[slot] != null;
@@ -3006,7 +3078,7 @@ public class MainActivity extends Activity {
         });
         pager.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
         int currentPage = Math.max(0, Math.min(pageCount - 1,
-            getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getInt("home_current_page", 0)));
+            workspacePreferences().getInt("home_current_page", 0)));
         pager.post(() -> pager.scrollTo(currentPage * pageWidth, 0));
         final float[] swipeStart = new float[1];
         final boolean[] drawerOpened = {false};
@@ -3050,7 +3122,7 @@ public class MainActivity extends Activity {
                     } else if (trailingPage != null && dx < 0 && current >= workspacePageCount) {
                         next = workspacePageCount - 1;
                     } else {
-                        boolean infinite = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                        boolean infinite = workspacePreferences()
                             .getBoolean("infinite_scroll", false);
                         next = WorkspaceLayout.nextPage(current, dx > 0 ? 1 : -1,
                             workspacePageCount, infinite);
@@ -3058,7 +3130,7 @@ public class MainActivity extends Activity {
                     int target = next * pageWidth;
                     if (trailingPage != null) simpleStartOnAppsPage = next >= workspacePageCount;
                     if (next < workspacePageCount) {
-                        getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+                        workspacePreferences().edit()
                             .putInt("home_current_page", next).apply();
                     }
                     navigateSimplePage(pager, target);
@@ -3153,7 +3225,7 @@ public class MainActivity extends Activity {
         doneParams.rightMargin = dp(12);
         host.addView(doneEditing, doneParams);
 
-        if (workspacePageCount > 1 && getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+        if (workspacePageCount > 1 && workspacePreferences()
                 .getBoolean("show_page_indicator", true)) {
             LinearLayout indicator = new LinearLayout(this);
             indicator.setGravity(Gravity.CENTER);
@@ -3192,13 +3264,13 @@ public class MainActivity extends Activity {
 
     private int currentWorkspacePage() {
         return Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
-            getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getInt("home_current_page", 0)));
+            workspacePreferences().getInt("home_current_page", 0)));
     }
 
     private int workspacePageCountIncludingWidgets() {
         int count = homePageCount();
         for (String packageName : allWorkspacePackages()) count = Math.max(count, homePageFor(packageName) + 1);
-        android.content.SharedPreferences widgets = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        android.content.SharedPreferences widgets = widgetPreferences();
         java.util.Set<String> ids = widgets.getStringSet("ids", new java.util.HashSet<>());
         if (ids != null) for (String value : ids) {
             try { count = Math.max(count, widgets.getInt("page_" + Integer.parseInt(value), 0) + 1); }
@@ -3268,7 +3340,7 @@ public class MainActivity extends Activity {
             .setTitle((isIndonesian() ? "Halaman " : "Page ") + (page + 1))
             .setItems(actions, (d, which) -> {
                 if (which == 0) {
-                    getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+                    workspacePreferences().edit()
                         .putInt("home_default_page", page).putInt("home_current_page", page).commit();
                     render();
                 } else if (which == 1) showWorkspaceGridSettings(page);
@@ -3291,7 +3363,7 @@ public class MainActivity extends Activity {
             showMessage(isIndonesian() ? "Maksimal 25 halaman." : "The workspace supports up to 25 pages.");
             return;
         }
-        boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+        boolean saved = workspacePreferences().edit()
             .putInt("home_page_count", count + 1).putInt("home_current_page", count).commit();
         if (saved) render(); else showMessage(isIndonesian() ? "Halaman gagal ditambahkan." : "Could not add page.");
     }
@@ -3300,7 +3372,7 @@ public class MainActivity extends Activity {
         if (isWorkspaceLocked()) return;
         int count = workspacePageCountIncludingWidgets();
         if (from < 0 || to < 0 || from >= count || to >= count || from == to) return;
-        android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        android.content.SharedPreferences workspace = workspacePreferences();
         android.content.SharedPreferences.Editor edit = workspace.edit();
         for (String packageName : allWorkspacePackages()) {
             int page = homePageFor(packageName);
@@ -3310,7 +3382,7 @@ public class MainActivity extends Activity {
             else if (from > to && page >= to && page < from) next = page + 1;
             if (next != page) edit.putInt("home_page_" + packageName, next);
         }
-        android.content.SharedPreferences widgetStore = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        android.content.SharedPreferences widgetStore = widgetPreferences();
         java.util.Map<String, ?> widgetSnapshot = new java.util.HashMap<>(widgetStore.getAll());
         android.content.SharedPreferences.Editor widgetEdit = widgetStore.edit();
         java.util.Set<String> ids = widgetStore.getStringSet("ids", new java.util.HashSet<>());
@@ -3385,7 +3457,7 @@ public class MainActivity extends Activity {
                 "Move or remove the apps on this page first.");
             return;
         }
-        android.content.SharedPreferences widgetStore = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        android.content.SharedPreferences widgetStore = widgetPreferences();
         java.util.Set<String> ids = widgetStore.getStringSet("ids", new java.util.HashSet<>());
         if (ids != null) for (String value : ids) {
             try {
@@ -3396,7 +3468,7 @@ public class MainActivity extends Activity {
                 }
             } catch (Exception ignored) { }
         }
-        android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        android.content.SharedPreferences workspace = workspacePreferences();
         android.content.SharedPreferences.Editor edit = workspace.edit();
         for (String packageName : allWorkspacePackages()) {
             int oldPage = homePageFor(packageName);
@@ -3474,7 +3546,7 @@ public class MainActivity extends Activity {
                         : "This page has more apps than the new grid can hold. Move some apps first.");
                     return;
                 }
-                boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+                boolean saved = workspacePreferences().edit()
                     .putInt("grid_columns_" + page, cols).putInt("grid_rows_" + page, rowCount)
                     .putInt("grid_spacing_" + page, spacing.getValue()).commit();
                 if (saved) render();
@@ -3498,7 +3570,7 @@ public class MainActivity extends Activity {
 
     private void clearPageWallpaper(int page) {
         if (isWorkspaceLocked()) return;
-        boolean cleared = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+        boolean cleared = workspacePreferences().edit()
             .remove("wallpaper_page_" + page).commit();
         if (!cleared) {
             showMessage(isIndonesian() ? "Wallpaper halaman gagal dihapus." : "Could not clear page wallpaper.");
@@ -3508,7 +3580,7 @@ public class MainActivity extends Activity {
     }
 
     private void requestPageWallpaper(int page, View target) {
-        String saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+        String saved = workspacePreferences()
             .getString("wallpaper_page_" + page, null);
         if (saved == null || saved.trim().isEmpty()) return;
         String tag = "qrierr-page-wallpaper:" + page + ":" + saved;
@@ -3542,7 +3614,7 @@ public class MainActivity extends Activity {
                     showMessage(isIndonesian() ? "Wallpaper halaman gagal disimpan." : "Could not save page wallpaper.");
                     return;
                 }
-                boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+                boolean saved = workspacePreferences().edit()
                     .putString("wallpaper_page_" + page, ready.toString()).commit();
                 if (!saved) {
                     showMessage(isIndonesian() ? "Wallpaper halaman gagal disimpan." : "Could not save page wallpaper.");
@@ -3555,12 +3627,12 @@ public class MainActivity extends Activity {
     }
 
     private boolean isWorkspaceLocked() {
-        return getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getBoolean("workspace_locked", false);
+        return workspacePreferences().getBoolean("workspace_locked", false);
     }
 
     private void toggleWorkspaceLock() {
         boolean locked = !isWorkspaceLocked();
-        boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+        boolean saved = workspacePreferences().edit()
             .putBoolean("workspace_locked", locked).commit();
         if (!saved) {
             showMessage(isIndonesian() ? "Status kunci Home gagal disimpan." : "Could not save Home screen lock.");
@@ -3591,7 +3663,7 @@ public class MainActivity extends Activity {
         String[] labels = isIndonesian()
             ? new String[]{"Tanpa efek", "Fade", "Zoom"}
             : new String[]{"No effect", "Fade", "Zoom"};
-        android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        android.content.SharedPreferences store = workspacePreferences();
         String current = store.getString("page_transition", "none");
         int selected = 0;
         for (int i = 0; i < values.length; i++) if (values[i].equals(current)) selected = i;
@@ -3613,7 +3685,7 @@ public class MainActivity extends Activity {
 
     private void showWorkspaceGestureRow(String[] gestures, String[] keys, int index) {
         if (index >= gestures.length) return;
-        android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        android.content.SharedPreferences store = workspacePreferences();
         String[] values = new String[]{"none", "drawer", "settings", "options"};
         String[] labels = isIndonesian()
             ? new String[]{"Tidak ada", "Buka App Drawer", "Buka Pengaturan", "Opsi Home Screen"}
@@ -4483,7 +4555,7 @@ public class MainActivity extends Activity {
                     if (isDockDropTarget(event.getX(), event.getY(), overlay)) {
                         addToDock(dropped.toString());
                     } else {
-                        int current = Math.max(0, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                        int current = Math.max(0, workspacePreferences()
                             .getInt("home_current_page", 0));
                         int page = event.getX() >= overlay.getWidth() * 0.82f
                             ? Math.min(24, current + 1)
@@ -4800,7 +4872,7 @@ public class MainActivity extends Activity {
     }
 
     private java.util.List<String> orderedWidgetIds(java.util.Set<String> ids) {
-        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        android.content.SharedPreferences widgetPrefs = widgetPreferences();
         java.util.List<String> result = new java.util.ArrayList<>();
         String saved = widgetPrefs.getString("order", "");
         if (saved != null && !saved.isEmpty()) {
@@ -4819,19 +4891,19 @@ public class MainActivity extends Activity {
     }
 
     private boolean saveWidgetIds(java.util.Set<String> ids, java.util.List<String> order) {
-        return getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
+        return widgetPreferences().edit()
             .putStringSet("ids", new java.util.HashSet<>(ids))
             .putString("order", android.text.TextUtils.join("\n", order))
             .commit();
     }
 
     private void promptRestoreHomepackWidgets() {
-        String raw = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getString("homepack_pending_restore", "");
+        String raw = widgetPreferences().getString("homepack_pending_restore", "");
         if (raw.isEmpty()) return;
         try {
             JSONArray pending = new JSONArray(raw);
             if (pending.length() == 0) {
-                getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().remove("homepack_pending_restore").apply();
+                widgetPreferences().edit().remove("homepack_pending_restore").apply();
                 return;
             }
             java.util.List<AppWidgetProviderInfo> installed = AppWidgetManager.getInstance(this).getInstalledProviders();
@@ -4863,7 +4935,7 @@ public class MainActivity extends Activity {
                         : "Widget layouts are preserved, but their provider apps are not installed or available. Install those apps and try again.")
                     .setPositiveButton(isIndonesian() ? "Tutup" : "Close", null)
                     .setNeutralButton(isIndonesian() ? "Hapus antrean" : "Clear queue", (dialog, which) ->
-                        getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().remove("homepack_pending_restore").apply())
+                        widgetPreferences().edit().remove("homepack_pending_restore").apply())
                     .show();
                 return;
             }
@@ -4917,17 +4989,17 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton(isIndonesian() ? "Nanti" : "Later", null)
                 .setNeutralButton(isIndonesian() ? "Lewati semua" : "Skip all", (dialog, which) ->
-                    getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().remove("homepack_pending_restore").apply())
+                    widgetPreferences().edit().remove("homepack_pending_restore").apply())
                 .show();
         } catch (Exception error) {
-            getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit().remove("homepack_pending_restore").apply();
+            widgetPreferences().edit().remove("homepack_pending_restore").apply();
             showMessage(isIndonesian() ? "Data widget Homepack tidak valid." : "Homepack widget data is invalid.");
         }
     }
 
     private void consumePendingHomepackWidget(JSONObject restored) {
         try {
-            String raw = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getString("homepack_pending_restore", "");
+            String raw = widgetPreferences().getString("homepack_pending_restore", "");
             JSONArray source = raw.isEmpty() ? new JSONArray() : new JSONArray(raw);
             JSONArray remaining = new JSONArray();
             boolean removed = false;
@@ -4943,7 +5015,7 @@ public class MainActivity extends Activity {
                 }
                 if (item != null) remaining.put(item);
             }
-            android.content.SharedPreferences.Editor edit = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit();
+            android.content.SharedPreferences.Editor edit = widgetPreferences().edit();
             if (remaining.length() == 0) edit.remove("homepack_pending_restore");
             else edit.putString("homepack_pending_restore", remaining.toString());
             edit.commit();
@@ -4961,7 +5033,7 @@ public class MainActivity extends Activity {
             AppWidgetHostView view = widgetHost.createView(this, id, info);
             if (view == null) throw new IllegalStateException("Widget host returned no view.");
             view.setAppWidget(id, info);
-            android.content.SharedPreferences widgetStore = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+            android.content.SharedPreferences widgetStore = widgetPreferences();
             JSONObject homepackGeometry = pendingHomepackWidgetGeometry;
             if (homepackGeometry != null) {
                 int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, homepackGeometry.optInt("page", 0)));
@@ -5235,7 +5307,7 @@ public class MainActivity extends Activity {
         int widthPercent = Math.max(0, Math.min(100, (frame.getWidth() * 100 / available - 35) * 100 / 65));
         int heightPercent = Math.max(0, Math.min(100,
             ((int)(frame.getHeight() / getResources().getDisplayMetrics().density) - 100) / 3));
-        boolean saved = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
+        boolean saved = widgetPreferences().edit()
             .putInt("page_" + id, page).putInt("column_" + id, column).putInt("row_" + id, row)
             .putInt("x_" + id, lp.leftMargin).putInt("y_" + id, lp.topMargin)
             .putInt("width_" + id, widthPercent).putInt("height_" + id, heightPercent).commit();
@@ -5259,7 +5331,7 @@ public class MainActivity extends Activity {
 
     private void removeWidget(int id) {
         if (isWorkspaceLocked()) return;
-        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        android.content.SharedPreferences widgetPrefs = widgetPreferences();
         java.util.Set<String> stored = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
         java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
         ids.remove(String.valueOf(id));
@@ -5287,7 +5359,7 @@ public class MainActivity extends Activity {
                     else if (which == 1) moveWidget(id, -1);
                     else if (which == 2) moveWidget(id, 1);
                     else {
-                        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+                        android.content.SharedPreferences widgetPrefs = widgetPreferences();
                         java.util.Set<String> stored = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
                         java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
                         ids.remove(String.valueOf(id));
@@ -5308,7 +5380,7 @@ public class MainActivity extends Activity {
     }
 
     private void moveWidget(int id, int delta) {
-        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        android.content.SharedPreferences widgetPrefs = widgetPreferences();
         java.util.Set<String> stored = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
         java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
         java.util.List<String> order = orderedWidgetIds(ids);
@@ -5415,7 +5487,7 @@ public class MainActivity extends Activity {
                 (frame.getWidth() * 100 / available - 35) * 100 / 65));
             int heightPercent = Math.max(0, Math.min(100,
                 ((int)(frame.getHeight() / getResources().getDisplayMetrics().density) - 100) / 3));
-            boolean saved = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).edit()
+            boolean saved = widgetPreferences().edit()
                 .putInt("width_" + id, widthPercent)
                 .putInt("height_" + id, heightPercent).commit();
             if (saved && frame.getChildAt(0) instanceof AppWidgetHostView && Build.VERSION.SDK_INT >= 16) {
@@ -5445,7 +5517,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyStoredWidgetSize(AppWidgetHostView view, int id) {
-        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        android.content.SharedPreferences widgetPrefs = widgetPreferences();
         int widthProgress = Math.max(0, Math.min(100, widgetPrefs.getInt("width_" + id, 75)));
         int heightProgress = Math.max(0, Math.min(100, widgetPrefs.getInt("height_" + id, 60)));
         int minWidth = dp(120 + widthProgress * 2);
@@ -5462,21 +5534,21 @@ public class MainActivity extends Activity {
     }
 
     private java.util.Set<String> widgetPrefsIds() {
-        java.util.Set<String> ids = getSharedPreferences("qrierr_widgets", MODE_PRIVATE)
+        java.util.Set<String> ids = widgetPreferences()
             .getStringSet("ids", new java.util.HashSet<>());
         return ids == null ? new java.util.HashSet<>() : new java.util.HashSet<>(ids);
     }
 
     private void addWidgetFrameToContainer(FrameLayout frame, int id) {
         if (widgetContainer == null || frame == null) return;
-        int wp = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getInt("width_" + id, 75);
-        int hp = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getInt("height_" + id, 60);
+        int wp = widgetPreferences().getInt("width_" + id, 75);
+        int hp = widgetPreferences().getInt("height_" + id, 60);
         int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
         int width = Math.max(dp(140), Math.min(available, available * (35 + wp * 65 / 100) / 100));
         int height = dp(100 + hp * 3);
         if (widgetContainer instanceof FrameLayout) {
             int pageWidth = launcherPageWidthPx();
-            android.content.SharedPreferences store = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+            android.content.SharedPreferences store = widgetPreferences();
             java.util.List<String> order = orderedWidgetIds(widgetPrefsIds());
             int defaultIndex = Math.max(0, order.indexOf(String.valueOf(id)));
             int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
@@ -5597,7 +5669,7 @@ public class MainActivity extends Activity {
     private int workspaceSlotForPackage(String packageName, int page) {
         int columns = workspaceGridColumns(page);
         int capacity = workspaceGridCapacity(page);
-        android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        android.content.SharedPreferences store = workspacePreferences();
         java.util.List<String> pagePackages = new java.util.ArrayList<>();
         for (String candidate : orderedHomePackages())
             if (homePageFor(candidate) == page) pagePackages.add(candidate);
@@ -5755,7 +5827,7 @@ public class MainActivity extends Activity {
             }
             int column = Math.max(0, Math.min(columns - 1, localX / cellWidth));
             int row = Math.max(0, Math.min(rows - 1, (top - workspaceGridTopPx()) / Math.max(1, cellHeight)));
-            android.content.SharedPreferences store = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+            android.content.SharedPreferences store = widgetPreferences();
             if (!store.edit().putInt("page_" + id, page).putInt("column_" + id, column)
                     .putInt("row_" + id, row).putInt("x_" + id, left).putInt("y_" + id, top).commit()) {
                 showMessage(isIndonesian() ? "Posisi widget gagal disimpan." : "Widget position could not be saved.");
@@ -5791,7 +5863,7 @@ public class MainActivity extends Activity {
 
     private void restoreAndroidWidgets() {
         if (widgetContainer == null) return;
-        android.content.SharedPreferences widgetPrefs = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        android.content.SharedPreferences widgetPrefs = widgetPreferences();
         java.util.Set<String> stored = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
         java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
         java.util.Set<String> remaining = new java.util.HashSet<>(ids);
@@ -5951,7 +6023,7 @@ public class MainActivity extends Activity {
             showMessage("Could not save folder membership. The workspace was not changed.");
             return false;
         }
-        boolean saved = getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
+        boolean saved = workspacePreferences().edit()
             .putStringSet("home_apps", pinned)
             .putString("home_app_order", android.text.TextUtils.join("\n", order))
             .commit();
@@ -9871,7 +9943,7 @@ public class MainActivity extends Activity {
             12, false, muted);
         hint.setPadding(dp(3), 0, dp(3), dp(10));
         root.addView(hint);
-        String pendingWidgetJson = getSharedPreferences("qrierr_widgets", MODE_PRIVATE)
+        String pendingWidgetJson = widgetPreferences()
             .getString("homepack_pending_restore", "");
         if (!pendingWidgetJson.isEmpty()) {
             try {
@@ -10228,7 +10300,7 @@ public class MainActivity extends Activity {
             homepack.put("format", "qrierrm-homepack");
             homepack.put("version", 1);
             homepack.put("mode", LauncherPrefs.COMPLETE);
-            android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+            android.content.SharedPreferences workspace = workspacePreferences();
             homepack.put("gridColumns", workspaceGridColumns());
             homepack.put("gridRows", workspaceGridRows());
             homepack.put("gridSpacing", workspaceGridSpacing());
@@ -10301,7 +10373,7 @@ public class MainActivity extends Activity {
             homepack.put("workspaceLocked", isWorkspaceLocked());
 
             JSONArray widgets = new JSONArray();
-            android.content.SharedPreferences widgetStore = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+            android.content.SharedPreferences widgetStore = widgetPreferences();
             java.util.Set<String> widgetIds = widgetStore.getStringSet("ids", new java.util.HashSet<>());
             java.util.List<String> orderedWidgetIds = widgetIds == null
                 ? new java.util.ArrayList<>() : orderedWidgetIds(widgetIds);
@@ -10525,7 +10597,7 @@ public class MainActivity extends Activity {
         JSONObject pageGrids = homepack.optJSONObject("pageGrids");
         JSONArray shortcuts = homepack.optJSONArray("shortcuts");
         if (shortcuts == null || shortcuts.length() > 500) throw new java.io.IOException("Homepack shortcut list is invalid.");
-        android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+        android.content.SharedPreferences workspace = workspacePreferences();
         java.util.Map<String, ?> workspaceSnapshot = new java.util.HashMap<>(workspace.getAll());
         android.content.SharedPreferences.Editor workspaceEdit = workspace.edit();
         for (String key : workspace.getAll().keySet()) {
@@ -10689,7 +10761,7 @@ public class MainActivity extends Activity {
             throw new java.io.IOException("Could not restore Homepack folders and dock.");
         }
         JSONArray widgetArray = homepack.optJSONArray("widgets");
-        android.content.SharedPreferences widgetStore = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
+        android.content.SharedPreferences widgetStore = widgetPreferences();
         java.util.Map<String, ?> widgetSnapshot = new java.util.HashMap<>(widgetStore.getAll());
         java.util.Set<String> oldWidgetIds = widgetStore.getStringSet("ids", new java.util.HashSet<>());
         android.content.SharedPreferences.Editor widgetEdit = widgetStore.edit().clear();
@@ -11732,7 +11804,7 @@ public class MainActivity extends Activity {
             int cols = columns.getValue();
             int rowCount = rows.getValue();
             java.util.List<String> order = orderedHomePackages();
-            android.content.SharedPreferences workspace = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+            android.content.SharedPreferences workspace = workspacePreferences();
             android.content.SharedPreferences.Editor edit = workspace.edit()
                 .putInt("grid_columns", cols).putInt("grid_rows", rowCount)
                 .putInt("grid_spacing", spacing.getValue());
@@ -11922,21 +11994,21 @@ public class MainActivity extends Activity {
                 String.valueOf(workspacePageCountIncludingWidgets()) + (isIndonesian() ? " halaman" : " pages"),
                 surface, ink, muted, () -> showWorkspacePageManager());
                 addSettingsRow(content, "⇆", isIndonesian() ? "Transisi Halaman Home" : "Home Page Transition",
-                getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getString("page_transition", "none"),
+                workspacePreferences().getString("page_transition", "none"),
                 surface, ink, muted, () -> showWorkspacePageTransitionPicker());
             addSettingsRow(content, "∞", isIndonesian() ? "Scroll Halaman Tanpa Batas" : "Infinite Page Scrolling",
-                getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getBoolean("infinite_scroll", false)
+                workspacePreferences().getBoolean("infinite_scroll", false)
                     ? (isIndonesian() ? "Aktif" : "On") : (isIndonesian() ? "Nonaktif" : "Off"),
                 surface, ink, muted, () -> {
-                    android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+                    android.content.SharedPreferences store = workspacePreferences();
                     store.edit().putBoolean("infinite_scroll", !store.getBoolean("infinite_scroll", false)).commit();
                     showSettings();
                 });
             addSettingsRow(content, "●", isIndonesian() ? "Indikator Halaman" : "Page Indicator",
-                getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getBoolean("show_page_indicator", true)
+                workspacePreferences().getBoolean("show_page_indicator", true)
                     ? (isIndonesian() ? "Tampil" : "Visible") : (isIndonesian() ? "Tersembunyi" : "Hidden"),
                 surface, ink, muted, () -> {
-                    android.content.SharedPreferences store = getSharedPreferences("qrierr_workspace", MODE_PRIVATE);
+                    android.content.SharedPreferences store = workspacePreferences();
                     store.edit().putBoolean("show_page_indicator", !store.getBoolean("show_page_indicator", true)).commit();
                     showSettings();
                 });
@@ -12336,7 +12408,7 @@ public class MainActivity extends Activity {
             if (!simple) lp.leftMargin = dp(8);
             choices.addView(card, lp);
             card.setOnClickListener(v -> {
-                prefs.setMode(simple ? LauncherPrefs.SIMPLE : LauncherPrefs.COMPLETE);
+                switchLauncherMode(simple ? LauncherPrefs.SIMPLE : LauncherPrefs.COMPLETE);
                 settingsSubpage = "";
                 showingSettings = true;
                 showingAppManager = false;
