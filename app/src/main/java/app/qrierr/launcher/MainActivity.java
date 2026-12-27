@@ -4107,10 +4107,6 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams gestureParams = new LinearLayout.LayoutParams(-1, 0, 1f);
         gestureParams.topMargin = dp(8);
         root.addView(workspaceGestureArea, gestureParams);
-        TextView drawerHandle = label("⌃", 22, true, ACCENT);
-        drawerHandle.setGravity(Gravity.CENTER);
-        FrameLayout.LayoutParams handleParams = new FrameLayout.LayoutParams(-1, dp(28), Gravity.BOTTOM);
-        workspaceGestureArea.addView(drawerHandle, handleParams);
         renderWorkspacePages(workspaceGestureArea, textColor);
         if (widgetHostListening) restoreAndroidWidgets();
         workspaceGestureArea.setOnDragListener((view, event) -> {
@@ -4165,7 +4161,6 @@ public class MainActivity extends Activity {
             }
             return true;
         });
-        drawerHandle.setOnClickListener(v -> showAppDrawer(textColor));
     }
 
     private void dialogSafeRefreshDrawer(String query, int textColor, LinearLayout drawer) {
@@ -4534,6 +4529,7 @@ public class MainActivity extends Activity {
         drawer.addView(close, 0);
         FrameLayout overlay = new FrameLayout(this);
         overlay.setBackgroundColor(Color.argb(82, 0, 0, 0));
+        if (Build.VERSION.SDK_INT >= 21) overlay.setElevation(dp(1000));
         overlay.setClickable(true);
         overlay.setFocusable(true);
         overlay.setFocusableInTouchMode(true);
@@ -4608,6 +4604,7 @@ public class MainActivity extends Activity {
         if (drawerOverlay != null) screenRoot.removeView(drawerOverlay);
         drawerOverlay = overlay;
         screenRoot.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+        screenRoot.bringChildToFront(overlay);
     }
 
     private void loadApps() {
@@ -4772,7 +4769,7 @@ public class MainActivity extends Activity {
                 tile.setBackground(tileBg);
                 ImageView icon = new ImageView(MainActivity.this);
                 Drawable drawable = null;
-                try { drawable = info.loadPreviewImage(MainActivity.this, 0); }
+                try { drawable = getPackageManager().getApplicationIcon(info.provider.getPackageName()); }
                 catch (Exception ignored) { }
                 if (drawable == null) try { drawable = info.loadIcon(MainActivity.this, 0); }
                 catch (Exception ignored) { }
@@ -10597,7 +10594,7 @@ public class MainActivity extends Activity {
         JSONObject pageGrids = homepack.optJSONObject("pageGrids");
         JSONArray shortcuts = homepack.optJSONArray("shortcuts");
         if (shortcuts == null || shortcuts.length() > 500) throw new java.io.IOException("Homepack shortcut list is invalid.");
-        android.content.SharedPreferences workspace = workspacePreferences();
+        android.content.SharedPreferences workspace = workspacePreferencesForMode(LauncherPrefs.COMPLETE);
         java.util.Map<String, ?> workspaceSnapshot = new java.util.HashMap<>(workspace.getAll());
         android.content.SharedPreferences.Editor workspaceEdit = workspace.edit();
         for (String key : workspace.getAll().keySet()) {
@@ -10761,7 +10758,7 @@ public class MainActivity extends Activity {
             throw new java.io.IOException("Could not restore Homepack folders and dock.");
         }
         JSONArray widgetArray = homepack.optJSONArray("widgets");
-        android.content.SharedPreferences widgetStore = widgetPreferences();
+        android.content.SharedPreferences widgetStore = widgetPreferencesForMode(LauncherPrefs.COMPLETE);
         java.util.Map<String, ?> widgetSnapshot = new java.util.HashMap<>(widgetStore.getAll());
         java.util.Set<String> oldWidgetIds = widgetStore.getStringSet("ids", new java.util.HashSet<>());
         android.content.SharedPreferences.Editor widgetEdit = widgetStore.edit().clear();
@@ -10777,7 +10774,7 @@ public class MainActivity extends Activity {
             try { widgetHost.deleteAppWidgetId(Integer.parseInt(oldId)); }
             catch (Exception error) { android.util.Log.w("QRierrM", "Could not release replaced widget " + oldId, error); }
         }
-        prefs.setMode(LauncherPrefs.COMPLETE);
+        switchLauncherMode(LauncherPrefs.COMPLETE);
     }
 
     private void promptThemeExportName() {
