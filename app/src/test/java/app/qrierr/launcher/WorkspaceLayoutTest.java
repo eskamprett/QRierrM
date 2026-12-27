@@ -54,6 +54,17 @@ public class WorkspaceLayoutTest {
         assertEquals(-1, WorkspaceLayout.findAvailableSlot(new boolean[]{true, true}, 1));
     }
 
+    @Test public void bottomLeftPlacementPrefersLowestRowThenMovesRight() {
+        assertEquals(3, WorkspaceLayout.findAvailableSlotFromBottomLeft(
+            new boolean[]{false, false, false, false, true, true}, 3, 2));
+        assertEquals(4, WorkspaceLayout.findAvailableSlotFromBottomLeft(
+            new boolean[]{false, false, false, true, false, true}, 3, 2));
+        assertEquals(0, WorkspaceLayout.findAvailableSlotFromBottomLeft(
+            new boolean[]{false, true, true, true, true, true}, 3, 2));
+        assertEquals(-1, WorkspaceLayout.findAvailableSlotFromBottomLeft(
+            new boolean[]{true, true, true, true, true, true}, 3, 2));
+    }
+
     @Test public void infinitePageNavigationWrapsAtBothEnds() {
         assertEquals(3, WorkspaceLayout.nextPage(0, -1, 4, true));
         assertEquals(0, WorkspaceLayout.nextPage(3, 1, 4, true));
