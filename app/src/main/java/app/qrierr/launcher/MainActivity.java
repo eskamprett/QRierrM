@@ -442,6 +442,15 @@ public class MainActivity extends Activity {
         if (hasStorageIntegrationReady()) ensureSharedStorageFolders();
     }
 
+    private File themeIconDirectory() {
+        return themeIconDirectoryForMode(prefs.mode());
+    }
+
+    private File themeIconDirectoryForMode(String mode) {
+        String suffix = LauncherPrefs.COMPLETE.equals(mode) ? "complete" : "simple";
+        return new File(themeIconDirectory(), suffix);
+    }
+
     private android.content.SharedPreferences themeIconPreferences() {
         return themeIconPreferencesForMode(prefs.mode());
     }
@@ -1370,7 +1379,7 @@ public class MainActivity extends Activity {
                     else if ("image/jpeg".equals(mime) || sourceName.endsWith(".jpg") || sourceName.endsWith(".jpeg")) extension = ".jpg";
                     else if ("image/svg+xml".equals(mime) || sourceName.endsWith(".svg")) extension = ".svg";
                     else throw new java.io.IOException("Only PNG, JPG, JPEG, GIF and SVG images are supported.");
-                    File directory = new File(getFilesDir(), "theme-icons");
+                    File directory = themeIconDirectory();
                     if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Cannot create theme icon storage.");
                     String safePackage = pendingCustomIconPackage.replaceAll("[^A-Za-z0-9._-]", "_");
                     String filename = safePackage + "-" + Long.toHexString(System.nanoTime()) + extension;
@@ -6796,7 +6805,7 @@ public class MainActivity extends Activity {
         }
         customIconCache.evictAll();
         if (filename != null) {
-            File directory = new File(getFilesDir(), "theme-icons");
+            File directory = themeIconDirectory();
             try {
                 File asset = new File(directory, filename);
                 if (asset.getCanonicalFile().getParentFile().equals(directory.getCanonicalFile())) asset.delete();
@@ -9498,7 +9507,7 @@ public class MainActivity extends Activity {
                     showMessage("Could not clear active theme icon mappings.");
                     return;
                 }
-                File iconDirectory = new File(getFilesDir(), "theme-icons");
+                File iconDirectory = themeIconDirectory();
                 if (iconDirectory.exists() && !deleteThemeFiles(iconDirectory)) {
                     showMessage("Default appearance restored, but some unused icon files could not be removed.");
                 }
@@ -9673,7 +9682,7 @@ public class MainActivity extends Activity {
         File staging = new File(getFilesDir(), "theme-apply-" + System.currentTimeMillis());
         File stagedIcons = new File(staging, "icons");
         File stagedWallpaper = new File(staging, "wallpaper");
-        File iconDirectory = new File(getFilesDir(), "theme-icons");
+        File iconDirectory = themeIconDirectoryForMode(targetMode);
         File wallpaperDirectory = new File(getFilesDir(), "theme-wallpapers");
         File borderDirectory = new File(getFilesDir(), "theme-borders");
         java.util.Map<String, String> iconFiles = new java.util.HashMap<>();
@@ -9856,7 +9865,7 @@ public class MainActivity extends Activity {
         prefs.setDockPosition("bottom");
         modeContentPreferences().edit().putBoolean("group_stack_style", false).apply();
         themeIconPreferences().edit().clear().apply();
-        File icons = new File(getFilesDir(), "theme-icons");
+        File icons = themeIconDirectory();
         if (icons.isDirectory()) {
             File[] files = icons.listFiles();
             if (files != null) for (File file : files) if (file.isFile()) file.delete();
@@ -10365,7 +10374,7 @@ public class MainActivity extends Activity {
                         return;
                     }
                     if (existing != null) {
-                        File directory = new File(getFilesDir(), "theme-icons");
+                        File directory = themeIconDirectory();
                         try {
                             File asset = new File(directory, existing);
                             if (asset.getCanonicalFile().getParentFile().equals(directory.getCanonicalFile())) asset.delete();
@@ -10580,7 +10589,7 @@ public class MainActivity extends Activity {
             homepack.put("widgetRestorePolicy", "provider-and-geometry; Android requires a fresh widget ID and user approval on restore");
             settings.put("homepack", homepack);
 
-            File iconDirectory = new File(getFilesDir(), "theme-icons");
+            File iconDirectory = themeIconDirectory();
             java.util.Map<String, ?> savedIcons = themeIconPreferences().getAll();
             for (java.util.Map.Entry<String, ?> entry : savedIcons.entrySet()) {
                 if (!(entry.getValue() instanceof String)) continue;
@@ -10973,7 +10982,7 @@ public class MainActivity extends Activity {
             pendingThemeExport = new File(directory, filename + ThemeArchive.SIMPLE_EXTENSION);
             org.json.JSONObject iconMappings = new org.json.JSONObject();
             java.util.Map<String, File> media = new java.util.HashMap<>();
-            java.io.File iconDirectory = new File(getFilesDir(), "theme-icons");
+            java.io.File iconDirectory = themeIconDirectory();
             java.util.Map<String, ?> savedIcons = themeIconPreferences().getAll();
             for (java.util.Map.Entry<String, ?> entry : savedIcons.entrySet()) {
                 if (!(entry.getValue() instanceof String)) continue;
@@ -14141,7 +14150,7 @@ public class MainActivity extends Activity {
         String filename = themeIconPreferences()
             .getString(app.activityInfo.packageName, null);
         if (filename != null) {
-            File candidate = new File(new File(getFilesDir(), "theme-icons"), filename);
+            File candidate = new File(themeIconDirectory(), filename);
             if (candidate.isFile()) customUri = android.net.Uri.fromFile(candidate).toString();
         }
         if (customUri != null) {
