@@ -6800,6 +6800,8 @@ public class MainActivity extends Activity {
                 showingAppManager = false;
                 settingsSubpage = "wallpaper";
                 wallpaperPickerFromSettings = true;
+                // Clearing launcher-only Landscape performs no system wallpaper call.
+                gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
             });
 
             }
@@ -7756,6 +7758,9 @@ public class MainActivity extends Activity {
                 if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
                 if (wallpaperLockPreview != null) bindWallpaperPreview(wallpaperLockPreview, true);
                 if (wallpaperLandscapePreview != null) bindLandscapeWallpaperPreview(wallpaperLandscapePreview);
+                // Landscape is launcher-only, so no WallpaperManager worker will release
+                // the return guard. Release it after the in-place preview update.
+                if (landscape) gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
             } else {
                 wallpaperPickerFromSettings = false;
                 preserveSettingsOnNextResume = false;
