@@ -10398,7 +10398,7 @@ public class MainActivity extends Activity {
             }
             homepack.put("shortcuts", shortcuts);
             JSONArray hiddenApps = new JSONArray();
-            java.util.Map<String, ?> launcherValues = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getAll();
+            java.util.Map<String, ?> launcherValues = getSharedPreferences("qrierr_mode_complete", MODE_PRIVATE).getAll();
             java.util.List<String> hiddenPackages = new java.util.ArrayList<>();
             for (java.util.Map.Entry<String, ?> entry : launcherValues.entrySet()) {
                 if (entry.getKey().startsWith("hidden_") && Boolean.TRUE.equals(entry.getValue()))
@@ -11537,7 +11537,10 @@ public class MainActivity extends Activity {
 
     private JSONObject settingsSnapshot() throws org.json.JSONException {
         JSONObject rootObject = new JSONObject();
-        for (String name : new String[]{"qrierr_launcher", "qrierr_workspace", "qrierr_widgets"}) {
+        for (String name : new String[]{"qrierr_launcher", "qrierr_workspace", "qrierr_widgets",
+                "qrierr_workspace_simple", "qrierr_workspace_complete",
+                "qrierr_widgets_simple", "qrierr_widgets_complete",
+                "qrierr_mode_simple", "qrierr_mode_complete"}) {
             JSONObject values = new JSONObject();
             for (Map.Entry<String, ?> entry : getSharedPreferences(name, MODE_PRIVATE).getAll().entrySet()) {
                 Object value = entry.getValue();
