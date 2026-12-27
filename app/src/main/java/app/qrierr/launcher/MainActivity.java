@@ -4010,6 +4010,10 @@ public class MainActivity extends Activity {
         dialog.show();
         if(dialog.getWindow()!=null){
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            android.view.WindowManager.LayoutParams selectionWindow = dialog.getWindow().getAttributes();
+            selectionWindow.dimAmount = 0.78f;
+            dialog.getWindow().setAttributes(selectionWindow);
             dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-dp(28),dp(460)),
                 Math.min(getResources().getDisplayMetrics().heightPixels-dp(80),dp(560)));
         }
@@ -5089,6 +5093,10 @@ public class MainActivity extends Activity {
         dialog.show();
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            android.view.WindowManager.LayoutParams selectionWindow = dialog.getWindow().getAttributes();
+            selectionWindow.dimAmount = 0.78f;
+            dialog.getWindow().setAttributes(selectionWindow);
             dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(460)),
                 Math.min(getResources().getDisplayMetrics().heightPixels - dp(80), dp(600)));
         }
