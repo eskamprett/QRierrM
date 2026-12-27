@@ -1594,15 +1594,12 @@ public class MainActivity extends Activity {
 
     private void updateLandscapeWallpaperPan(int scrollX, int pageWidth) {
         if (homeShell == null || pageWidth <= 0) return;
-        int maxScroll = pageWidth;
-        if (workspacePagerView instanceof HorizontalScrollView) {
-            HorizontalScrollView pager = (HorizontalScrollView) workspacePagerView;
-            if (pager.getChildCount() > 0) {
-                maxScroll = Math.max(0, pager.getChildAt(0).getWidth() - pager.getWidth());
-                if (maxScroll == 0) maxScroll = pageWidth;
-            }
-        }
-        float fraction = Math.max(0f, Math.min(1f, scrollX / (float) Math.max(1, maxScroll)));
+        // The panorama spans Home workspace pages only. In Simple Mode the
+        // trailing Apps Screen is not part of the wallpaper's horizontal travel.
+        int homePages = workspacePageCountIncludingWidgets();
+        int maxScroll = Math.max(0, (homePages - 1) * pageWidth);
+        float fraction = maxScroll == 0 ? 0f
+            : Math.max(0f, Math.min(1f, scrollX / (float) maxScroll));
         Drawable background = homeShell.getBackground();
         if (background instanceof LayerDrawable) {
             Drawable image = ((LayerDrawable) background).getDrawable(0);
@@ -2530,7 +2527,7 @@ public class MainActivity extends Activity {
         FrameLayout workspaceCanvas = new FrameLayout(this);
         workspaceCanvas.setClipChildren(false);
         workspaceCanvas.setClipToPadding(false);
-        workspaceCanvas.addView(pages, new FrameLayout.LayoutParams(pageWidth * pageCount, -1));
+        workspaceCanvas.addView(pages, new FrameLayout.LayoutParams(pageWidth * pagerPageCount, -1));
         FrameLayout widgetLayer = new FrameLayout(this);
         widgetLayer.setClipChildren(false);
         widgetLayer.setClipToPadding(false);
@@ -2596,10 +2593,17 @@ public class MainActivity extends Activity {
                 float dy = swipeStart[0] - event.getY();
                 if (Math.abs(dx) > dp(28) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
                     int current = swipeStartPage[0];
-                    boolean infinite = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
-                        .getBoolean("infinite_scroll", false);
-                    int next = WorkspaceLayout.nextPage(current, dx > 0 ? 1 : -1,
-                        workspacePageCount, infinite);
+                    int next;
+                    if (trailingPage != null && dx > 0 && current >= workspacePageCount - 1) {
+                        next = workspacePageCount;
+                    } else if (trailingPage != null && dx < 0 && current >= workspacePageCount) {
+                        next = workspacePageCount - 1;
+                    } else {
+                        boolean infinite = getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+                            .getBoolean("infinite_scroll", false);
+                        next = WorkspaceLayout.nextPage(current, dx > 0 ? 1 : -1,
+                            workspacePageCount, infinite);
+                    }
                     int target = next * pageWidth;
                     getSharedPreferences("qrierr_workspace", MODE_PRIVATE).edit()
                         .putInt("home_current_page", next).apply();
