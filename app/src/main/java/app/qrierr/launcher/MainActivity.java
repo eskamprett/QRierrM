@@ -2312,14 +2312,37 @@ public class MainActivity extends Activity {
             private float gestureDownX;
             private float gestureDownY;
             private boolean drawerGestureConsumed;
+            private boolean gestureDownOnShortcut;
 
             @Override public boolean onInterceptTouchEvent(android.view.MotionEvent event) {
                 if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
                     gestureDownX = event.getX();
                     gestureDownY = event.getY();
                     drawerGestureConsumed = false;
+                    gestureDownOnShortcut = false;
+                    int pageIndex = Math.max(0, Math.min(workspacePageCount - 1,
+                        Math.round(getScrollX() / (float) Math.max(1, pageWidth))));
+                    if (pageIndex < workspacePageCount) {
+                        int columns = workspaceGridColumns(pageIndex);
+                        int rows = workspaceGridRows(pageIndex);
+                        int cellWidth = Math.max(1, pageWidth / columns);
+                        int cellHeight = Math.max(1,
+                            (getHeight() - dp(8 + 64)) / Math.max(1, rows));
+                        int column = Math.max(0, Math.min(columns - 1, (int)(event.getX() / cellWidth)));
+                        int row = (int)((event.getY() - dp(8)) / cellHeight);
+                        if (row >= 0 && row < rows) {
+                            int slot = row * columns + column;
+                            for (ResolveInfo candidate : pinned) {
+                                if (homePageFor(candidate.activityInfo.packageName) == pageIndex
+                                        && workspaceSlotForPackage(candidate.activityInfo.packageName, pageIndex) == slot) {
+                                    gestureDownOnShortcut = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
                 } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE
-                        && !drawerGestureConsumed) {
+                        && !drawerGestureConsumed && !gestureDownOnShortcut) {
                     float dx = event.getX() - gestureDownX;
                     float dy = event.getY() - gestureDownY;
                     float threshold = Math.max(dp(13),
@@ -2501,10 +2524,10 @@ public class MainActivity extends Activity {
                 if (slot % gridColumns == 0) {
                     LinearLayout row = new LinearLayout(this);
                     row.setGravity(Gravity.TOP);
-                    page.addView(row, new LinearLayout.LayoutParams(-1, dp(cellHeightDp)));
+                    page.addView(row, new LinearLayout.LayoutParams(-1, 0, 1f));
                 }
                 ((LinearLayout) page.getChildAt(page.getChildCount() - 1)).addView(cell,
-                    new LinearLayout.LayoutParams(0, dp(cellHeightDp), 1f));
+                    new LinearLayout.LayoutParams(0, -1, 1f));
             }
             java.util.List<String> pageFolders = new java.util.ArrayList<>();
             for (String folder : new java.util.TreeSet<>(prefs.folderNames())) {
@@ -2565,7 +2588,10 @@ public class MainActivity extends Activity {
             boolean widgetDrag = event.getClipDescription() != null
                 && "qrierr-widget".contentEquals(event.getClipDescription().getLabel());
             if (!packageDrag && !widgetDrag) return false;
-            if (event.getAction() == android.view.DragEvent.ACTION_DRAG_STARTED) return true;
+            if (event.getAction() == android.view.DragEvent.ACTION_DRAG_STARTED) {
+                if (packageDrag) removeFromHomeTarget.setAlpha(1f);
+                return true;
+            }
             if (event.getAction() == android.view.DragEvent.ACTION_DRAG_LOCATION) {
                 long now = android.os.SystemClock.uptimeMillis();
                 int active = Math.max(0, Math.round(pager.getScrollX() / (float) Math.max(1, pageWidth)));
@@ -2595,6 +2621,7 @@ public class MainActivity extends Activity {
             }
             if (event.getAction() == android.view.DragEvent.ACTION_DRAG_ENDED) {
                 lastEdgePageSwitch[0] = 0L;
+                removeFromHomeTarget.setAlpha(0f);
                 return false;
             }
             // Widget drops are committed by the full-size widget layer below the page strip.
@@ -2682,9 +2709,9 @@ public class MainActivity extends Activity {
                 float left = dp(4);
                 float right = Math.max(left, getWidth() - dp(4));
                 float top = dp(8);
+                float bottom = Math.max(top, getHeight() - dp(58 + 64));
                 float cellWidth = (right - left) / Math.max(1, columns);
-                float cellHeight = dp(workspaceCellHeightDp(rows));
-                float bottom = Math.min(getHeight(), top + rows * cellHeight);
+                float cellHeight = Math.max(1f, (bottom - top) / Math.max(1, rows));
                 gridPaint.setColor(Color.argb(135, Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)));
                 gridPaint.setStrokeWidth(Math.max(1f, dp(1)));
                 gridPaint.setStyle(Paint.Style.STROKE);
@@ -2705,6 +2732,35 @@ public class MainActivity extends Activity {
         workspaceGridOverlay = gridOverlay;
         gridOverlay.setVisibility(workspaceEditMode ? View.VISIBLE : View.GONE);
         host.addView(gridOverlay, new FrameLayout.LayoutParams(-1, -1));
+
+        TextView removeFromHomeTarget = label(
+            isIndonesian() ? "▣  Hapus dari Home" : "▣  Remove from Home", 13, true, Color.WHITE);
+        removeFromHomeTarget.setGravity(Gravity.CENTER);
+        removeFromHomeTarget.setPadding(dp(20), dp(10), dp(20), dp(10));
+        removeFromHomeTarget.setBackground(round(Color.rgb(190, 48, 48), 24));
+        removeFromHomeTarget.setElevation(dp(16));
+        removeFromHomeTarget.setAlpha(0f);
+        removeFromHomeTarget.setClickable(false);
+        FrameLayout.LayoutParams removeTargetParams = new FrameLayout.LayoutParams(
+            -2, dp(48), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        removeTargetParams.bottomMargin = dp(10);
+        host.addView(removeFromHomeTarget, removeTargetParams);
+        removeFromHomeTarget.setOnDragListener((target, event) -> {
+            boolean packageDrag = event.getClipDescription() != null
+                && "qrierr-package".contentEquals(event.getClipDescription().getLabel());
+            if (!packageDrag) return false;
+            if (event.getAction() == android.view.DragEvent.ACTION_DRAG_STARTED) return true;
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP
+                    && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
+                CharSequence value = event.getClipData().getItemAt(0).getText();
+                if (value != null) removePackageFromHome(value.toString());
+                removeFromHomeTarget.setAlpha(0f);
+                return true;
+            }
+            if (event.getAction() == android.view.DragEvent.ACTION_DRAG_ENDED)
+                removeFromHomeTarget.setAlpha(0f);
+            return true;
+        });
 
         TextView doneEditing = label(isIndonesian() ? "✓  Selesai" : "✓  Done", 12, true, Color.WHITE);
         doneEditing.setGravity(Gravity.CENTER);
@@ -3176,8 +3232,9 @@ public class MainActivity extends Activity {
                 "Home Screen is locked. Unlock it from Settings.");
             return;
         }
-        setWorkspaceEditMode(true);
-        int surface = prefs.isDark() ? Color.rgb(34, 30, 27) : Color.rgb(250, 248, 245);
+        int baseSurface = prefs.uiBackgroundColor();
+        int surface = Color.argb(uiBackgroundAlpha(), Color.red(baseSurface),
+            Color.green(baseSurface), Color.blue(baseSurface));
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(40, 34, 29);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -3196,18 +3253,6 @@ public class MainActivity extends Activity {
         addWorkspaceAction(panel, isIndonesian() ? "▦  Tambah Aplikasi" : "▦  Add Apps", ink, ACCENT, () -> {
             if (dialogHolder[0] != null) dialogHolder[0].dismiss();
             showAddAppPicker();
-        });
-        addWorkspaceAction(panel, isIndonesian() ? "▤  Kelola Halaman" : "▤  Manage Pages", ink, ACCENT, () -> {
-            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
-            showWorkspacePageManager();
-        });
-        addWorkspaceAction(panel, isIndonesian() ? "▦  Grid Halaman Ini" : "▦  This Page's Grid", ink, ACCENT, () -> {
-            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
-            showWorkspaceGridSettings(currentWorkspacePage());
-        });
-        addWorkspaceAction(panel, isIndonesian() ? "↔  Atur Gestur" : "↔  Configure Gestures", ink, ACCENT, () -> {
-            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
-            showWorkspaceGestureSettings();
         });
         AlertDialog dialog = new AnimatedAlertDialogBuilder().setView(panel).create();
         dialogHolder[0] = dialog;
@@ -3687,11 +3732,17 @@ public class MainActivity extends Activity {
     }
 
     private int workspaceCellHeightDp(int rows) {
-        int screenHeightDp = (int)(getResources().getDisplayMetrics().heightPixels
-            / getResources().getDisplayMetrics().density);
-        int available = Math.max(36, Math.min(116, (screenHeightDp - 260) / Math.max(1, rows)));
-        int iconFit = Math.max(36, Math.min(116, prefs.iconSizeDp() + 28));
-        return Math.max(36, Math.min(available, iconFit));
+        float density = Math.max(0.5f, getResources().getDisplayMetrics().density);
+        int viewportHeight = workspaceGestureArea != null && workspaceGestureArea.getHeight() > 0
+            ? workspaceGestureArea.getHeight()
+            : simpleHomeHost != null && simpleHomeHost.getHeight() > 0
+                ? simpleHomeHost.getHeight() : getResources().getDisplayMetrics().heightPixels;
+        int availablePx = viewportHeight - dp(58 + 8 + 64);
+        if (availablePx <= 0) {
+            int screenHeightDp = Math.round(getResources().getDisplayMetrics().heightPixels / density);
+            return Math.max(36, (screenHeightDp - 220) / Math.max(1, rows));
+        }
+        return Math.max(36, Math.round((availablePx / density) / Math.max(1, rows)));
     }
 
     private int homeDropSlot(float x, float y, View overlay) {
@@ -5711,6 +5762,8 @@ public class MainActivity extends Activity {
                     longPress[0] = () -> {
                         if (!dragging[0] && view.isAttachedToWindow() && !isWorkspaceLocked()) {
                             setWorkspaceEditMode(true);
+                            android.view.ViewParent parent = view.getParent();
+                            if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
                             view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
                         }
                     };
@@ -11048,8 +11101,6 @@ public class MainActivity extends Activity {
                 ? (isIndonesian() ? "Aktif sebagai Home default" : "Currently active as default Home")
                 : (isIndonesian() ? "Belum menjadi Home default" : "Not currently the default Home app"),
             surface, ink, muted, () -> showDefaultLauncherDialog());
-        addSettingsRow(content, "✓", isIndonesian() ? "Integrasi Izin Aplikasi" : "App Permission Integration",
-            "", surface, ink, muted, () -> showFirstRunPermissionSetup());
         LinearLayout appearanceMode = new LinearLayout(this);
         appearanceMode.setOrientation(LinearLayout.HORIZONTAL);
         appearanceMode.setPadding(dp(5), dp(5), dp(5), dp(5));
@@ -11084,9 +11135,7 @@ public class MainActivity extends Activity {
             addSettingsRow(content, "▤", isIndonesian() ? "Pengelola Halaman Home" : "Home Page Manager",
                 String.valueOf(workspacePageCountIncludingWidgets()) + (isIndonesian() ? " halaman" : " pages"),
                 surface, ink, muted, () -> showWorkspacePageManager());
-            addSettingsRow(content, "↔", isIndonesian() ? "Gestur Home Screen" : "Home Screen Gestures",
-                "", surface, ink, muted, () -> showWorkspaceGestureSettings());
-            addSettingsRow(content, "⇆", isIndonesian() ? "Transisi Halaman Home" : "Home Page Transition",
+                addSettingsRow(content, "⇆", isIndonesian() ? "Transisi Halaman Home" : "Home Page Transition",
                 getSharedPreferences("qrierr_workspace", MODE_PRIVATE).getString("page_transition", "none"),
                 surface, ink, muted, () -> showWorkspacePageTransitionPicker());
             addSettingsRow(content, "∞", isIndonesian() ? "Scroll Halaman Tanpa Batas" : "Infinite Page Scrolling",
