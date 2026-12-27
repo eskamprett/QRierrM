@@ -1682,7 +1682,9 @@ public class MainActivity extends Activity {
             list.setCacheColorHint(Color.TRANSPARENT);
             list.setScrollingCacheEnabled(false);
             list.setSmoothScrollbarEnabled(true);
+            list.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
             list.setVerticalScrollBarEnabled(false);
+            list.setOverScrollMode(View.OVER_SCROLL_NEVER);
             appAdapter = new SimpleModeAdapter(false, textColor, prefs.iconSizeDp(), 0);
             list.setAdapter(appAdapter);
             return list;
@@ -1702,6 +1704,8 @@ public class MainActivity extends Activity {
         grid.setVerticalScrollBarEnabled(false);
         grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
         grid.setScrollingCacheEnabled(false);
+        grid.setSmoothScrollbarEnabled(true);
+        grid.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
         appAdapter = new SimpleModeAdapter(true, textColor, fittedIconDp, cellHeightDp);
         grid.setAdapter(appAdapter);
         return grid;
