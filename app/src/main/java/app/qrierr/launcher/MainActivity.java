@@ -2575,7 +2575,7 @@ public class MainActivity extends Activity {
             if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
                 swipeStart[0] = event.getY();
                 swipeStartX[0] = event.getX();
-                swipeStartPage[0] = Math.max(0, Math.min(workspacePageCount - 1,
+                swipeStartPage[0] = Math.max(0, Math.min(pagerPageCount - 1,
                     Math.round(pager.getScrollX() / (float)Math.max(1, pageWidth))));
                 drawerOpened[0] = false;
             } else if (event.getAction() == android.view.MotionEvent.ACTION_MOVE && !drawerOpened[0]) {
