@@ -207,6 +207,7 @@ public class MainActivity extends Activity {
     private ImageView wallpaperLandscapePreview;
     private ScrollView wallpaperManagerScrollView;
     private int wallpaperManagerScrollY;
+    private int wallpaperManagerPendingRestoreScrollY;
 
     private boolean wallpaperPickerForLock;
     private static final int EXPORT_SETTINGS_REQUEST = 4112;
@@ -3495,16 +3496,23 @@ public class MainActivity extends Activity {
     private void restoreWallpaperManagerScrollPosition() {
         final ScrollView target = wallpaperManagerScrollView;
         if (target == null) return;
-        final int requestedY = Math.max(0, wallpaperManagerScrollY);
-        target.post(() -> {
+        final int requestedY = Math.max(0, wallpaperManagerPendingRestoreScrollY);
+        Runnable restore = () -> {
             if (target != wallpaperManagerScrollView || !target.isAttachedToWindow()
                     || target.getChildCount() == 0) return;
             int maxY = Math.max(0, target.getChildAt(0).getHeight() - target.getHeight());
-            target.scrollTo(0, Math.min(requestedY, maxY));
-        });
+            int safeY = Math.min(requestedY, maxY);
+            target.scrollTo(0, safeY);
+            wallpaperManagerScrollY = safeY;
+        };
+        target.post(restore);
+        target.postDelayed(restore, 120L);
+        target.postDelayed(restore, 320L);
     }
 
     private void protectWallpaperManagerReturn() {
+        wallpaperManagerPendingRestoreScrollY = wallpaperManagerScrollView == null
+            ? wallpaperManagerScrollY : Math.max(0, wallpaperManagerScrollView.getScrollY());
         wallpaperManagerReturnProtected = true;
         wallpaperOperationFinished = false;
         preserveSettingsOnNextResume = true;
@@ -6173,7 +6181,7 @@ public class MainActivity extends Activity {
         ScrollView wallpaperScroll = new ScrollView(this) {
             @Override protected void onScrollChanged(int x, int y, int oldX, int oldY) {
                 super.onScrollChanged(x, y, oldX, oldY);
-                wallpaperManagerScrollY = y;
+                if (!wallpaperManagerReturnProtected) wallpaperManagerScrollY = y;
             }
         };
         wallpaperManagerScrollView = wallpaperScroll;
