@@ -2281,23 +2281,23 @@ public class MainActivity extends Activity {
     }
 
     private int workspaceGridColumns() {
-        return Math.max(2, Math.min(12, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
-            .getInt("grid_columns", 4)));
+        return Math.max(1, Math.min(20, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            .getInt("grid_columns", 6)));
     }
 
     private int workspaceGridRows() {
-        return Math.max(2, Math.min(12, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
-            .getInt("grid_rows", 5)));
+        return Math.max(1, Math.min(20, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+            .getInt("grid_rows", 19)));
     }
 
     private int workspaceGridCapacity() { return workspaceGridColumns() * workspaceGridRows(); }
     private int workspaceGridColumns(int page) {
-        return Math.max(2, Math.min(12, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+        return Math.max(1, Math.min(20, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
             .getInt("grid_columns_" + Math.max(0, page), workspaceGridColumns())));
     }
 
     private int workspaceGridRows(int page) {
-        return Math.max(2, Math.min(12, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
+        return Math.max(1, Math.min(20, getSharedPreferences("qrierr_workspace", MODE_PRIVATE)
             .getInt("grid_rows_" + Math.max(0, page), workspaceGridRows())));
     }
 
@@ -2741,7 +2741,7 @@ public class MainActivity extends Activity {
                 cell.setGravity(Gravity.CENTER);
                 cell.setOrientation(LinearLayout.VERTICAL);
                 int cellGap = workspaceGridSpacing(pageIndex);
-                int iconSizeDp = Math.min(prefs.iconSizeDp(), Math.max(24, cellHeightDp - (gridRows >= 10 ? 21 : 32)));
+                int iconSizeDp = prefs.iconSizeDp();
                 int titleHeightDp = gridRows >= 10 ? 12 : 24;
                 int verticalPaddingDp = Math.min(cellGap * 2,
                     Math.max(0, (cellHeightDp - iconSizeDp - titleHeightDp) / 2));
