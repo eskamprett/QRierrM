@@ -2402,6 +2402,7 @@ public class MainActivity extends Activity {
         final int[] lastPersistedPage = {-1};
         final int[] workspacePageLimit = {Integer.MAX_VALUE};
         final java.util.List<TextView> pageDots = new java.util.ArrayList<>();
+        final TextView[] removeFromHomeTargetRef = new TextView[1];
         HorizontalScrollView pager = new HorizontalScrollView(this) {
             private float gestureDownX;
             private float gestureDownY;
@@ -2414,9 +2415,10 @@ public class MainActivity extends Activity {
                     gestureDownY = event.getY();
                     drawerGestureConsumed = false;
                     gestureDownOnShortcut = false;
-                    int pageIndex = Math.max(0, Math.min(workspacePageCount - 1,
-                        Math.round(getScrollX() / (float) Math.max(1, pageWidth))));
-                    if (pageIndex < workspacePageCount) {
+                    int availablePages = workspacePageCountIncludingWidgets();
+                    int pageIndex = Math.max(0,
+                        Math.round(getScrollX() / (float) Math.max(1, pageWidth)));
+                    if (pageIndex < availablePages) {
                         int columns = workspaceGridColumns(pageIndex);
                         int rows = workspaceGridRows(pageIndex);
                         int cellWidth = Math.max(1, pageWidth / columns);
@@ -2684,7 +2686,7 @@ public class MainActivity extends Activity {
                 && "qrierr-widget".contentEquals(event.getClipDescription().getLabel());
             if (!packageDrag && !widgetDrag) return false;
             if (event.getAction() == android.view.DragEvent.ACTION_DRAG_STARTED) {
-                if (packageDrag) removeFromHomeTarget.setAlpha(1f);
+                if (packageDrag && removeFromHomeTargetRef[0] != null) removeFromHomeTargetRef[0].setAlpha(1f);
                 return true;
             }
             if (event.getAction() == android.view.DragEvent.ACTION_DRAG_LOCATION) {
@@ -2716,7 +2718,7 @@ public class MainActivity extends Activity {
             }
             if (event.getAction() == android.view.DragEvent.ACTION_DRAG_ENDED) {
                 lastEdgePageSwitch[0] = 0L;
-                removeFromHomeTarget.setAlpha(0f);
+                if (removeFromHomeTargetRef[0] != null) removeFromHomeTargetRef[0].setAlpha(0f);
                 return false;
             }
             // Widget drops are committed by the full-size widget layer below the page strip.
@@ -2830,6 +2832,7 @@ public class MainActivity extends Activity {
 
         TextView removeFromHomeTarget = label(
             isIndonesian() ? "▣  Hapus dari Home" : "▣  Remove from Home", 13, true, Color.WHITE);
+        removeFromHomeTargetRef[0] = removeFromHomeTarget;
         removeFromHomeTarget.setGravity(Gravity.CENTER);
         removeFromHomeTarget.setPadding(dp(20), dp(10), dp(20), dp(10));
         removeFromHomeTarget.setBackground(round(ACCENT, 24));
@@ -3855,8 +3858,9 @@ public class MainActivity extends Activity {
         float density = Math.max(0.5f, getResources().getDisplayMetrics().density);
         int viewportHeight = workspaceGestureArea != null && workspaceGestureArea.getHeight() > 0
             ? workspaceGestureArea.getHeight()
-            : simpleHomeHost != null && simpleHomeHost.getHeight() > 0
-                ? simpleHomeHost.getHeight() : getResources().getDisplayMetrics().heightPixels;
+            : workspacePagerView != null && workspacePagerView.getHeight() > 0
+                ? workspacePagerView.getHeight() + dp(58)
+                : getResources().getDisplayMetrics().heightPixels;
         int availablePx = viewportHeight - dp(58 + 8 + 64);
         if (availablePx <= 0) {
             int screenHeightDp = Math.round(getResources().getDisplayMetrics().heightPixels / density);
