@@ -699,10 +699,17 @@ public class MainActivity extends Activity {
                 && isWallpaperManagerVisible() && intent != null
                 && Intent.ACTION_MAIN.equals(intent.getAction())
                 && intent.hasCategory(Intent.CATEGORY_HOME)) {
-            // Ignore only the HOME handoff caused by the active picker/apply operation.
-            // Never reconstruct or force the Wallpaper Manager page here: its current
-            // view hierarchy and scroll position are already the state to preserve.
+            // Consume the one delayed HOME handoff caused by the picker/system
+            // wallpaper service. Clear the guard immediately so a later user Home
+            // action is not swallowed.
             exitSettingsOnResume = false;
+            wallpaperManagerReturnProtected = false;
+            wallpaperOperationFinished = false;
+            wallpaperPickerFromSettings = false;
+            preserveSettingsOnNextResume = false;
+            if (wallpaperManagerProtectionRelease != null)
+                gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
+            wallpaperManagerProtectionRelease = null;
             return;
         }
         if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
@@ -3429,20 +3436,14 @@ public class MainActivity extends Activity {
     }
 
     private Intent wallpaperGalleryIntent() {
-        // ACTION_PICK with the MediaStore image collection opens the device's photo/gallery
-        // application instead of the generic ACTION_OPEN_DOCUMENT Files browser.
-        Intent pick = new Intent(Intent.ACTION_PICK,
-            android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+        // Match the icon-border image selection flow: show Android's image-source
+        // chooser rather than launching a vendor Gallery app directly.
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
         pick.setType("image/*");
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        if (pick.resolveActivity(getPackageManager()) != null) return pick;
-        // Compatibility fallback for devices without a registered ACTION_PICK gallery.
-        Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
-        fallback.setType("image/*");
-        fallback.addCategory(Intent.CATEGORY_OPENABLE);
-        fallback.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        return Intent.createChooser(fallback,
-            isIndonesian() ? "Pilih foto dari Galeri" : "Choose a photo from Gallery");
+        return Intent.createChooser(pick,
+            isIndonesian() ? "Pilih wallpaper dari Galeri" : "Choose wallpaper from Gallery");
     }
 
     private boolean isWallpaperManagerVisible() {
@@ -3468,15 +3469,21 @@ public class MainActivity extends Activity {
             wallpaperManagerProtectionRelease = null;
             return;
         }
-        // Keep the Wallpaper Manager protected for as long as that page is visible.
-        // System wallpaper updates can deliver delayed HOME intents well after the
-        // binder operation returns; a short timeout caused the manager to jump/flash.
+        // Ignore the delayed HOME handoff from the system wallpaper service, but
+        // release the guard after a generous window so an intentional Home action works.
         wallpaperOperationFinished = true;
         wallpaperPickerFromSettings = false;
         preserveSettingsOnNextResume = false;
         if (wallpaperManagerProtectionRelease != null)
             gestureHandler.removeCallbacks(wallpaperManagerProtectionRelease);
-        wallpaperManagerProtectionRelease = null;
+        wallpaperManagerProtectionRelease = () -> {
+            wallpaperManagerReturnProtected = false;
+            wallpaperOperationFinished = false;
+            preserveSettingsOnNextResume = false;
+            wallpaperPickerFromSettings = false;
+            wallpaperManagerProtectionRelease = null;
+        };
+        gestureHandler.postDelayed(wallpaperManagerProtectionRelease, 8000L);
     }
 
     private void chooseWorkspaceWallpaper(boolean lockScreen) {
