@@ -2408,6 +2408,7 @@ public class MainActivity extends Activity {
             private float gestureDownY;
             private boolean drawerGestureConsumed;
             private boolean gestureDownOnShortcut;
+            private boolean gestureDownOnWidget;
 
             @Override public boolean onInterceptTouchEvent(android.view.MotionEvent event) {
                 if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
@@ -2415,6 +2416,25 @@ public class MainActivity extends Activity {
                     gestureDownY = event.getY();
                     drawerGestureConsumed = false;
                     gestureDownOnShortcut = false;
+                    gestureDownOnWidget = false;
+                    if (widgetContainer != null && widgetContainer.getVisibility() == View.VISIBLE) {
+                        int[] pagerLocation = new int[2];
+                        int[] widgetLocation = new int[2];
+                        getLocationOnScreen(pagerLocation);
+                        widgetContainer.getLocationOnScreen(widgetLocation);
+                        float widgetX = event.getRawX() - widgetLocation[0];
+                        float widgetY = event.getRawY() - widgetLocation[1];
+                        for (int child = 0; child < widgetContainer.getChildCount(); child++) {
+                            View widget = widgetContainer.getChildAt(child);
+                            if (widget.getVisibility() != View.VISIBLE) continue;
+                            android.graphics.Rect hit = new android.graphics.Rect();
+                            widget.getHitRect(hit);
+                            if (hit.contains((int)widgetX, (int)widgetY)) {
+                                gestureDownOnWidget = true;
+                                break;
+                            }
+                        }
+                    }
                     int availablePages = workspacePageCountIncludingWidgets();
                     int pageIndex = Math.max(0,
                         Math.round(getScrollX() / (float) Math.max(1, pageWidth)));
@@ -2438,7 +2458,8 @@ public class MainActivity extends Activity {
                         }
                     }
                 } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE
-                        && !drawerGestureConsumed && !gestureDownOnShortcut) {
+                        && !drawerGestureConsumed && !gestureDownOnShortcut
+                        && !gestureDownOnWidget && !workspaceEditMode) {
                     float dx = event.getX() - gestureDownX;
                     float dy = event.getY() - gestureDownY;
                     float threshold = Math.max(dp(13),
@@ -2534,7 +2555,7 @@ public class MainActivity extends Activity {
             LinearLayout page = new LinearLayout(this);
             page.setOrientation(LinearLayout.VERTICAL);
             // The page is already measured to the remaining width beside a side Dock.
-            page.setPadding(dp(4), dp(8), dp(4), dp(64));
+            page.setPadding(dp(4), dp(8), dp(4), dp(20));
             requestPageWallpaper(pageIndex, page);
             int gridColumns = workspaceGridColumns(pageIndex);
             int gridRows = workspaceGridRows(pageIndex);
@@ -2788,7 +2809,7 @@ public class MainActivity extends Activity {
             return false;
         });
         FrameLayout.LayoutParams pagerParams = new FrameLayout.LayoutParams(-1, -1);
-        pagerParams.bottomMargin = dp(58);
+        pagerParams.bottomMargin = dp(34);
         host.setVisibility(View.VISIBLE);
         host.addView(pager, pagerParams);
 
@@ -2806,7 +2827,7 @@ public class MainActivity extends Activity {
                 float left = dp(4);
                 float right = Math.max(left, getWidth() - dp(4));
                 float top = dp(8);
-                float bottom = Math.max(top, getHeight() - dp(58 + 64));
+                float bottom = Math.max(top, getHeight() - dp(34 + 20));
                 float cellWidth = (right - left) / Math.max(1, columns);
                 float cellHeight = Math.max(1f, (bottom - top) / Math.max(1, rows));
                 gridPaint.setColor(Color.argb(135, Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)));
@@ -3861,7 +3882,7 @@ public class MainActivity extends Activity {
             : workspacePagerView != null && workspacePagerView.getHeight() > 0
                 ? workspacePagerView.getHeight() + dp(58)
                 : getResources().getDisplayMetrics().heightPixels;
-        int availablePx = viewportHeight - dp(58 + 8 + 64);
+        int availablePx = viewportHeight - dp(34 + 8 + 20);
         if (availablePx <= 0) {
             int screenHeightDp = Math.round(getResources().getDisplayMetrics().heightPixels / density);
             return Math.max(36, (screenHeightDp - 220) / Math.max(1, rows));
@@ -7183,17 +7204,18 @@ public class MainActivity extends Activity {
             if (bitmap == null || bitmap.isRecycled()) return;
             android.graphics.Rect bounds = getBounds();
             if (bounds.isEmpty()) return;
-            // Preserve the source aspect ratio and fit its height to the actual Home
-            // viewport. Horizontal travel is exactly the image overflow: narrow images
-            // barely move, while wide panoramas expose their complete left-to-right span.
-            float scale = (bounds.height() / (float) bitmap.getHeight()) * zoom;
+            // Restore the previously accepted two-page panorama scaling. It keeps the
+            // source aspect ratio, covers the virtual two-page workspace and pans by at
+            // most one viewport width as Home moves from its first page to the next.
+            float virtualWidth = bounds.width() * 2f;
+            float scale = Math.max(virtualWidth / (float) bitmap.getWidth(),
+                bounds.height() / (float) bitmap.getHeight()) * zoom;
             float width = bitmap.getWidth() * scale;
             float height = bitmap.getHeight() * scale;
             float overflowX = Math.max(0f, width - bounds.width());
             float overflowY = Math.max(0f, height - bounds.height());
-            float left = overflowX > 0f
-                ? bounds.left - overflowX * panFraction
-                : bounds.left + (bounds.width() - width) / 2f;
+            float pageTravel = Math.min(overflowX, (float) bounds.width());
+            float left = bounds.left - pageTravel * panFraction - overflowX * offsetX * 0.25f;
             float top = bounds.top + (bounds.height() - height) / 2f - overflowY * offsetY * 0.5f;
             canvas.save();
             canvas.clipRect(bounds);
