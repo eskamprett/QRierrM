@@ -2566,9 +2566,23 @@ public class MainActivity extends Activity {
                     pager.smoothScrollTo((active + 1) * pageWidth, 0);
                 }
             }
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP
+                    && event.getClipData() != null && event.getClipData().getItemCount() > 0) {
+                int targetPage = Math.max(0, Math.min(workspacePageCount - 1,
+                    Math.round(pager.getScrollX() / (float) Math.max(1, pageWidth))));
+                String packageName = event.getClipData().getItemAt(0).getText().toString();
+                int columns = workspaceGridColumns(targetPage);
+                int rows = workspaceGridRows(targetPage);
+                int cellWidth = Math.max(1, pageWidth / columns);
+                int cellHeight = Math.max(1, dp(workspaceCellHeightDp(rows)));
+                int column = Math.max(0, Math.min(columns - 1, (int) (event.getX() / cellWidth)));
+                int row = Math.max(0, Math.min(rows - 1, (int) ((event.getY() - dp(8)) / cellHeight)));
+                moveHomePackageToSlot(packageName, targetPage, row * columns + column);
+                return true;
+            }
             if (event.getAction() == android.view.DragEvent.ACTION_DRAG_ENDED)
                 lastEdgePageSwitch[0] = 0L;
-            return true;
+            return event.getAction() != android.view.DragEvent.ACTION_DRAG_ENDED;
         });
         pager.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
         int currentPage = Math.max(0, Math.min(pageCount - 1,
