@@ -874,9 +874,11 @@ public class MainActivity extends Activity {
             // the manager back toward the top of the page.
             exitSettingsOnResume = false;
             launchedExternalApp = false;
-            // Do not force-scroll the live manager after a wallpaper operation.
-            // The same ScrollView is still attached; Android's inset/layout pass should
-            // not be followed by a second scrollTo that can visibly shift the whole page.
+            // Android may recalculate the decor insets while returning from the picker
+            // or wallpaper service. Restore only the saved ScrollView offset after that
+            // layout pass; never rebuild the manager or change its child hierarchy.
+            ScrollView managerScroll = wallpaperManagerScrollView;
+            if (managerScroll != null) managerScroll.post(this::restoreWallpaperManagerScrollPosition);
             return;
         }
         if (exitSettingsOnResume && isWallpaperManagerVisible()) {
@@ -7698,6 +7700,15 @@ public class MainActivity extends Activity {
         }
         @Override public boolean onTouchEvent(android.view.MotionEvent event) {
             if (bitmap == null || bitmap.isRecycled()) return false;
+            android.view.ViewParent touchParent = getParent();
+            int touchAction = event.getActionMasked();
+            if (touchParent != null && (touchAction == android.view.MotionEvent.ACTION_DOWN
+                    || touchAction == android.view.MotionEvent.ACTION_MOVE
+                    || touchAction == android.view.MotionEvent.ACTION_POINTER_DOWN))
+                touchParent.requestDisallowInterceptTouchEvent(true);
+            if (touchParent != null && (touchAction == android.view.MotionEvent.ACTION_UP
+                    || touchAction == android.view.MotionEvent.ACTION_CANCEL))
+                touchParent.requestDisallowInterceptTouchEvent(false);
             scaleDetector.onTouchEvent(event);
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_POINTER_UP) {
                 downX = event.getX(0);
@@ -7792,24 +7803,6 @@ public class MainActivity extends Activity {
             float zoom, boolean silent) {
         applySystemWallpaperSurface(uri, offsetX, offsetY, zoom,
             android.app.WallpaperManager.FLAG_SYSTEM, "Home", silent);
-    }
-
-    private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY) {
-        applySystemLandscapeWallpaper(uri, offsetX, offsetY, 1f, false);
-    }
-
-    private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY, float zoom) {
-        applySystemLandscapeWallpaper(uri, offsetX, offsetY, zoom, false);
-    }
-
-    private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY, boolean silent) {
-        applySystemLandscapeWallpaper(uri, offsetX, offsetY, 1f, silent);
-    }
-
-    private void applySystemLandscapeWallpaper(android.net.Uri uri, float offsetX, float offsetY,
-            float zoom, boolean silent) {
-        applySystemWallpaperSurface(uri, offsetX, offsetY, zoom,
-            android.app.WallpaperManager.FLAG_SYSTEM, "Landscape", silent);
     }
 
     private void applySystemLockWallpaper(android.net.Uri uri, float offsetX, float offsetY) {
