@@ -4280,6 +4280,7 @@ public class MainActivity extends Activity {
         // Complete and Extended modes keep the home surface separate from the app drawer.
         // The drawer is opened by an upward gesture on the available workspace surface.
         workspaceGestureArea = new FrameLayout(this);
+        if (workspaceSelectionOverlayDepth > 0) workspaceGestureArea.setVisibility(View.INVISIBLE);
         LinearLayout.LayoutParams gestureParams = new LinearLayout.LayoutParams(-1, 0, 1f);
         gestureParams.topMargin = dp(8);
         root.addView(workspaceGestureArea, gestureParams);
