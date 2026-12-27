@@ -7270,8 +7270,9 @@ public class MainActivity extends Activity {
         float offsetX = values.getFloat("landscape_wallpaper_position_x", 0f);
         float offsetY = values.getFloat("landscape_wallpaper_position_y", 0f);
         float zoom = values.getFloat("landscape_wallpaper_zoom", 1f);
+        int panoramaPages = Math.max(1, workspacePageCountIncludingWidgets());
         activeLandscapeWallpaperDrawable =
-            new LandscapeWallpaperDrawable(bitmap, offsetX, offsetY, zoom);
+            new LandscapeWallpaperDrawable(bitmap, offsetX, offsetY, zoom, panoramaPages);
         int pageWidth = Math.max(1, launcherPageWidthPx());
         int scrollX = workspacePagerView instanceof HorizontalScrollView
             ? ((HorizontalScrollView) workspacePagerView).getScrollX() : 0;
@@ -7772,13 +7773,16 @@ public class MainActivity extends Activity {
         private final float offsetX;
         private final float offsetY;
         private final float zoom;
+        private final int panoramaPages;
         private float panFraction;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        LandscapeWallpaperDrawable(android.graphics.Bitmap bitmap, float offsetX, float offsetY, float zoom) {
+        LandscapeWallpaperDrawable(android.graphics.Bitmap bitmap, float offsetX, float offsetY,
+                float zoom, int panoramaPages) {
             this.bitmap = bitmap;
             this.offsetX = Math.max(-1f, Math.min(1f, offsetX));
             this.offsetY = Math.max(-1f, Math.min(1f, offsetY));
             this.zoom = Math.max(1f, Math.min(4f, zoom));
+            this.panoramaPages = Math.max(1, panoramaPages);
         }
         void setPanFraction(float value) {
             float progress = Math.max(0f, Math.min(1f, value));
@@ -7793,11 +7797,13 @@ public class MainActivity extends Activity {
             if (bitmap == null || bitmap.isRecycled()) return;
             android.graphics.Rect bounds = getBounds();
             if (bounds.isEmpty()) return;
-            // Fit the image to the Home viewport height without forcing a two-screen
-            // width. Preserve its native aspect ratio: short/narrow source images therefore
-            // have little or no horizontal travel, while wide images pan through their
-            // complete visible overflow from the original left edge to the right edge.
-            float scale = (bounds.height() / (float) bitmap.getHeight()) * zoom;
+            // Treat Landscape as one continuous panorama spanning all Home pages.
+            // Preserve the source aspect ratio and cover both the viewport height and
+            // the complete multi-page width so even a 16:9 source has real pan travel.
+            float heightScale = bounds.height() / (float) bitmap.getHeight();
+            float panoramaWidth = bounds.width() * panoramaPages;
+            float widthScale = panoramaWidth / (float) bitmap.getWidth();
+            float scale = Math.max(heightScale, widthScale) * zoom;
             float width = bitmap.getWidth() * scale;
             float height = bitmap.getHeight() * scale;
             float overflowX = Math.max(0f, width - bounds.width());
