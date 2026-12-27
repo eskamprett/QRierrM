@@ -11,9 +11,11 @@ final class LauncherPrefs {
     static final String COMPLETE = "complete";
     static final String EXTENDED = "extended";
     private static final String FILE = "qrierr_launcher";
+    private final Context context;
     private final SharedPreferences prefs;
 
     LauncherPrefs(Context context) {
+        this.context = context.getApplicationContext();
         prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
         // Slide was the legacy default. Migrate that untouched default to Zoom once;
         // a later explicit user choice is then preserved across app updates.
@@ -25,6 +27,12 @@ final class LauncherPrefs {
                 migration.putString("simple_page_transition", "zoom");
             migration.apply();
         }
+    }
+
+    private SharedPreferences modePrefs() {
+        String activeMode = prefs.getString("mode", SIMPLE);
+        String suffix = COMPLETE.equals(activeMode) ? "complete" : "simple";
+        return context.getSharedPreferences("qrierr_mode_" + suffix, Context.MODE_PRIVATE);
     }
 
     String mode() { return prefs.getString("mode", ""); }
@@ -160,30 +168,30 @@ final class LauncherPrefs {
     String dockPosition() {
         String value = prefs.getString("dock_position", "bottom");
         if (!"left".equals(value) && !"right".equals(value)) {
-            if (!"bottom".equals(value)) prefs.edit().putString("dock_position", "bottom").apply();
+            if (!"bottom".equals(value)) mode.edit().putString("dock_position", "bottom").apply();
             return "bottom";
         }
         return value;
     }
     void setDockPosition(String value) {
         if (!"left".equals(value) && !"right".equals(value)) value = "bottom";
-        prefs.edit().putString("dock_position", value).apply();
+        modePrefs().edit().putString("dock_position", value).apply();
     }
-    Set<String> dockApps() { return new HashSet<>(prefs.getStringSet("dock_apps", new HashSet<>())); }
+    Set<String> dockApps() { return new HashSet<>(modePrefs().getStringSet("dock_apps", new HashSet<>())); }
     boolean setDockApps(Set<String> packages) {
         if (packages == null || packages.size() > 8) return false;
-        return prefs.edit().putStringSet("dock_apps", new HashSet<>(packages)).commit();
+        return modePrefs().edit().putStringSet("dock_apps", new HashSet<>(packages)).commit();
     }
     void setIconShape(int shape) { prefs.edit().putInt("icon_shape", Math.max(0, Math.min(2, shape))).apply(); }
     String customIconUri(String packageName) { return prefs.getString("custom_icon_" + packageName, null); }
     void setCustomIconUri(String packageName, String uri) { prefs.edit().putString("custom_icon_" + packageName, uri).apply(); }
-    boolean isHidden(String packageName) { return prefs.getBoolean("hidden_" + packageName, false); }
+    boolean isHidden(String packageName) { return modePrefs().getBoolean("hidden_" + packageName, false); }
     boolean setHidden(String packageName, boolean hidden) {
         // Commit visibility before the launcher rebuilds its app list and Dock.
-        return prefs.edit().putBoolean("hidden_" + packageName, hidden).commit();
+        return modePrefs().edit().putBoolean("hidden_" + packageName, hidden).commit();
     }
 
-    String folderFor(String packageName) { return prefs.getString("folder_app_" + packageName, ""); }
+    String folderFor(String packageName) { return modePrefs().getString("folder_app_" + packageName, ""); }
     boolean setFolderFor(String packageName, String folder) {
         return setFolderAssignments(java.util.Collections.singletonMap(packageName, folder));
     }
@@ -284,14 +292,14 @@ final class LauncherPrefs {
         editor.putStringSet("dock_folders", dock);
         return editor.commit();
     }
-    Set<String> dockFolders() { return new HashSet<>(prefs.getStringSet("dock_folders", new HashSet<>())); }
+    Set<String> dockFolders() { return new HashSet<>(modePrefs().getStringSet("dock_folders", new HashSet<>())); }
     boolean setFolderInDock(String folder, boolean enabled) {
         if (folder == null || folder.trim().isEmpty()) return false;
         String normalized = folder.trim();
         if (enabled && !folderNames().contains(normalized)) return false;
         Set<String> values = dockFolders();
         if (enabled) values.add(normalized); else values.remove(normalized);
-        return prefs.edit().putStringSet("dock_folders", values).commit();
+        return modePrefs().edit().putStringSet("dock_folders", values).commit();
     }
     String customFontPath() { return prefs.getString("custom_launcher_font_path", null); }
     boolean setCustomFontPath(String path) {
