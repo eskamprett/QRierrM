@@ -7561,9 +7561,9 @@ public class MainActivity extends Activity {
                 try {
                     int color = Color.parseColor(text);
                     updating = true;
+                    // The wheel listener updates every bound preview and chip, including
+                    // brightness-adjusted UI Background Color previews.
                     wheel.setColor(color);
-                    preview.setTextColor(color);
-                    selectedChip.setBackground(round(color, 8));
                 } catch (IllegalArgumentException ignored) {
                 } finally {
                     updating = false;
@@ -7599,12 +7599,7 @@ public class MainActivity extends Activity {
             lp.height = dp(25);
             lp.setMargins(dp(1), dp(1), dp(1), dp(1));
             grid.addView(swatch, lp);
-            swatch.setOnClickListener(v -> {
-                wheel.setColor(color);
-                preview.setTextColor(color);
-                hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
-                selectedChip.setBackground(round(color, 8));
-            });
+            swatch.setOnClickListener(v -> wheel.setColor(color));
         }
         column.addView(grid, new LinearLayout.LayoutParams(-1, -2));
         String history = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
@@ -7623,12 +7618,7 @@ public class MainActivity extends Activity {
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(18), dp(18));
                     lp.rightMargin = dp(2);
                     recent.addView(swatch, lp);
-                    swatch.setOnClickListener(v -> {
-                        wheel.setColor(color);
-                        preview.setTextColor(color);
-                        hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
-                        selectedChip.setBackground(round(color, 8));
-                    });
+                    swatch.setOnClickListener(v -> wheel.setColor(color));
                 } catch (IllegalArgumentException ignored) { }
             }
             column.addView(recent);
