@@ -588,6 +588,13 @@ public class MainActivity extends Activity {
         boolean usageGranted = hasUsageStatsAccess();
         boolean shizukuGranted = false;
         try { shizukuGranted = isShizukuReady(); } catch (Exception ignored) { }
+        android.widget.CheckBox selectAllPermissions = new android.widget.CheckBox(this);
+        selectAllPermissions.setText(isIndonesian() ? "Pilih semua izin utama" : "Select all core permissions");
+        selectAllPermissions.setTextColor(ink);
+        selectAllPermissions.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        selectAllPermissions.setChecked(!storageGranted && !usageGranted);
+        permissionPanel.addView(selectAllPermissions);
+
         android.widget.CheckBox storagePermission = new android.widget.CheckBox(this);
         storagePermission.setText(isIndonesian() ? "Akses penyimpanan bersama" : "Shared storage access");
         storagePermission.setTextColor(ink);
@@ -602,6 +609,10 @@ public class MainActivity extends Activity {
         usagePermission.setChecked(!usageGranted);
         usagePermission.setEnabled(!usageGranted);
         permissionPanel.addView(usagePermission);
+        selectAllPermissions.setOnCheckedChangeListener((button, checked) -> {
+            if (storagePermission.isEnabled()) storagePermission.setChecked(checked);
+            if (usagePermission.isEnabled()) usagePermission.setChecked(checked);
+        });
         android.widget.CheckBox shizukuPermission = new android.widget.CheckBox(this);
         shizukuPermission.setText(isIndonesian() ? "Shizuku (opsional untuk Freeze)" : "Shizuku (optional for Freeze)");
         shizukuPermission.setTextColor(ink);
@@ -2821,7 +2832,7 @@ public class MainActivity extends Activity {
             isIndonesian() ? "▣  Hapus dari Home" : "▣  Remove from Home", 13, true, Color.WHITE);
         removeFromHomeTarget.setGravity(Gravity.CENTER);
         removeFromHomeTarget.setPadding(dp(20), dp(10), dp(20), dp(10));
-        removeFromHomeTarget.setBackground(round(Color.rgb(190, 48, 48), 24));
+        removeFromHomeTarget.setBackground(round(ACCENT, 24));
         removeFromHomeTarget.setElevation(dp(16));
         removeFromHomeTarget.setAlpha(0f);
         removeFromHomeTarget.setClickable(false);
@@ -3145,6 +3156,7 @@ public class MainActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(16), dp(18), dp(14));
+        panel.setBackground(uiSurfaceDrawable(18));
         panel.addView(label((isIndonesian() ? "Grid Halaman " : "Page ") + (page + 1), 18, true, ACCENT));
         panel.addView(label(isIndonesian()
             ? "Grid ini hanya memengaruhi halaman yang dipilih."
