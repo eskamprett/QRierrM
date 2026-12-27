@@ -6441,10 +6441,12 @@ public class MainActivity extends Activity {
         if (saved == null) {
             view.setTag(null);
             view.setImageDrawable(null);
+            view.setBackgroundColor(prefs.isDark() ? Color.rgb(35,31,28) : Color.WHITE);
             return;
         }
         view.setTag(saved);
-        view.setImageDrawable(null);
+        if (view.getDrawable() == null)
+            view.setBackgroundColor(prefs.isDark() ? Color.rgb(35,31,28) : Color.WHITE);
         wallpaperExecutor.execute(() -> {
             android.graphics.Bitmap bitmap = loadLandscapeWallpaperBitmap(saved);
             gestureHandler.post(() -> {
@@ -6527,7 +6529,9 @@ public class MainActivity extends Activity {
     }
 
     private void bindWallpaperPreview(ImageView view, boolean lock) {
-        final String saved = lock ? null : prefs.wallpaperUri();
+        final String saved = lock
+            ? getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getString("lock_wallpaper_preview_uri", null)
+            : prefs.wallpaperUri();
         if (!lock && saved == null) {
             int solid = prefs.wallpaperSolidColor();
             if (solid != Color.TRANSPARENT) {
@@ -6540,14 +6544,14 @@ public class MainActivity extends Activity {
         view.setTag(key);
         // Keep the last rendered frame until the replacement drawable is ready. Clearing
         // the ImageView first produced a visible brown flash during Clear Wallpaper.
-        view.setBackgroundColor(prefs.uiBackgroundColor());
+        if (view.getDrawable() == null) view.setBackgroundColor(prefs.uiBackgroundColor());
         wallpaperExecutor.execute(() -> {
             Drawable decoded = null;
             try {
-                if (lock && Build.VERSION.SDK_INT >= 24) {
+                if (saved != null) {
+                    decoded = decodeWallpaperPreview(android.net.Uri.parse(saved), lock);
+                } else if (lock && Build.VERSION.SDK_INT >= 24) {
                     decoded = decodeLockWallpaperPreview();
-                } else if (saved != null) {
-                    decoded = decodeWallpaperPreview(android.net.Uri.parse(saved));
                 } else {
                     decoded = android.app.WallpaperManager.getInstance(MainActivity.this).getDrawable();
                 }
@@ -6560,8 +6564,7 @@ public class MainActivity extends Activity {
                     if (result != null) {
                         view.setImageDrawable(result);
                         if (!lock) view.clearColorFilter();
-                    } else {
-                        view.setImageDrawable(null);
+                    } else if (view.getDrawable() == null) {
                         view.setBackgroundColor(prefs.uiBackgroundColor());
                     }
                 }
@@ -6570,6 +6573,10 @@ public class MainActivity extends Activity {
     }
 
     private Drawable decodeWallpaperPreview(android.net.Uri uri) throws Exception {
+        return decodeWallpaperPreview(uri, false);
+    }
+
+    private Drawable decodeWallpaperPreview(android.net.Uri uri, boolean lockScreen) throws Exception {
         if (isSvgUri(uri)) {
             try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
                 if (input == null) return null;
@@ -6588,8 +6595,9 @@ public class MainActivity extends Activity {
         int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
         int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
         android.graphics.Bitmap bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight,
-            wp.getFloat("wallpaper_position_x", 0f), wp.getFloat("wallpaper_position_y", 0f),
-            wp.getFloat("wallpaper_zoom", 1f));
+            wp.getFloat(lockScreen ? "lock_wallpaper_position_x" : "wallpaper_position_x", 0f),
+            wp.getFloat(lockScreen ? "lock_wallpaper_position_y" : "wallpaper_position_y", 0f),
+            wp.getFloat(lockScreen ? "lock_wallpaper_zoom" : "wallpaper_zoom", 1f));
         return bitmap == null ? null : new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
     }
 
@@ -7222,6 +7230,7 @@ public class MainActivity extends Activity {
                 applySystemLandscapeWallpaper(uri, offsetX, offsetY, zoom);
             } else if (lockScreen) {
                 wallpaperPrefs.edit()
+                    .putString("lock_wallpaper_preview_uri", uri.toString())
                     .putFloat("lock_wallpaper_position_x", offsetX)
                     .putFloat("lock_wallpaper_position_y", offsetY)
                     .putFloat("lock_wallpaper_zoom", zoom)
@@ -7479,13 +7488,9 @@ public class MainActivity extends Activity {
                     manager.setBitmap(bitmap);
                 gestureHandler.post(() -> {
                     if (isFinishing()) return;
-                    if ((which & android.app.WallpaperManager.FLAG_SYSTEM) != 0
-                            && wallpaperHomePreview != null)
-                        bindWallpaperPreview(wallpaperHomePreview, false);
-                    if ((which & android.app.WallpaperManager.FLAG_LOCK) != 0
-                            && wallpaperLockPreview != null)
-                        bindWallpaperPreview(wallpaperLockPreview, true);
-                    if (isWallpaperManagerVisible()) restoreWallpaperManagerScrollPosition();
+                    // The manager previews are updated from the selected source URI at
+                    // confirmation time. Do not reload the system drawable here: some
+                    // wallpaper providers briefly return a stale/blank frame after setBitmap().
                 });
             } catch (Throwable error) {
                 android.util.Log.e("QRierrM", surfaceName + " system wallpaper could not be updated.", error);
@@ -7552,10 +7557,12 @@ public class MainActivity extends Activity {
                 else manager.clear();
                 gestureHandler.post(() -> {
                     if (isFinishing()) return;
-                    if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
-                    if (wallpaperLockPreview != null && which == android.app.WallpaperManager.FLAG_LOCK)
+                    if ((which & android.app.WallpaperManager.FLAG_SYSTEM) != 0
+                            && wallpaperHomePreview != null)
+                        bindWallpaperPreview(wallpaperHomePreview, false);
+                    if ((which & android.app.WallpaperManager.FLAG_LOCK) != 0
+                            && wallpaperLockPreview != null)
                         bindWallpaperPreview(wallpaperLockPreview, true);
-                    if (isWallpaperManagerVisible()) restoreWallpaperManagerScrollPosition();
                 });
             } catch (Exception error) {
                 android.util.Log.w("QRierrM", "System wallpaper clear failed.", error);
@@ -7638,6 +7645,7 @@ public class MainActivity extends Activity {
         // and do not show a transient confirmation dialog or navigate away from this page.
         if (lock) {
             getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                .remove("lock_wallpaper_preview_uri")
                 .remove("lock_wallpaper_position_x")
                 .remove("lock_wallpaper_position_y")
                 .remove("lock_wallpaper_zoom")
