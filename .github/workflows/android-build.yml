@@ -1,5 +1,5 @@
 name: Android build
-# Build the current launcher-completion tree after all UI and wallpaper fixes.
+# Validate the current launcher-completion tree, including mode isolation, widget picker, and wallpaper fixes.
 
 on:
   push:
