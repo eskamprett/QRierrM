@@ -2629,8 +2629,10 @@ public class MainActivity extends Activity {
             @Override protected void onDraw(Canvas canvas) {
                 super.onDraw(canvas);
                 if (!workspaceEditMode) return;
-                int visiblePage = Math.max(0, Math.min(workspacePageCount - 1,
-                    Math.round(pager.getScrollX() / (float) Math.max(1, pageWidth))));
+                int activePage = Math.max(0,
+                    Math.round(pager.getScrollX() / (float) Math.max(1, pageWidth)));
+                if (activePage >= workspacePageCount) return;
+                int visiblePage = Math.max(0, Math.min(workspacePageCount - 1, activePage));
                 int columns = workspaceGridColumns(visiblePage);
                 int rows = workspaceGridRows(visiblePage);
                 float left = dp(4);
@@ -3965,9 +3967,14 @@ public class MainActivity extends Activity {
             return;
         }
         pendingHomepackWidgetGeometry = null;
-        java.util.List<AppWidgetProviderInfo> providers =
-            new java.util.ArrayList<>(AppWidgetManager.getInstance(this).getInstalledProviders());
-        providers.removeIf(info -> info == null || info.provider == null);
+        java.util.List<AppWidgetProviderInfo> installedProviders =
+            AppWidgetManager.getInstance(this).getInstalledProviders();
+        java.util.List<AppWidgetProviderInfo> providers = installedProviders == null
+            ? new java.util.ArrayList<>() : new java.util.ArrayList<>(installedProviders);
+        for (java.util.Iterator<AppWidgetProviderInfo> iterator = providers.iterator(); iterator.hasNext();) {
+            AppWidgetProviderInfo info = iterator.next();
+            if (info == null || info.provider == null) iterator.remove();
+        }
         java.util.Collections.sort(providers, (left, right) ->
             String.valueOf(left.loadLabel(getPackageManager())).compareToIgnoreCase(
                 String.valueOf(right.loadLabel(getPackageManager()))));
@@ -4017,7 +4024,8 @@ public class MainActivity extends Activity {
         LinearLayout tabs = new LinearLayout(this);
         tabs.setGravity(Gravity.CENTER);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
-        tabsScroll.addView(tabs, new HorizontalScrollView.LayoutParams(-1, dp(44)));
+        tabs.setMinimumWidth(Math.max(dp(220), getResources().getDisplayMetrics().widthPixels - dp(28)));
+        tabsScroll.addView(tabs, new HorizontalScrollView.LayoutParams(-2, dp(44)));
         LinearLayout.LayoutParams tabsParams = new LinearLayout.LayoutParams(-1, dp(48));
         tabsParams.topMargin = dp(5);
         panel.addView(tabsScroll, tabsParams);
