@@ -14,6 +14,15 @@ import java.util.Set;
 import org.junit.Test;
 
 public class WorkspaceLayoutTest {
+    @Test public void defaultGridRowsFollowPortraitDeviceAspectRatio() {
+        assertEquals(19, WorkspaceLayout.defaultRowsForPortraitAspect(19f / 9f));
+        assertEquals(20, WorkspaceLayout.defaultRowsForPortraitAspect(20f / 9f));
+        assertEquals(7, WorkspaceLayout.defaultRowsForPortraitAspect(4f / 3f));
+        assertEquals(1, WorkspaceLayout.defaultRowsForPortraitAspect(0.01f));
+        assertEquals(20, WorkspaceLayout.defaultRowsForPortraitAspect(8f));
+        assertEquals(19, WorkspaceLayout.defaultRowsForPortraitAspect(Float.NaN));
+    }
+
     @Test public void pageCapacityCountsOnlyTheTargetPageAndExcludesMovedApp() {
         Set<String> pinned = new HashSet<>();
         Map<String, Integer> pages = new HashMap<>();
