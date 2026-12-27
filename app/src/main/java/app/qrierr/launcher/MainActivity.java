@@ -4871,6 +4871,23 @@ public class MainActivity extends Activity {
             AppWidgetProviderInfo info = iterator.next();
             if (info == null || info.provider == null) iterator.remove();
         }
+        android.content.ComponentName builtInClock = new android.content.ComponentName(
+            this, QRierrClockWidgetProvider.class);
+        boolean clockListed = false;
+        for (AppWidgetProviderInfo info : providers)
+            if (builtInClock.equals(info.provider)) { clockListed = true; break; }
+        if (!clockListed) {
+            AppWidgetProviderInfo clock = new AppWidgetProviderInfo();
+            clock.provider = builtInClock;
+            clock.label = "QRierrM Clock";
+            clock.initialLayout = R.layout.widget_qrierr_clock;
+            clock.previewImage = R.drawable.ic_qrierr_clock_preview;
+            clock.minWidth = 150;
+            clock.minHeight = 72;
+            clock.minResizeWidth = 110;
+            clock.minResizeHeight = 56;
+            providers.add(clock);
+        }
         java.util.Collections.sort(providers, (left, right) ->
             String.valueOf(left.loadLabel(getPackageManager())).compareToIgnoreCase(
                 String.valueOf(right.loadLabel(getPackageManager()))));
