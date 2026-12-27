@@ -3929,11 +3929,6 @@ public class MainActivity extends Activity {
             view.setVerticalScrollBarEnabled(true);
             view.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
             view.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
-            view.setScrollingCacheEnabled(true);
-            view.setSmoothScrollbarEnabled(true);
-            view.setVerticalScrollBarEnabled(true);
-            view.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-            view.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
             view.setAdapter(appAdapter);
             list = view;
         } else {
@@ -3943,6 +3938,11 @@ public class MainActivity extends Activity {
             view.setHorizontalSpacing(dp(6));
             view.setSelector(android.R.color.transparent);
             appAdapter = new AppAdapter(true, textColor);
+            view.setScrollingCacheEnabled(true);
+            view.setSmoothScrollbarEnabled(true);
+            view.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
+            view.setVerticalScrollBarEnabled(true);
+            view.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
             view.setAdapter(appAdapter);
             list = view;
         }
@@ -4177,10 +4177,11 @@ public class MainActivity extends Activity {
             list.setDivider(new ColorDrawable(Color.TRANSPARENT));
             list.setDividerHeight(dp(1));
             list.setCacheColorHint(Color.TRANSPARENT);
-            list.setScrollingCacheEnabled(false);
+            list.setScrollingCacheEnabled(true);
             list.setSmoothScrollbarEnabled(true);
-            list.setVerticalScrollBarEnabled(false);
-            list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            list.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
+            list.setVerticalScrollBarEnabled(true);
+            list.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
             appAdapter = new AppAdapter(false, textColor);
             list.setAdapter(appAdapter);
             appList = list;
