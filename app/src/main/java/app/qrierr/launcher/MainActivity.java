@@ -4367,20 +4367,34 @@ public class MainActivity extends Activity {
         appList.setVerticalScrollBarEnabled(true);
         appList.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         final float[] drawerTouchDown = new float[2];
+        final boolean[] drawerDismissSwipe = {false};
         appList.setOnTouchListener((view, event) -> {
             int action = event.getActionMasked();
             if (action == android.view.MotionEvent.ACTION_DOWN) {
                 drawerTouchDown[0] = event.getRawX();
                 drawerTouchDown[1] = event.getRawY();
+                drawerDismissSwipe[0] = false;
             }
+            float dx = event.getRawX() - drawerTouchDown[0];
+            float dy = event.getRawY() - drawerTouchDown[1];
             boolean verticalScroll = action == android.view.MotionEvent.ACTION_DOWN
                 || (action == android.view.MotionEvent.ACTION_MOVE
-                    && Math.abs(event.getRawY() - drawerTouchDown[1])
-                        >= Math.abs(event.getRawX() - drawerTouchDown[0]) * 0.85f);
+                    && Math.abs(dy) >= Math.abs(dx) * 0.85f);
+            if (action == android.view.MotionEvent.ACTION_MOVE
+                    && dx < -dp(24) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                drawerDismissSwipe[0] = true;
+                verticalScroll = false;
+            }
             android.view.ViewParent parent = view.getParent();
             while (parent != null) {
                 parent.requestDisallowInterceptTouchEvent(verticalScroll);
                 parent = parent.getParent();
+            }
+            if (action == android.view.MotionEvent.ACTION_UP && drawerDismissSwipe[0]
+                    && dx <= -dp(64) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                clearSearchState(false);
+                closeDrawerAndReturnHomePage();
+                return true;
             }
             if (action == android.view.MotionEvent.ACTION_UP
                     || action == android.view.MotionEvent.ACTION_CANCEL) {
@@ -4389,6 +4403,7 @@ public class MainActivity extends Activity {
                     release.requestDisallowInterceptTouchEvent(false);
                     release = release.getParent();
                 }
+                drawerDismissSwipe[0] = false;
             }
             return false;
         });
