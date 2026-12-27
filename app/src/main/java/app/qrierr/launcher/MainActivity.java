@@ -6707,6 +6707,17 @@ public class MainActivity extends Activity {
         wallpaperManagerScrollView = wallpaperScroll;
         wallpaperScroll.setFillViewport(true);
         wallpaperScroll.setVerticalScrollBarEnabled(false);
+        wallpaperScroll.setSaveEnabled(true);
+        wallpaperScroll.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            if (wallpaperManagerScrollView != wallpaperScroll || !wallpaperManagerReturnProtected)
+                return;
+            if (wallpaperScroll.getChildCount() == 0 || wallpaperScroll.getHeight() <= 0) return;
+            int contentHeight = wallpaperScroll.getChildAt(0).getHeight();
+            int maxY = Math.max(0, contentHeight - wallpaperScroll.getHeight());
+            int targetY = Math.min(Math.max(0, wallpaperManagerPendingRestoreScrollY), maxY);
+            if (wallpaperScroll.getScrollY() != targetY) wallpaperScroll.scrollTo(0, targetY);
+            wallpaperManagerScrollY = targetY;
+        });
         final int restoreWallpaperScrollY = Math.max(0, wallpaperManagerScrollY);
         LinearLayout wallpaperContent = new LinearLayout(this);
         wallpaperContent.setOrientation(LinearLayout.VERTICAL);
@@ -6782,16 +6793,8 @@ public class MainActivity extends Activity {
                 cachedLandscapeWallpaperUri = null;
                 cachedLandscapeWallpaperBitmap = null;
                 if (wallpaperLandscapePreview != null) bindLandscapeWallpaperPreview(wallpaperLandscapePreview);
-                if (prefs.wallpaperUri() != null) {
-                    android.content.SharedPreferences wp = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
-                    applySystemHomeWallpaper(android.net.Uri.parse(prefs.wallpaperUri()),
-                        wp.getFloat("wallpaper_position_x", 0f), wp.getFloat("wallpaper_position_y", 0f),
-                        wp.getFloat("wallpaper_zoom", 1f), true);
-                } else if (prefs.wallpaperSolidColor() != Color.TRANSPARENT) {
-                    applySystemSolidWallpaper(prefs.wallpaperSolidColor(), false, true);
-                } else {
-                    clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_SYSTEM);
-                }
+                // Landscape is launcher-only from this version onward. Do not mutate the
+                // system wallpaper when clearing it; Home and Lock remain independent.
                 showingSettings = true;
                 showingAppManager = false;
                 settingsSubpage = "wallpaper";
