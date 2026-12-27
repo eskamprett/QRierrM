@@ -6491,7 +6491,7 @@ public class MainActivity extends Activity {
             ImageView landscapePreview = new ImageView(this);
             wallpaperLandscapePreview = landscapePreview;
             landscapePreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            landscapePreview.setBackgroundColor(prefs.isDark() ? Color.rgb(35,31,28) : Color.WHITE);
+            landscapePreview.setBackgroundColor(prefs.uiBackgroundColor());
             bindLandscapeWallpaperPreview(landscapePreview);
             wallpaperContent.addView(landscapePreview, new LinearLayout.LayoutParams(-1, dp(104)));
             TextView chooseLandscape = wallpaperAction(isIndonesian() ? "Pilih wallpaper lanskap" : "Choose landscape wallpaper", ink);
@@ -6589,7 +6589,7 @@ public class MainActivity extends Activity {
     }
 
     private void showWallpaperPreviewDialog(boolean lockScreen) {
-        int previewBackground = prefs.isDark() ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int previewBackground = prefs.uiBackgroundColor();
         ImageView image = new ImageView(this);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         image.setBackgroundColor(previewBackground);
@@ -6628,7 +6628,7 @@ public class MainActivity extends Activity {
         label.setGravity(Gravity.CENTER);
         column.addView(label);
         FrameLayout frame = new FrameLayout(this);
-        GradientDrawable border = round(prefs.isDark() ? Color.rgb(42,37,33) : Color.WHITE, 14);
+        GradientDrawable border = round(prefs.uiBackgroundColor(), 14);
         border.setStroke(uiOutlineStroke(), ACCENT);
         frame.setBackground(border);
         frame.setPadding(dp(3), dp(3), dp(3), dp(3));
@@ -6665,12 +6665,12 @@ public class MainActivity extends Activity {
         if (saved == null) {
             view.setTag(null);
             view.setImageDrawable(null);
-            view.setBackgroundColor(prefs.isDark() ? Color.rgb(35,31,28) : Color.WHITE);
+            view.setBackgroundColor(prefs.uiBackgroundColor());
             return;
         }
         view.setTag(saved);
-        if (view.getDrawable() == null)
-            view.setBackgroundColor(prefs.isDark() ? Color.rgb(35,31,28) : Color.WHITE);
+        if (view.getDrawable() == null && view.getBackground() == null)
+            view.setBackgroundColor(prefs.uiBackgroundColor());
         wallpaperExecutor.execute(() -> {
             android.graphics.Bitmap bitmap = loadLandscapeWallpaperBitmap(saved);
             gestureHandler.post(() -> {
@@ -6768,7 +6768,8 @@ public class MainActivity extends Activity {
         view.setTag(key);
         // Keep the last rendered frame until the replacement drawable is ready. Clearing
         // the ImageView first produced a visible brown flash during Clear Wallpaper.
-        if (view.getDrawable() == null) view.setBackgroundColor(prefs.uiBackgroundColor());
+        if (view.getDrawable() == null && view.getBackground() == null)
+            view.setBackgroundColor(prefs.uiBackgroundColor());
         wallpaperExecutor.execute(() -> {
             Drawable decoded = null;
             try {
