@@ -3543,11 +3543,9 @@ public class MainActivity extends Activity {
 
     private void handleSelectedWallpaper(android.net.Uri selectedUri, int grantedFlags,
             boolean landscape, boolean lockScreen) {
-        final AlertDialog loading = new AnimatedAlertDialogBuilder()
-            .setTitle(isIndonesian() ? "Menyiapkan wallpaper..." : "Preparing wallpaper...")
-            .setView(new android.widget.ProgressBar(this))
-            .setCancelable(false).create();
-        loading.show();
+        // Keep the Wallpaper Manager untouched while the selected source is made persistent.
+        // A modal loading dialog followed immediately by a second editor dialog caused
+        // repeated window transitions and visible flashes over the manager.
         wallpaperExecutor.execute(() -> {
             android.net.Uri preparedUri = selectedUri;
             Exception failure = null;
@@ -3563,7 +3561,6 @@ public class MainActivity extends Activity {
             final android.net.Uri readyUri = preparedUri;
             final Exception result = failure;
             gestureHandler.post(() -> {
-                if (loading.isShowing()) loading.dismiss();
                 if (isFinishing()) return;
                 if (result != null) {
                     android.util.Log.w("QRierrM", "Could not prepare selected wallpaper.", result);
@@ -7259,11 +7256,7 @@ public class MainActivity extends Activity {
     }
 
     private void showWallpaperPositionPicker(android.net.Uri uri, boolean landscape, boolean lockScreen) {
-        final AlertDialog loading = new AnimatedAlertDialogBuilder()
-            .setTitle(isIndonesian() ? "Memuat wallpaper..." : "Loading wallpaper...")
-            .setView(new android.widget.ProgressBar(this))
-            .setCancelable(false).create();
-        loading.show();
+        // Decode off-screen without replacing the manager with an intermediate modal.
         wallpaperExecutor.execute(() -> {
             android.graphics.Bitmap previewBitmap = null;
             Throwable failure = null;
@@ -7292,7 +7285,6 @@ public class MainActivity extends Activity {
             final android.graphics.Bitmap decoded = previewBitmap;
             final Throwable decodeFailure = failure;
             gestureHandler.post(() -> {
-                if (loading.isShowing()) loading.dismiss();
                 if (isFinishing()) {
                     if (decoded != null && !decoded.isRecycled()) decoded.recycle();
                     return;
