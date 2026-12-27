@@ -2413,6 +2413,7 @@ public class MainActivity extends Activity {
             private boolean drawerGestureConsumed;
             private boolean gestureDownOnShortcut;
             private boolean gestureDownOnWidget;
+            private boolean gestureDownOnTrailingAppsPage;
 
             @Override public boolean onInterceptTouchEvent(android.view.MotionEvent event) {
                 if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
@@ -2421,6 +2422,7 @@ public class MainActivity extends Activity {
                     drawerGestureConsumed = false;
                     gestureDownOnShortcut = false;
                     gestureDownOnWidget = false;
+                    gestureDownOnTrailingAppsPage = false;
                     if (widgetContainer != null && widgetContainer.getVisibility() == View.VISIBLE) {
                         int[] pagerLocation = new int[2];
                         int[] widgetLocation = new int[2];
@@ -2442,6 +2444,8 @@ public class MainActivity extends Activity {
                     int availablePages = workspacePageCountIncludingWidgets();
                     int pageIndex = Math.max(0,
                         Math.round(getScrollX() / (float) Math.max(1, pageWidth)));
+                    gestureDownOnTrailingAppsPage = trailingPage != null
+                        && pageIndex >= workspacePageLimit[0];
                     if (pageIndex < availablePages) {
                         int columns = workspaceGridColumns(pageIndex);
                         int rows = workspaceGridRows(pageIndex);
@@ -2463,7 +2467,8 @@ public class MainActivity extends Activity {
                     }
                 } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE
                         && !drawerGestureConsumed && !gestureDownOnShortcut
-                        && !gestureDownOnWidget && !workspaceEditMode) {
+                        && !gestureDownOnWidget && !workspaceEditMode
+                        && !gestureDownOnTrailingAppsPage) {
                     float dx = event.getX() - gestureDownX;
                     float dy = event.getY() - gestureDownY;
                     float threshold = Math.max(dp(13),
@@ -2484,11 +2489,35 @@ public class MainActivity extends Activity {
                         }
                     }
                 }
-                // While a Home item is selected for move/resize, freeze the pager.
-                // This prevents the parent screen from stealing the drag and switching
-                // to Apps Screen; Android drag targets still receive DragEvent callbacks.
-                if (workspaceEditMode && event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE)
-                    return false;
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                    // Never let the pager steal a gesture that began on a widget or while
+                    // widget edit controls are active. Resize handles and provider views
+                    // retain the complete pointer stream.
+                    if (gestureDownOnWidget || workspaceEditMode) return false;
+                    if (gestureDownOnTrailingAppsPage) {
+                        float dx = event.getX() - gestureDownX;
+                        float dy = event.getY() - gestureDownY;
+                        float deliberateSwipe = Math.max(dp(64), pageWidth * 0.30f);
+                        if (Math.abs(dx) < deliberateSwipe || Math.abs(dx) < Math.abs(dy) * 1.25f)
+                            return false;
+                    }
+                } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                    float distance = (float)Math.hypot(event.getX() - gestureDownX,
+                        event.getY() - gestureDownY);
+                    int slop = android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop();
+                    if (workspaceEditMode && !gestureDownOnWidget && !gestureDownOnShortcut
+                            && distance <= slop * 1.5f) {
+                        showWidgetEditControls(null);
+                        setWorkspaceEditMode(false);
+                    }
+                    gestureDownOnWidget = false;
+                    gestureDownOnShortcut = false;
+                    gestureDownOnTrailingAppsPage = false;
+                } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                    gestureDownOnWidget = false;
+                    gestureDownOnShortcut = false;
+                    gestureDownOnTrailingAppsPage = false;
+                }
                 return super.onInterceptTouchEvent(event);
             }
 
@@ -3802,6 +3831,7 @@ public class MainActivity extends Activity {
             return true;
         });
         final float[] touchStartY = new float[1];
+        final float[] touchStartX = new float[1];
         final boolean[] drawerOpened = {false};
         final android.view.GestureDetector workspaceGestures =
             new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
@@ -3821,12 +3851,16 @@ public class MainActivity extends Activity {
             workspaceGestures.onTouchEvent(event);
             if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
                 touchStartY[0] = event.getY();
+                touchStartX[0] = event.getX();
                 drawerOpened[0] = false;
                 return true;
             }
+            if (workspaceEditMode) return true;
             if ((event.getAction() == android.view.MotionEvent.ACTION_MOVE
                     || event.getAction() == android.view.MotionEvent.ACTION_UP) && !drawerOpened[0]
-                    && Math.abs(touchStartY[0] - event.getY()) > dp(14)) {
+                    && Math.abs(touchStartY[0] - event.getY()) > dp(28)
+                    && Math.abs(touchStartY[0] - event.getY())
+                        > Math.abs(touchStartX[0] - event.getX()) * 1.30f) {
                 String key = touchStartY[0] - event.getY() > 0 ? "gesture_swipe_up" : "gesture_swipe_down";
                 String fallback = "gesture_swipe_up".equals(key) ? "drawer" : "none";
                 String action = workspaceGestureAction(key, fallback);
@@ -4796,7 +4830,7 @@ public class MainActivity extends Activity {
     }
 
     private void showWidgetEditControls(FrameLayout selected) {
-        if (isWorkspaceLocked() || widgetContainer == null || selected == null) return;
+        if (isWorkspaceLocked() || widgetContainer == null) return;
         for (int i = 0; i < widgetContainer.getChildCount(); i++) {
             View child = widgetContainer.getChildAt(i);
             if (!(child instanceof FrameLayout) || child.getTag() == null
@@ -5280,8 +5314,8 @@ public class MainActivity extends Activity {
     private boolean isWidgetPlacementFree(int left, int top, int width, int height, int excludedWidgetId) {
         if (widgetContainer == null || width <= 0 || height <= 0) return false;
         int pageWidth = launcherPageWidthPx();
-        if (left < 0 || top < 0 || left + width > widgetContainer.getWidth()
-                || top + height > widgetContainer.getHeight()) return false;
+        if (left < 0 || top < workspaceGridTopPx() || left + width > widgetContainer.getWidth()
+                || top + height > workspaceGridBottomPx()) return false;
         android.graphics.Rect candidate = new android.graphics.Rect(left, top, left + width, top + height);
         for (int i = 0; i < widgetContainer.getChildCount(); i++) {
             View child = widgetContainer.getChildAt(i);
@@ -5304,7 +5338,7 @@ public class MainActivity extends Activity {
             int slot = workspaceSlotForPackage(packageName, appPage);
             if (slot < 0) continue;
             int cellWidth = Math.max(1, pageWidth / columns);
-            int cellHeight = dp(workspaceCellHeightDp(rows));
+            int cellHeight = workspaceGridCellHeightPx(rows);
             int appColumn = slot % columns;
             int appRow = slot / columns;
             int appLeft = appPage * pageWidth + appColumn * cellWidth;
@@ -5339,25 +5373,27 @@ public class MainActivity extends Activity {
             View frameView = widgetContainer == null ? null : widgetContainer.findViewWithTag("qrierr_widget_" + id);
             if (!(frameView instanceof FrameLayout)) return false;
             FrameLayout frame = (FrameLayout) frameView;
-            int maxX = Math.max(0, widgetContainer.getWidth() - frame.getWidth());
-            int maxY = Math.max(0, widgetContainer.getHeight() - frame.getHeight());
-            int left = Math.max(0, Math.min(maxX, Math.round(event.getX() - frame.getWidth() / 2f)));
-            int top = Math.max(0, Math.min(maxY, Math.round(event.getY() - frame.getHeight() / 2f)));
-            int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, left / pageWidth));
+            int proposedLeft = Math.round(event.getX() - frame.getWidth() / 2f);
+            int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
+                Math.max(0, proposedLeft + frame.getWidth() / 2) / Math.max(1, pageWidth)));
             int columns = workspaceGridColumns(page);
             int rows = workspaceGridRows(page);
-            int cellWidth = Math.max(1, pageWidth / columns);
-            int cellHeightDp = workspaceCellHeightDp(rows);
+            int cellWidth = workspaceGridCellWidthPx(page);
+            int cellHeight = workspaceGridCellHeightPx(rows);
+            int width = snapWidgetWidthPx(frame.getWidth(), page);
+            int height = snapWidgetHeightPx(frame.getHeight(), rows);
+            int left = snapWidgetLeftPx(proposedLeft, page, width);
+            int top = snapWidgetTopPx(Math.round(event.getY() - height / 2f), rows, height);
             int localX = left - page * pageWidth;
-            if (localX + frame.getWidth() > pageWidth
-                    || !isWidgetPlacementFree(left, top, frame.getWidth(), frame.getHeight(), id)) {
+            if (localX + width > pageWidth
+                    || !isWidgetPlacementFree(left, top, width, height, id)) {
                 showMessage(isIndonesian()
                     ? "Area tersebut sudah ditempati atau tidak cukup untuk widget."
                     : "That area is occupied or too small for this widget.");
                 return false;
             }
             int column = Math.max(0, Math.min(columns - 1, localX / cellWidth));
-            int row = Math.max(0, Math.min(rows - 1, top / dp(cellHeightDp)));
+            int row = Math.max(0, Math.min(rows - 1, (top - workspaceGridTopPx()) / Math.max(1, cellHeight)));
             android.content.SharedPreferences store = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
             if (!store.edit().putInt("page_" + id, page).putInt("column_" + id, column)
                     .putInt("row_" + id, row).putInt("x_" + id, left).putInt("y_" + id, top).commit()) {
@@ -5365,6 +5401,8 @@ public class MainActivity extends Activity {
                 return false;
             }
             FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) frame.getLayoutParams();
+            params.width = width;
+            params.height = height;
             params.leftMargin = left;
             params.topMargin = top;
             frame.setLayoutParams(params);
