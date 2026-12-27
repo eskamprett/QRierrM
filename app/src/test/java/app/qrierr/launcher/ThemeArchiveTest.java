@@ -222,12 +222,12 @@ public class ThemeArchiveTest {
         }
     }
 
-    @Test public void exportAcceptsTwelveByTwelveHomepackGrid() throws Exception {
-        JSONObject homepack = validHomepack().put("gridColumns", 12).put("gridRows", 12)
+    @Test public void exportAcceptsTwentyByTwentyHomepackGrid() throws Exception {
+        JSONObject homepack = validHomepack().put("gridColumns", 20).put("gridRows", 20)
                 .put("pageGrids", new JSONObject().put("0",
-                    new JSONObject().put("columns", 12).put("rows", 12).put("spacing", 4)));
-        File archive = new File(temporary.getRoot(), "twelve-grid" + ThemeArchive.COMPLETE_EXTENSION);
-        ThemeArchive.exportTheme(archive, "Twelve Grid", new JSONObject().put("homepack", homepack),
+                    new JSONObject().put("columns", 20).put("rows", 20).put("spacing", 4)));
+        File archive = new File(temporary.getRoot(), "twenty-grid" + ThemeArchive.COMPLETE_EXTENSION);
+        ThemeArchive.exportTheme(archive, "Twenty Grid", new JSONObject().put("homepack", homepack),
                 new JSONObject(), Collections.emptyMap());
         assertTrue(archive.isFile());
     }
