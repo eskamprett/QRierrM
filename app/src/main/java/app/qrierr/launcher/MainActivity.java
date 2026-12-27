@@ -94,9 +94,37 @@ public class MainActivity extends Activity {
         boolean widgetsCopied = copyPreferenceFileIfEmpty(
             "qrierr_widgets", "qrierr_widgets_" + modeStorageSuffix(legacyOwner));
         boolean modeContentCopied = copyModeContentPreferences(legacyOwner);
-        if (workspaceCopied && widgetsCopied && modeContentCopied
+        boolean iconsCopied = migrateLegacyThemeIcons(legacyOwner);
+        if (workspaceCopied && widgetsCopied && modeContentCopied && iconsCopied
                 && migration.edit().putBoolean("mode_workspace_storage_v1_migrated", true).commit())
             workspaceModeStorageMigrated = true;
+    }
+
+    private boolean migrateLegacyThemeIcons(String mode) {
+        android.content.SharedPreferences legacy = getSharedPreferences("qrierr_theme_icons", MODE_PRIVATE);
+        android.content.SharedPreferences target = themeIconPreferencesForMode(mode);
+        if (legacy.getAll().isEmpty() || !target.getAll().isEmpty()) return true;
+        File sourceDirectory = new File(getFilesDir(), "theme-icons");
+        File targetDirectory = themeIconDirectoryForMode(mode);
+        if (!targetDirectory.exists() && !targetDirectory.mkdirs()) return false;
+        android.content.SharedPreferences.Editor edit = target.edit();
+        java.util.List<File> copied = new java.util.ArrayList<>();
+        try {
+            for (java.util.Map.Entry<String, ?> entry : legacy.getAll().entrySet()) {
+                if (!(entry.getValue() instanceof String)) continue;
+                File source = new File(sourceDirectory, (String) entry.getValue()).getCanonicalFile();
+                if (!source.getParentFile().equals(sourceDirectory.getCanonicalFile()) || !source.isFile()) continue;
+                File destination = new File(targetDirectory, source.getName());
+                copyFile(source, destination);
+                copied.add(destination);
+                edit.putString(entry.getKey(), destination.getName());
+            }
+            if (edit.commit()) return true;
+        } catch (Exception error) {
+            android.util.Log.w("QRierrM", "Could not migrate legacy custom icon assets.", error);
+        }
+        for (File file : copied) if (file.isFile()) file.delete();
+        return false;
     }
 
     private boolean copyModeContentPreferences(String mode) {
