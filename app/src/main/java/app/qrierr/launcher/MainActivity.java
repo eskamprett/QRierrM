@@ -1800,7 +1800,7 @@ public class MainActivity extends Activity {
                                 ViewGroup canvas = (ViewGroup) pager.getChildAt(0);
                                 if (canvas.getChildCount() > 0 && canvas.getChildAt(0) instanceof ViewGroup) {
                                     ViewGroup pageStrip = (ViewGroup) canvas.getChildAt(0);
-                                    int homePages = homePageCount();
+                                    int homePages = workspacePageCountIncludingWidgets();
                                     for (int page = 0; page < pageStrip.getChildCount(); page++)
                                         pageStrip.getChildAt(page).setVisibility(
                                             temporaryHideAll && page < homePages ? View.GONE : View.VISIBLE);
@@ -6177,6 +6177,19 @@ public class MainActivity extends Activity {
             view.setLayoutParams(params);
         }
         view.requestLayout();
+        try {
+            float density = getResources().getDisplayMetrics().density;
+            int widthDp = Math.max(1, Math.round(width / density));
+            int heightDp = Math.max(1, Math.round(height / density));
+            android.os.Bundle options = new android.os.Bundle();
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, widthDp);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, heightDp);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, heightDp);
+            AppWidgetManager.getInstance(this).updateAppWidgetOptions(view.getAppWidgetId(), options);
+        } catch (Exception error) {
+            android.util.Log.w("QRierrM", "Widget provider could not receive its resized bounds.", error);
+        }
     }
 
     private void ensureDefaultClockWidget() {
