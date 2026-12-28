@@ -6027,7 +6027,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean reserveBuiltInClockFootprint(int page, int left, int top, int width, int height) {
-        if (widgetContainer == null) return false;
+        if (width <= 0 || height <= 0) return false;
         android.graphics.Rect clockArea = new android.graphics.Rect(left, top, left + width, top + height);
         java.util.Set<String> pinned = homePackages();
         java.util.Set<String> reservedDestinations = new java.util.HashSet<>();
@@ -6319,13 +6319,13 @@ public class MainActivity extends Activity {
     private boolean isWidgetPlacementFree(int left, int top, int width, int height, int excludedWidgetId) {
         if (width <= 0 || height <= 0) return false;
         int pageWidth = launcherPageWidthPx();
-        int availableWorkspaceWidth = widgetContainer.getWidth() > 0
+        int availableWorkspaceWidth = widgetContainer != null && widgetContainer.getWidth() > 0
             ? widgetContainer.getWidth()
             : pageWidth * Math.max(1, workspacePageCountIncludingWidgets());
         if (left < 0 || top < workspaceGridTopPx() || left + width > availableWorkspaceWidth
                 || top + height > workspaceGridBottomPx()) return false;
         android.graphics.Rect candidate = new android.graphics.Rect(left, top, left + width, top + height);
-        for (int i = 0; i < widgetContainer.getChildCount(); i++) {
+        for (int i = 0; widgetContainer != null && i < widgetContainer.getChildCount(); i++) {
             View child = widgetContainer.getChildAt(i);
             if (!(child instanceof FrameLayout) || child.getTag() == null) continue;
             String tag = String.valueOf(child.getTag());
