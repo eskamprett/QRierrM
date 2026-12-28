@@ -39,8 +39,67 @@ final class LauncherPrefs {
     String language() { return prefs.getString("language", "system"); }
     void setLanguage(String value) { prefs.edit().putString("language", value).apply(); }
     void setMode(String mode) { prefs.edit().putString("mode", mode).apply(); }
-    boolean isDark() { return prefs.getBoolean("dark", true); }
-    void setDark(boolean dark) { prefs.edit().putBoolean("dark", dark).apply(); }
+    static final int APPEARANCE_DARK = 0;
+    static final int APPEARANCE_LIGHT = 1;
+    static final int APPEARANCE_ADAPTIVE = 2;
+    int appearanceMode() {
+        if (prefs.contains("appearance_mode"))
+            return Math.max(APPEARANCE_DARK, Math.min(APPEARANCE_ADAPTIVE,
+                prefs.getInt("appearance_mode", APPEARANCE_DARK)));
+        return prefs.getBoolean("dark", true) ? APPEARANCE_DARK : APPEARANCE_LIGHT;
+    }
+    void setAppearanceMode(int mode) {
+        int safe = Math.max(APPEARANCE_DARK, Math.min(APPEARANCE_ADAPTIVE, mode));
+        prefs.edit().putInt("appearance_mode", safe)
+            .putBoolean("dark", safe != APPEARANCE_LIGHT).apply();
+    }
+    boolean isAdaptive() { return appearanceMode() == APPEARANCE_ADAPTIVE; }
+    boolean isDark() {
+        if (appearanceMode() == APPEARANCE_DARK) return true;
+        if (appearanceMode() == APPEARANCE_LIGHT) return false;
+        int sample = adaptiveWallpaperColor();
+        if (sample == android.graphics.Color.TRANSPARENT) return false;
+        double luminance = 0.2126 * android.graphics.Color.red(sample)
+            + 0.7152 * android.graphics.Color.green(sample)
+            + 0.0722 * android.graphics.Color.blue(sample);
+        return luminance < 142;
+    }
+    void setDark(boolean dark) { setAppearanceMode(dark ? APPEARANCE_DARK : APPEARANCE_LIGHT); }
+    private int adaptiveWallpaperColor() {
+        String source = prefs.getString("wallpaper_uri", null);
+        if (source == null || source.isEmpty())
+            source = prefs.getString("landscape_wallpaper_uri", null);
+        if (source == null || source.isEmpty()) return android.graphics.Color.TRANSPARENT;
+        java.io.InputStream input = null;
+        android.graphics.Bitmap bitmap = null;
+        try {
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inSampleSize = 16;
+            input = context.getContentResolver().openInputStream(android.net.Uri.parse(source));
+            if (input == null) return android.graphics.Color.TRANSPARENT;
+            bitmap = android.graphics.BitmapFactory.decodeStream(input, null, options);
+            if (bitmap == null) return android.graphics.Color.TRANSPARENT;
+            long red = 0, green = 0, blue = 0, count = 0;
+            int stepX = Math.max(1, bitmap.getWidth() / 32);
+            int stepY = Math.max(1, bitmap.getHeight() / 32);
+            for (int y = 0; y < bitmap.getHeight(); y += stepY) {
+                for (int x = 0; x < bitmap.getWidth(); x += stepX) {
+                    int pixel = bitmap.getPixel(x, y);
+                    red += android.graphics.Color.red(pixel);
+                    green += android.graphics.Color.green(pixel);
+                    blue += android.graphics.Color.blue(pixel);
+                    count++;
+                }
+            }
+            return count == 0 ? android.graphics.Color.TRANSPARENT
+                : android.graphics.Color.rgb((int)(red / count), (int)(green / count), (int)(blue / count));
+        } catch (Exception ignored) {
+            return android.graphics.Color.TRANSPARENT;
+        } finally {
+            try { if (input != null) input.close(); } catch (Exception ignored) {}
+            if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+        }
+    }
     String orientation() { return prefs.getString("orientation", "vertical"); }
     void setOrientation(String value) { prefs.edit().putString("orientation", value).apply(); }
     String presentation() { return prefs.getString("presentation", "grid"); }
@@ -71,7 +130,21 @@ final class LauncherPrefs {
     }
     String iconBorderColor() { return prefs.getString("icon_border_color", "#A47449"); }
     void setIconBorderColor(String color) { prefs.edit().putString("icon_border_color", color).apply(); }
-    String uiColor() { return prefs.getString("ui_color", prefs.getString("icon_border_color", "#A47449")); }
+    String uiColor() {
+        if (isAdaptive()) {
+            int wallpaper = adaptiveWallpaperColor();
+            if (wallpaper != android.graphics.Color.TRANSPARENT) {
+                float[] hsv = new float[3];
+                android.graphics.Color.colorToHSV(wallpaper, hsv);
+                hsv[1] = Math.max(0.28f, Math.min(0.62f, hsv[1] * 0.78f));
+                hsv[2] = isDark() ? Math.min(0.88f, Math.max(0.58f, hsv[2] + 0.24f))
+                    : Math.max(0.28f, Math.min(0.58f, hsv[2] - 0.18f));
+                return String.format(java.util.Locale.ROOT, "#%06X", 0xFFFFFF & android.graphics.Color.HSVToColor(hsv));
+            }
+            return "#A47449";
+        }
+        return prefs.getString("ui_color", prefs.getString("icon_border_color", "#A47449"));
+    }
     void setUiColor(String color) { prefs.edit().putString("ui_color", color).apply(); }
     boolean uiOutlineEnabled() { return prefs.getBoolean("ui_outline_enabled", true); }
     void setUiOutlineEnabled(boolean enabled) { prefs.edit().putBoolean("ui_outline_enabled", enabled).apply(); }
@@ -91,6 +164,15 @@ final class LauncherPrefs {
         prefs.edit().putString("popup_animation", value).apply();
     }
     int uiBackgroundBaseColor() {
+        if (isAdaptive()) {
+            int wallpaper = adaptiveWallpaperColor();
+            if (wallpaper == android.graphics.Color.TRANSPARENT) return 0xFFA47449;
+            float[] hsv = new float[3];
+            android.graphics.Color.colorToHSV(wallpaper, hsv);
+            hsv[1] = Math.min(0.42f, hsv[1] * 0.45f);
+            hsv[2] = isDark() ? 0.12f : 0.94f;
+            return 0xFF000000 | (android.graphics.Color.HSVToColor(hsv) & 0x00FFFFFF);
+        }
         return prefs.getInt("ui_background_color", isDark() ? 0xFF070707 : 0xFFEAE6E0);
     }
     int uiBackgroundBrightness() { return Math.max(0, Math.min(200, prefs.getInt("ui_background_brightness", 100))); }
