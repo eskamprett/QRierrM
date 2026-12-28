@@ -13140,15 +13140,6 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         scroll.post(() -> scroll.scrollTo(0, Math.max(0, restoreSettingsScrollY)));
-        if (!previousChildren.isEmpty()) {
-            final View pageView = root;
-            pageView.post(() -> pageView.animate().alpha(1f).setDuration(130L)
-                .withEndAction(() -> {
-                    for (View previous : previousChildren) {
-                        if (previous.getParent() == screenRoot) screenRoot.removeView(previous);
-                    }
-                }).start());
-        }
     }
 
     private void showFeatureManual() {
