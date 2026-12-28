@@ -9107,7 +9107,7 @@ public class MainActivity extends Activity {
             options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
             options.inDither = true;
             android.graphics.Bitmap decoded = decoder.decodeRegion(crop, options);
-            if (decoded == null) return null;
+            if (decoded == null) throw new java.io.IOException("Region decoder returned no wallpaper bitmap.");
             // Deliver a bitmap with the exact requested system-wallpaper aspect ratio.
             // This prevents WallpaperManager from applying a second center crop.
             if (decoded.getWidth() == targetWidth && decoded.getHeight() == targetHeight) return decoded;
@@ -9147,10 +9147,10 @@ public class MainActivity extends Activity {
                 throw new java.io.IOException("Invalid wallpaper dimensions.");
             int sample = 1;
             while ((bounds.outWidth / (sample * 2) >= targetWidth
-                    || bounds.outHeight / (sample * 2) >= targetHeight)
+                    && bounds.outHeight / (sample * 2) >= targetHeight)
                     && sample <= (1 << 20)) sample *= 2;
             android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
-            options.inSampleSize = Math.max(1, sample / 2);
+            options.inSampleSize = sample;
             options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
             try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
                 if (input == null) throw new java.io.IOException("Wallpaper stream is unavailable.");
