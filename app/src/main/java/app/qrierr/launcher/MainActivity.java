@@ -3431,7 +3431,11 @@ public class MainActivity extends Activity {
                     // Apps Screen is the trailing/rightmost page: swiping right
                     // returns to the preceding Home page; swiping left from the last
                     // Home page advances to Apps Screen.
-                    if (trailingPage != null && dx > 0 && current >= workspacePageCount - 1) {
+                    if (trailingPage != null && current >= workspacePageCount && dx > 0) {
+                        // On the Apps Screen, a leftward finger swipe returns directly
+                        // to the last Home page instead of being swallowed at the edge.
+                        next = workspacePageCount - 1;
+                    } else if (trailingPage != null && dx > 0 && current >= workspacePageCount - 1) {
                         next = workspacePageCount;
                     } else if (trailingPage != null && dx < 0 && current >= workspacePageCount) {
                         next = workspacePageCount - 1;
