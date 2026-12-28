@@ -97,9 +97,10 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
             use24Hour ? android.view.View.GONE : android.view.View.VISIBLE);
         LauncherPrefs launcherPrefs = new LauncherPrefs(context);
         int background = launcherPrefs.uiBackgroundColor();
-        int opacity = launcherPrefs.uiBackgroundOpacity();
+        // Clock surface follows UI Background Color with the launcher-standard 50% alpha.
+        int opacity = 50;
         int surface = android.graphics.Color.argb(
-            Math.max(0, Math.min(100, opacity)) * 255 / 100,
+            opacity * 255 / 100,
             android.graphics.Color.red(background),
             android.graphics.Color.green(background),
             android.graphics.Color.blue(background));
