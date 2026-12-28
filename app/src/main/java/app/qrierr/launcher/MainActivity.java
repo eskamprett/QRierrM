@@ -7694,7 +7694,7 @@ public class MainActivity extends Activity {
         if (!lock && saved == null) {
             int solid = prefs.wallpaperSolidColor();
             if (solid != Color.TRANSPARENT) {
-                view.setImageDrawable(null);
+                setWallpaperPreviewDrawable(view, new ColorDrawable(solid));
                 view.setBackgroundColor(solid);
                 return;
             }
@@ -7722,8 +7722,13 @@ public class MainActivity extends Activity {
             gestureHandler.post(() -> {
                 if (!isFinishing() && key.equals(view.getTag())) {
                     if (result != null) {
-                        view.setImageDrawable(result);
+                        setWallpaperPreviewDrawable(view, result);
                         if (!lock) view.clearColorFilter();
+                    } else if (saved == null) {
+                        // A cleared system surface can legitimately return no Drawable.
+                        // Remove the old frame only after the replacement lookup completes.
+                        view.setImageDrawable(null);
+                        view.setBackgroundColor(prefs.uiBackgroundColor());
                     } else if (view.getDrawable() == null) {
                         view.setBackgroundColor(prefs.uiBackgroundColor());
                     }
@@ -8920,6 +8925,38 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void setWallpaperBackgroundSmooth(View target, Drawable next) {
+        if (target == null || next == null) return;
+        Drawable previous = target.getBackground();
+        if (previous == null) {
+            target.setBackground(next);
+            return;
+        }
+        Drawable.ConstantState state = previous.getConstantState();
+        Drawable from = state != null ? state.newDrawable(getResources()).mutate() : previous;
+        android.graphics.drawable.TransitionDrawable transition =
+            new android.graphics.drawable.TransitionDrawable(new Drawable[]{from, next});
+        transition.setCrossFadeEnabled(true);
+        target.setBackground(transition);
+        transition.startTransition(240);
+    }
+
+    private void setWallpaperPreviewDrawable(ImageView target, Drawable next) {
+        if (target == null || next == null) return;
+        Drawable previous = target.getDrawable();
+        if (previous == null) {
+            target.setImageDrawable(next);
+            return;
+        }
+        Drawable.ConstantState state = previous.getConstantState();
+        Drawable from = state != null ? state.newDrawable(getResources()).mutate() : previous;
+        android.graphics.drawable.TransitionDrawable transition =
+            new android.graphics.drawable.TransitionDrawable(new Drawable[]{from, next});
+        transition.setCrossFadeEnabled(true);
+        target.setImageDrawable(transition);
+        transition.startTransition(220);
+    }
+
     private void applyWallpaper() {
         if (root == null || showingSettings || showingAppManager) return;
         final LinearLayout targetRoot = homeShell != null ? homeShell : root;
@@ -8933,15 +8970,19 @@ public class MainActivity extends Activity {
         // A configured Landscape image owns the entire shell background; never paint Home wallpaper over it.
         if (landscapeSaved != null && !landscapeSaved.isEmpty()) return;
         if (saved == null) {
+            Drawable next;
             if (solid != Color.TRANSPARENT) {
                 ColorDrawable base = new ColorDrawable(solid);
                 ColorDrawable shade = new ColorDrawable(Color.BLACK);
                 shade.setAlpha(dimOpacity * 255 / 100);
-                targetRoot.setLayerType(View.LAYER_TYPE_NONE, null);
-                targetRoot.setBackground(new LayerDrawable(new Drawable[]{base, shade}));
+                next = new LayerDrawable(new Drawable[]{base, shade});
             } else {
-                targetRoot.setBackgroundColor(background);
+                next = new ColorDrawable(background);
             }
+            targetRoot.setLayerType(View.LAYER_TYPE_NONE, null);
+            // Clearing wallpaper is a real background transition too. Never replace
+            // the last rendered frame with a blank color while the shell is rebuilt.
+            setWallpaperBackgroundSmooth(targetRoot, next);
             return;
         }
 
@@ -8989,7 +9030,8 @@ public class MainActivity extends Activity {
                         || homeShell != targetRoot || showingSettings || showingAppManager) return;
                 if (decodeFailure != null) {
                     android.util.Log.w("QRierrM", "Wallpaper could not be decoded.", decodeFailure);
-                    targetRoot.setBackgroundColor(background);
+                    if (targetRoot.getBackground() == null)
+                        targetRoot.setBackgroundColor(background);
                     return;
                 }
                 if (decoded != null) {
@@ -9002,7 +9044,8 @@ public class MainActivity extends Activity {
                     if (!landscapeAlreadyReady) {
                         ColorDrawable shade = new ColorDrawable(Color.BLACK);
                         shade.setAlpha(dimOpacity * 255 / 100);
-                        targetRoot.setBackground(new LayerDrawable(new Drawable[]{decoded, shade}));
+                        setWallpaperBackgroundSmooth(targetRoot,
+                            new LayerDrawable(new Drawable[]{decoded, shade}));
                     }
                 }
             });
