@@ -4129,7 +4129,7 @@ public class MainActivity extends Activity {
         LinearLayout colors = new LinearLayout(this);
         colors.setGravity(Gravity.CENTER_VERTICAL);
         TextView uiColor = label("UI Color", 12, true, Color.WHITE);
-        uiColor.setGravity(Gravity.CENTER); uiColor.setPadding(dp(12), dp(8), dp(12), dp(8)); uiColor.setBackground(round(ACCENT, 10));
+        uiColor.setGravity(Gravity.CENTER); uiColor.setPadding(dp(12), dp(8), dp(12), dp(8)); uiColor.setBackground(round(uiColorInt(), 10));
         TextView bgColor = label("UI BG Color", 12, true, ink);
         bgColor.setGravity(Gravity.CENTER); bgColor.setPadding(dp(12), dp(8), dp(12), dp(8)); bgColor.setBackground(round(surface, 10));
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1f); cp.topMargin=dp(8); cp.rightMargin=dp(5); colors.addView(uiColor,cp);
@@ -5119,12 +5119,12 @@ public class MainActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(14), dp(12), dp(14), dp(12));
-        GradientDrawable bg = round(Color.rgb(Color.red(surface),
-            Color.green(surface), Color.blue(surface)), 18);
-        bg.setStroke(uiOutlineStroke(), ACCENT);
+        GradientDrawable bg = round(Color.argb(uiBackgroundAlpha(),
+            Color.red(surface), Color.green(surface), Color.blue(surface)), 18);
+        bg.setStroke(uiOutlineStroke(), uiColorInt());
         panel.setBackground(bg);
 
-        TextView heading = label(isIndonesian() ? "Pilih Widget" : "Choose a Widget", 18, true, ACCENT);
+        TextView heading = label(isIndonesian() ? "Pilih Widget" : "Choose a Widget", 18, true, uiColorInt());
         heading.setGravity(Gravity.CENTER);
         panel.addView(heading, new LinearLayout.LayoutParams(-1, dp(34)));
 
@@ -5161,11 +5161,10 @@ public class MainActivity extends Activity {
                 tile.setPadding(dp(5), dp(9), dp(5), dp(9));
                 GradientDrawable tileBg = round(Color.argb(uiBackgroundAlpha(),
                     Color.red(surface), Color.green(surface), Color.blue(surface)), 12);
-                tileBg.setStroke(uiOutlineStroke(), prefs.isDark()
-                    ? Color.argb(100, 255, 255, 255) : Color.argb(90, 0, 0, 0));
+                tileBg.setStroke(uiOutlineStroke(), uiColorInt());
                 tile.setBackground(tileBg);
                 FrameLayout preview = new FrameLayout(MainActivity.this);
-                preview.setBackground(round(Color.argb(90, 128, 128, 128), 10));
+                preview.setBackground(uiSurfaceDrawable(10));
                 Drawable widgetPreview = null;
                 try { widgetPreview = info.loadPreviewImage(MainActivity.this,
                     getResources().getDisplayMetrics().densityDpi); }
@@ -5176,7 +5175,7 @@ public class MainActivity extends Activity {
                     previewImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
                     preview.addView(previewImage, new FrameLayout.LayoutParams(-1, -1));
                 } else {
-                    TextView placeholder = label("▦", 30, true, ACCENT);
+                    TextView placeholder = label("▦", 30, true, uiColorInt());
                     placeholder.setGravity(Gravity.CENTER);
                     preview.addView(placeholder, new FrameLayout.LayoutParams(-1, -1));
                 }
@@ -5189,9 +5188,9 @@ public class MainActivity extends Activity {
                 if (drawable != null) icon.setImageDrawable(drawable);
                 else icon.setImageResource(android.R.drawable.ic_menu_view);
                 icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                GradientDrawable iconBadge = round(Color.rgb(Color.red(surface),
-                    Color.green(surface), Color.blue(surface)), 8);
-                iconBadge.setStroke(dp(1), ACCENT);
+                GradientDrawable iconBadge = round(Color.argb(uiBackgroundAlpha(),
+                    Color.red(surface), Color.green(surface), Color.blue(surface)), 8);
+                iconBadge.setStroke(uiOutlineStroke(), uiColorInt());
                 icon.setBackground(iconBadge);
                 FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(dp(34), dp(34), Gravity.RIGHT | Gravity.BOTTOM);
                 iconParams.rightMargin = dp(3);
@@ -5214,9 +5213,9 @@ public class MainActivity extends Activity {
             for (int i = 0; i < tabViews.size(); i++) {
                 TextView tab = tabViews.get(i);
                 boolean selected = i == selectedTab[0];
-                GradientDrawable tabBg = round(selected ? ACCENT
+                GradientDrawable tabBg = round(selected ? uiColorInt()
                     : Color.argb(uiBackgroundAlpha(), Color.red(surface), Color.green(surface), Color.blue(surface)), 18);
-                if (!selected) tabBg.setStroke(uiOutlineStroke(), ACCENT);
+                if (!selected) tabBg.setStroke(uiOutlineStroke(), uiColorInt());
                 tab.setBackground(tabBg);
                 tab.setTextColor(selected ? Color.WHITE : ink);
             }
