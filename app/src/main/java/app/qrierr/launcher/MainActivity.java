@@ -8675,9 +8675,15 @@ public class MainActivity extends Activity {
                 showingSettings = true;
                 showingAppManager = false;
                 settingsSubpage = "wallpaper";
-                if (wallpaperHomePreview != null) bindWallpaperPreview(wallpaperHomePreview, false);
-                if (wallpaperLockPreview != null) bindWallpaperPreview(wallpaperLockPreview, true);
-                if (wallpaperLandscapePreview != null) bindLandscapeWallpaperPreview(wallpaperLandscapePreview);
+                if (landscape) {
+                    if (wallpaperLandscapePreview != null)
+                        bindLandscapeWallpaperPreview(wallpaperLandscapePreview);
+                } else if (lockScreen) {
+                    if (wallpaperLockPreview != null)
+                        bindWallpaperPreview(wallpaperLockPreview, true);
+                } else if (wallpaperHomePreview != null) {
+                    bindWallpaperPreview(wallpaperHomePreview, false);
+                }
                 // Landscape is launcher-only, so no WallpaperManager worker will release
                 // the return guard. Release it after the in-place preview update.
                 if (landscape) gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
