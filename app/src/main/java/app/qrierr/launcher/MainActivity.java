@@ -2092,9 +2092,12 @@ public class MainActivity extends Activity {
         int maxScroll;
         if (workspacePagerView instanceof HorizontalScrollView) {
             HorizontalScrollView pager = (HorizontalScrollView) workspacePagerView;
-            // Use the real content range measured by Android. Grid page widths can differ
-            // from the viewport because of side docks, system insets and display scaling.
-            maxScroll = Math.max(0, pager.computeHorizontalScrollRange() - pager.getWidth());
+            // Use the actual laid-out child width. The nominal grid width can differ from
+            // the viewport because of side docks, system insets and display scaling.
+            int contentWidth = pager.getChildCount() > 0
+                ? pager.getChildAt(0).getWidth()
+                : Math.max(1, workspacePageCountIncludingWidgets()) * pageWidth;
+            maxScroll = Math.max(0, contentWidth - pager.getWidth());
         } else {
             int homePages = Math.max(1, workspacePageCountIncludingWidgets());
             int viewportWidth = Math.max(1, pageWidth);
@@ -2900,6 +2903,9 @@ public class MainActivity extends Activity {
             private boolean gestureDownOnTrailingAppsPage;
 
             @Override public boolean onInterceptTouchEvent(android.view.MotionEvent event) {
+                // Observe the complete touch stream here: a child page can consume taps,
+                // so waiting for onTouchEvent prevented long-press on empty Simple Home.
+                pageLongPressDetector.onTouchEvent(event);
                 if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
                     gestureDownX = event.getX();
                     gestureDownY = event.getY();
@@ -3007,7 +3013,6 @@ public class MainActivity extends Activity {
             }
 
             @Override public boolean onTouchEvent(android.view.MotionEvent event) {
-                pageLongPressDetector.onTouchEvent(event);
                 if (drawerGestureConsumed) {
                     if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
                             || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL)
