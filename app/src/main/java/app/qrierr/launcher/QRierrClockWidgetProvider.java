@@ -92,9 +92,26 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
         views.setTextViewText(R.id.qrierr_clock_time,
             DateFormat.format(use24Hour ? "HH:mm" : "h:mm", now));
         views.setTextViewText(R.id.qrierr_clock_ampm, DateFormat.format("a", now));
-        views.setTextViewText(R.id.qrierr_clock_date, DateFormat.format("EEEE, d MMMM", now));
+        views.setTextViewText(R.id.qrierr_clock_date, DateFormat.format("yyyy, MMMM d", now));
         views.setViewVisibility(R.id.qrierr_clock_ampm,
             use24Hour ? android.view.View.GONE : android.view.View.VISIBLE);
+        android.content.SharedPreferences prefs = context.getSharedPreferences("qrierr_launcher", Context.MODE_PRIVATE);
+        int background = prefs.getInt("ui_background_color", 0xFF070707);
+        int brightness = Math.max(0, Math.min(200, prefs.getInt("ui_background_brightness", 100)));
+        float factor = brightness / 100f;
+        int red = Math.min(255, Math.round(android.graphics.Color.red(background) * factor));
+        int green = Math.min(255, Math.round(android.graphics.Color.green(background) * factor));
+        int blue = Math.min(255, Math.round(android.graphics.Color.blue(background) * factor));
+        int opacity = Math.max(0, Math.min(100, prefs.getInt("ui_background_opacity", 50)));
+        int surface = android.graphics.Color.argb(opacity * 255 / 100, red, green, blue);
+        int uiColor;
+        try { uiColor = android.graphics.Color.parseColor(prefs.getString("ui_color", "#A47449")); }
+        catch (Exception ignored) { uiColor = 0xFFA47449; }
+        views.setInt(R.id.qrierr_clock_root, "setBackgroundColor", surface);
+        views.setTextColor(R.id.qrierr_clock_time, uiColor);
+        views.setTextColor(R.id.qrierr_clock_ampm, uiColor);
+        views.setTextColor(R.id.qrierr_clock_date, uiColor);
+        views.setInt(R.id.qrierr_clock_divider, "setBackgroundColor", uiColor);
         int width = options == null ? 150
             : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150);
         int height = options == null ? 56
