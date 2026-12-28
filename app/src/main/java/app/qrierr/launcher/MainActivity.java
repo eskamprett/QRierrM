@@ -7773,17 +7773,17 @@ public class MainActivity extends Activity {
             new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], page, ink, ink,
             () -> prefs.setIconShape((prefs.iconShape() + 1) % 3));
         TextView thicknessLabel = label((isIndonesian() ? "Ketebalan outline: " : "Outline thickness: ")
-            + prefs.iconBorderThicknessDp() + " dp", 14, true, ink);
+            + String.format(Locale.ROOT, "%.1f", prefs.iconBorderThicknessDp()) + " dp", 14, true, ink);
         thicknessLabel.setPadding(dp(4), dp(12), dp(4), 0);
         root.addView(thicknessLabel);
         SeekBar thickness = new SeekBar(this);
         tintSeekBar(thickness);
         thickness.setMax(7);
-        thickness.setProgress(prefs.iconBorderThicknessDp() - 1);
+        thickness.setProgress(Math.max(0, Math.min(6, Math.round(prefs.iconBorderThicknessDp()) - 1)));
         thickness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                 thicknessLabel.setText((isIndonesian() ? "Ketebalan outline: " : "Outline thickness: ")
-                    + (value + 1) + " dp");
+                    + (value + 1) + ".0 dp");
             }
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
