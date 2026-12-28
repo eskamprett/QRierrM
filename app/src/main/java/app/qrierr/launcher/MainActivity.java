@@ -6436,11 +6436,34 @@ public class MainActivity extends Activity {
         java.util.Set<String> existing = store.getStringSet("ids", new java.util.HashSet<>());
         if (existing != null) for (String value : existing) {
             try {
+                int existingId = Integer.parseInt(value);
                 AppWidgetProviderInfo current = AppWidgetManager.getInstance(this)
-                    .getAppWidgetInfo(Integer.parseInt(value));
+                    .getAppWidgetInfo(existingId);
                 if (current != null && current.provider != null
-                        && current.provider.getClassName().equals(QRierrClockWidgetProvider.class.getName()))
+                        && current.provider.getClassName().equals(QRierrClockWidgetProvider.class.getName())) {
+                    // A saved provider ID is not proof that its host view is on screen.
+                    // Earlier attempts could save the ID while frame attachment failed.
+                    // Recreate and attach the existing clock before treating setup as done.
+                    if (widgetContainer.findViewWithTag("qrierr_widget_" + existingId) == null) {
+                        try {
+                            AppWidgetHostView recovered = widgetHost.createView(this, existingId, current);
+                            if (recovered == null) throw new IllegalStateException("Widget host returned no view.");
+                            recovered.setAppWidget(existingId, current);
+                            applyStoredWidgetSize(recovered, existingId);
+                            FrameLayout recoveredFrame = createWidgetFrame(recovered, existingId);
+                            addWidgetFrameToContainer(recoveredFrame, existingId);
+                            if (widgetContainer.findViewWithTag("qrierr_widget_" + existingId) == recoveredFrame) {
+                                refreshBuiltInClockWidget(existingId);
+                                android.util.Log.i("QRierrM", "Recovered and attached the existing built-in clock widget.");
+                            } else {
+                                android.util.Log.w("QRierrM", "Existing clock ID is valid but its frame could not be attached; retrying on next host start.");
+                            }
+                        } catch (Exception recoveryError) {
+                            android.util.Log.w("QRierrM", "Could not recover the existing built-in clock host view.", recoveryError);
+                        }
+                    }
                     return;
+                }
             } catch (Exception ignored) { }
         }
         // Historical attempt flags must not suppress recovery: earlier versions
