@@ -6171,7 +6171,15 @@ public class MainActivity extends Activity {
         if (!widgetHostListening || widgetContainer == null) return;
         android.content.SharedPreferences store = widgetPreferences();
         java.util.Set<String> existing = store.getStringSet("ids", new java.util.HashSet<>());
-        if (existing != null && !existing.isEmpty()) return;
+        if (existing != null) for (String value : existing) {
+            try {
+                AppWidgetProviderInfo current = AppWidgetManager.getInstance(this)
+                    .getAppWidgetInfo(Integer.parseInt(value));
+                if (current != null && current.provider != null
+                        && current.provider.getClassName().equals(QRierrClockWidgetProvider.class.getName()))
+                    return;
+            } catch (Exception ignored) { }
+        }
         if (store.getBoolean("default_clock_attempted", false)) return;
         android.content.ComponentName component = new android.content.ComponentName(
             this, QRierrClockWidgetProvider.class);
@@ -7760,7 +7768,15 @@ public class MainActivity extends Activity {
                             && !decoded.isRecycled()) decoded.recycle();
                     return;
                 }
-                if (decoded == null) return;
+                if (decoded == null) {
+                    activeLandscapeWallpaperDrawable = null;
+                    android.util.Log.e("QRierrM", "Landscape wallpaper decode returned no bitmap; falling back to Home wallpaper.");
+                    applyWallpaper(true);
+                    showMessage(isIndonesian()
+                        ? "Wallpaper lanskap tidak dapat dibaca. Wallpaper Home digunakan sementara."
+                        : "Landscape wallpaper could not be decoded. The Home wallpaper is shown instead.");
+                    return;
+                }
                 android.graphics.Bitmap previous = cachedLandscapeWallpaperBitmap;
                 cachedLandscapeWallpaperBitmap = decoded;
                 cachedLandscapeWallpaperUri = saved;
@@ -7798,8 +7814,29 @@ public class MainActivity extends Activity {
             android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
             options.inSampleSize = sample;
             options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+            android.graphics.Bitmap decoded;
             try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(saved))) {
-                return input == null ? null : android.graphics.BitmapFactory.decodeStream(input, null, options);
+                decoded = input == null ? null : android.graphics.BitmapFactory.decodeStream(input, null, options);
+            }
+            if (decoded != null) return decoded;
+            // Some document providers expose formats that fail the first sampled decode.
+            // Retry with a fresh bounds pass and a conservative software bitmap config.
+            android.graphics.BitmapFactory.Options retryBounds = new android.graphics.BitmapFactory.Options();
+            retryBounds.inJustDecodeBounds = true;
+            try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(saved))) {
+                if (input == null) return null;
+                android.graphics.BitmapFactory.decodeStream(input, null, retryBounds);
+            }
+            if (retryBounds.outWidth <= 0 || retryBounds.outHeight <= 0) return null;
+            int retrySample = 1;
+            while ((retryBounds.outWidth / (retrySample * 2) > targetWidth
+                    || retryBounds.outHeight / (retrySample * 2) > targetHeight)
+                    && retrySample <= (1 << 20)) retrySample *= 2;
+            android.graphics.BitmapFactory.Options retry = new android.graphics.BitmapFactory.Options();
+            retry.inSampleSize = Math.max(1, retrySample / 2);
+            retry.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565;
+            try (java.io.InputStream input = getContentResolver().openInputStream(android.net.Uri.parse(saved))) {
+                return input == null ? null : android.graphics.BitmapFactory.decodeStream(input, null, retry);
             }
         } catch (OutOfMemoryError memoryError) {
             android.util.Log.e("QRierrM", "Landscape wallpaper decode exceeded available memory.", memoryError);
@@ -9141,6 +9178,10 @@ public class MainActivity extends Activity {
     }
 
     private void applyWallpaper() {
+        applyWallpaper(false);
+    }
+
+    private void applyWallpaper(boolean forceHomeWallpaper) {
         if (root == null || showingSettings || showingAppManager) return;
         final LinearLayout targetRoot = homeShell != null ? homeShell : root;
         final int generation = ++wallpaperLoadGeneration;
@@ -9151,7 +9192,7 @@ public class MainActivity extends Activity {
 
         if (wallpaperLoadTask != null) wallpaperLoadTask.cancel(true);
         // A configured Landscape image owns the entire shell background; never paint Home wallpaper over it.
-        if (landscapeSaved != null && !landscapeSaved.isEmpty()) return;
+        if (!forceHomeWallpaper && landscapeSaved != null && !landscapeSaved.isEmpty()) return;
         if (saved == null) {
             Drawable next;
             if (solid != Color.TRANSPARENT) {
