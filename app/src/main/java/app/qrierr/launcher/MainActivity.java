@@ -6494,92 +6494,9 @@ public class MainActivity extends Activity {
     }
 
     private void ensureDefaultClockWidget() {
-        // The built-in clock is a native launcher view (ensureNativeClockView),
-        // not an AppWidget; skip the unreliable Android bind flow entirely.
-        if (widgetContainer != null) ensureNativeClockView();
-        return;
-        // Legacy AppWidget clock migration code is intentionally unreachable.
-        if (!widgetHostListening || widgetContainer == null) return;
-        android.content.SharedPreferences store = widgetPreferences();
-        java.util.Set<String> existing = store.getStringSet("ids", new java.util.HashSet<>());
-        if (existing != null) for (String value : existing) {
-            try {
-                int existingId = Integer.parseInt(value);
-                AppWidgetProviderInfo current = AppWidgetManager.getInstance(this)
-                    .getAppWidgetInfo(existingId);
-                if (current != null && current.provider != null
-                        && current.provider.getClassName().equals(QRierrClockWidgetProvider.class.getName())) {
-                    // A saved provider ID is not proof that its host view is on screen.
-                    // Earlier attempts could save the ID while frame attachment failed.
-                    // Recreate and attach the existing clock before treating setup as done.
-                    if (widgetContainer.findViewWithTag("qrierr_widget_" + existingId) == null) {
-                        try {
-                            AppWidgetHostView recovered = widgetHost.createView(this, existingId, current);
-                            if (recovered == null) throw new IllegalStateException("Widget host returned no view.");
-                            recovered.setAppWidget(existingId, current);
-                            applyStoredWidgetSize(recovered, existingId);
-                            FrameLayout recoveredFrame = createWidgetFrame(recovered, existingId);
-                            addWidgetFrameToContainer(recoveredFrame, existingId);
-                            if (widgetContainer.findViewWithTag("qrierr_widget_" + existingId) == recoveredFrame) {
-                                refreshBuiltInClockWidget(existingId);
-                                android.util.Log.i("QRierrM", "Recovered and attached the existing built-in clock widget.");
-                            } else {
-                                android.util.Log.w("QRierrM", "Existing clock ID is valid but its frame could not be attached; retrying on next host start.");
-                            }
-                        } catch (Exception recoveryError) {
-                            android.util.Log.w("QRierrM", "Could not recover the existing built-in clock host view.", recoveryError);
-                        }
-                    }
-                    return;
-                }
-            } catch (Exception ignored) { }
-        }
-        // Historical attempt flags must not suppress recovery: earlier versions
-        // could persist them before the widget host view was successfully attached.
-        if (pendingPickWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID
-                || configuringWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) return;
-        android.content.ComponentName component = new android.content.ComponentName(
-            this, QRierrClockWidgetProvider.class);
-        AppWidgetProviderInfo provider = null;
-        java.util.List<AppWidgetProviderInfo> installed =
-            AppWidgetManager.getInstance(this).getInstalledProviders();
-        if (installed != null) for (AppWidgetProviderInfo candidate : installed) {
-            if (candidate != null && component.equals(candidate.provider)) {
-                provider = candidate;
-                break;
-            }
-        }
-        if (provider == null) {
-            android.util.Log.w("QRierrM", "Built-in clock provider is not currently available; it will be retried.");
-            return;
-        }
-        int id = widgetHost.allocateAppWidgetId();
-        try {
-            boolean bound = Build.VERSION.SDK_INT >= 26
-                && AppWidgetManager.getInstance(this).bindAppWidgetIdIfAllowed(id, component);
-            if (bound) {
-                if (provider.configure != null) {
-                    configuringWidgetId = id;
-                    Intent configure = new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
-                    configure.setComponent(provider.configure);
-                    configure.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-                    startActivityForResult(configure, CONFIGURE_WIDGET_REQUEST);
-                } else addWidgetView(id);
-            } else {
-                pendingPickWidgetId = id;
-                pendingDefaultClockWidget = true;
-                Intent bind = new Intent(AppWidgetManager.ACTION_APPWIDGET_BIND);
-                bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-                bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, component);
-                startActivityForResult(bind, PICK_WIDGET_REQUEST);
-            }
-        } catch (Exception error) {
-            pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
-            pendingDefaultClockWidget = false;
-            // Leave the clock setup eligible for a retry on the next host start.
-            try { widgetHost.deleteAppWidgetId(id); } catch (Exception ignored) { }
-            android.util.Log.w("QRierrM", "Default QRierrM clock widget could not be bound.", error);
-        }
+        // The built-in clock is a native launcher view and needs no AppWidget
+        // allocation, bind permission, provider callback, or host lifecycle.
+        ensureNativeClockView();
     }
 
     private void restoreAndroidWidgets() {
