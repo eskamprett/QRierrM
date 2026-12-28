@@ -9850,7 +9850,7 @@ public class MainActivity extends Activity {
                 installedAssets.add(destination);
             }
 
-            themeIconPreferencesForMode(targetMode);
+            android.content.SharedPreferences iconStore = themeIconPreferencesForMode(targetMode);
             java.util.Map<String, ?> oldIcons = iconStore.getAll();
             android.content.SharedPreferences.Editor iconEditor = iconStore.edit().clear();
             for (java.util.Map.Entry<String, String> item : iconFiles.entrySet())
