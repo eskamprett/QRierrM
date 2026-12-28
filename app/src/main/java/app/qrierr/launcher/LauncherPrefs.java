@@ -65,7 +65,7 @@ final class LauncherPrefs {
     }
     boolean iconBorderEnabled() { return prefs.getBoolean("icon_border_enabled", false); }
     void setIconBorderEnabled(boolean enabled) { prefs.edit().putBoolean("icon_border_enabled", enabled).apply(); }
-    int iconBorderThicknessDp() { return Math.max(1, Math.min(7, Math.round(uiOutlineThicknessDp()))); }
+    float iconBorderThicknessDp() { return uiOutlineThicknessDp(); }
     void setIconBorderThicknessDp(int value) {
         setUiOutlineThicknessDp(Math.max(1, Math.min(7, value)));
     }
