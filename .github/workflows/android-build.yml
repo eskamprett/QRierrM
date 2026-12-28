@@ -1,5 +1,5 @@
 name: Android build
-# Compile-check wallpaper Rect fallback fix and run Android unit tests.
+# Validate fixed 3x2 clock widget, long-press-only workspace menu, and flicker-safe wallpaper updates.
 
 on:
   push:
