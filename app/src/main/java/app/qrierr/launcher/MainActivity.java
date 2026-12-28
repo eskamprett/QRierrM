@@ -2901,6 +2901,8 @@ public class MainActivity extends Activity {
                              }
                         }
                     });
+            private long gestureDownAt;
+            private boolean gestureStillDown;
             private float gestureDownX;
             private float gestureDownY;
             private boolean drawerGestureConsumed;
@@ -2913,10 +2915,13 @@ public class MainActivity extends Activity {
                 // so waiting for onTouchEvent prevented long-press on empty Simple Home.
                 pageLongPressDetector.onTouchEvent(event);
                 if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    gestureDownAt = android.os.SystemClock.uptimeMillis();
+                    gestureStillDown = true;
                     gestureDownX = event.getX();
                     gestureDownY = event.getY();
                     drawerGestureConsumed = false;
                     gestureDownOnShortcut = false;
+                    gestureStillDown = false;
                     gestureDownOnWidget = false;
                     gestureDownOnTrailingAppsPage = false;
                     if (widgetContainer != null && widgetContainer.getVisibility() == View.VISIBLE) {
@@ -2999,7 +3004,8 @@ public class MainActivity extends Activity {
                             return false;
                     }
                 } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
-                    float distance = (float)Math.hypot(event.getX() - gestureDownX,
+                    gestureStillDown = false;
+                     float distance = (float)Math.hypot(event.getX() - gestureDownX,
                         event.getY() - gestureDownY);
                     int slop = android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop();
                     if (workspaceEditMode && !gestureDownOnWidget && !gestureDownOnShortcut
