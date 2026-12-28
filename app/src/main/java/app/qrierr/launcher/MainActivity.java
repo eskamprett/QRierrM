@@ -339,8 +339,8 @@ public class MainActivity extends Activity {
         });
     private java.util.concurrent.Future<?> wallpaperLoadTask;
     private int wallpaperLoadGeneration;
-    private android.graphics.Bitmap cachedWallpaperBitmap;
-    private String cachedWallpaperBitmapUri;
+    private volatile android.graphics.Bitmap cachedWallpaperBitmap;
+    private volatile String cachedWallpaperBitmapUri;
     private android.graphics.Bitmap cachedLandscapeWallpaperBitmap;
     private String cachedLandscapeWallpaperUri;
     private int landscapeWallpaperGeneration;
@@ -8684,7 +8684,9 @@ public class MainActivity extends Activity {
             } else {
                 wallpaperPickerFromSettings = false;
                 preserveSettingsOnNextResume = false;
-                render();
+                // The launcher is already laid out. Updating its background in place avoids
+                // tearing down/recreating the Home hierarchy for a wallpaper-only change.
+                applyWallpaper();
             }
             });
         });
@@ -8909,30 +8911,24 @@ public class MainActivity extends Activity {
                 int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
                 bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY, zoom);
                 if (bitmap == null) throw new java.io.IOException(surfaceName + " wallpaper crop failed.");
-                android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
-                if (Build.VERSION.SDK_INT >= 24)
-                    manager.setBitmap(bitmap, null, true, which);
-                else
-                    manager.setBitmap(bitmap);
                 if (which == android.app.WallpaperManager.FLAG_SYSTEM) {
-                    // Keep the exact crop used by WallpaperManager for the next launcher
-                    // render. Re-decoding it immediately after leaving the manager caused
-                    // a visible gap while the Home background was rebuilt.
+                    // Publish the ready crop before the potentially slow system wallpaper
+                    // transaction. Home can draw this exact bitmap without decoding again.
                     cachedWallpaperBitmapUri = uri.toString() + "|" + targetWidth + "x" + targetHeight
                         + "|" + offsetX + "|" + offsetY + "|" + zoom;
                     cachedWallpaperBitmap = bitmap;
                     retainHomeBitmap = true;
                 }
+                android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                if (Build.VERSION.SDK_INT >= 24)
+                    manager.setBitmap(bitmap, null, true, which);
+                else
+                    manager.setBitmap(bitmap);
                 gestureHandler.post(() -> {
                     if (isFinishing()) return;
-                    // Refresh only the preview that belongs to the updated system surface.
-                    // Keep the existing Wallpaper Manager hierarchy and scroll position intact.
-                    if ((which & android.app.WallpaperManager.FLAG_SYSTEM) != 0
-                            && wallpaperHomePreview != null && isWallpaperManagerVisible())
-                        bindWallpaperPreview(wallpaperHomePreview, false);
-                    if ((which & android.app.WallpaperManager.FLAG_LOCK) != 0
-                            && wallpaperLockPreview != null && isWallpaperManagerVisible())
-                        bindWallpaperPreview(wallpaperLockPreview, true);
+                    // The preview already represents the selected source and crop. Rebinding
+                    // it here restarted image loading and caused the last small visible blink.
+                    // The system surface update does not require rebuilding either preview.
                 });
             } catch (Throwable error) {
                 android.util.Log.e("QRierrM", surfaceName + " system wallpaper could not be updated.", error);
