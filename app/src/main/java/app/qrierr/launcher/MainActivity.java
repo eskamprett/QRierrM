@@ -3334,7 +3334,10 @@ public class MainActivity extends Activity {
             // Widget drops are committed by the full-size widget layer below the page strip.
             return !widgetDrag;
         });
-        pager.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
+        // Simple Mode keeps the trailing Apps Screen reachable so its Hide
+        // control can restore all apps; only the page contents are filtered.
+        pager.setVisibility(trailingPage != null ? View.VISIBLE
+            : (temporaryHideAll ? View.GONE : View.VISIBLE));
         int currentPage = Math.max(0, Math.min(pageCount - 1,
             workspacePreferences().getInt("home_current_page", 0)));
         pager.post(() -> pager.scrollTo(currentPage * pageWidth, 0));
