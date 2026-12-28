@@ -6614,6 +6614,11 @@ public class MainActivity extends Activity {
                     changed = true;
                     continue;
                 }
+                // The built-in clock is now rendered by ensureNativeClockView().
+                // Do not restore legacy AppWidget instances over that native view.
+                if (info.provider != null
+                        && info.provider.getClassName().equals(QRierrClockWidgetProvider.class.getName()))
+                    continue;
                 AppWidgetHostView view = widgetHost.createView(this, id, info);
                 if (view == null) throw new IllegalStateException("Widget host returned no view.");
                 view.setAppWidget(id, info);
