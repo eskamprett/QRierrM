@@ -6185,7 +6185,9 @@ public class MainActivity extends Activity {
                     return;
             } catch (Exception ignored) { }
         }
-        if (store.getBoolean("default_clock_attempted", false)) return;
+        if (store.getBoolean("default_clock_attempted", false)
+                || pendingPickWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID
+                || configuringWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) return;
         android.content.ComponentName component = new android.content.ComponentName(
             this, QRierrClockWidgetProvider.class);
         AppWidgetProviderInfo provider = null;
@@ -6222,6 +6224,7 @@ public class MainActivity extends Activity {
                 startActivityForResult(bind, PICK_WIDGET_REQUEST);
             }
         } catch (Exception error) {
+            pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
             store.edit().putBoolean("default_clock_attempted", true).apply();
             try { widgetHost.deleteAppWidgetId(id); } catch (Exception ignored) { }
             android.util.Log.w("QRierrM", "Default QRierrM clock widget could not be bound.", error);
@@ -12825,7 +12828,7 @@ public class MainActivity extends Activity {
                 "Use Sort to choose application ordering. View switches between Grid and List. Activity-based sorting may require Android Usage Access permission.",
                 "Create and manage groups through app options. Tap a Group to open its apps in a grid. Choose Grid or Stack in Icon Size & Style; icon, border, and Stack previews are available there. Simple Mode does not use drag-and-drop.",
                 "Choose Bottom, Left, or Right for Dock placement in Settings. Add or remove apps through their app options.",
-                "Choose an image, drag it inside the screen-sized frame, then Confirm. Dim darkens the Home wallpaper. Solid Color applies to both Android system Home and Lock Screen wallpapers. Landscape wallpaper fills the two-page Home area, pans as you swipe right, and is also applied as the Android system Home wallpaper.",
+                "Choose an image, drag it inside the screen-sized frame, then Confirm. Dim darkens the Home wallpaper. Solid Color applies to both Android system Home and Lock Screen wallpapers. Landscape wallpaper is launcher-only: it spans the Home pages as a panorama and pans with page movement.",
                 "Icon Shape changes app icon geometry. Icon Border enables icon borders. The UI Outline Thickness control directly below it adjusts all UI outlines (1–8 dp). UI Corner Shape above UI Color switches panels between Rounded and Square. UI Color controls text and outlines; UI Background Color controls UI surfaces; Popup Animation controls dialog motion. Custom Border accepts a PNG image.",
                 "Open Custom Icon to view installed apps. Use Change to choose a replacement image and Clear to restore the original icon. Works in Simple and Complete Mode.",
                 "Theme Manager lists the built-in theme and user themes. Select a card to apply it. Save automatically stores themes in QRierr Documents/QRierrM/Themes; Import loads .qrierrm.themes or .qrierrm.themec files.",
