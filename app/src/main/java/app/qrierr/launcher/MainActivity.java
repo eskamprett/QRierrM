@@ -6014,6 +6014,17 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { return false; }
     }
 
+    private void refreshAllBuiltInClockWidgets() {
+        try {
+            int[] ids = AppWidgetManager.getInstance(this).getAppWidgetIds(
+                new android.content.ComponentName(this, QRierrClockWidgetProvider.class));
+            if (ids.length > 0) new QRierrClockWidgetProvider().onUpdate(
+                this, AppWidgetManager.getInstance(this), ids);
+        } catch (Exception error) {
+            android.util.Log.w("QRierrM", "Could not refresh themed clock widgets.", error);
+        }
+    }
+
     private void refreshBuiltInClockWidget(int id) {
         if (!isBuiltInClockWidget(id)) return;
         try {
@@ -13372,6 +13383,7 @@ public class MainActivity extends Activity {
             .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
             .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", (d, which) -> {
                 prefs.setUiBackgroundOpacity(slider.getProgress());
+                refreshAllBuiltInClockWidgets();
                 showSettings();
             }).create();
         dialog.show();
@@ -13450,6 +13462,7 @@ public class MainActivity extends Activity {
                 rememberRecentColor(selectedColor[0]);
                 prefs.setUiBackgroundColor(selectedColor[0]);
                 prefs.setUiBackgroundBrightness(brightness.getProgress());
+                refreshAllBuiltInClockWidgets();
                 dialog.dismiss();
                 showSettings();
             } catch (Exception error) {
@@ -13708,6 +13721,7 @@ public class MainActivity extends Activity {
                 int selected = value.isEmpty() ? wheel.selectedColor() : Color.parseColor(value);
                 rememberRecentColor(selected);
                 prefs.setUiColor(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & selected));
+                refreshAllBuiltInClockWidgets();
                 dialog.dismiss();
                 showSettings();
             } catch (IllegalArgumentException e) {
