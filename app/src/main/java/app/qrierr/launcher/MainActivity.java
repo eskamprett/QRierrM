@@ -4095,7 +4095,11 @@ public class MainActivity extends Activity {
         grid.setOnItemClickListener((parent,view,position,id)->{
             Object item=entries.get(position);
             if(item instanceof String) {
-                showAddGroupContents((String)item);
+                String groupName = (String)item;
+                // The group picker replaces the app picker; do not leave the parent
+                // selection dialog visible behind it.
+                dialog.dismiss();
+                showAddGroupContents(groupName);
             } else {
                 String packageName = ((ResolveInfo)item).activityInfo.packageName;
                 // Close the picker before rendering the updated Home hierarchy.
@@ -4159,8 +4163,9 @@ public class MainActivity extends Activity {
         beginWorkspaceSelectionOverlay();
         grid.setOnItemClickListener((parent, view, position, id) -> {
             if (position >= 0 && position < choices.size()) {
-                addPackageToHome(choices.get(position).activityInfo.packageName);
+                String packageName = choices.get(position).activityInfo.packageName;
                 dialog.dismiss();
+                addPackageToHome(packageName);
             }
         });
         dialog.show();
@@ -5914,6 +5919,66 @@ public class MainActivity extends Activity {
         return ids == null ? new java.util.HashSet<>() : new java.util.HashSet<>(ids);
     }
 
+    private boolean reserveBuiltInClockFootprint(int page, int left, int top, int width, int height) {
+        if (widgetContainer == null) return false;
+        android.graphics.Rect clockArea = new android.graphics.Rect(left, top, left + width, top + height);
+        java.util.Set<String> pinned = homePackages();
+        android.content.SharedPreferences store = workspacePreferences();
+        android.content.SharedPreferences.Editor edits = store.edit();
+        boolean changed = false;
+        for (String packageName : orderedHomePackages()) {
+            int appPage = homePageFor(packageName);
+            if (appPage != page) continue;
+            int columns = workspaceGridColumns(appPage);
+            int rows = workspaceGridRows(appPage);
+            int slot = workspaceSlotForPackage(packageName, appPage);
+            if (slot < 0) continue;
+            int cellWidth = Math.max(dp(1), launcherPageWidthPx() / columns);
+            int cellHeight = workspaceGridCellHeightPx(rows);
+            int appLeft = appPage * launcherPageWidthPx() + (slot % columns) * cellWidth;
+            int appTop = workspaceGridTopPx() + (slot / columns) * cellHeight;
+            android.graphics.Rect appArea = new android.graphics.Rect(appLeft, appTop,
+                appLeft + cellWidth, appTop + cellHeight);
+            if (!android.graphics.Rect.intersects(clockArea, appArea)) continue;
+
+            boolean relocated = false;
+            for (int candidatePage = 0; candidatePage < WorkspaceLayout.MAX_PAGES && !relocated; candidatePage++) {
+                int candidateColumns = workspaceGridColumns(candidatePage);
+                int candidateRows = workspaceGridRows(candidatePage);
+                int candidateCellWidth = Math.max(dp(1), launcherPageWidthPx() / candidateColumns);
+                int candidateCellHeight = workspaceGridCellHeightPx(candidateRows);
+                for (int candidateRow = candidateRows - 1; candidateRow >= 0 && !relocated; candidateRow--) {
+                    for (int candidateColumn = 0; candidateColumn < candidateColumns; candidateColumn++) {
+                        int candidateSlot = candidateRow * candidateColumns + candidateColumn;
+                        int candidateLeft = candidatePage * launcherPageWidthPx() + candidateColumn * candidateCellWidth;
+                        int candidateTop = workspaceGridTopPx() + candidateRow * candidateCellHeight;
+                        android.graphics.Rect candidateArea = new android.graphics.Rect(candidateLeft, candidateTop,
+                            candidateLeft + candidateCellWidth, candidateTop + candidateCellHeight);
+                        if (candidatePage == page && android.graphics.Rect.intersects(clockArea, candidateArea))
+                            continue;
+                        boolean occupied = false;
+                        for (String other : pinned) {
+                            if (other.equals(packageName) || homePageFor(other) != candidatePage) continue;
+                            if (workspaceSlotForPackage(other, candidatePage) == candidateSlot) {
+                                occupied = true;
+                                break;
+                            }
+                        }
+                        if (occupied || !isWidgetPlacementFree(candidateLeft, candidateTop,
+                                candidateCellWidth, candidateCellHeight, -1)) continue;
+                        edits.putInt("home_page_" + packageName, candidatePage)
+                            .putInt("home_slot_" + packageName, candidateSlot);
+                        relocated = true;
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+            if (!relocated) return false;
+        }
+        return !changed || edits.commit();
+    }
+
     private void addWidgetFrameToContainer(FrameLayout frame, int id) {
         if (widgetContainer == null || frame == null) return;
         int wp = widgetPreferences().getInt("width_" + id, 75);
@@ -5983,6 +6048,9 @@ public class MainActivity extends Activity {
                 height = Math.min(Math.max(cellHeight, workspaceGridBottomPx() - workspaceGridTopPx()), Math.max(dp(1), cellHeight * 2));
                 left = page * pageWidth + Math.max(0, (columns - 3) / 2) * cellWidth;
                 top = workspaceGridTopPx() + Math.max(0, (rows - 2) / 2) * cellHeight;
+                if (!reserveBuiltInClockFootprint(page, left, top, width, height)) {
+                    android.util.Log.w("QRierrM", "Could not reserve the centered 3x2 clock area; preserving existing Home shortcuts.");
+                }
             } else {
                 width = snapWidgetWidthPx(width, page);
                 height = snapWidgetHeightPx(height, rows);
