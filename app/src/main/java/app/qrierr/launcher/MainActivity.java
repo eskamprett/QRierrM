@@ -2202,15 +2202,16 @@ public class MainActivity extends Activity {
                     || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
                 float dx = event.getX() - downX;
                 boolean onAppsPage = getScrollX() >= pageWidth / 2 || simpleStartOnAppsPage;
+                if (horizontalGesture && Math.abs(dx) > Math.max(dp(18), pageWidth / 16)
+                        && onAppsPage && dx >= 0) {
+                    // Rightward swipe from Apps Screen is consumed without scrolling.
+                    horizontalGesture = false;
+                    return true;
+                }
                 int target;
                 if (horizontalGesture && Math.abs(dx) > Math.max(dp(18), pageWidth / 16)) {
-                    if (onAppsPage) {
-                        // Apps Screen exits to Home only on a leftward finger swipe.
-                        // A rightward swipe is intentionally ignored.
-                        target = dx < 0 ? 0 : pageWidth;
-                    } else {
-                        target = dx < 0 ? pageWidth : 0;
-                    }
+                    if (onAppsPage) target = 0;
+                    else target = dx < 0 ? pageWidth : 0;
                 } else {
                     target = onAppsPage ? pageWidth : 0;
                 }
@@ -3038,6 +3039,7 @@ public class MainActivity extends Activity {
                     float threshold = Math.max(dp(13),
                         android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop() * 1.15f);
                     if (Math.abs(dy) >= threshold && Math.abs(dy) > Math.abs(dx) * 1.08f) {
+                        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) return false;
                         String key = dy < 0 ? "gesture_swipe_up" : "gesture_swipe_down";
                         String fallback = "gesture_swipe_up".equals(key) ? "drawer" : "none";
                         String action = workspaceGestureAction(key, fallback);
@@ -3999,8 +4001,7 @@ public class MainActivity extends Activity {
     }
 
     private String workspaceGestureAction(String key, String fallback) {
-        // Home interactions are fixed to launcher conventions: swipe up opens Apps,
-        // and a long-press on empty space opens only the add-widget/add-app menu.
+        // Swipe-up navigation is unavailable in Simple Mode regardless of saved gestures.
         if ("gesture_swipe_up".equals(key))
             return LauncherPrefs.COMPLETE.equals(prefs.mode()) ? "drawer" : "none";
         if ("gesture_long_press".equals(key)) return "options";
@@ -8940,6 +8941,7 @@ public class MainActivity extends Activity {
         panPad.setOrientation(LinearLayout.VERTICAL);
         panPad.setGravity(Gravity.CENTER);
         panPad.setPadding(0, 0, dp(3), 0);
+        panPad.setGravity(Gravity.CENTER_VERTICAL);
         TextView panUp = wallpaperPadButton("↑");
         TextView panLeft = wallpaperPadButton("←");
         TextView panDown = wallpaperPadButton("↓");
@@ -8948,10 +8950,9 @@ public class MainActivity extends Activity {
         padMiddle.setOrientation(LinearLayout.HORIZONTAL);
         padMiddle.setGravity(Gravity.CENTER);
         panPad.addView(panUp, new LinearLayout.LayoutParams(dp(44), dp(52)));
-        padMiddle.addView(panLeft, new LinearLayout.LayoutParams(dp(44), dp(52)));
-        padMiddle.addView(panDown, new LinearLayout.LayoutParams(dp(44), dp(52)));
-        padMiddle.addView(panRight, new LinearLayout.LayoutParams(dp(44), dp(52)));
-        panPad.addView(padMiddle);
+        panPad.addView(panDown, new LinearLayout.LayoutParams(dp(44), dp(52)));
+        panPad.addView(panLeft, new LinearLayout.LayoutParams(dp(44), dp(52)));
+        panPad.addView(panRight, new LinearLayout.LayoutParams(dp(44), dp(52)));
         panUp.setOnClickListener(v -> preview.panBy(0f, -0.18f));
         panDown.setOnClickListener(v -> preview.panBy(0f, 0.18f));
         panLeft.setOnClickListener(v -> preview.panBy(-0.18f, 0f));
@@ -12964,13 +12965,19 @@ public class MainActivity extends Activity {
             selectedAppearance == LauncherPrefs.APPEARANCE_LIGHT ? Color.WHITE : muted);
         TextView adaptiveMode = label("Adaptive", 12, true,
             selectedAppearance == LauncherPrefs.APPEARANCE_ADAPTIVE ? Color.WHITE : muted);
+        boolean adaptiveWithoutWallpaper = prefs.isAdaptive()
+            && prefs.adaptiveWallpaperColor() == Color.TRANSPARENT;
         TextView[] appearanceChoices = {darkMode, lightMode, adaptiveMode};
         for (int i = 0; i < appearanceChoices.length; i++) {
             final int mode = i;
             TextView choice = appearanceChoices[i];
             choice.setGravity(Gravity.CENTER);
             choice.setSingleLine(true);
-            choice.setBackground(round(selectedAppearance == mode ? ACCENT : Color.TRANSPARENT, 10));
+            boolean selected = selectedAppearance == mode;
+            int selectedSurface = adaptiveWithoutWallpaper ? Color.WHITE : ACCENT;
+            int selectedInk = adaptiveWithoutWallpaper ? prefs.uiBackgroundColor() : Color.WHITE;
+            choice.setTextColor(selected ? selectedInk : (adaptiveWithoutWallpaper ? Color.WHITE : muted));
+            choice.setBackground(round(selected ? selectedSurface : Color.TRANSPARENT, 10));
             LinearLayout.LayoutParams choiceParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
             if (i > 0) choiceParams.leftMargin = dp(3);
             appearanceMode.addView(choice, choiceParams);
