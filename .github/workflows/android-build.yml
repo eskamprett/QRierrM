@@ -1,5 +1,5 @@
 name: Android build
-# Validate wallpaper decoding, Home parallax, default clock widget, first-run locale, and Hide-all behavior.
+# Compile-check wallpaper Rect fallback fix and run Android unit tests.
 
 on:
   push:
