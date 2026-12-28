@@ -1578,8 +1578,26 @@ public class MainActivity extends Activity {
         homeShell.setClipChildren(false);
         homeShell.setClipToPadding(false);
         homeShell.setOrientation(LinearLayout.VERTICAL);
-        homeShell.setBackground(previousHomeBackground != null
-            ? previousHomeBackground : new ColorDrawable(background));
+        Drawable initialHomeBackground = previousHomeBackground;
+        String configuredHomeWallpaper = prefs.wallpaperUri();
+        String configuredLandscapeWallpaper = prefs.landscapeWallpaperUri();
+        if (!showingSettings && !showingAppManager
+                && (configuredHomeWallpaper == null || configuredHomeWallpaper.isEmpty())
+                && (configuredLandscapeWallpaper == null || configuredLandscapeWallpaper.isEmpty())) {
+            int solidWallpaper = prefs.wallpaperSolidColor();
+            if (solidWallpaper != Color.TRANSPARENT) {
+                ColorDrawable baseWallpaper = new ColorDrawable(solidWallpaper);
+                ColorDrawable dimWallpaper = new ColorDrawable(Color.BLACK);
+                dimWallpaper.setAlpha(prefs.wallpaperDimOpacity() * 255 / 100);
+                initialHomeBackground = new LayerDrawable(new Drawable[]{baseWallpaper, dimWallpaper});
+            } else {
+                // On Clear, install the final background before the new Home hierarchy
+                // is attached; otherwise one frame of the old wallpaper can flash.
+                initialHomeBackground = new ColorDrawable(background);
+            }
+        }
+        homeShell.setBackground(initialHomeBackground != null
+            ? initialHomeBackground : new ColorDrawable(background));
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int leftRootInset = "left".equals(dockPosition) ? sideDockWidthDp() + 8 : 18;
