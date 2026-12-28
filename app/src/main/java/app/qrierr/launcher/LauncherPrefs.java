@@ -71,7 +71,10 @@ final class LauncherPrefs {
         String source = prefs.getString("wallpaper_uri", null);
         if (source == null || source.isEmpty())
             source = prefs.getString("landscape_wallpaper_uri", null);
-        if (source == null || source.isEmpty()) return android.graphics.Color.TRANSPARENT;
+        if (source == null || source.isEmpty()) {
+            int solid = prefs.getInt("wallpaper_solid_color", android.graphics.Color.TRANSPARENT);
+            return solid == android.graphics.Color.TRANSPARENT ? android.graphics.Color.TRANSPARENT : solid;
+        }
         if (source.equals(adaptiveColorSource)) return adaptiveColorCache;
         java.io.InputStream input = null;
         android.graphics.Bitmap bitmap = null;
