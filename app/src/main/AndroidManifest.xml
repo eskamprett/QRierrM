@@ -41,6 +41,7 @@
                 <action android:name="android.intent.action.LOCALE_CHANGED" />
                 <action android:name="android.intent.action.TIME_FORMAT_CHANGED" />
                 <action android:name="android.intent.action.CONFIGURATION_CHANGED" />
+                <action android:name="app.qrierr.launcher.action.REFRESH_CLOCK" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
