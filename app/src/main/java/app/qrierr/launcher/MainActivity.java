@@ -5468,10 +5468,12 @@ public class MainActivity extends Activity {
         frame.setBackground(round(Color.TRANSPARENT, 12));
         frame.setClipChildren(false);
         frame.setClipToPadding(false);
-        addWidgetResizeHandle(frame, id, Gravity.LEFT | Gravity.TOP);
-        addWidgetResizeHandle(frame, id, Gravity.RIGHT | Gravity.TOP);
-        addWidgetResizeHandle(frame, id, Gravity.LEFT | Gravity.BOTTOM);
-        addWidgetResizeHandle(frame, id, Gravity.RIGHT | Gravity.BOTTOM);
+        if (!isBuiltInClockWidget(id)) {
+            addWidgetResizeHandle(frame, id, Gravity.LEFT | Gravity.TOP);
+            addWidgetResizeHandle(frame, id, Gravity.RIGHT | Gravity.TOP);
+            addWidgetResizeHandle(frame, id, Gravity.LEFT | Gravity.BOTTOM);
+            addWidgetResizeHandle(frame, id, Gravity.RIGHT | Gravity.BOTTOM);
+        }
         TextView removeHandle = label("×", 20, true, Color.WHITE);
         removeHandle.setGravity(Gravity.CENTER);
         removeHandle.setBackground(round(ACCENT, 8));
@@ -5834,10 +5836,33 @@ public class MainActivity extends Activity {
         editingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     }
 
+    private boolean isBuiltInClockWidget(int id) {
+        try {
+            AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
+            return info != null && info.provider != null
+                && info.provider.getClassName().equals(QRierrClockWidgetProvider.class.getName());
+        } catch (Exception ignored) { return false; }
+    }
+
     private void applyStoredWidgetSize(AppWidgetHostView view, int id) {
         android.content.SharedPreferences widgetPrefs = widgetPreferences();
         int widthProgress = Math.max(0, Math.min(100, widgetPrefs.getInt("width_" + id, 75)));
         int heightProgress = Math.max(0, Math.min(100, widgetPrefs.getInt("height_" + id, 60)));
+        if (isBuiltInClockWidget(id)) {
+            int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
+                widgetPrefs.getInt("page_" + id, currentWorkspacePage())));
+            int width = Math.max(dp(1), launcherPageWidthPx() * 3 / workspaceGridColumns(page));
+            int height = Math.max(dp(1), workspaceGridCellHeightPx(workspaceGridRows(page)) * 2);
+            int widthDp = Math.max(1, Math.round(width / getResources().getDisplayMetrics().density));
+            int heightDp = Math.max(1, Math.round(height / getResources().getDisplayMetrics().density));
+            Bundle options = new Bundle();
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, widthDp);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, heightDp);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, heightDp);
+            if (Build.VERSION.SDK_INT >= 16) view.updateAppWidgetSize(options, widthDp, heightDp, widthDp, heightDp);
+            return;
+        }
         int minWidth = dp(120 + widthProgress * 2);
         int minHeight = dp(100 + heightProgress * 3);
         if (Build.VERSION.SDK_INT >= 16) {
@@ -5878,8 +5903,15 @@ public class MainActivity extends Activity {
             int row = Math.max(0, Math.min(rows - 1, store.getInt("row_" + id, (defaultIndex % Math.max(1, capacity)) / columns)));
             int cellWidth = Math.max(dp(1), pageWidth / columns);
             int cellHeight = workspaceGridCellHeightPx(rows);
-            width = snapWidgetWidthPx(width, page);
-            height = snapWidgetHeightPx(height, rows);
+            if (isBuiltInClockWidget(id)) {
+                width = Math.min(pageWidth, cellWidth * 3);
+                height = Math.min(Math.max(cellHeight, workspaceGridBottomPx() - workspaceGridTopPx()), cellHeight * 2);
+                column = Math.max(0, Math.min(columns - 3, column));
+                row = Math.max(0, Math.min(rows - 2, row));
+            } else {
+                width = snapWidgetWidthPx(width, page);
+                height = snapWidgetHeightPx(height, rows);
+            }
             int defaultLeft = page * pageWidth + column * cellWidth;
             int defaultTop = dp(8) + row * cellHeight;
             int left = store.contains("x_" + id) ? store.getInt("x_" + id, defaultLeft) : defaultLeft;
@@ -5912,10 +5944,17 @@ public class MainActivity extends Activity {
                         .putInt("row_" + id, row).putInt("x_" + id, left).putInt("y_" + id, top).apply();
                 }
             }
-            width = snapWidgetWidthPx(width, page);
-            height = snapWidgetHeightPx(height, rows);
-            left = snapWidgetLeftPx(left, page, width);
-            top = snapWidgetTopPx(top, rows, height);
+            if (isBuiltInClockWidget(id)) {
+                width = Math.min(pageWidth, Math.max(dp(1), pageWidth * 3 / columns));
+                height = Math.min(Math.max(cellHeight, workspaceGridBottomPx() - workspaceGridTopPx()), Math.max(dp(1), cellHeight * 2));
+                left = page * pageWidth + Math.max(0, Math.min(columns - 3, left / Math.max(1, cellWidth))) * cellWidth;
+                top = workspaceGridTopPx() + Math.max(0, Math.min(rows - 2, (top - workspaceGridTopPx()) / Math.max(1, cellHeight))) * cellHeight;
+            } else {
+                width = snapWidgetWidthPx(width, page);
+                height = snapWidgetHeightPx(height, rows);
+                left = snapWidgetLeftPx(left, page, width);
+                top = snapWidgetTopPx(top, rows, height);
+            }
 
             // Older saved widget coordinates may predate app/widget collision checks.
             // Revalidate every restored position before adding the frame to Home.
@@ -5931,8 +5970,12 @@ public class MainActivity extends Activity {
                     int candidateRows = workspaceGridRows(candidatePage);
                     int candidateCellWidth = Math.max(dp(1), pageWidth / candidateColumns);
                     int candidateCellHeight = workspaceGridCellHeightPx(candidateRows);
-                    int candidateWidth = snapWidgetWidthPx(width, candidatePage);
-                    int candidateHeight = snapWidgetHeightPx(height, candidateRows);
+                    int candidateWidth = isBuiltInClockWidget(id)
+                        ? Math.min(pageWidth, pageWidth * 3 / candidateColumns)
+                        : snapWidgetWidthPx(width, candidatePage);
+                    int candidateHeight = isBuiltInClockWidget(id)
+                        ? Math.min(Math.max(dp(1), workspaceGridCellHeightPx(candidateRows) * 2), Math.max(dp(1), workspaceGridBottomPx() - workspaceGridTopPx()))
+                        : snapWidgetHeightPx(height, candidateRows);
                     for (int candidateRow = candidateRows - 1; candidateRow >= 0 && !restoredToFreeCell; candidateRow--) {
                         for (int candidateColumn = 0; candidateColumn < candidateColumns; candidateColumn++) {
                             int candidateLeft = candidatePage * pageWidth + candidateColumn * candidateCellWidth;
