@@ -1598,9 +1598,9 @@ public class MainActivity extends Activity {
             && (prefs.wallpaperUri() == null || prefs.wallpaperUri().isEmpty())
             && (prefs.landscapeWallpaperUri() == null || prefs.landscapeWallpaperUri().isEmpty())
             && prefs.wallpaperSolidColor() == Color.TRANSPARENT;
-        background = adaptiveWarmStart ? Color.rgb(164, 116, 73)
+        background = adaptiveWarmStart ? prefs.uiBackgroundColor()
             : dark ? Color.rgb(23,21,19) : Color.rgb(247,244,240);
-        foreground = dark || adaptiveWarmStart ? Color.WHITE : Color.rgb(35,31,27);
+        foreground = dark || adaptiveWarmStart ? Color.rgb(245,235,224) : Color.rgb(35,31,27);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         if (Build.VERSION.SDK_INT >= 29) {
@@ -3030,8 +3030,7 @@ public class MainActivity extends Activity {
                     if (Math.abs(dy) >= threshold && Math.abs(dy) > Math.abs(dx) * 1.08f) {
                         String key = dy < 0 ? "gesture_swipe_up" : "gesture_swipe_down";
                         String fallback = "gesture_swipe_up".equals(key) ? "drawer" : "none";
-                        String action = trailingPage == null && "gesture_swipe_up".equals(key)
-                            ? "drawer" : workspaceGestureAction(key, fallback);
+                        String action = workspaceGestureAction(key, fallback);
                         if (!"none".equals(action)) {
                             drawerGestureConsumed = true;
                             if (trailingPage != null && "drawer".equals(action)) {
@@ -3432,13 +3431,11 @@ public class MainActivity extends Activity {
                     // returns to the preceding Home page; swiping left from the last
                     // Home page advances to Apps Screen.
                     if (trailingPage != null && current >= workspacePageCount && dx > 0) {
-                        // On the Apps Screen, a leftward finger swipe returns directly
-                        // to the last Home page instead of being swallowed at the edge.
                         next = workspacePageCount - 1;
+                    } else if (trailingPage != null && current >= workspacePageCount && dx < 0) {
+                        return true;
                     } else if (trailingPage != null && dx > 0 && current >= workspacePageCount - 1) {
                         next = workspacePageCount;
-                    } else if (trailingPage != null && dx < 0 && current >= workspacePageCount) {
-                        next = workspacePageCount - 1;
                     } else {
                         boolean infinite = workspacePreferences()
                             .getBoolean("infinite_scroll", false);
@@ -3994,7 +3991,8 @@ public class MainActivity extends Activity {
     private String workspaceGestureAction(String key, String fallback) {
         // Home interactions are fixed to launcher conventions: swipe up opens Apps,
         // and a long-press on empty space opens only the add-widget/add-app menu.
-        if ("gesture_swipe_up".equals(key)) return "drawer";
+        if ("gesture_swipe_up".equals(key))
+            return LauncherPrefs.COMPLETE.equals(prefs.mode()) ? "drawer" : "none";
         if ("gesture_long_press".equals(key)) return "options";
         return fallback;
     }
@@ -4539,8 +4537,7 @@ public class MainActivity extends Activity {
                         > Math.abs(touchStartX[0] - event.getX()) * 1.30f) {
                 String key = touchStartY[0] - event.getY() > 0 ? "gesture_swipe_up" : "gesture_swipe_down";
                 String fallback = "gesture_swipe_up".equals(key) ? "drawer" : "none";
-                String action = "gesture_swipe_up".equals(key)
-                    ? "drawer" : workspaceGestureAction(key, fallback);
+                String action = workspaceGestureAction(key, fallback);
                 if (!"none".equals(action)) {
                     drawerOpened[0] = true;
                     runWorkspaceGestureAction(action, textColor);
@@ -5687,6 +5684,8 @@ public class MainActivity extends Activity {
         marker.setColor(prefs.uiBackgroundColor());
         marker.setStroke(Math.max(dp(1), uiOutlineStroke()), ACCENT);
         handle.setBackground(marker);
+        handle.setClickable(true);
+        handle.setFocusable(true);
         handle.setTag("qrierr_widget_control");
         handle.setVisibility(View.GONE);
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(dp(24), dp(24), gravity);
@@ -5704,6 +5703,8 @@ public class MainActivity extends Activity {
                     if (isWorkspaceLocked() || widgetContainer == null) return false;
                     downX = event.getRawX();
                     downY = event.getRawY();
+                    android.view.ViewParent touchParent = frame.getParent();
+                    if (touchParent != null) touchParent.requestDisallowInterceptTouchEvent(true);
                     FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) frame.getLayoutParams();
                     int pageWidth = Math.max(dp(160), launcherPageWidthPx());
                     page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, lp.leftMargin / pageWidth));
@@ -6586,9 +6587,7 @@ public class MainActivity extends Activity {
         content.addView(timeRow, new LinearLayout.LayoutParams(-1, 0, 1f));
         content.addView(divider, dividerParams);
         content.addView(date, new LinearLayout.LayoutParams(-1, -2));
-        GradientDrawable clockSurface = round(clockBackground, 16);
-        clockSurface.setStroke(uiOutlineStroke(), clockInk);
-        content.setBackground(clockSurface);
+        content.setBackgroundColor(Color.TRANSPARENT);
 
         // Use the same widget frame, long-press drag, resize handles, and delete
         // control as Android widgets. The clock is a native View, not a fake
@@ -8800,6 +8799,16 @@ public class MainActivity extends Activity {
         return null;
     }
 
+    private TextView wallpaperPadButton(String symbol) {
+        TextView button = label(symbol, 17, true, ACCENT);
+        button.setGravity(Gravity.CENTER);
+        GradientDrawable background = (GradientDrawable) uiSurfaceDrawable(7);
+        background.setStroke(Math.max(dp(1), uiOutlineStroke()), ACCENT);
+        button.setBackground(background);
+        button.setClickable(true);
+        return button;
+    }
+
     private void showWallpaperPositionPicker(android.net.Uri uri) {
         showWallpaperPositionPicker(uri, false, false);
     }
@@ -8917,6 +8926,27 @@ public class MainActivity extends Activity {
         LinearLayout editorRow = new LinearLayout(this);
         editorRow.setOrientation(LinearLayout.HORIZONTAL);
         editorRow.setGravity(Gravity.CENTER);
+        LinearLayout panPad = new LinearLayout(this);
+        panPad.setOrientation(LinearLayout.VERTICAL);
+        panPad.setGravity(Gravity.CENTER);
+        panPad.setPadding(0, 0, dp(3), 0);
+        TextView panUp = wallpaperPadButton("↑");
+        TextView panLeft = wallpaperPadButton("←");
+        TextView panDown = wallpaperPadButton("↓");
+        TextView panRight = wallpaperPadButton("→");
+        LinearLayout padMiddle = new LinearLayout(this);
+        padMiddle.setOrientation(LinearLayout.HORIZONTAL);
+        padMiddle.setGravity(Gravity.CENTER);
+        panPad.addView(panUp, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        padMiddle.addView(panLeft, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        padMiddle.addView(panDown, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        padMiddle.addView(panRight, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        panPad.addView(padMiddle);
+        panUp.setOnClickListener(v -> preview.panBy(0f, -0.18f));
+        panDown.setOnClickListener(v -> preview.panBy(0f, 0.18f));
+        panLeft.setOnClickListener(v -> preview.panBy(-0.18f, 0f));
+        panRight.setOnClickListener(v -> preview.panBy(0.18f, 0f));
+        editorRow.addView(panPad, new LinearLayout.LayoutParams(dp(87), dp(previewHeight)));
         editorRow.addView(preview, new LinearLayout.LayoutParams(dp(previewWidth), dp(previewHeight)));
         LinearLayout zoomControls = new LinearLayout(this);
         zoomControls.setOrientation(LinearLayout.VERTICAL);
@@ -9151,6 +9181,11 @@ public class MainActivity extends Activity {
                     }
                 });
         }
+        void panBy(float dx, float dy) {
+            offsetX = Math.max(-1f, Math.min(1f, offsetX + dx));
+            offsetY = Math.max(-1f, Math.min(1f, offsetY + dy));
+            invalidate();
+        }
         void zoomBy(float factor) {
             setZoomFactor(zoom * factor);
         }
@@ -9229,8 +9264,7 @@ public class MainActivity extends Activity {
                 float overflowX = Math.max(1f, Math.abs(bitmap.getWidth() * scale - frameW) / 2f);
                 float overflowY = Math.max(1f, Math.abs(bitmap.getHeight() * scale - frameH) / 2f);
                 offsetX = Math.max(-1f, Math.min(1f, downOffsetX - (event.getX() - downX) / overflowX));
-                if (!preserveSourceRatio)
-                    offsetY = Math.max(-1f, Math.min(1f, downOffsetY - (event.getY() - downY) / overflowY));
+                offsetY = Math.max(-1f, Math.min(1f, downOffsetY - (event.getY() - downY) / overflowY));
                 invalidate();
                 return true;
             }
