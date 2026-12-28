@@ -5688,8 +5688,8 @@ public class MainActivity extends Activity {
         handle.setFocusable(true);
         handle.setTag("qrierr_widget_control");
         handle.setVisibility(View.GONE);
-        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(dp(24), dp(24), gravity);
-        hp.setMargins(dp(2), dp(2), dp(2), dp(2));
+        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(dp(36), dp(36), gravity);
+        hp.setMargins(0, 0, 0, 0);
         frame.addView(handle, hp);
         handle.setContentDescription(isIndonesian() ? "Ubah ukuran widget" : "Resize widget");
         handle.setOnTouchListener(new View.OnTouchListener() {
