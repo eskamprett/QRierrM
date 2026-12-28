@@ -7952,6 +7952,7 @@ public class MainActivity extends Activity {
             clearLandscape.setOnClickListener(v -> {
                 protectWallpaperManagerReturn();
                 prefs.setLandscapeWallpaperUri(null);
+                refreshAllBuiltInClockWidgets();
                 getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
                     .remove("landscape_wallpaper_position_x")
                     .remove("landscape_wallpaper_position_y")
@@ -9424,6 +9425,7 @@ public class MainActivity extends Activity {
         clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_SYSTEM);
         prefs.setWallpaperUri(null);
         prefs.setWallpaperSolidColor(Color.TRANSPARENT);
+        refreshAllBuiltInClockWidgets();
         prefs.setWallpaperDimOpacity(0);
         getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
             .remove("solid_wallpaper_color")
