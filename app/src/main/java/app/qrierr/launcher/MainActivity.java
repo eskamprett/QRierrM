@@ -3006,7 +3006,7 @@ public class MainActivity extends Activity {
                     if (gestureDownOnTrailingAppsPage) {
                         float dx = event.getX() - gestureDownX;
                         float dy = event.getY() - gestureDownY;
-                        float deliberateSwipe = Math.max(dp(64), pageWidth * 0.30f);
+                        float deliberateSwipe = Math.max(dp(36), pageWidth * 0.16f);
                         if (Math.abs(dx) < deliberateSwipe || Math.abs(dx) < Math.abs(dy) * 1.25f)
                             return false;
                     }
