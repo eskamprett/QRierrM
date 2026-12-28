@@ -979,6 +979,36 @@ public class MainActivity extends Activity {
             }
         });
         content.addView(permissionPanel, permissionParams);
+        if (firstRun) {
+            LinearLayout defaultPanel = new LinearLayout(this);
+            defaultPanel.setOrientation(LinearLayout.VERTICAL);
+            defaultPanel.setPadding(dp(12), dp(9), dp(12), dp(9));
+            GradientDrawable defaultBackground = round(prefs.uiBackgroundColor(), 14);
+            defaultBackground.setStroke(uiOutlineStroke(), ACCENT);
+            defaultPanel.setBackground(defaultBackground);
+            LinearLayout.LayoutParams defaultParams = new LinearLayout.LayoutParams(-1, -2);
+            defaultParams.topMargin = dp(10);
+            TextView defaultTitle = label(isIndonesian() ? "Launcher Default" : "Default Launcher", 13, true, ACCENT);
+            defaultPanel.addView(defaultTitle);
+            TextView defaultStatus = label(isDefaultHomeLauncher()
+                ? (isIndonesian() ? "QRierrM sudah menjadi launcher default" : "QRierrM is currently the default launcher")
+                : (isIndonesian() ? "QRierrM belum menjadi launcher default" : "QRierrM is not the default launcher yet"), 11, false, ink);
+            defaultStatus.setPadding(0, dp(3), 0, dp(7));
+            defaultPanel.addView(defaultStatus);
+            TextView defaultButton = label(isIndonesian() ? "Atur sebagai launcher default" : "Set as default launcher", 12, true, Color.WHITE);
+            defaultButton.setGravity(Gravity.CENTER);
+            defaultButton.setPadding(dp(10), dp(9), dp(10), dp(9));
+            defaultButton.setBackground(round(ACCENT, 10));
+            defaultPanel.addView(defaultButton, new LinearLayout.LayoutParams(-1, dp(40)));
+            defaultButton.setOnClickListener(v -> {
+                if (isDefaultHomeLauncher()) {
+                    defaultStatus.setText(isIndonesian() ? "QRierrM sudah menjadi launcher default" : "QRierrM is currently the default launcher");
+                } else {
+                    requestDefaultLauncher();
+                }
+            });
+            content.addView(defaultPanel, defaultParams);
+        }
         confirm.setGravity(Gravity.CENTER);
         confirm.setBackground(round(ACCENT, 24));
         confirm.setPadding(dp(28), dp(13), dp(28), dp(13));
@@ -1010,7 +1040,6 @@ public class MainActivity extends Activity {
             modeDialog.dismiss();
             pendingModeSelection = -1;
             render();
-            if (firstRun) promptSetDefaultLauncher();
         });
         modeDialog.show();
         modeDialog.setCanceledOnTouchOutside(!firstRun);
@@ -2011,7 +2040,7 @@ public class MainActivity extends Activity {
         pager.setPivotY(pager.getHeight() / 2f);
         android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
         simplePageTransitionAnimator = animator;
-        animator.setDuration(420L);
+        animator.setDuration(220L);
         animator.setInterpolator(new android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f));
         pager.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         animator.addUpdateListener(value -> {
@@ -2143,7 +2172,7 @@ public class MainActivity extends Activity {
                 case android.view.MotionEvent.ACTION_MOVE:
                     float dx = event.getX() - downX;
                     float dy = event.getY() - downY;
-                    if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.25f) {
+                    if (Math.abs(dx) > Math.max(dp(6), touchSlop * 0.75f) && Math.abs(dx) > Math.abs(dy) * 1.02f) {
                         horizontalGesture = true;
                         return true;
                     }
@@ -2156,14 +2185,14 @@ public class MainActivity extends Activity {
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
                 float dx = event.getX() - downX;
                 float dy = event.getY() - downY;
-                if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.25f)
+                if (Math.abs(dx) > Math.max(dp(6), touchSlop * 0.75f) && Math.abs(dx) > Math.abs(dy) * 1.02f)
                     horizontalGesture = true;
                 return true;
             }
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
                     || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
                 float dx = event.getX() - downX;
-                int target = horizontalGesture && Math.abs(dx) > Math.max(touchSlop * 2, pageWidth / 8)
+                int target = horizontalGesture && Math.abs(dx) > Math.max(dp(18), pageWidth / 16)
                     ? (dx < 0 ? pageWidth : 0)
                     : (getScrollX() < pageWidth / 2 ? 0 : pageWidth);
                 simpleStartOnAppsPage = target == pageWidth;
@@ -2204,6 +2233,9 @@ public class MainActivity extends Activity {
         int fittedIconDp = Math.max(20, Math.min(configuredIconDp, cellWidthDp - 12));
         int cellHeightDp = Math.max(88, fittedIconDp + 42);
         GridView grid = new GridView(this);
+        grid.setClipChildren(true);
+        grid.setClipToPadding(true);
+        grid.setPadding(dp(3), dp(3), dp(3), dp(3));
         grid.setNumColumns(columns);
         grid.setVerticalSpacing(dp(2));
         grid.setHorizontalSpacing(dp(2));
@@ -2217,6 +2249,7 @@ public class MainActivity extends Activity {
         grid.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
         appAdapter = new SimpleModeAdapter(true, textColor, fittedIconDp, cellHeightDp);
         grid.setAdapter(appAdapter);
+        grid.setClipToOutline(true);
         installAppsVerticalScrollFocus(grid);
         return grid;
     }
@@ -2291,6 +2324,8 @@ public class MainActivity extends Activity {
         // The parent root already excludes the side Dock. Do not reserve the Dock a
         // second time here; doing so shrank the app-selection panel and clipped its border.
         appsPage.setPadding(dp(12), dp(14), dp(12), dp(4));
+        appsPage.setClipChildren(true);
+        appsPage.setClipToPadding(true);
         GradientDrawable appPageBackground = (GradientDrawable) uiSurfaceDrawable(22);
         appPageBackground.setStroke(uiOutlineStroke(), ACCENT);
         appsPage.setBackground(new android.graphics.drawable.InsetDrawable(appPageBackground, dp(1)));
@@ -7381,7 +7416,6 @@ public class MainActivity extends Activity {
         if (showingSettings || showingAppManager) addSettingsHomeButton();
         screenRoot.setBackgroundColor(pageColor);
         getWindow().setBackgroundDrawable(new ColorDrawable(pageColor));
-        screenRoot.setAlpha(1f);
         if (!previousChildren.isEmpty()) {
             final View pageView = root;
             pageView.post(() -> pageView.animate().alpha(1f).setDuration(130L)
