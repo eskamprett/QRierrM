@@ -1511,12 +1511,8 @@ public class MainActivity extends Activity {
                 if (pendingPickWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) widgetHost.deleteAppWidgetId(pendingPickWidgetId);
                 pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
                 pendingHomepackWidgetGeometry = null;
-                if (pendingDefaultClockWidget)
-                    widgetPreferences().edit()
-                        .putBoolean("default_clock_attempted", true)
-                        .putBoolean("default_clock_centered_attempted", true)
-                        .putBoolean("default_clock_v2_attempted", true)
-                        .apply();
+                // A cancelled system bind must remain retryable. Do not persist a
+                // completed-attempt marker until the clock view is attached successfully.
                 pendingDefaultClockWidget = false;
                 return;
             }
@@ -3006,7 +3002,7 @@ public class MainActivity extends Activity {
                     if (gestureDownOnTrailingAppsPage) {
                         float dx = event.getX() - gestureDownX;
                         float dy = event.getY() - gestureDownY;
-                        float deliberateSwipe = Math.max(dp(36), pageWidth * 0.16f);
+                        float deliberateSwipe = Math.max(dp(48), pageWidth * 0.12f);
                         if (Math.abs(dx) < deliberateSwipe || Math.abs(dx) < Math.abs(dy) * 1.25f)
                             return false;
                     }
@@ -3368,7 +3364,8 @@ public class MainActivity extends Activity {
             } else if (event.getAction() == android.view.MotionEvent.ACTION_UP && !drawerOpened[0]) {
                 float dx = swipeStartX[0] - event.getX();
                 float dy = swipeStart[0] - event.getY();
-                if (Math.abs(dx) > dp(28) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                if (Math.abs(dx) > Math.max(dp(48), pageWidth * 0.12f)
+                        && Math.abs(dx) > Math.abs(dy) * 1.35f) {
                     int current = swipeStartPage[0];
                     int next;
                     if (trailingPage != null && dx > 0 && current >= workspacePageCount - 1) {
@@ -6461,9 +6458,7 @@ public class MainActivity extends Activity {
             }
         }
         if (provider == null) {
-            store.edit().putBoolean("default_clock_attempted", true)
-                .putBoolean("default_clock_centered_attempted", true)
-                        .putBoolean("default_clock_v2_attempted", true).apply();
+            android.util.Log.w("QRierrM", "Built-in clock provider is not currently available; it will be retried.");
             return;
         }
         int id = widgetHost.allocateAppWidgetId();
@@ -6471,9 +6466,6 @@ public class MainActivity extends Activity {
             boolean bound = Build.VERSION.SDK_INT >= 26
                 && AppWidgetManager.getInstance(this).bindAppWidgetIdIfAllowed(id, component);
             if (bound) {
-                store.edit().putBoolean("default_clock_attempted", true)
-                    .putBoolean("default_clock_centered_attempted", true)
-                        .putBoolean("default_clock_v2_attempted", true).apply();
                 if (provider.configure != null) {
                     configuringWidgetId = id;
                     Intent configure = new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
@@ -6492,9 +6484,7 @@ public class MainActivity extends Activity {
         } catch (Exception error) {
             pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
             pendingDefaultClockWidget = false;
-            store.edit().putBoolean("default_clock_attempted", true)
-                .putBoolean("default_clock_centered_attempted", true)
-                        .putBoolean("default_clock_v2_attempted", true).apply();
+            // Leave the clock setup eligible for a retry on the next host start.
             try { widgetHost.deleteAppWidgetId(id); } catch (Exception ignored) { }
             android.util.Log.w("QRierrM", "Default QRierrM clock widget could not be bound.", error);
         }
@@ -11997,7 +11987,6 @@ public class MainActivity extends Activity {
         ResolveInfo resolved = getPackageManager().resolveActivity(home, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
         return resolved != null && resolved.activityInfo != null && getPackageName().equals(resolved.activityInfo.packageName);
     }
-
     private void promptSetDefaultLauncher() {
         new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Jadikan launcher default?" : "Set as default launcher?")
