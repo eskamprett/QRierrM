@@ -1,5 +1,5 @@
 name: Android build
-# Rebuild after fixing the target-mode theme icon store compile error.
+# Validate Home and Lock wallpaper transitions, Landscape parallax, Simple long-press, and UI-colored Group Stack previews.
 
 on:
   push:
