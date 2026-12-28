@@ -5926,6 +5926,7 @@ public class MainActivity extends Activity {
         if (widgetContainer == null) return false;
         android.graphics.Rect clockArea = new android.graphics.Rect(left, top, left + width, top + height);
         java.util.Set<String> pinned = homePackages();
+        java.util.Set<String> reservedDestinations = new java.util.HashSet<>();
         android.content.SharedPreferences store = workspacePreferences();
         android.content.SharedPreferences.Editor edits = store.edit();
         boolean changed = false;
@@ -5953,6 +5954,8 @@ public class MainActivity extends Activity {
                 for (int candidateRow = candidateRows - 1; candidateRow >= 0 && !relocated; candidateRow--) {
                     for (int candidateColumn = 0; candidateColumn < candidateColumns; candidateColumn++) {
                         int candidateSlot = candidateRow * candidateColumns + candidateColumn;
+                        String destinationKey = candidatePage + ":" + candidateSlot;
+                        if (reservedDestinations.contains(destinationKey)) continue;
                         int candidateLeft = candidatePage * launcherPageWidthPx() + candidateColumn * candidateCellWidth;
                         int candidateTop = workspaceGridTopPx() + candidateRow * candidateCellHeight;
                         android.graphics.Rect candidateArea = new android.graphics.Rect(candidateLeft, candidateTop,
@@ -5971,6 +5974,7 @@ public class MainActivity extends Activity {
                                 candidateCellWidth, candidateCellHeight, -1)) continue;
                         edits.putInt("home_page_" + packageName, candidatePage)
                             .putInt("home_slot_" + packageName, candidateSlot);
+                        reservedDestinations.add(destinationKey);
                         relocated = true;
                         changed = true;
                         break;
