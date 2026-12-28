@@ -6487,6 +6487,8 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height);
         params.leftMargin = Math.max(0, (pageWidth - width) / 2);
         params.topMargin = workspaceGridTopPx();
+        // Keep the centered clock footprint free of Home shortcuts.
+        reserveBuiltInClockFootprint(0, params.leftMargin, params.topMargin, width, height);
         widgetContainer.addView(frame, params);
         frame.setVisibility(View.VISIBLE);
         frame.requestLayout();
