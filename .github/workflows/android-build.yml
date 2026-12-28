@@ -1,5 +1,5 @@
 name: Android build
-# Validate fixed 3x2 clock widget, long-press-only workspace menu, and flicker-safe wallpaper updates.
+# Validate in-place Home and Landscape wallpaper apply, fixed clock grid size, and long-press-only menus.
 
 on:
   push:
