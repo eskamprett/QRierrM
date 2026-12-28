@@ -2201,9 +2201,19 @@ public class MainActivity extends Activity {
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
                     || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
                 float dx = event.getX() - downX;
-                int target = horizontalGesture && Math.abs(dx) > Math.max(dp(18), pageWidth / 16)
-                    ? (dx < 0 ? pageWidth : 0)
-                    : (getScrollX() < pageWidth / 2 ? 0 : pageWidth);
+                boolean onAppsPage = getScrollX() >= pageWidth / 2 || simpleStartOnAppsPage;
+                int target;
+                if (horizontalGesture && Math.abs(dx) > Math.max(dp(18), pageWidth / 16)) {
+                    if (onAppsPage) {
+                        // Apps Screen exits to Home only on a leftward finger swipe.
+                        // A rightward swipe is intentionally ignored.
+                        target = dx < 0 ? 0 : pageWidth;
+                    } else {
+                        target = dx < 0 ? pageWidth : 0;
+                    }
+                } else {
+                    target = onAppsPage ? pageWidth : 0;
+                }
                 simpleStartOnAppsPage = target == pageWidth;
                 navigateSimplePage(this, target);
                 horizontalGesture = false;
@@ -8937,17 +8947,16 @@ public class MainActivity extends Activity {
         LinearLayout padMiddle = new LinearLayout(this);
         padMiddle.setOrientation(LinearLayout.HORIZONTAL);
         padMiddle.setGravity(Gravity.CENTER);
-        panPad.addView(panUp, new LinearLayout.LayoutParams(dp(28), dp(28)));
-        padMiddle.addView(panLeft, new LinearLayout.LayoutParams(dp(28), dp(28)));
-        padMiddle.addView(panDown, new LinearLayout.LayoutParams(dp(28), dp(28)));
-        padMiddle.addView(panRight, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        panPad.addView(panUp, new LinearLayout.LayoutParams(dp(44), dp(52)));
+        padMiddle.addView(panLeft, new LinearLayout.LayoutParams(dp(44), dp(52)));
+        padMiddle.addView(panDown, new LinearLayout.LayoutParams(dp(44), dp(52)));
+        padMiddle.addView(panRight, new LinearLayout.LayoutParams(dp(44), dp(52)));
         panPad.addView(padMiddle);
         panUp.setOnClickListener(v -> preview.panBy(0f, -0.18f));
         panDown.setOnClickListener(v -> preview.panBy(0f, 0.18f));
         panLeft.setOnClickListener(v -> preview.panBy(-0.18f, 0f));
         panRight.setOnClickListener(v -> preview.panBy(0.18f, 0f));
-        if (landscape)
-            editorRow.addView(panPad, new LinearLayout.LayoutParams(dp(87), dp(previewHeight)));
+        editorRow.addView(panPad, new LinearLayout.LayoutParams(dp(92), dp(previewHeight)));
         editorRow.addView(preview, new LinearLayout.LayoutParams(dp(previewWidth), dp(previewHeight)));
         LinearLayout zoomControls = new LinearLayout(this);
         zoomControls.setOrientation(LinearLayout.VERTICAL);
