@@ -5365,7 +5365,10 @@ public class MainActivity extends Activity {
             AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
             if (info != null && info.provider != null && info.provider.getClassName()
                     .equals(QRierrClockWidgetProvider.class.getName()))
-                widgetPreferences().edit().putBoolean("default_clock_attempted", true).apply();
+                widgetPreferences().edit()
+                    .putBoolean("default_clock_attempted", true)
+                    .putBoolean("default_clock_centered_attempted", true)
+                    .apply();
             if (info == null || widgetContainer == null) {
                 widgetHost.deleteAppWidgetId(id);
                 return;
@@ -6350,7 +6353,7 @@ public class MainActivity extends Activity {
                     return;
             } catch (Exception ignored) { }
         }
-        if (store.getBoolean("default_clock_attempted", false)
+        if (store.getBoolean("default_clock_centered_attempted", false)
                 || pendingPickWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID
                 || configuringWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) return;
         android.content.ComponentName component = new android.content.ComponentName(
@@ -6365,7 +6368,8 @@ public class MainActivity extends Activity {
             }
         }
         if (provider == null) {
-            store.edit().putBoolean("default_clock_attempted", true).apply();
+            store.edit().putBoolean("default_clock_attempted", true)
+                .putBoolean("default_clock_centered_attempted", true).apply();
             return;
         }
         int id = widgetHost.allocateAppWidgetId();
@@ -6373,7 +6377,8 @@ public class MainActivity extends Activity {
             boolean bound = Build.VERSION.SDK_INT >= 26
                 && AppWidgetManager.getInstance(this).bindAppWidgetIdIfAllowed(id, component);
             if (bound) {
-                store.edit().putBoolean("default_clock_attempted", true).apply();
+                store.edit().putBoolean("default_clock_attempted", true)
+                    .putBoolean("default_clock_centered_attempted", true).apply();
                 if (provider.configure != null) {
                     configuringWidgetId = id;
                     Intent configure = new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
@@ -6392,7 +6397,8 @@ public class MainActivity extends Activity {
         } catch (Exception error) {
             pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
             pendingDefaultClockWidget = false;
-            store.edit().putBoolean("default_clock_attempted", true).apply();
+            store.edit().putBoolean("default_clock_attempted", true)
+                .putBoolean("default_clock_centered_attempted", true).apply();
             try { widgetHost.deleteAppWidgetId(id); } catch (Exception ignored) { }
             android.util.Log.w("QRierrM", "Default QRierrM clock widget could not be bound.", error);
         }
