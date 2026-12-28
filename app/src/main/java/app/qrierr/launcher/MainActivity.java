@@ -3393,7 +3393,8 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 @Override public void onLongPress(android.view.MotionEvent event) {
-                    if (!drawerOpened[0] && widgetResizeOverlay == null) {
+                    if (!drawerOpened[0] && widgetResizeOverlay == null
+                            && !isTouchOnWidgetScreen(event.getRawX(), event.getRawY())) {
                         String action = workspaceGestureAction("gesture_long_press", "options");
                         if (!"none".equals(action)) {
                             drawerOpened[0] = true;
@@ -4051,8 +4052,9 @@ public class MainActivity extends Activity {
         panel.setPadding(dp(18), dp(16), dp(18), dp(16));
         GradientDrawable outline = round(surface, 22);
         outline.setStroke(uiOutlineStroke(), ACCENT);
+        outline.setStroke(uiOutlineStroke(), uiColorInt());
         panel.setBackground(outline);
-        TextView title = label(isIndonesian() ? "Opsi Home Screen" : "Home Screen Options", 18, true, ACCENT);
+        TextView title = label(isIndonesian() ? "Opsi Home Screen" : "Home Screen Options", 18, true, uiColorInt());
         title.setPadding(0, 0, 0, dp(10));
         panel.addView(title);
         final AlertDialog[] dialogHolder = new AlertDialog[1];
@@ -4121,7 +4123,7 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(14), dp(12), dp(14), dp(12));
         GradientDrawable panelBg = round(surface, 18);
-        panelBg.setStroke(uiOutlineStroke(), ACCENT);
+        panelBg.setStroke(uiOutlineStroke(), uiColorInt());
         panel.setBackground(panelBg);
         panel.addView(label(isIndonesian() ? "Tambah Apps ke Home" : "Add Apps to Home", 18, true, ink));
         LinearLayout colors = new LinearLayout(this);
@@ -4145,7 +4147,10 @@ public class MainActivity extends Activity {
                 Object item=entries.get(p);
                 LinearLayout tile=new LinearLayout(MainActivity.this); tile.setOrientation(LinearLayout.VERTICAL);
                 tile.setGravity(Gravity.CENTER); tile.setPadding(dp(4),dp(8),dp(4),dp(8));
-                tile.setBackground(round(prefs.isDark()?Color.rgb(48,42,37):Color.rgb(242,238,232),12));
+                GradientDrawable tileBackground = round(Color.argb(uiBackgroundAlpha(),
+                    Color.red(surface), Color.green(surface), Color.blue(surface)), 12);
+                tileBackground.setStroke(uiOutlineStroke(), uiColorInt());
+                tile.setBackground(tileBackground);
                 if(item instanceof String){
                     tile.setGravity(Gravity.CENTER_VERTICAL);
                     tile.setOrientation(LinearLayout.HORIZONTAL);
@@ -4265,8 +4270,10 @@ public class MainActivity extends Activity {
         TextView item = label(title, 15, true, ink);
         item.setGravity(Gravity.CENTER_VERTICAL);
         item.setPadding(dp(14), dp(13), dp(14), dp(13));
-        GradientDrawable border = round(prefs.isDark() ? Color.rgb(43, 38, 34) : Color.WHITE, 14);
-        border.setStroke(uiOutlineStroke(), ACCENT);
+        int base = prefs.uiBackgroundColor();
+        GradientDrawable border = round(Color.argb(uiBackgroundAlpha(),
+            Color.red(base), Color.green(base), Color.blue(base)), 14);
+        border.setStroke(uiOutlineStroke(), uiColorInt());
         item.setBackground(border);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(6);
@@ -5566,6 +5573,7 @@ public class MainActivity extends Activity {
                     if (touchOnControl) return super.dispatchTouchEvent(event);
                     if (workspaceEditMode) {
                         touchCapturedForEdit = true;
+                        dragArmed = true;
                         return true;
                     }
                     if (!isWorkspaceLocked()) {
@@ -14070,8 +14078,10 @@ public class MainActivity extends Activity {
                     row = new LinearLayout(MainActivity.this);
                     row.setGravity(Gravity.CENTER_VERTICAL);
                     row.setPadding(dp(8), dp(8), dp(6), dp(8));
-                    GradientDrawable rowBg = round(prefs.isDark() ? Color.rgb(35, 31, 28) : Color.WHITE, 14);
-                    rowBg.setStroke(uiOutlineStroke(), ACCENT);
+                    int rowSurface = prefs.uiBackgroundColor();
+                    GradientDrawable rowBg = round(Color.argb(uiBackgroundAlpha(),
+                        Color.red(rowSurface), Color.green(rowSurface), Color.blue(rowSurface)), 14);
+                    rowBg.setStroke(uiOutlineStroke(), uiColorInt());
                     row.setBackground(rowBg);
                     ImageView icon = new ImageView(MainActivity.this);
                     row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
@@ -14110,7 +14120,7 @@ public class MainActivity extends Activity {
         TextView button = label("", 17, true, ACCENT);
         button.setGravity(Gravity.CENTER);
         button.setPadding(dp(5), dp(8), dp(5), dp(8));
-        button.setBackground(round(prefs.isDark() ? Color.rgb(49, 43, 38) : Color.rgb(246, 241, 235), 9));
+        button.setBackground(uiSurfaceDrawable(9));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(34), dp(38));
         params.leftMargin = dp(3);
         row.addView(button, params);
@@ -14119,7 +14129,7 @@ public class MainActivity extends Activity {
 
     private void bindManagerAction(TextView button, String glyph, String description, Runnable action) {
         button.setText(glyph);
-        button.setTextColor(ACCENT);
+        button.setTextColor(uiColorInt());
         button.setContentDescription(description);
         button.setOnClickListener(v -> action.run());
     }
@@ -14951,7 +14961,7 @@ public class MainActivity extends Activity {
             border.setColor(Color.TRANSPARENT);
             if (shape == 1) border.setShape(GradientDrawable.OVAL);
             else border.setCornerRadius(radius);
-            border.setStroke(dp(prefs.iconBorderThicknessDp()), ACCENT);
+            border.setStroke(dp(prefs.iconBorderThicknessDp()), uiColorInt());
             // Keep the full outline inside the ImageView bounds so Dock/list cells
             // cannot clip the right-hand stroke on tight layouts.
             image.setBackground(new android.graphics.drawable.InsetDrawable(border, dp(1)));
@@ -14986,6 +14996,11 @@ public class MainActivity extends Activity {
 
     private int uiOutlineStroke() {
         return prefs != null && prefs.uiOutlineEnabled() ? dp(prefs.uiOutlineThicknessDp()) : 0;
+    }
+
+    private int uiColorInt() {
+        try { return Color.parseColor(prefs == null ? "#A47449" : prefs.uiColor()); }
+        catch (Exception ignored) { return ACCENT; }
     }
 
     private GradientDrawable round(int color, int radius) {
