@@ -2034,10 +2034,17 @@ public class MainActivity extends Activity {
         // Base the progress on the pager's measured scroll range rather than assuming
         // its viewport is exactly one nominal page wide. Side docks, insets and
         // resized windows can otherwise compress the fraction to almost zero.
-        int homePages = Math.max(1, workspacePageCountIncludingWidgets());
-        int viewportWidth = workspacePagerView instanceof HorizontalScrollView
-            ? ((HorizontalScrollView) workspacePagerView).getWidth() : pageWidth;
-        int maxScroll = Math.max(0, homePages * pageWidth - Math.max(1, viewportWidth));
+        int maxScroll;
+        if (workspacePagerView instanceof HorizontalScrollView) {
+            HorizontalScrollView pager = (HorizontalScrollView) workspacePagerView;
+            // Use the real content range measured by Android. Grid page widths can differ
+            // from the viewport because of side docks, system insets and display scaling.
+            maxScroll = Math.max(0, pager.computeHorizontalScrollRange() - pager.getWidth());
+        } else {
+            int homePages = Math.max(1, workspacePageCountIncludingWidgets());
+            int viewportWidth = Math.max(1, pageWidth);
+            maxScroll = Math.max(0, homePages * pageWidth - viewportWidth);
+        }
         float fraction = maxScroll == 0 ? 0f
             : Math.max(0f, Math.min(1f, scrollX / (float) maxScroll));
         LandscapeWallpaperDrawable drawable = activeLandscapeWallpaperDrawable;
@@ -8919,10 +8926,73 @@ public class MainActivity extends Activity {
                 new RectF(0f, 0f, targetWidth, targetHeight), fittedPaint);
             decoded.recycle();
             return fitted;
-        } catch (IllegalArgumentException unsupportedRegion) {
-            throw new java.io.IOException("This image format cannot be cropped safely.", unsupportedRegion);
+        } catch (Exception unsupportedRegion) {
+            try {
+                return decodeWallpaperCropFallback(uri, targetWidth, targetHeight,
+                    offsetX, offsetY, zoom);
+            } catch (Exception fallbackError) {
+                throw new java.io.IOException("Wallpaper image could not be decoded by either crop decoder.",
+                    fallbackError);
+            }
         } finally {
             if (decoder != null) decoder.recycle();
+        }
+    }
+
+    private android.graphics.Bitmap decodeWallpaperCropFallback(android.net.Uri uri,
+            int targetWidth, int targetHeight, float offsetX, float offsetY, float zoom)
+            throws java.io.IOException {
+        android.graphics.Bitmap source = null;
+        try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new java.io.IOException("Wallpaper stream is unavailable.");
+                android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
+                throw new java.io.IOException("Invalid wallpaper dimensions.");
+            int sample = 1;
+            while ((bounds.outWidth / (sample * 2) >= targetWidth
+                    || bounds.outHeight / (sample * 2) >= targetHeight)
+                    && sample <= (1 << 20)) sample *= 2;
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inSampleSize = Math.max(1, sample / 2);
+            options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+            try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new java.io.IOException("Wallpaper stream is unavailable.");
+                source = android.graphics.BitmapFactory.decodeStream(input, null, options);
+            }
+            if (source == null) throw new java.io.IOException("Unsupported wallpaper format.");
+            float aspect = targetWidth / (float) targetHeight;
+            float factor = Math.max(1f, Math.min(4f, zoom));
+            int cropWidth, cropHeight;
+            if (source.getWidth() / (float) source.getHeight() > aspect) {
+                cropHeight = Math.max(1, Math.round(source.getHeight() / factor));
+                cropWidth = Math.max(1, Math.min(source.getWidth(), Math.round(cropHeight * aspect)));
+            } else {
+                cropWidth = Math.max(1, Math.round(source.getWidth() / factor));
+                cropHeight = Math.max(1, Math.min(source.getHeight(), Math.round(cropWidth / aspect)));
+            }
+            int maxX = Math.max(0, source.getWidth() - cropWidth);
+            int maxY = Math.max(0, source.getHeight() - cropHeight);
+            int left = Math.max(0, Math.min(maxX, Math.round(maxX
+                * (0.5f + 0.5f * Math.max(-1f, Math.min(1f, offsetX))))));
+            int top = Math.max(0, Math.min(maxY, Math.round(maxY
+                * (0.5f + 0.5f * Math.max(-1f, Math.min(1f, offsetY))))));
+            android.graphics.Bitmap output = android.graphics.Bitmap.createBitmap(
+                targetWidth, targetHeight, android.graphics.Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(output);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            Rect sourceRect = new Rect(left, top, left + cropWidth, top + cropHeight);
+            canvas.drawBitmap(source, sourceRect, new RectF(0, 0, targetWidth, targetHeight), paint);
+            source.recycle();
+            source = null;
+            return output;
+        } catch (OutOfMemoryError memory) {
+            throw new java.io.IOException("Not enough memory to decode this wallpaper.", memory);
+        } finally {
+            if (source != null && !source.isRecycled()) source.recycle();
         }
     }
 
@@ -8931,33 +9001,17 @@ public class MainActivity extends Activity {
         Drawable previous = target.getBackground();
         if (previous instanceof ColorDrawable && next instanceof ColorDrawable
                 && ((ColorDrawable) previous).getColor() == ((ColorDrawable) next).getColor()) return;
-        if (previous == null) {
-            target.setBackground(next);
-            return;
-        }
-        Drawable.ConstantState state = previous.getConstantState();
-        Drawable from = state != null ? state.newDrawable(getResources()).mutate() : previous;
-        android.graphics.drawable.TransitionDrawable transition =
-            new android.graphics.drawable.TransitionDrawable(new Drawable[]{from, next});
-        transition.setCrossFadeEnabled(true);
-        target.setBackground(transition);
-        transition.startTransition(240);
+        // Swap only after the replacement is fully decoded. TransitionDrawable can
+        // briefly detach custom Drawable callbacks and expose a black frame on Home.
+        target.setBackground(next);
+        target.invalidate();
     }
 
     private void setWallpaperPreviewDrawable(ImageView target, Drawable next) {
         if (target == null || next == null) return;
-        Drawable previous = target.getDrawable();
-        if (previous == null) {
-            target.setImageDrawable(next);
-            return;
-        }
-        Drawable.ConstantState state = previous.getConstantState();
-        Drawable from = state != null ? state.newDrawable(getResources()).mutate() : previous;
-        android.graphics.drawable.TransitionDrawable transition =
-            new android.graphics.drawable.TransitionDrawable(new Drawable[]{from, next});
-        transition.setCrossFadeEnabled(true);
-        target.setImageDrawable(transition);
-        transition.startTransition(220);
+        // Keep the previous preview until the new drawable is ready, then atomically swap.
+        target.setImageDrawable(next);
+        target.invalidate();
     }
 
     private void applyWallpaper() {
