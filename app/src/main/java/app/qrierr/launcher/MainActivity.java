@@ -8992,6 +8992,9 @@ public class MainActivity extends Activity {
                 cachedWallpaperBitmap = null;
                 applySystemHomeWallpaper(uri, offsetX, offsetY, zoom);
             }
+            // Recompute the built-in clock's adaptive foreground and translucent surface
+            // as soon as the selected wallpaper has been persisted.
+            refreshAllBuiltInClockWidgets();
             boolean returnToWallpaperManager = wallpaperPickerFromSettings
                 || (showingSettings && "wallpaper".equals(settingsSubpage));
             if (returnToWallpaperManager) protectWallpaperManagerReturn();
