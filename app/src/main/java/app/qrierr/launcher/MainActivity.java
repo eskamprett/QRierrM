@@ -2921,7 +2921,6 @@ public class MainActivity extends Activity {
                     gestureDownY = event.getY();
                     drawerGestureConsumed = false;
                     gestureDownOnShortcut = false;
-                    gestureStillDown = false;
                     gestureDownOnWidget = false;
                     gestureDownOnTrailingAppsPage = false;
                     if (widgetContainer != null && widgetContainer.getVisibility() == View.VISIBLE) {
@@ -3017,6 +3016,7 @@ public class MainActivity extends Activity {
                     gestureDownOnShortcut = false;
                     gestureDownOnTrailingAppsPage = false;
                 } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                    gestureStillDown = false;
                     gestureDownOnWidget = false;
                     gestureDownOnShortcut = false;
                     gestureDownOnTrailingAppsPage = false;
