@@ -2031,10 +2031,13 @@ public class MainActivity extends Activity {
 
     private void updateLandscapeWallpaperPan(int scrollX, int pageWidth) {
         if (homeShell == null || pageWidth <= 0) return;
-        // The panorama spans Home pages only; Simple Mode's trailing Apps Screen
-        // never adds extra image travel.
-        int homePages = workspacePageCountIncludingWidgets();
-        int maxScroll = Math.max(0, (homePages - 1) * pageWidth);
+        // Base the progress on the pager's measured scroll range rather than assuming
+        // its viewport is exactly one nominal page wide. Side docks, insets and
+        // resized windows can otherwise compress the fraction to almost zero.
+        int homePages = Math.max(1, workspacePageCountIncludingWidgets());
+        int viewportWidth = workspacePagerView instanceof HorizontalScrollView
+            ? ((HorizontalScrollView) workspacePagerView).getWidth() : pageWidth;
+        int maxScroll = Math.max(0, homePages * pageWidth - Math.max(1, viewportWidth));
         float fraction = maxScroll == 0 ? 0f
             : Math.max(0f, Math.min(1f, scrollX / (float) maxScroll));
         LandscapeWallpaperDrawable drawable = activeLandscapeWallpaperDrawable;
@@ -3866,7 +3869,6 @@ public class MainActivity extends Activity {
     }
 
     private void showWorkspaceOptions() {
-        if (!LauncherPrefs.COMPLETE.equals(prefs.mode())) return;
         if (isWorkspaceLocked()) {
             showMessage(isIndonesian() ? "Home Screen terkunci. Buka kunci melalui Pengaturan." :
                 "Home Screen is locked. Unlock it from Settings.");
@@ -7199,13 +7201,32 @@ public class MainActivity extends Activity {
         root.addView(iconScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
 
+    private int[] groupStylePreviewColors() {
+        int base;
+        try { base = Color.parseColor(prefs.uiColor()); }
+        catch (Exception ignored) { base = ACCENT; }
+        float[] hsv = new float[3];
+        Color.colorToHSV(base, hsv);
+        float[] brightness = {1f, 0.80f, 0.62f, 0.46f};
+        float[] saturation = {1f, 0.96f, 0.90f, 0.84f};
+        int[] colors = new int[brightness.length];
+        for (int i = 0; i < colors.length; i++) {
+            float[] shade = hsv.clone();
+            shade[1] = Math.max(0.18f, Math.min(1f, shade[1] * saturation[i]));
+            shade[2] = Math.max(0.12f, Math.min(1f, shade[2] * brightness[i]));
+            colors[i] = Color.HSVToColor(shade);
+        }
+        return colors;
+    }
+
     private void populateGroupStylePreview(FrameLayout preview, boolean stack, int ink) {
         preview.removeAllViews();
         String[] marks = {"1", "2", "3", "4"};
+        int[] groupColors = groupStylePreviewColors();
         for (int i = 0; i < marks.length; i++) {
             TextView mini = label(marks[i], 11, true, Color.WHITE);
             mini.setGravity(Gravity.CENTER);
-            mini.setBackground(round(new int[]{ACCENT,0xFF7D6958,0xFF9A846E,0xFF66564A}[i], 7));
+            mini.setBackground(round(groupColors[i], 7));
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(32), dp(32));
             if (stack) {
                 lp.leftMargin = dp(5 + i * 6);
@@ -12292,8 +12313,7 @@ public class MainActivity extends Activity {
         LinearLayout groupPreviewColumn = new LinearLayout(this);
         groupPreviewColumn.setOrientation(LinearLayout.VERTICAL);
         groupPreviewColumn.setGravity(Gravity.CENTER);
-        boolean previewStackStyle = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
-            .getBoolean("group_stack_style", false);
+        boolean previewStackStyle = modeContentPreferences().getBoolean("group_stack_style", false);
         FrameLayout groupPreview = new FrameLayout(this);
         GradientDrawable groupPreviewBackground = (GradientDrawable) uiSurfaceDrawable(12);
         groupPreviewBackground.setStroke(uiOutlineStroke(), ACCENT);
@@ -12339,8 +12359,7 @@ public class MainActivity extends Activity {
                 prefs.setIconBorderEnabled(enabled);
                 showSettings();
             });
-        boolean groupStackEnabled = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
-            .getBoolean("group_stack_style", false);
+        boolean groupStackEnabled = modeContentPreferences().getBoolean("group_stack_style", false);
         final boolean[] stackStyle = {groupStackEnabled};
         final TextView[] stackSummary = new TextView[1];
         stackSummary[0] = addSettingsRow(content, "▣", "Group Stack Style",
