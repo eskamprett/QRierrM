@@ -96,11 +96,7 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
         views.setViewVisibility(R.id.qrierr_clock_ampm,
             use24Hour ? android.view.View.GONE : android.view.View.VISIBLE);
         LauncherPrefs launcherPrefs = new LauncherPrefs(context);
-        int background = launcherPrefs.uiBackgroundColor();
-        int opacity = launcherPrefs.uiBackgroundOpacity();
-        int surface = android.graphics.Color.argb(opacity * 255 / 100,
-            android.graphics.Color.red(background), android.graphics.Color.green(background),
-            android.graphics.Color.blue(background));
+        int surface = android.graphics.Color.TRANSPARENT;
         int uiColor;
         try { uiColor = android.graphics.Color.parseColor(launcherPrefs.uiColor()); }
         catch (Exception ignored) { uiColor = 0xFFA47449; }
