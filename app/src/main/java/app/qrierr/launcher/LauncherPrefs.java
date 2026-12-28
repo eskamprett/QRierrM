@@ -75,9 +75,13 @@ final class LauncherPrefs {
     void setUiColor(String color) { prefs.edit().putString("ui_color", color).apply(); }
     boolean uiOutlineEnabled() { return prefs.getBoolean("ui_outline_enabled", true); }
     void setUiOutlineEnabled(boolean enabled) { prefs.edit().putBoolean("ui_outline_enabled", enabled).apply(); }
-    int uiOutlineThicknessDp() { return Math.max(1, Math.min(8, prefs.getInt("ui_outline_thickness_dp", 1))); }
-    void setUiOutlineThicknessDp(int value) {
-        prefs.edit().putInt("ui_outline_thickness_dp", Math.max(1, Math.min(8, value))).apply();
+    float uiOutlineThicknessDp() {
+        float legacy = prefs.contains("ui_outline_thickness_dp")
+            ? prefs.getInt("ui_outline_thickness_dp", 2) : 1.5f;
+        return Math.max(1f, Math.min(7f, prefs.getFloat("ui_outline_thickness_dp_v2", legacy)));
+    }
+    void setUiOutlineThicknessDp(float value) {
+        prefs.edit().putFloat("ui_outline_thickness_dp_v2", Math.max(1f, Math.min(7f, value))).apply();
     }
     int uiCornerShape() { return Math.max(0, Math.min(1, prefs.getInt("ui_corner_shape", 0))); }
     void setUiCornerShape(int value) { prefs.edit().putInt("ui_corner_shape", Math.max(0, Math.min(1, value))).apply(); }
