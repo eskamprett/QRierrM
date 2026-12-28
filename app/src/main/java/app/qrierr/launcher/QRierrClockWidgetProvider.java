@@ -48,9 +48,9 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
             use24Hour ? android.view.View.GONE : android.view.View.VISIBLE);
         int width = options == null ? 150
             : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150);
-        int height = options == null ? 72
-            : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 72);
-        float clockSize = Math.max(30f, Math.min(56f, Math.min(width / 4.3f, height / 2.1f)));
+        int height = options == null ? 56
+            : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 56);
+        float clockSize = Math.max(20f, Math.min(34f, Math.min(width / 5.8f, height / 1.9f)));
         float ampmSize = Math.max(10f, Math.min(16f, clockSize * 0.34f));
         float dateSize = Math.max(11f, Math.min(18f, clockSize * 0.36f));
         views.setTextViewTextSize(R.id.qrierr_clock_time, android.util.TypedValue.COMPLEX_UNIT_SP, clockSize);
