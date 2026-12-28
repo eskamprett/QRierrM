@@ -2914,8 +2914,9 @@ public class MainActivity extends Activity {
                                      && !gestureDownOnShortcut && !gestureDownOnWidget
                                      && !gestureDownOnTrailingAppsPage
                                      && !workspaceEditMode && !isWorkspaceLocked()) {
-                                 if (LauncherPrefs.SIMPLE.equals(prefs.mode())) showActions();
-                                 else showWorkspaceOptions();
+                                 // Simple Mode does not expose the legacy global actions popup.
+                                 // Empty-area long presses must not open a dialog over Apps Screen.
+                                 if (LauncherPrefs.COMPLETE.equals(prefs.mode())) showWorkspaceOptions();
                              }
                         }
                     });
