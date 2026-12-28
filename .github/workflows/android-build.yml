@@ -1,5 +1,5 @@
 name: Android build
-# Validate the current launcher-completion tree, including mode isolation, widget picker, and wallpaper fixes.
+# Rebuild after fixing the target-mode theme icon store compile error.
 
 on:
   push:
