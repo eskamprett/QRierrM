@@ -60,7 +60,7 @@ final class LauncherPrefs {
         if (appearanceMode() == APPEARANCE_DARK) return true;
         if (appearanceMode() == APPEARANCE_LIGHT) return false;
         int sample = adaptiveWallpaperColor();
-        if (sample == android.graphics.Color.TRANSPARENT) return false;
+        if (sample == android.graphics.Color.TRANSPARENT) return true;
         double luminance = 0.2126 * android.graphics.Color.red(sample)
             + 0.7152 * android.graphics.Color.green(sample)
             + 0.0722 * android.graphics.Color.blue(sample);
