@@ -8946,7 +8946,8 @@ public class MainActivity extends Activity {
         panDown.setOnClickListener(v -> preview.panBy(0f, 0.18f));
         panLeft.setOnClickListener(v -> preview.panBy(-0.18f, 0f));
         panRight.setOnClickListener(v -> preview.panBy(0.18f, 0f));
-        editorRow.addView(panPad, new LinearLayout.LayoutParams(dp(87), dp(previewHeight)));
+        if (landscape)
+            editorRow.addView(panPad, new LinearLayout.LayoutParams(dp(87), dp(previewHeight)));
         editorRow.addView(preview, new LinearLayout.LayoutParams(dp(previewWidth), dp(previewHeight)));
         LinearLayout zoomControls = new LinearLayout(this);
         zoomControls.setOrientation(LinearLayout.VERTICAL);
