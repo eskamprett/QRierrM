@@ -2881,13 +2881,13 @@ public class MainActivity extends Activity {
         android.content.SharedPreferences clockGeometry = widgetPreferences();
         if (!clockGeometry.contains("x_" + NATIVE_CLOCK_WIDGET_ID)) {
             int clockPageWidth = Math.max(dp(160), launcherPageWidthPx());
-            int clockColumns = Math.max(3, workspaceGridColumns(0));
+            int clockColumns = Math.max(4, workspaceGridColumns(0));
             int clockRows = Math.max(2, workspaceGridRows(0));
             int clockCellWidth = Math.max(dp(1), clockPageWidth / clockColumns);
             int clockCellHeight = Math.max(dp(1), workspaceGridCellHeightPx(clockRows));
-            int clockWidth = Math.min(clockPageWidth, clockCellWidth * 3);
+            int clockWidth = Math.min(clockPageWidth, clockCellWidth * 4);
             int clockHeight = Math.min(Math.max(clockCellHeight,
-                workspaceGridBottomPx() - workspaceGridTopPx()), Math.max(dp(1), clockCellHeight * 2));
+                workspaceGridBottomPx() - workspaceGridTopPx()), Math.max(dp(1), clockCellHeight * 3));
             int clockLeft = Math.max(0, (clockPageWidth - clockWidth) / 2);
             int clockTop = workspaceGridTopPx();
             if (reserveBuiltInClockFootprint(0, clockLeft, clockTop, clockWidth, clockHeight)) {
@@ -6457,13 +6457,13 @@ public class MainActivity extends Activity {
         if (widgetContainer.findViewWithTag("qrierr_widget_" + id) != null) return;
 
         int pageWidth = Math.max(dp(160), launcherPageWidthPx());
-        int columns = Math.max(3, workspaceGridColumns(0));
+        int columns = Math.max(4, workspaceGridColumns(0));
         int rows = Math.max(2, workspaceGridRows(0));
         int cellWidth = Math.max(dp(1), pageWidth / columns);
         int cellHeight = Math.max(dp(1), workspaceGridCellHeightPx(rows));
-        int width = Math.min(pageWidth, cellWidth * 3);
+        int width = Math.min(pageWidth, cellWidth * 4);
         int height = Math.min(Math.max(cellHeight, workspaceGridBottomPx() - workspaceGridTopPx()),
-            Math.max(dp(1), cellHeight * 2));
+            Math.max(dp(1), cellHeight * 3));
         int defaultLeft = Math.max(0, (pageWidth - width) / 2);
         int defaultTop = workspaceGridTopPx();
         android.content.SharedPreferences geometry = widgetPreferences();
@@ -6478,25 +6478,50 @@ public class MainActivity extends Activity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setGravity(Gravity.CENTER);
         content.setPadding(dp(8), dp(4), dp(8), dp(4));
+        int clockInk;
+        try { clockInk = Color.parseColor(prefs.uiColor()); }
+        catch (Exception ignored) { clockInk = ACCENT; }
+        int clockBackground = prefs.uiBackgroundColor();
+        LinearLayout timeRow = new LinearLayout(this);
+        timeRow.setGravity(Gravity.CENTER);
         android.widget.TextClock time = new android.widget.TextClock(this);
         time.setFormat12Hour("h:mm");
         time.setFormat24Hour("HH:mm");
-        time.setTextColor(Color.WHITE);
-        time.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 32);
+        time.setTextColor(clockInk);
+        time.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 42);
         time.setGravity(Gravity.CENTER);
         time.setIncludeFontPadding(false);
+        timeRow.addView(time, new LinearLayout.LayoutParams(-2, -2));
+        android.widget.TextClock amPm = new android.widget.TextClock(this);
+        amPm.setFormat12Hour("a");
+        amPm.setFormat24Hour("");
+        amPm.setTextColor(clockInk);
+        amPm.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11);
+        amPm.setGravity(Gravity.CENTER);
+        amPm.setIncludeFontPadding(false);
+        LinearLayout.LayoutParams amPmParams = new LinearLayout.LayoutParams(-2, -2);
+        amPmParams.leftMargin = dp(5);
+        amPmParams.topMargin = dp(12);
+        timeRow.addView(amPm, amPmParams);
+        if (android.text.format.DateFormat.is24HourFormat(this)) amPm.setVisibility(View.GONE);
+        TextView divider = new TextView(this);
+        divider.setBackgroundColor(clockInk);
+        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, dp(1));
+        dividerParams.topMargin = dp(8);
+        dividerParams.bottomMargin = dp(7);
         android.widget.TextClock date = new android.widget.TextClock(this);
-        date.setFormat12Hour("EEEE, d MMMM");
-        date.setFormat24Hour("EEEE, d MMMM");
-        date.setTextColor(Color.rgb(213, 198, 182));
-        date.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+        date.setFormat12Hour("yyyy, MMMM d");
+        date.setFormat24Hour("yyyy, MMMM d");
+        date.setTextColor(clockInk);
+        date.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
         date.setGravity(Gravity.CENTER);
         date.setIncludeFontPadding(false);
-        content.addView(time, new LinearLayout.LayoutParams(-1, 0, 1f));
-        LinearLayout.LayoutParams dateParams = new LinearLayout.LayoutParams(-1, -2);
-        dateParams.topMargin = dp(2);
-        content.addView(date, dateParams);
-        content.setBackgroundResource(R.drawable.qrierr_clock_widget_background);
+        content.addView(timeRow, new LinearLayout.LayoutParams(-1, 0, 1f));
+        content.addView(divider, dividerParams);
+        content.addView(date, new LinearLayout.LayoutParams(-1, -2));
+        GradientDrawable clockSurface = round(clockBackground, 16);
+        clockSurface.setStroke(uiOutlineStroke(), clockInk);
+        content.setBackground(clockSurface);
 
         // Use the same widget frame, long-press drag, resize handles, and delete
         // control as Android widgets. The clock is a native View, not a fake
@@ -12751,20 +12776,8 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(page);
         showingSettings = true;
         showingAppManager = false;
-        FrameLayout settingsHost = screenRoot;
-        if (settingsHost == null || settingsHost.getParent() == null)
-            settingsHost = new FrameLayout(this);
-        ArrayList<View> previousChildren = new ArrayList<>();
-        for (int i = 0; i < settingsHost.getChildCount(); i++)
-            previousChildren.add(settingsHost.getChildAt(i));
-        screenRoot = settingsHost;
-        root.setAlpha(previousChildren.isEmpty() ? 1f : 0f);
-        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        if (screenRoot.getParent() == null) setContentView(screenRoot);
+        attachSettingsPage(page);
         if (showingSettings || showingAppManager) addSettingsHomeButton();
-        screenRoot.setBackgroundColor(page);
-        getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(1f);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = label("‹", 34, false, ink);
