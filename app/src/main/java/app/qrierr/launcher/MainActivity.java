@@ -2873,6 +2873,28 @@ public class MainActivity extends Activity {
     }
 
     private void renderWorkspacePages(FrameLayout host, int textColor, View trailingPage) {
+        // Reserve the built-in clock's top-center footprint before Home shortcut
+        // views are created, so the first render cannot paint apps underneath it.
+        android.content.SharedPreferences clockGeometry = widgetPreferences();
+        if (!clockGeometry.contains("x_" + NATIVE_CLOCK_WIDGET_ID)) {
+            int clockPageWidth = Math.max(dp(160), launcherPageWidthPx());
+            int clockColumns = Math.max(3, workspaceGridColumns(0));
+            int clockRows = Math.max(2, workspaceGridRows(0));
+            int clockCellWidth = Math.max(dp(1), clockPageWidth / clockColumns);
+            int clockCellHeight = Math.max(dp(1), workspaceGridCellHeightPx(clockRows));
+            int clockWidth = Math.min(clockPageWidth, clockCellWidth * 3);
+            int clockHeight = Math.min(Math.max(clockCellHeight,
+                workspaceGridBottomPx() - workspaceGridTopPx()), Math.max(dp(1), clockCellHeight * 2));
+            int clockLeft = Math.max(0, (clockPageWidth - clockWidth) / 2);
+            int clockTop = workspaceGridTopPx();
+            if (reserveBuiltInClockFootprint(0, clockLeft, clockTop, clockWidth, clockHeight)) {
+                clockGeometry.edit().putInt("page_" + NATIVE_CLOCK_WIDGET_ID, 0)
+                    .putInt("x_" + NATIVE_CLOCK_WIDGET_ID, clockLeft)
+                    .putInt("y_" + NATIVE_CLOCK_WIDGET_ID, clockTop)
+                    .putInt("width_" + NATIVE_CLOCK_WIDGET_ID, 75)
+                    .putInt("height_" + NATIVE_CLOCK_WIDGET_ID, 0).commit();
+            }
+        }
         java.util.List<ResolveInfo> pinned = new ArrayList<>();
         for (String packageName : (temporaryHideAll ? java.util.Collections.<String>emptyList() : orderedHomePackages())) {
             ResolveInfo app = findApp(packageName);
@@ -5591,7 +5613,7 @@ public class MainActivity extends Activity {
     private void showWidgetEditControls(FrameLayout selected) {
         if (isWorkspaceLocked() || widgetContainer == null) return;
         selectedWidgetEditFrame = selected;
-        for (int i = 0; i < widgetContainer.getChildCount(); i++) {
+        for (int i = 0; widgetContainer != null && i < widgetContainer.getChildCount(); i++) {
             View child = widgetContainer.getChildAt(i);
             if (!(child instanceof FrameLayout) || child.getTag() == null
                     || !String.valueOf(child.getTag()).startsWith("qrierr_widget_")) continue;
@@ -6295,7 +6317,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean isWidgetPlacementFree(int left, int top, int width, int height, int excludedWidgetId) {
-        if (widgetContainer == null || width <= 0 || height <= 0) return false;
+        if (width <= 0 || height <= 0) return false;
         int pageWidth = launcherPageWidthPx();
         int availableWorkspaceWidth = widgetContainer.getWidth() > 0
             ? widgetContainer.getWidth()
