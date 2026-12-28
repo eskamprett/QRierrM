@@ -5366,12 +5366,6 @@ public class MainActivity extends Activity {
     private void addWidgetView(int id) {
         try {
             AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
-            if (info != null && info.provider != null && info.provider.getClassName()
-                    .equals(QRierrClockWidgetProvider.class.getName()))
-                widgetPreferences().edit()
-                    .putBoolean("default_clock_attempted", true)
-                    .putBoolean("default_clock_centered_attempted", true)
-                    .apply();
             if (info == null || widgetContainer == null) {
                 widgetHost.deleteAppWidgetId(id);
                 return;
@@ -5415,6 +5409,16 @@ public class MainActivity extends Activity {
             }
             FrameLayout frame = createWidgetFrame(view, id);
             addWidgetFrameToContainer(frame, id);
+            boolean attached = widgetContainer.findViewWithTag("qrierr_widget_" + id) == frame;
+            if (isBuiltInClockWidget(id) && attached) {
+                // Do not mark the automatic clock as completed until its host frame
+                // is actually attached. A failed placement must remain recoverable.
+                widgetPreferences().edit()
+                    .putBoolean("default_clock_attempted", true)
+                    .putBoolean("default_clock_centered_attempted", true)
+                    .apply();
+                refreshBuiltInClockWidget(id);
+            }
             frame.setVisibility(View.VISIBLE);
             frame.requestLayout();
             view.requestLayout();
@@ -5885,6 +5889,20 @@ public class MainActivity extends Activity {
             return info != null && info.provider != null
                 && info.provider.getClassName().equals(QRierrClockWidgetProvider.class.getName());
         } catch (Exception ignored) { return false; }
+    }
+
+    private void refreshBuiltInClockWidget(int id) {
+        if (!isBuiltInClockWidget(id)) return;
+        try {
+            // A newly bound AppWidgetHostView can be created before the provider's
+            // first APPWIDGET_UPDATE reaches it. Push the initial RemoteViews now so
+            // the built-in clock never remains an empty placeholder on first install
+            // or after a restored widget is reattached.
+            AppWidgetManager manager = AppWidgetManager.getInstance(this);
+            new QRierrClockWidgetProvider().onUpdate(this, manager, new int[] { id });
+        } catch (Exception error) {
+            android.util.Log.w("QRierrM", "Could not initialize the built-in clock RemoteViews.", error);
+        }
     }
 
     private void applyStoredWidgetSize(AppWidgetHostView view, int id) {
@@ -6447,7 +6465,10 @@ public class MainActivity extends Activity {
                 if (view == null) throw new IllegalStateException("Widget host returned no view.");
                 view.setAppWidget(id, info);
                 applyStoredWidgetSize(view, id);
-                addWidgetFrameToContainer(createWidgetFrame(view, id), id);
+                FrameLayout frame = createWidgetFrame(view, id);
+                addWidgetFrameToContainer(frame, id);
+                if (widgetContainer.findViewWithTag("qrierr_widget_" + id) == frame)
+                    refreshBuiltInClockWidget(id);
             } catch (Exception error) {
                 // Retain valid IDs when host creation fails so a later activity start can retry.
                 android.util.Log.w("QRierrM", "Unable to restore widget " + value + "; it will be retried.", error);
