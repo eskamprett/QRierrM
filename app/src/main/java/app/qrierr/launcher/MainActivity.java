@@ -1512,7 +1512,10 @@ public class MainActivity extends Activity {
                 pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
                 pendingHomepackWidgetGeometry = null;
                 if (pendingDefaultClockWidget)
-                    widgetPreferences().edit().putBoolean("default_clock_attempted", true).apply();
+                    widgetPreferences().edit()
+                        .putBoolean("default_clock_attempted", true)
+                        .putBoolean("default_clock_centered_attempted", true)
+                        .apply();
                 pendingDefaultClockWidget = false;
                 return;
             }
