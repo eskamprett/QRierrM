@@ -9275,6 +9275,18 @@ public class MainActivity extends Activity {
                 }
             } catch (Exception error) {
                 failure = error;
+                // If the source provider cannot decode the selected URI but Android has
+                // already accepted it as the system wallpaper, reuse that rendered surface.
+                try {
+                    Drawable systemWallpaper = android.app.WallpaperManager.getInstance(
+                        MainActivity.this).getDrawable();
+                    if (systemWallpaper != null) {
+                        image = systemWallpaper;
+                        failure = null;
+                    }
+                } catch (Exception fallbackError) {
+                    error.addSuppressed(fallbackError);
+                }
             }
             final Drawable decoded = image;
             final boolean useSoftwareLayer = svgImage;
@@ -9284,8 +9296,12 @@ public class MainActivity extends Activity {
                         || homeShell != targetRoot || showingSettings || showingAppManager) return;
                 if (decodeFailure != null) {
                     android.util.Log.w("QRierrM", "Wallpaper could not be decoded.", decodeFailure);
+                    targetRoot.setLayerType(View.LAYER_TYPE_NONE, null);
                     if (targetRoot.getBackground() == null)
                         targetRoot.setBackgroundColor(background);
+                    showMessage(isIndonesian()
+                        ? "Gambar wallpaper tidak dapat dibaca. Tampilan Home dipertahankan."
+                        : "Wallpaper image could not be decoded. The current Home display was preserved.");
                     return;
                 }
                 if (decoded != null) {
