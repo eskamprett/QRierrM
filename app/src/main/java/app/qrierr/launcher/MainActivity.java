@@ -8714,9 +8714,10 @@ public class MainActivity extends Activity {
             } else {
                 wallpaperPickerFromSettings = false;
                 preserveSettingsOnNextResume = false;
-                // The launcher is already laid out. Updating its background in place avoids
-                // tearing down/recreating the Home hierarchy for a wallpaper-only change.
-                applyWallpaper();
+                // The launcher is already laid out. Update only the changed background
+                // in place; rebuilding the Home hierarchy caused a visible frame flash.
+                if (landscape) requestLandscapeWallpaper(null);
+                else applyWallpaper();
             }
             });
         });
