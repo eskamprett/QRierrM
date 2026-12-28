@@ -253,6 +253,7 @@ public class MainActivity extends Activity {
     private final java.util.Set<String> pendingBorderBitmapLoads =
         java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
     private View homeWallpaperDimOverlay;
+    private View landscapeWallpaperDimOverlay;
     private boolean showingSettings;
     private String settingsSubpage = "";
     private boolean showingAppManager;
@@ -386,7 +387,10 @@ public class MainActivity extends Activity {
     private FrameLayout simpleAppListHost;
 
     @Override public void onCreate(Bundle state) {
-        boolean darkTheme = getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getBoolean("dark", true);
+        android.content.SharedPreferences appearancePrefs = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        int appearanceMode = appearancePrefs.getInt("appearance_mode",
+            appearancePrefs.getBoolean("dark", true) ? LauncherPrefs.APPEARANCE_DARK : LauncherPrefs.APPEARANCE_LIGHT);
+        boolean darkTheme = appearanceMode == LauncherPrefs.APPEARANCE_DARK;
         setTheme(darkTheme ? app.qrierr.launcher.R.style.AppThemeDark : app.qrierr.launcher.R.style.AppThemeLight);
         super.onCreate(state);
         // Keep the wallpaper surface at a stable screen size when Search opens the IME.
@@ -3043,8 +3047,8 @@ public class MainActivity extends Activity {
                     if (gestureDownOnTrailingAppsPage) {
                         float dx = event.getX() - gestureDownX;
                         float dy = event.getY() - gestureDownY;
-                        float deliberateSwipe = Math.max(dp(7), pageWidth * 0.018f);
-                        if (Math.abs(dx) < deliberateSwipe || Math.abs(dx) < Math.abs(dy) * 1.02f)
+                        float deliberateSwipe = Math.max(dp(3), pageWidth * 0.008f);
+                        if (Math.abs(dx) < deliberateSwipe || Math.abs(dx) < Math.abs(dy) * 0.92f)
                             return false;
                         // Explicitly take horizontal gestures from the Apps list so its
                         // vertical scrolling child cannot keep the Home pager trapped.
@@ -3090,7 +3094,8 @@ public class MainActivity extends Activity {
                 pageFlingStarted = true;
                 int maxScroll = Math.max(0, getChildAt(0).getWidth() - getWidth());
                 int currentPage = Math.round(getScrollX() / (float) pageWidth);
-                int minimum = android.view.ViewConfiguration.get(MainActivity.this).getScaledMinimumFlingVelocity();
+                int minimum = Math.max(dp(80),
+                    Math.round(android.view.ViewConfiguration.get(MainActivity.this).getScaledMinimumFlingVelocity() * 0.55f));
                 int targetPage = currentPage;
                 if (Math.abs(velocityX) >= minimum)
                     targetPage += velocityX < 0 ? 1 : -1;
@@ -7920,10 +7925,12 @@ public class MainActivity extends Activity {
             addSettingsSection(wallpaperContent, isIndonesian() ? "WALLPAPER LANSKAP" : "LANDSCAPE WALLPAPER", page, ink, muted);
             ImageView landscapePreview = new ImageView(this);
             wallpaperLandscapePreview = landscapePreview;
-            landscapePreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            landscapePreview.setScaleType(ImageView.ScaleType.CENTER_CROP);
             landscapePreview.setBackgroundColor(prefs.uiBackgroundColor());
             bindLandscapeWallpaperPreview(landscapePreview);
-            wallpaperContent.addView(landscapePreview, new LinearLayout.LayoutParams(-1, dp(104)));
+            LinearLayout landscapeColumn = wallpaperPreviewColumn(
+                isIndonesian() ? "Lanskap" : "Landscape", landscapePreview, ink);
+            wallpaperContent.addView(landscapeColumn, new LinearLayout.LayoutParams(-1, -2));
             TextView chooseLandscape = wallpaperAction(isIndonesian() ? "Pilih wallpaper lanskap" : "Choose landscape wallpaper", ink);
             LinearLayout.LayoutParams chooseLandscapeParams = new LinearLayout.LayoutParams(-1, dp(42));
             chooseLandscapeParams.topMargin = dp(5);
@@ -7979,7 +7986,10 @@ public class MainActivity extends Activity {
                     }
                     if (homeWallpaperDimOverlay != null)
                         homeWallpaperDimOverlay.setAlpha(value / 100f);
+                    if (landscapeWallpaperDimOverlay != null)
+                        landscapeWallpaperDimOverlay.setAlpha(value / 100f);
                     homePreview.invalidate();
+                    if (wallpaperLandscapePreview != null) wallpaperLandscapePreview.invalidate();
                 } catch (RuntimeException previewError) {
                     android.util.Log.w("QRierrM", "Wallpaper dim preview update failed.", previewError);
                 }
@@ -8063,13 +8073,14 @@ public class MainActivity extends Activity {
             / getResources().getDisplayMetrics().density);
         int previewHeightDp = Math.max(160, screenHeightDp / 2);
         frame.addView(preview, new FrameLayout.LayoutParams(-1, dp(previewHeightDp)));
-        if ("Home".equals(title)) {
+        if ("Home".equals(title) || "Landscape".equals(title) || "Lanskap".equals(title)) {
             View shade = new View(this);
             shade.setBackgroundColor(Color.BLACK);
             shade.setAlpha(prefs.wallpaperDimOpacity() / 100f);
             shade.setClickable(false);
             frame.addView(shade, new FrameLayout.LayoutParams(-1, dp(previewHeightDp)));
-            homeWallpaperDimOverlay = shade;
+            if ("Home".equals(title)) homeWallpaperDimOverlay = shade;
+            else landscapeWallpaperDimOverlay = shade;
         }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(previewHeightDp + 8));
         lp.topMargin = dp(5);
@@ -12888,26 +12899,30 @@ public class MainActivity extends Activity {
         appearanceMode.setOrientation(LinearLayout.HORIZONTAL);
         appearanceMode.setPadding(dp(5), dp(5), dp(5), dp(5));
         appearanceMode.setBackground(round(surface, 15));
-        TextView darkMode = label("Dark Mode", 13, true, prefs.isDark() ? Color.WHITE : muted);
-        darkMode.setGravity(Gravity.CENTER);
-        darkMode.setBackground(round(prefs.isDark() ? ACCENT : Color.TRANSPARENT, 11));
-        TextView lightMode = label("Light Mode", 13, true, prefs.isDark() ? muted : Color.WHITE);
-        lightMode.setGravity(Gravity.CENTER);
-        lightMode.setBackground(round(prefs.isDark() ? Color.TRANSPARENT : ACCENT, 11));
-        appearanceMode.addView(darkMode, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        appearanceMode.addView(lightMode, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        darkMode.setOnClickListener(v -> {
-            if (!prefs.isDark()) {
-                prefs.setDark(true);
-                applySettingsAppearanceInPlace();
-            }
-        });
-        lightMode.setOnClickListener(v -> {
-            if (prefs.isDark()) {
-                prefs.setDark(false);
-                applySettingsAppearanceInPlace();
-            }
-        });
+        int selectedAppearance = prefs.appearanceMode();
+        TextView darkMode = label("Dark Mode", 12, true,
+            selectedAppearance == LauncherPrefs.APPEARANCE_DARK ? Color.WHITE : muted);
+        TextView lightMode = label("Light Mode", 12, true,
+            selectedAppearance == LauncherPrefs.APPEARANCE_LIGHT ? Color.WHITE : muted);
+        TextView adaptiveMode = label("Adaptive", 12, true,
+            selectedAppearance == LauncherPrefs.APPEARANCE_ADAPTIVE ? Color.WHITE : muted);
+        TextView[] appearanceChoices = {darkMode, lightMode, adaptiveMode};
+        for (int i = 0; i < appearanceChoices.length; i++) {
+            final int mode = i;
+            TextView choice = appearanceChoices[i];
+            choice.setGravity(Gravity.CENTER);
+            choice.setSingleLine(true);
+            choice.setBackground(round(selectedAppearance == mode ? ACCENT : Color.TRANSPARENT, 10));
+            LinearLayout.LayoutParams choiceParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
+            if (i > 0) choiceParams.leftMargin = dp(3);
+            appearanceMode.addView(choice, choiceParams);
+            choice.setOnClickListener(v -> {
+                if (prefs.appearanceMode() != mode) {
+                    prefs.setAppearanceMode(mode);
+                    applySettingsAppearanceInPlace();
+                }
+            });
+        }
         LinearLayout.LayoutParams appearanceParams = new LinearLayout.LayoutParams(-1, -2);
         appearanceParams.bottomMargin = dp(8);
         content.addView(appearanceMode, appearanceParams);
