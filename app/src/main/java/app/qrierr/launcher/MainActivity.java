@@ -2822,6 +2822,7 @@ public class MainActivity extends Activity {
                         @Override public boolean onDown(android.view.MotionEvent event) { return true; }
                         @Override public void onLongPress(android.view.MotionEvent event) {
                             if (!gestureDownOnShortcut && !gestureDownOnWidget
+                                    && !gestureDownOnTrailingAppsPage
                                     && !workspaceEditMode && !isWorkspaceLocked())
                                 showWorkspaceOptions();
                         }
@@ -8928,6 +8929,8 @@ public class MainActivity extends Activity {
     private void setWallpaperBackgroundSmooth(View target, Drawable next) {
         if (target == null || next == null) return;
         Drawable previous = target.getBackground();
+        if (previous instanceof ColorDrawable && next instanceof ColorDrawable
+                && ((ColorDrawable) previous).getColor() == ((ColorDrawable) next).getColor()) return;
         if (previous == null) {
             target.setBackground(next);
             return;
