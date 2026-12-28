@@ -1805,33 +1805,12 @@ public class MainActivity extends Activity {
                         drawerOverlay = null;
                         drawerSortToggle = null;
                     }
-                    if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
-                        filterSimpleApps();
-                        // Keep the trailing Apps Screen (and its Hide control) accessible,
-                        // but hide every Home page and its widget layer while Hide-all is on.
-                        if (workspacePagerView instanceof HorizontalScrollView) {
-                            HorizontalScrollView pager = (HorizontalScrollView) workspacePagerView;
-                            if (pager.getChildCount() > 0 && pager.getChildAt(0) instanceof ViewGroup) {
-                                ViewGroup canvas = (ViewGroup) pager.getChildAt(0);
-                                if (canvas.getChildCount() > 0 && canvas.getChildAt(0) instanceof ViewGroup) {
-                                    ViewGroup pageStrip = (ViewGroup) canvas.getChildAt(0);
-                                    int homePages = workspacePageCountIncludingWidgets();
-                                    for (int page = 0; page < pageStrip.getChildCount(); page++)
-                                        pageStrip.getChildAt(page).setVisibility(
-                                            temporaryHideAll && page < homePages ? View.GONE : View.VISIBLE);
-                                }
-                                if (canvas.getChildCount() > 1)
-                                    canvas.getChildAt(1).setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
-                            }
-                        }
-                    } else if (workspacePagerView != null) {
-                        workspacePagerView.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
-                    }
-                    if (appDockFrame != null) {
-                        appDockFrame.animate().cancel();
-                        appDockFrame.setAlpha(temporaryHideAll ? 0f : 1f);
-                        appDockFrame.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
-                    }
+                    // Rebuild the same pager hierarchy in place: Home remains on the
+                    // left and Apps Screen remains the trailing page. Hide-all only
+                    // suppresses app shortcuts/list contents; it must never reorder or
+                    // individually toggle page visibility by child index.
+                    simpleStartOnAppsPage = LauncherPrefs.SIMPLE.equals(prefs.mode());
+                    render();
                 } else if (taps == 2) {
                     // Double tap is a preview toggle only; it must never rebuild the launcher hierarchy.
                     showingHiddenSimpleApps = !showingHiddenSimpleApps;
@@ -3004,9 +2983,11 @@ public class MainActivity extends Activity {
                     if (gestureDownOnTrailingAppsPage) {
                         float dx = event.getX() - gestureDownX;
                         float dy = event.getY() - gestureDownY;
-                        float deliberateSwipe = Math.max(dp(12), pageWidth * 0.035f);
-                        if (Math.abs(dx) < deliberateSwipe || Math.abs(dx) < Math.abs(dy) * 1.04f)
+                        float deliberateSwipe = Math.max(dp(7), pageWidth * 0.018f);
+                        if (Math.abs(dx) < deliberateSwipe || Math.abs(dx) < Math.abs(dy) * 1.02f)
                             return false;
+                        // Explicitly take horizontal gestures from the Apps list so its
+                        // vertical scrolling child cannot keep the Home pager trapped.
                     }
                 } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
                     gestureStillDown = false;
@@ -3368,14 +3349,16 @@ public class MainActivity extends Activity {
             } else if (event.getAction() == android.view.MotionEvent.ACTION_UP && !drawerOpened[0]) {
                 float dx = swipeStartX[0] - event.getX();
                 float dy = swipeStart[0] - event.getY();
-                if (Math.abs(dx) > Math.max(dp(48), pageWidth * 0.12f)
-                        && Math.abs(dx) > Math.abs(dy) * 1.35f) {
+                if (Math.abs(dx) > Math.max(dp(16), pageWidth * 0.045f)
+                        && Math.abs(dx) > Math.abs(dy) * 1.06f) {
                     int current = swipeStartPage[0];
                     int next;
-                    if (trailingPage != null && dx > 0 && current >= workspacePageCount - 1) {
-                        next = workspacePageCount;
-                    } else if (trailingPage != null && dx < 0 && current >= workspacePageCount) {
+                    // dx > 0 means the finger moved LEFT. Apps Screen is the
+                    // final/rightmost page, so a left swipe must return to Home.
+                    if (trailingPage != null && dx > 0 && current >= workspacePageCount) {
                         next = workspacePageCount - 1;
+                    } else if (trailingPage != null && dx < 0 && current >= workspacePageCount - 1) {
+                        next = workspacePageCount;
                     } else {
                         boolean infinite = workspacePreferences()
                             .getBoolean("infinite_scroll", false);
