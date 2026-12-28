@@ -6443,8 +6443,9 @@ public class MainActivity extends Activity {
                     return;
             } catch (Exception ignored) { }
         }
-        if (store.getBoolean("default_clock_v2_attempted", false)
-                || pendingPickWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID
+        // Historical attempt flags must not suppress recovery: earlier versions
+        // could persist them before the widget host view was successfully attached.
+        if (pendingPickWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID
                 || configuringWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) return;
         android.content.ComponentName component = new android.content.ComponentName(
             this, QRierrClockWidgetProvider.class);
@@ -11997,7 +11998,6 @@ public class MainActivity extends Activity {
             .setPositiveButton(isIndonesian() ? "Atur default" : "Set default", (d, w) -> requestDefaultLauncher())
             .show();
     }
-
     private void openAndroidHomeSettings() {
         try {
             startActivity(new Intent("android.settings.HOME_SETTINGS"));
