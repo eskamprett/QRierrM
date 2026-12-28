@@ -410,12 +410,14 @@ final class LauncherPrefs {
     String wallpaperUri() { return prefs.getString("wallpaper_uri", null); }
     String landscapeWallpaperUri() { return prefs.getString("landscape_wallpaper_uri", null); }
     void setLandscapeWallpaperUri(String value) {
+        adaptiveColorSource = null;
         if (value == null) prefs.edit().remove("landscape_wallpaper_uri").apply();
         else prefs.edit().putString("landscape_wallpaper_uri", value).apply();
     }
     int wallpaperSolidColor() { return prefs.getInt("wallpaper_solid_color", 0); }
     void setWallpaperSolidColor(int color) { prefs.edit().putInt("wallpaper_solid_color", color).apply(); }
     void setWallpaperUri(String value) {
+        adaptiveColorSource = null;
         if (value == null) prefs.edit().remove("wallpaper_uri").apply();
         else prefs.edit().putString("wallpaper_uri", value).apply();
     }
