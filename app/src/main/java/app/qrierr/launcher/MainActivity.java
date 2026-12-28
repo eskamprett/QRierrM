@@ -2941,24 +2941,10 @@ public class MainActivity extends Activity {
                     gestureDownOnShortcut = false;
                     gestureDownOnWidget = false;
                     gestureDownOnTrailingAppsPage = false;
-                    if (widgetContainer != null && widgetContainer.getVisibility() == View.VISIBLE) {
-                        int[] pagerLocation = new int[2];
-                        int[] widgetLocation = new int[2];
-                        getLocationOnScreen(pagerLocation);
-                        widgetContainer.getLocationOnScreen(widgetLocation);
-                        float widgetX = event.getRawX() - widgetLocation[0];
-                        float widgetY = event.getRawY() - widgetLocation[1];
-                        for (int child = 0; child < widgetContainer.getChildCount(); child++) {
-                            View widget = widgetContainer.getChildAt(child);
-                            if (widget.getVisibility() != View.VISIBLE) continue;
-                            android.graphics.Rect hit = new android.graphics.Rect();
-                            widget.getHitRect(hit);
-                            if (hit.contains((int)widgetX, (int)widgetY)) {
-                                gestureDownOnWidget = true;
-                                break;
-                            }
-                        }
-                    }
+                    // Use screen-space bounds: widgetContainer may sit inside a scrolled
+                    // page strip, so mixing its local hit rect with pager coordinates can
+                    // misclassify a long press on a widget as an empty-workspace press.
+                    gestureDownOnWidget = isTouchOnWidgetScreen(event.getRawX(), event.getRawY());
                     int availablePages = workspacePageCountIncludingWidgets();
                     int pageIndex = Math.max(0,
                         Math.round(getScrollX() / (float) Math.max(1, pageWidth)));
@@ -4108,8 +4094,14 @@ public class MainActivity extends Activity {
         bgColor.setOnClickListener(v->chooseUiBackgroundColorFromSettings());
         grid.setOnItemClickListener((parent,view,position,id)->{
             Object item=entries.get(position);
-            if(item instanceof String) showAddGroupContents((String)item);
-            else { addPackageToHome(((ResolveInfo)item).activityInfo.packageName); dialog.dismiss(); }
+            if(item instanceof String) {
+                showAddGroupContents((String)item);
+            } else {
+                String packageName = ((ResolveInfo)item).activityInfo.packageName;
+                // Close the picker before rendering the updated Home hierarchy.
+                dialog.dismiss();
+                addPackageToHome(packageName);
+            }
         });
         dialog.show();
         if(dialog.getWindow()!=null){
@@ -4420,7 +4412,8 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 @Override public void onLongPress(android.view.MotionEvent event) {
-                    if (drawerOpened[0] || widgetResizeOverlay != null) return;
+                    if (drawerOpened[0] || widgetResizeOverlay != null
+                            || isTouchOnWidgetScreen(event.getRawX(), event.getRawY())) return;
                     runWorkspaceGestureAction(workspaceGestureAction("gesture_long_press", "options"), textColor);
                 }
             });
@@ -5428,6 +5421,21 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean isTouchOnWidgetScreen(float rawX, float rawY) {
+        if (widgetContainer == null || widgetContainer.getVisibility() != View.VISIBLE) return false;
+        for (int index = 0; index < widgetContainer.getChildCount(); index++) {
+            View widget = widgetContainer.getChildAt(index);
+            if (widget.getVisibility() != View.VISIBLE || widget.getWidth() <= 0 || widget.getHeight() <= 0)
+                continue;
+            int[] location = new int[2];
+            widget.getLocationOnScreen(location);
+            if (rawX >= location[0] && rawX < location[0] + widget.getWidth()
+                    && rawY >= location[1] && rawY < location[1] + widget.getHeight())
+                return true;
+        }
+        return false;
+    }
+
     private FrameLayout createWidgetFrame(AppWidgetHostView widget, int id) {
         FrameLayout frame = new FrameLayout(this) {
             private float downX, downY;
@@ -5930,8 +5938,10 @@ public class MainActivity extends Activity {
             if (isBuiltInClockWidget(id)) {
                 width = Math.min(pageWidth, cellWidth * 3);
                 height = Math.min(Math.max(cellHeight, workspaceGridBottomPx() - workspaceGridTopPx()), cellHeight * 2);
-                column = Math.max(0, Math.min(columns - 3, column));
-                row = Math.max(0, Math.min(rows - 2, row));
+                // Keep the built-in clock centered horizontally and vertically in its
+                // 3x2 footprint; the columns on both sides remain available for shortcuts.
+                column = Math.max(0, (columns - 3) / 2);
+                row = Math.max(0, (rows - 2) / 2);
             } else {
                 width = snapWidgetWidthPx(width, page);
                 height = snapWidgetHeightPx(height, rows);
@@ -5971,8 +5981,8 @@ public class MainActivity extends Activity {
             if (isBuiltInClockWidget(id)) {
                 width = Math.min(pageWidth, Math.max(dp(1), pageWidth * 3 / columns));
                 height = Math.min(Math.max(cellHeight, workspaceGridBottomPx() - workspaceGridTopPx()), Math.max(dp(1), cellHeight * 2));
-                left = page * pageWidth + Math.max(0, Math.min(columns - 3, left / Math.max(1, cellWidth))) * cellWidth;
-                top = workspaceGridTopPx() + Math.max(0, Math.min(rows - 2, (top - workspaceGridTopPx()) / Math.max(1, cellHeight))) * cellHeight;
+                left = page * pageWidth + Math.max(0, (columns - 3) / 2) * cellWidth;
+                top = workspaceGridTopPx() + Math.max(0, (rows - 2) / 2) * cellHeight;
             } else {
                 width = snapWidgetWidthPx(width, page);
                 height = snapWidgetHeightPx(height, rows);
