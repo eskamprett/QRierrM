@@ -1,5 +1,5 @@
 name: Android build
-# Validate Home and Lock wallpaper transitions, Landscape parallax, Simple long-press, and UI-colored Group Stack previews.
+# Validate wallpaper decoding, Home parallax, default clock widget, first-run locale, and Hide-all behavior.
 
 on:
   push:
