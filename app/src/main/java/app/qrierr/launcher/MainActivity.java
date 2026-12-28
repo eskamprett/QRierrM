@@ -8918,7 +8918,7 @@ public class MainActivity extends Activity {
             / (float)Math.max(1, getResources().getDisplayMetrics().heightPixels);
         int previewHeight = Math.max(260, Math.min(460, Math.round(screenHeightDp * 0.58f)));
         int previewWidth = Math.max(120, Math.round(previewHeight * deviceRatio));
-        int maxPreviewWidth = Math.max(150, screenWidthDp - 112);
+        int maxPreviewWidth = Math.max(120, screenWidthDp - 200);
         if (previewWidth > maxPreviewWidth) {
             previewWidth = maxPreviewWidth;
             previewHeight = Math.max(220, Math.round(previewWidth / Math.max(0.2f, deviceRatio)));
