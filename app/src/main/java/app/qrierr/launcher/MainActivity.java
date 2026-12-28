@@ -2251,7 +2251,7 @@ public class MainActivity extends Activity {
             float dx = event.getRawX() - down[0];
             float dy = event.getRawY() - down[1];
             boolean horizontal = action == android.view.MotionEvent.ACTION_MOVE
-                && Math.abs(dx) > dp(20) && Math.abs(dx) > Math.abs(dy) * 1.2f;
+                && Math.abs(dx) > dp(16) && Math.abs(dx) > Math.abs(dy) * 1.12f;
             if (horizontal) horizontalSwipe[0] = true;
             boolean vertical = action == android.view.MotionEvent.ACTION_DOWN
                 || (action == android.view.MotionEvent.ACTION_MOVE
@@ -2266,7 +2266,7 @@ public class MainActivity extends Activity {
             }
             if (action == android.view.MotionEvent.ACTION_UP && horizontalSwipe[0]
                     && simpleStartOnAppsPage && simplePager != null
-                    && dx >= dp(64) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                    && dx >= dp(40) && Math.abs(dx) > Math.abs(dy) * 1.12f) {
                 simpleStartOnAppsPage = false;
                 navigateSimplePage(simplePager, 0);
                 horizontalSwipe[0] = false;
@@ -3002,8 +3002,8 @@ public class MainActivity extends Activity {
                     if (gestureDownOnTrailingAppsPage) {
                         float dx = event.getX() - gestureDownX;
                         float dy = event.getY() - gestureDownY;
-                        float deliberateSwipe = Math.max(dp(48), pageWidth * 0.12f);
-                        if (Math.abs(dx) < deliberateSwipe || Math.abs(dx) < Math.abs(dy) * 1.25f)
+                        float deliberateSwipe = Math.max(dp(32), pageWidth * 0.08f);
+                        if (Math.abs(dx) < deliberateSwipe || Math.abs(dx) < Math.abs(dy) * 1.12f)
                             return false;
                     }
                 } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
