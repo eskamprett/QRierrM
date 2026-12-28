@@ -13,6 +13,8 @@ final class LauncherPrefs {
     private static final String FILE = "qrierr_launcher";
     private final Context context;
     private final SharedPreferences prefs;
+    private String adaptiveColorSource;
+    private int adaptiveColorCache = android.graphics.Color.TRANSPARENT;
 
     LauncherPrefs(Context context) {
         this.context = context.getApplicationContext();
@@ -70,6 +72,7 @@ final class LauncherPrefs {
         if (source == null || source.isEmpty())
             source = prefs.getString("landscape_wallpaper_uri", null);
         if (source == null || source.isEmpty()) return android.graphics.Color.TRANSPARENT;
+        if (source.equals(adaptiveColorSource)) return adaptiveColorCache;
         java.io.InputStream input = null;
         android.graphics.Bitmap bitmap = null;
         try {
@@ -91,8 +94,10 @@ final class LauncherPrefs {
                     count++;
                 }
             }
-            return count == 0 ? android.graphics.Color.TRANSPARENT
+            adaptiveColorSource = source;
+            adaptiveColorCache = count == 0 ? android.graphics.Color.TRANSPARENT
                 : android.graphics.Color.rgb((int)(red / count), (int)(green / count), (int)(blue / count));
+            return adaptiveColorCache;
         } catch (Exception ignored) {
             return android.graphics.Color.TRANSPARENT;
         } finally {
