@@ -774,6 +774,30 @@ public class MainActivity extends Activity {
         intro.setGravity(Gravity.CENTER);
         intro.setPadding(0, dp(4), 0, dp(18));
         content.addView(intro);
+        if (firstRun) {
+            TextView languageChoice = label(
+                (isIndonesian() ? "Bahasa: " : "Language: ") + languageDisplayName()
+                    + (isIndonesian() ? "  •  Ubah" : "  •  Change"),
+                12, true, ACCENT);
+            languageChoice.setGravity(Gravity.CENTER);
+            languageChoice.setPadding(dp(10), dp(8), dp(10), dp(8));
+            languageChoice.setBackground(round(permissionSurfaceForModePicker(), 12));
+            languageChoice.setOnClickListener(v -> {
+                String[] languages = {"System default", "English", "Bahasa Indonesia"};
+                int selectedLanguage = "id".equals(prefs.language()) ? 2
+                    : "en".equals(prefs.language()) ? 1 : 0;
+                new AnimatedAlertDialogBuilder().setTitle("Language")
+                    .setSingleChoiceItems(languages, selectedLanguage, (dialog, which) -> {
+                        prefs.setLanguage(which == 2 ? "id" : which == 1 ? "en" : "system");
+                        dialog.dismiss();
+                        if (modeDialog != null) modeDialog.dismiss();
+                        showModePicker(true);
+                    }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
+            });
+            LinearLayout.LayoutParams languageParams = new LinearLayout.LayoutParams(-1, dp(38));
+            languageParams.bottomMargin = dp(12);
+            content.addView(languageChoice, languageParams);
+        }
         LinearLayout choices = new LinearLayout(this);
         choices.setOrientation(LinearLayout.HORIZONTAL);
         choices.setGravity(Gravity.CENTER);
@@ -968,6 +992,16 @@ public class MainActivity extends Activity {
             .create();
         confirm.setOnClickListener(v -> {
             if (pendingModeSelection < 0) return;
+            if (firstRun && (!hasStorageIntegrationReady() || !hasUsageStatsAccess())) {
+                pendingFirstRunPermissionMask = 0;
+                if (!hasStorageIntegrationReady()) pendingFirstRunPermissionMask |= 1;
+                if (!hasUsageStatsAccess()) pendingFirstRunPermissionMask |= 2;
+                showMessage(isIndonesian()
+                    ? "Akses penyimpanan dan Usage Access harus diizinkan sebelum melanjutkan. Shizuku tetap opsional."
+                    : "Storage access and Usage Access must be granted before continuing. Shizuku remains optional.");
+                runFirstRunPermissionSetup();
+                return;
+            }
             switchLauncherMode(pendingModeSelection == 0 ? LauncherPrefs.SIMPLE : LauncherPrefs.COMPLETE);
             modeDialog.dismiss();
             pendingModeSelection = -1;
@@ -2356,7 +2390,10 @@ public class MainActivity extends Activity {
         FrameLayout simpleHomeHost = new FrameLayout(this);
         root.addView(simpleHomeHost, new LinearLayout.LayoutParams(-1, 0, 1f));
         renderWorkspacePages(simpleHomeHost, textColor, appsPage);
-        if (widgetHostListening) restoreAndroidWidgets();
+        if (widgetHostListening) {
+            restoreAndroidWidgets();
+            ensureDefaultClockWidget();
+        }
         if (simpleStartOnAppsPage) {
             simpleHomeHost.post(() -> {
                 View activePager = workspacePagerView;
@@ -4320,7 +4357,10 @@ public class MainActivity extends Activity {
         gestureParams.topMargin = dp(8);
         root.addView(workspaceGestureArea, gestureParams);
         renderWorkspacePages(workspaceGestureArea, textColor);
-        if (widgetHostListening) restoreAndroidWidgets();
+        if (widgetHostListening) {
+            restoreAndroidWidgets();
+            ensureDefaultClockWidget();
+        }
         workspaceGestureArea.setOnDragListener((view, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null) {
                 String packageName = event.getClipData().getItemAt(0).getText().toString();
@@ -13267,13 +13307,26 @@ public class MainActivity extends Activity {
     }
 
     private void chooseLanguage() {
-        new AnimatedAlertDialogBuilder().setTitle("Language").setSingleChoiceItems(new String[]{"English", "Bahasa Indonesia"}, isIndonesian() ? 1 : 0, (dialog, which) -> { prefs.setLanguage(which == 1 ? "id" : "en"); dialog.dismiss(); render(); }).setNegativeButton("Cancel", null).show();
+        String[] choices = {"System default", "English", "Bahasa Indonesia"};
+        int selected = "id".equals(prefs.language()) ? 2
+            : "en".equals(prefs.language()) ? 1 : 0;
+        new AnimatedAlertDialogBuilder().setTitle("Language")
+            .setSingleChoiceItems(choices, selected, (dialog, which) -> {
+                prefs.setLanguage(which == 2 ? "id" : which == 1 ? "en" : "system");
+                dialog.dismiss();
+                render();
+            }).setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null).show();
     }
 
     private boolean isIndonesian() {
         String language = prefs.language();
         return "id".equals(language) || ("system".equals(language)
             && "id".equalsIgnoreCase(Locale.getDefault().getLanguage()));
+    }
+
+    private int permissionSurfaceForModePicker() {
+        int color = prefs.uiBackgroundColor();
+        return Color.argb(uiBackgroundAlpha(), Color.red(color), Color.green(color), Color.blue(color));
     }
 
     private String languageDisplayName() {
