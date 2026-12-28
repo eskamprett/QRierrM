@@ -1805,12 +1805,10 @@ public class MainActivity extends Activity {
                         drawerOverlay = null;
                         drawerSortToggle = null;
                     }
-                    // Rebuild the same pager hierarchy in place: Home remains on the
-                    // left and Apps Screen remains the trailing page. Hide-all only
-                    // suppresses app shortcuts/list contents; it must never reorder or
-                    // individually toggle page visibility by child index.
-                    simpleStartOnAppsPage = LauncherPrefs.SIMPLE.equals(prefs.mode());
-                    render();
+                    // Update only the existing app collections. Recreating the Activity
+                    // content/pager here caused a visible wallpaper and page flash.
+                    // Keep the current page and scroll position unchanged.
+                    refreshLauncherCollectionsInPlace(false);
                 } else if (taps == 2) {
                     // Double tap is a preview toggle only; it must never rebuild the launcher hierarchy.
                     showingHiddenSimpleApps = !showingHiddenSimpleApps;
@@ -2194,12 +2192,17 @@ public class MainActivity extends Activity {
             installAppsVerticalScrollFocus(list);
             return list;
         }
-        int density = Math.max(1, (int) getResources().getDisplayMetrics().density);
+        int density = Math.max(1, Math.round(getResources().getDisplayMetrics().density));
         int availableWidthDp = Math.max(160, (pageWidth - dp(24)) / density);
-        int columns = Math.max(1, availableWidthDp / 84);
-        int cellWidthDp = Math.max(84, availableWidthDp / columns);
-        int fittedIconDp = Math.max(20, Math.min(prefs.iconSizeDp(), Math.min(52, cellWidthDp - 16)));
-        int cellHeightDp = Math.max(88, fittedIconDp + 38);
+        // Grid columns must respond to the configured icon size. Larger icons
+        // consume more cell width and therefore reduce the number of columns.
+        int configuredIconDp = prefs.iconSizeDp();
+        int targetCellWidthDp = configuredIconDp + 28;
+        int columns = Math.max(1, Math.min(availableWidthDp / 72,
+            availableWidthDp / Math.max(72, targetCellWidthDp)));
+        int cellWidthDp = Math.max(72, availableWidthDp / columns);
+        int fittedIconDp = Math.max(20, Math.min(configuredIconDp, cellWidthDp - 12));
+        int cellHeightDp = Math.max(88, fittedIconDp + 42);
         GridView grid = new GridView(this);
         grid.setNumColumns(columns);
         grid.setVerticalSpacing(dp(2));
@@ -3477,18 +3480,9 @@ public class MainActivity extends Activity {
             return true;
         });
 
-        TextView doneEditing = label(isIndonesian() ? "✓  Selesai" : "✓  Done", 12, true, Color.WHITE);
-        doneEditing.setGravity(Gravity.CENTER);
-        doneEditing.setPadding(dp(14), dp(7), dp(14), dp(7));
-        doneEditing.setBackground(round(ACCENT, 18));
-        doneEditing.setElevation(dp(8));
-        doneEditing.setOnClickListener(v -> setWorkspaceEditMode(false));
-        workspaceEditDoneButton = doneEditing;
-        doneEditing.setVisibility(workspaceEditMode ? View.VISIBLE : View.GONE);
-        FrameLayout.LayoutParams doneParams = new FrameLayout.LayoutParams(-2, dp(38), Gravity.TOP | Gravity.RIGHT);
-        doneParams.topMargin = dp(10);
-        doneParams.rightMargin = dp(12);
-        host.addView(doneEditing, doneParams);
+        // Widget editing is controlled directly by the widget handles; no Done
+        // button is displayed over the workspace.
+        workspaceEditDoneButton = null;
 
         if (workspacePageCount > 1 && workspacePreferences()
                 .getBoolean("show_page_indicator", true)) {
@@ -12980,23 +12974,24 @@ public class MainActivity extends Activity {
             });
         TextView uiOutlineThicknessLabel = label(
             (isIndonesian() ? "Ketebalan Outline UI: " : "UI Outline Thickness: ")
-                + prefs.uiOutlineThicknessDp() + " dp", 13, true, ink);
+                + String.format(Locale.ROOT, "%.1f", prefs.uiOutlineThicknessDp()) + " dp", 13, true, ink);
         uiOutlineThicknessLabel.setPadding(dp(4), dp(8), dp(4), 0);
         content.addView(uiOutlineThicknessLabel);
         SeekBar uiOutlineThickness = new SeekBar(this);
         tintSeekBar(uiOutlineThickness);
-        uiOutlineThickness.setMax(7);
-        uiOutlineThickness.setProgress(prefs.uiOutlineThicknessDp() - 1);
+        uiOutlineThickness.setMax(12);
+        uiOutlineThickness.setProgress(Math.round((prefs.uiOutlineThicknessDp() - 1f) * 2f));
         uiOutlineThickness.setEnabled(prefs.uiOutlineEnabled());
         uiOutlineThickness.setAlpha(prefs.uiOutlineEnabled() ? 1f : 0.45f);
         uiOutlineThickness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                float thickness = 1f + value * 0.5f;
                 uiOutlineThicknessLabel.setText((isIndonesian() ? "Ketebalan Outline UI: " : "UI Outline Thickness: ")
-                    + (value + 1) + " dp");
+                    + String.format(Locale.ROOT, "%.1f", thickness) + " dp");
             }
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
-                prefs.setUiOutlineThicknessDp(bar.getProgress() + 1);
+                prefs.setUiOutlineThicknessDp(1f + bar.getProgress() * 0.5f);
             }
         });
         content.addView(uiOutlineThickness);
@@ -14965,6 +14960,7 @@ public class MainActivity extends Activity {
     }
 
     private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
+    private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
     private static final class AppRowHolder {
         final ImageView icon;
