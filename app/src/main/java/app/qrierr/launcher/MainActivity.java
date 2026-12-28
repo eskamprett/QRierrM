@@ -693,7 +693,7 @@ public class MainActivity extends Activity {
             + (isIndonesian() ? "Akses penyimpanan bersama" : "Shared storage access")
             + "\n"
             + (usageReady ? "✓ " : "○ ")
-            + (isIndonesian() ? "Akses penggunaan aplikasi (untuk sortir aktivitas)" : "App Usage Access (activity-based sorting)")
+            + (isIndonesian() ? "Akses penggunaan aplikasi (izin utama untuk fitur sortir aktivitas)" : "App Usage Access (core permission for activity sorting)")
             + "\n"
             + (shizukuReady ? "✓ " : "○ ")
             + (isIndonesian() ? "Shizuku (opsional, untuk fitur Freeze)" : "Shizuku (optional, for Freeze)");
@@ -705,8 +705,8 @@ public class MainActivity extends Activity {
         new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Integrasi Izin QRierrM" : "QRierrM Permission Setup")
             .setMessage(status + "\n\n" + (isIndonesian()
-                ? "Pilih izin yang ingin diaktifkan. Android tetap meminta persetujuan langsung untuk setiap akses khusus."
-                : "Choose which access to enable. Android still requires direct user approval for each special access."))
+                ? "Aktifkan akses penyimpanan dan Usage Access. Shizuku tidak wajib dan dapat diatur nanti."
+                : "Enable storage access and Usage Access. Shizuku is optional and can be configured later."))
             .setItems(actions, (dialog, which) -> {
                 if (which == 0) {
                     if (Build.VERSION.SDK_INT == 29 && !hasStorageIntegrationReady()) requestDocumentsRoot();
@@ -933,7 +933,7 @@ public class MainActivity extends Activity {
         storagePermission.setEnabled(!storageGranted);
         permissionPanel.addView(storagePermission);
         android.widget.CheckBox usagePermission = new android.widget.CheckBox(this);
-        usagePermission.setText(isIndonesian() ? "Akses penggunaan aplikasi (opsional untuk sortir aktivitas)" : "App Usage Access (optional, for activity sorting)");
+        usagePermission.setText(isIndonesian() ? "Akses penggunaan aplikasi (untuk sortir aktivitas)" : "App Usage Access (for activity sorting)");
         usagePermission.setTextColor(ink);
         usagePermission.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
         usagePermission.setChecked(!usageGranted);
@@ -952,8 +952,8 @@ public class MainActivity extends Activity {
         permissionPanel.addView(shizukuPermission);
 
         TextView permissionHint = label(isIndonesian()
-            ? "Tandai izin yang ingin diaktifkan. Android tetap meminta persetujuan langsung untuk setiap izin khusus."
-            : "Select the access you want to enable. Android still requires direct approval for each special permission.", 10, false,
+            ? "Akses penyimpanan dan Usage Access wajib diaktifkan untuk menyelesaikan setup. Shizuku tetap opsional."
+            : "Storage access and Usage Access are required to finish setup. Shizuku remains optional.", 10, false,
             dark ? Color.LTGRAY : Color.DKGRAY);
         permissionHint.setPadding(0, dp(4), 0, dp(8));
         permissionPanel.addView(permissionHint);
@@ -3228,6 +3228,7 @@ public class MainActivity extends Activity {
         workspaceCanvas.addView(widgetLayer, new FrameLayout.LayoutParams(pageWidth * pageCount, -1));
         pager.addView(workspaceCanvas, new HorizontalScrollView.LayoutParams(pageWidth * pagerPageCount, -1));
         workspacePagerView = pager;
+        pager.post(() -> updateLandscapeWallpaperPan(pager.getScrollX(), pageWidth));
         final long[] lastEdgePageSwitch = {0L};
         pager.setOnDragListener((view, event) -> {
             boolean packageDrag = event.getClipDescription() != null
