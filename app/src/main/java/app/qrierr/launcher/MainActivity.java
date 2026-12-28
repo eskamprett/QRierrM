@@ -3354,12 +3354,13 @@ public class MainActivity extends Activity {
                         && Math.abs(dx) > Math.abs(dy) * 1.06f) {
                     int current = swipeStartPage[0];
                     int next;
-                    // dx > 0 means the finger moved LEFT. Apps Screen is the
-                    // final/rightmost page, so a left swipe must return to Home.
-                    if (trailingPage != null && dx > 0 && current >= workspacePageCount) {
-                        next = workspacePageCount - 1;
-                    } else if (trailingPage != null && dx < 0 && current >= workspacePageCount - 1) {
+                    // Apps Screen is the trailing/rightmost page: swiping right
+                    // returns to the preceding Home page; swiping left from the last
+                    // Home page advances to Apps Screen.
+                    if (trailingPage != null && dx > 0 && current >= workspacePageCount - 1) {
                         next = workspacePageCount;
+                    } else if (trailingPage != null && dx < 0 && current >= workspacePageCount) {
+                        next = workspacePageCount - 1;
                     } else {
                         boolean infinite = workspacePreferences()
                             .getBoolean("infinite_scroll", false);
