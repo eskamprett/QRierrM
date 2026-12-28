@@ -12777,7 +12777,6 @@ public class MainActivity extends Activity {
         showingSettings = true;
         showingAppManager = false;
         attachSettingsPage(page);
-        if (showingSettings || showingAppManager) addSettingsHomeButton();
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = label("‹", 34, false, ink);
