@@ -3031,6 +3031,32 @@ public class MainActivity extends Activity {
                 return super.onInterceptTouchEvent(event);
             }
 
+            private boolean pageFlingStarted;
+
+            private void snapToNearestWorkspacePage() {
+                if (getChildCount() == 0 || pageWidth <= 0) return;
+                int maxScroll = Math.max(0, getChildAt(0).getWidth() - getWidth());
+                int target = Math.round(getScrollX() / (float) pageWidth) * pageWidth;
+                target = Math.max(0, Math.min(maxScroll, target));
+                smoothScrollTo(target, 0);
+            }
+
+            @Override public void fling(int velocityX) {
+                if (getChildCount() == 0 || pageWidth <= 0) {
+                    super.fling(velocityX);
+                    return;
+                }
+                pageFlingStarted = true;
+                int maxScroll = Math.max(0, getChildAt(0).getWidth() - getWidth());
+                int currentPage = Math.round(getScrollX() / (float) pageWidth);
+                int minimum = android.view.ViewConfiguration.get(MainActivity.this).getScaledMinimumFlingVelocity();
+                int targetPage = currentPage;
+                if (Math.abs(velocityX) >= minimum)
+                    targetPage += velocityX < 0 ? 1 : -1;
+                int target = Math.max(0, Math.min(maxScroll, targetPage * pageWidth));
+                smoothScrollTo(target, 0);
+            }
+
             @Override public boolean onTouchEvent(android.view.MotionEvent event) {
                 if (drawerGestureConsumed) {
                     if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
@@ -3038,7 +3064,16 @@ public class MainActivity extends Activity {
                         drawerGestureConsumed = false;
                     return true;
                 }
-                return super.onTouchEvent(event);
+                int action = event.getActionMasked();
+                boolean handled = super.onTouchEvent(event);
+                if (action == android.view.MotionEvent.ACTION_DOWN) {
+                    pageFlingStarted = false;
+                } else if (action == android.view.MotionEvent.ACTION_UP
+                        || action == android.view.MotionEvent.ACTION_CANCEL) {
+                    if (!pageFlingStarted) snapToNearestWorkspacePage();
+                    pageFlingStarted = false;
+                }
+                return handled;
             }
 
             @Override protected void onScrollChanged(int l, int t, int oldl, int oldt) {
@@ -5453,9 +5488,12 @@ public class MainActivity extends Activity {
 
     private FrameLayout createWidgetFrame(AppWidgetHostView widget, int id) {
         FrameLayout frame = new FrameLayout(this) {
-            private float downX, downY;
+            private float downX, downY, downLocalX, downLocalY;
+            private long downTime;
             private boolean dragArmed;
             private boolean dragStarted;
+            private boolean touchOnControl;
+            private boolean touchCapturedForEdit;
             private Runnable armDrag;
 
             @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
@@ -5463,10 +5501,14 @@ public class MainActivity extends Activity {
                 if (action == android.view.MotionEvent.ACTION_DOWN) {
                     downX = event.getRawX();
                     downY = event.getRawY();
+                    downLocalX = event.getX();
+                    downLocalY = event.getY();
+                    downTime = event.getDownTime();
                     dragArmed = false;
                     dragStarted = false;
+                    touchCapturedForEdit = false;
+                    touchOnControl = false;
                     if (armDrag != null) removeCallbacks(armDrag);
-                    boolean onWidgetControl = false;
                     for (int childIndex = 1; childIndex < getChildCount(); childIndex++) {
                         View control = getChildAt(childIndex);
                         if (!"qrierr_widget_control".equals(control.getTag())
@@ -5474,20 +5516,40 @@ public class MainActivity extends Activity {
                         android.graphics.Rect hit = new android.graphics.Rect();
                         control.getHitRect(hit);
                         if (hit.contains((int)event.getX(), (int)event.getY())) {
-                            onWidgetControl = true;
+                            touchOnControl = true;
                             break;
                         }
                     }
-                    if (!onWidgetControl && !isWorkspaceLocked()) {
+                    if (touchOnControl) return super.dispatchTouchEvent(event);
+                    if (workspaceEditMode) {
+                        touchCapturedForEdit = true;
+                        return true;
+                    }
+                    if (!isWorkspaceLocked()) {
                         armDrag = () -> {
                             if (!isAttachedToWindow() || isWorkspaceLocked()) return;
                             dragArmed = true;
+                            touchCapturedForEdit = true;
                             setWorkspaceEditMode(true);
                             showWidgetEditControls(this);
+                            // Cancel the provider's original DOWN stream before the
+                            // long-press enters edit mode. Otherwise a tap/click is
+                            // delivered to the widget when the finger is released.
+                            long now = android.os.SystemClock.uptimeMillis();
+                            android.view.MotionEvent cancel = android.view.MotionEvent.obtain(
+                                downTime, now, android.view.MotionEvent.ACTION_CANCEL,
+                                downLocalX, downLocalY, 0);
+                            super.dispatchTouchEvent(cancel);
+                            cancel.recycle();
                             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
                         };
                         postDelayed(armDrag, android.view.ViewConfiguration.getLongPressTimeout());
                     }
+                } else if (touchOnControl) {
+                    boolean handled = super.dispatchTouchEvent(event);
+                    if (action == android.view.MotionEvent.ACTION_UP
+                            || action == android.view.MotionEvent.ACTION_CANCEL) touchOnControl = false;
+                    return handled;
                 } else if (action == android.view.MotionEvent.ACTION_MOVE && dragArmed && !dragStarted) {
                     float distance = (float)Math.hypot(event.getRawX() - downX, event.getRawY() - downY);
                     int slop = android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop();
@@ -5502,9 +5564,12 @@ public class MainActivity extends Activity {
                     armDrag = null;
                     dragArmed = false;
                     dragStarted = false;
+                    boolean captured = touchCapturedForEdit;
+                    touchCapturedForEdit = false;
+                    if (captured || workspaceEditMode) return true;
                 }
-                // Observe the complete widget touch stream without consuming normal
-                // taps, scrolling, toggles, or provider-specific interactions.
+                if (touchCapturedForEdit || dragArmed || dragStarted || workspaceEditMode) return true;
+                // Normal widget taps and provider interactions remain available outside edit mode.
                 return super.dispatchTouchEvent(event);
             }
         };
@@ -6031,10 +6096,10 @@ public class MainActivity extends Activity {
             if (isBuiltInClockWidget(id)) {
                 width = Math.min(pageWidth, cellWidth * 3);
                 height = Math.min(Math.max(cellHeight, workspaceGridBottomPx() - workspaceGridTopPx()), cellHeight * 2);
-                // Keep the built-in clock centered horizontally and vertically in its
-                // 3x2 footprint; the columns on both sides remain available for shortcuts.
+                // Keep the built-in clock horizontally centered at the top of Home.
+                // Its three-column footprint leaves the outer app slots on both sides free.
                 column = Math.max(0, (columns - 3) / 2);
-                row = Math.max(0, (rows - 2) / 2);
+                row = 0;
             } else {
                 width = snapWidgetWidthPx(width, page);
                 height = snapWidgetHeightPx(height, rows);
@@ -6075,9 +6140,9 @@ public class MainActivity extends Activity {
                 width = Math.min(pageWidth, Math.max(dp(1), pageWidth * 3 / columns));
                 height = Math.min(Math.max(cellHeight, workspaceGridBottomPx() - workspaceGridTopPx()), Math.max(dp(1), cellHeight * 2));
                 left = page * pageWidth + Math.max(0, (columns - 3) / 2) * cellWidth;
-                top = workspaceGridTopPx() + Math.max(0, (rows - 2) / 2) * cellHeight;
+                top = workspaceGridTopPx();
                 if (!reserveBuiltInClockFootprint(page, left, top, width, height)) {
-                    android.util.Log.w("QRierrM", "Could not reserve the centered 3x2 clock area; preserving existing Home shortcuts.");
+                    android.util.Log.w("QRierrM", "Could not reserve the top-centered 3x2 clock area; preserving existing Home shortcuts.");
                 }
             } else {
                 width = snapWidgetWidthPx(width, page);
