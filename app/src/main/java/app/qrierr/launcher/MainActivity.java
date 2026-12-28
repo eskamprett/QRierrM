@@ -6086,8 +6086,9 @@ public class MainActivity extends Activity {
             android.content.SharedPreferences store = widgetPreferences();
             java.util.List<String> order = orderedWidgetIds(widgetPrefsIds());
             int defaultIndex = Math.max(0, order.indexOf(String.valueOf(id)));
-            int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
-                store.getInt("page_" + id, currentWorkspacePage())));
+            int page = isBuiltInClockWidget(id) ? 0 : Math.max(0,
+                Math.min(WorkspaceLayout.MAX_PAGES - 1,
+                    store.getInt("page_" + id, currentWorkspacePage())));
             int columns = workspaceGridColumns(page);
             int rows = workspaceGridRows(page);
             int capacity = columns * rows;
