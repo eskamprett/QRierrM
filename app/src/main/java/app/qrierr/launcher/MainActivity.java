@@ -2988,6 +2988,7 @@ public class MainActivity extends Activity {
                             return false;
                         // Explicitly take horizontal gestures from the Apps list so its
                         // vertical scrolling child cannot keep the Home pager trapped.
+                        return true;
                     }
                 } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
                     gestureStillDown = false;
