@@ -1046,7 +1046,10 @@ public class MainActivity extends Activity {
         try {
             widgetHost.startListening();
             widgetHostListening = true;
-            if (widgetContainer != null) restoreAndroidWidgets();
+            if (widgetContainer != null) {
+                restoreAndroidWidgets();
+                ensureDefaultClockWidget();
+            }
         } catch (Exception error) {
             widgetHostListening = false;
             android.util.Log.w("QRierrM", "Widget host could not start listening.", error);
@@ -1471,6 +1474,7 @@ public class MainActivity extends Activity {
                 if (pendingPickWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) widgetHost.deleteAppWidgetId(pendingPickWidgetId);
                 pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
                 pendingHomepackWidgetGeometry = null;
+                widgetPreferences().edit().putBoolean("default_clock_attempted", true).apply();
                 return;
             }
             int allocatedId = pendingPickWidgetId;
@@ -1748,6 +1752,23 @@ public class MainActivity extends Activity {
                     }
                     if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
                         filterSimpleApps();
+                        // Keep the trailing Apps Screen (and its Hide control) accessible,
+                        // but hide every Home page and its widget layer while Hide-all is on.
+                        if (workspacePagerView instanceof HorizontalScrollView) {
+                            HorizontalScrollView pager = (HorizontalScrollView) workspacePagerView;
+                            if (pager.getChildCount() > 0 && pager.getChildAt(0) instanceof ViewGroup) {
+                                ViewGroup canvas = (ViewGroup) pager.getChildAt(0);
+                                if (canvas.getChildCount() > 0 && canvas.getChildAt(0) instanceof ViewGroup) {
+                                    ViewGroup pageStrip = (ViewGroup) canvas.getChildAt(0);
+                                    int homePages = homePageCount();
+                                    for (int page = 0; page < pageStrip.getChildCount(); page++)
+                                        pageStrip.getChildAt(page).setVisibility(
+                                            temporaryHideAll && page < homePages ? View.GONE : View.VISIBLE);
+                                }
+                                if (canvas.getChildCount() > 1)
+                                    canvas.getChildAt(1).setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
+                            }
+                        }
                     } else if (workspacePagerView != null) {
                         workspacePagerView.setVisibility(temporaryHideAll ? View.GONE : View.VISIBLE);
                     }
@@ -5268,6 +5289,9 @@ public class MainActivity extends Activity {
     private void addWidgetView(int id) {
         try {
             AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
+            if (info != null && info.provider != null && info.provider.getClassName()
+                    .equals(QRierrClockWidgetProvider.class.getName()))
+                widgetPreferences().edit().putBoolean("default_clock_attempted", true).apply();
             if (info == null || widgetContainer == null) {
                 widgetHost.deleteAppWidgetId(id);
                 return;
@@ -6101,6 +6125,54 @@ public class MainActivity extends Activity {
             view.setLayoutParams(params);
         }
         view.requestLayout();
+    }
+
+    private void ensureDefaultClockWidget() {
+        if (!widgetHostListening || widgetContainer == null) return;
+        android.content.SharedPreferences store = widgetPreferences();
+        java.util.Set<String> existing = store.getStringSet("ids", new java.util.HashSet<>());
+        if (existing != null && !existing.isEmpty()) return;
+        if (store.getBoolean("default_clock_attempted", false)) return;
+        android.content.ComponentName component = new android.content.ComponentName(
+            this, QRierrClockWidgetProvider.class);
+        AppWidgetProviderInfo provider = null;
+        java.util.List<AppWidgetProviderInfo> installed =
+            AppWidgetManager.getInstance(this).getInstalledProviders();
+        if (installed != null) for (AppWidgetProviderInfo candidate : installed) {
+            if (candidate != null && component.equals(candidate.provider)) {
+                provider = candidate;
+                break;
+            }
+        }
+        if (provider == null) {
+            store.edit().putBoolean("default_clock_attempted", true).apply();
+            return;
+        }
+        int id = widgetHost.allocateAppWidgetId();
+        try {
+            boolean bound = Build.VERSION.SDK_INT >= 26
+                && AppWidgetManager.getInstance(this).bindAppWidgetIdIfAllowed(id, component);
+            if (bound) {
+                store.edit().putBoolean("default_clock_attempted", true).apply();
+                if (provider.configure != null) {
+                    configuringWidgetId = id;
+                    Intent configure = new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
+                    configure.setComponent(provider.configure);
+                    configure.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+                    startActivityForResult(configure, CONFIGURE_WIDGET_REQUEST);
+                } else addWidgetView(id);
+            } else {
+                pendingPickWidgetId = id;
+                Intent bind = new Intent(AppWidgetManager.ACTION_APPWIDGET_BIND);
+                bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+                bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, component);
+                startActivityForResult(bind, PICK_WIDGET_REQUEST);
+            }
+        } catch (Exception error) {
+            store.edit().putBoolean("default_clock_attempted", true).apply();
+            try { widgetHost.deleteAppWidgetId(id); } catch (Exception ignored) { }
+            android.util.Log.w("QRierrM", "Default QRierrM clock widget could not be bound.", error);
+        }
     }
 
     private void restoreAndroidWidgets() {
@@ -7629,7 +7701,14 @@ public class MainActivity extends Activity {
         if (saved == null) return;
         final int generation = ++landscapeWallpaperGeneration;
         if (saved.equals(cachedLandscapeWallpaperUri) && cachedLandscapeWallpaperBitmap != null) {
-            if (homeShell != null) homeShell.setBackground(landscapeWallpaperBackground(cachedLandscapeWallpaperBitmap));
+            if (homeShell != null) {
+                homeShell.setBackground(landscapeWallpaperBackground(cachedLandscapeWallpaperBitmap));
+                if (workspacePagerView instanceof HorizontalScrollView) {
+                    HorizontalScrollView pager = (HorizontalScrollView) workspacePagerView;
+                    pager.post(() -> updateLandscapeWallpaperPan(pager.getScrollX(),
+                        Math.max(1, launcherPageWidthPx())));
+                }
+            }
             return;
         }
         wallpaperExecutor.execute(() -> {
@@ -7645,7 +7724,14 @@ public class MainActivity extends Activity {
                 android.graphics.Bitmap previous = cachedLandscapeWallpaperBitmap;
                 cachedLandscapeWallpaperBitmap = decoded;
                 cachedLandscapeWallpaperUri = saved;
-                if (homeShell != null) homeShell.setBackground(landscapeWallpaperBackground(decoded));
+                if (homeShell != null) {
+                    homeShell.setBackground(landscapeWallpaperBackground(decoded));
+                    if (workspacePagerView instanceof HorizontalScrollView) {
+                        HorizontalScrollView pager = (HorizontalScrollView) workspacePagerView;
+                        pager.post(() -> updateLandscapeWallpaperPan(pager.getScrollX(),
+                            Math.max(1, launcherPageWidthPx())));
+                    }
+                }
                 if (previous != null && previous != decoded && !previous.isRecycled()) previous.recycle();
             });
         });
