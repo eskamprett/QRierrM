@@ -12966,7 +12966,9 @@ public class MainActivity extends Activity {
         TextView adaptiveMode = label("Adaptive", 12, true,
             selectedAppearance == LauncherPrefs.APPEARANCE_ADAPTIVE ? Color.WHITE : muted);
         boolean adaptiveWithoutWallpaper = prefs.isAdaptive()
-            && prefs.adaptiveWallpaperColor() == Color.TRANSPARENT;
+            && prefs.wallpaperUri() == null
+            && prefs.landscapeWallpaperUri() == null
+            && prefs.wallpaperSolidColor() == Color.TRANSPARENT;
         TextView[] appearanceChoices = {darkMode, lightMode, adaptiveMode};
         for (int i = 0; i < appearanceChoices.length; i++) {
             final int mode = i;
