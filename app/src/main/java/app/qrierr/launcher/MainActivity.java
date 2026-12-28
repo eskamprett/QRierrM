@@ -2249,7 +2249,7 @@ public class MainActivity extends Activity {
         grid.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
         appAdapter = new SimpleModeAdapter(true, textColor, fittedIconDp, cellHeightDp);
         grid.setAdapter(appAdapter);
-        grid.setClipToOutline(true);
+        if (Build.VERSION.SDK_INT >= 21) grid.setClipToOutline(true);
         installAppsVerticalScrollFocus(grid);
         return grid;
     }
@@ -6027,8 +6027,8 @@ public class MainActivity extends Activity {
         if (isBuiltInClockWidget(id)) {
             int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
                 widgetPrefs.getInt("page_" + id, currentWorkspacePage())));
-            int width = Math.max(dp(1), launcherPageWidthPx() * 3 / workspaceGridColumns(page));
-            int height = Math.max(dp(1), workspaceGridCellHeightPx(workspaceGridRows(page)) * 2);
+            int width = Math.max(dp(1), launcherPageWidthPx() * 4 / workspaceGridColumns(page));
+            int height = Math.max(dp(1), workspaceGridCellHeightPx(workspaceGridRows(page)) * 3);
             int widthDp = Math.max(1, Math.round(width / getResources().getDisplayMetrics().density));
             int heightDp = Math.max(1, Math.round(height / getResources().getDisplayMetrics().density));
             Bundle options = new Bundle();
@@ -6145,8 +6145,8 @@ public class MainActivity extends Activity {
             int cellWidth = Math.max(dp(1), pageWidth / columns);
             int cellHeight = workspaceGridCellHeightPx(rows);
             if (isBuiltInClockWidget(id)) {
-                width = Math.min(pageWidth, cellWidth * 3);
-                height = Math.min(Math.max(cellHeight, workspaceGridBottomPx() - workspaceGridTopPx()), cellHeight * 2);
+                width = Math.min(pageWidth, cellWidth * 4);
+                height = Math.min(Math.max(cellHeight, workspaceGridBottomPx() - workspaceGridTopPx()), cellHeight * 3);
                 // Keep the built-in clock horizontally centered at the top of Home.
                 // Its three-column footprint leaves the outer app slots on both sides free.
                 column = Math.max(0, (columns - 3) / 2);
