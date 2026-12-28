@@ -196,6 +196,7 @@ public class MainActivity extends Activity {
     private LauncherPrefs prefs;
     private Typeface customLauncherTypeface;
     private AppLock appLock;
+    private static final int NATIVE_CLOCK_WIDGET_ID = -2;
     private static final int WIDGET_HOST_ID = 2048;
     private static final int PICK_WIDGET_REQUEST = 4101;
     private static final int CONFIGURE_WIDGET_REQUEST = 4102;
@@ -3127,6 +3128,7 @@ public class MainActivity extends Activity {
             try { pageCount = Math.max(pageCount, widgetPrefs.getInt("page_" + Integer.parseInt(widgetId), 0) + 1); }
             catch (RuntimeException ignored) { }
         }
+        pageCount = Math.max(pageCount, widgetPrefs.getInt("page_" + NATIVE_CLOCK_WIDGET_ID, 0) + 1);
         pageCount = Math.min(WorkspaceLayout.MAX_PAGES, pageCount);
         final int workspacePageCount = pageCount;
         workspacePageLimit[0] = workspacePageCount;
@@ -3529,6 +3531,7 @@ public class MainActivity extends Activity {
             try { count = Math.max(count, widgets.getInt("page_" + Integer.parseInt(value), 0) + 1); }
             catch (Exception ignored) { }
         }
+        count = Math.max(count, widgets.getInt("page_" + NATIVE_CLOCK_WIDGET_ID, 0) + 1);
         return Math.max(1, Math.min(WorkspaceLayout.MAX_PAGES, count));
     }
 
@@ -5487,7 +5490,7 @@ public class MainActivity extends Activity {
         return false;
     }
 
-    private FrameLayout createWidgetFrame(AppWidgetHostView widget, int id) {
+    private FrameLayout createWidgetFrame(View widget, int id) {
         FrameLayout frame = new FrameLayout(this) {
             private float downX, downY, downLocalX, downLocalY;
             private long downTime;
@@ -5764,6 +5767,13 @@ public class MainActivity extends Activity {
 
     private void removeWidget(int id) {
         if (isWorkspaceLocked()) return;
+        if (id == NATIVE_CLOCK_WIDGET_ID) {
+            widgetPreferences().edit().remove("x_" + id).remove("y_" + id)
+                .remove("page_" + id).remove("column_" + id).remove("row_" + id)
+                .remove("width_" + id).remove("height_" + id).commit();
+            render();
+            return;
+        }
         android.content.SharedPreferences widgetPrefs = widgetPreferences();
         java.util.Set<String> stored = widgetPrefs.getStringSet("ids", new java.util.HashSet<>());
         java.util.Set<String> ids = stored == null ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
@@ -6439,8 +6449,9 @@ public class MainActivity extends Activity {
      */
     private void ensureNativeClockView() {
         if (widgetContainer == null) return;
-        View existing = widgetContainer.findViewWithTag("qrierr_native_clock");
-        if (existing != null) return;
+        final int id = NATIVE_CLOCK_WIDGET_ID;
+        if (widgetContainer.findViewWithTag("qrierr_widget_" + id) != null) return;
+
         int pageWidth = Math.max(dp(160), launcherPageWidthPx());
         int columns = Math.max(3, workspaceGridColumns(0));
         int rows = Math.max(2, workspaceGridRows(0));
@@ -6449,13 +6460,15 @@ public class MainActivity extends Activity {
         int width = Math.min(pageWidth, cellWidth * 3);
         int height = Math.min(Math.max(cellHeight, workspaceGridBottomPx() - workspaceGridTopPx()),
             Math.max(dp(1), cellHeight * 2));
-
-        FrameLayout frame = new FrameLayout(this);
-        frame.setTag("qrierr_native_clock");
-        frame.setBackgroundResource(R.drawable.qrierr_clock_widget_background);
-        frame.setClickable(true);
-        frame.setFocusable(false);
-        frame.setElevation(dp(2));
+        int defaultLeft = Math.max(0, (pageWidth - width) / 2);
+        int defaultTop = workspaceGridTopPx();
+        android.content.SharedPreferences geometry = widgetPreferences();
+        int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1,
+            geometry.getInt("page_" + id, 0)));
+        int left = geometry.getInt("x_" + id, page * pageWidth + defaultLeft);
+        int top = geometry.getInt("y_" + id, defaultTop);
+        left = Math.max(page * pageWidth, Math.min((page + 1) * pageWidth - width, left));
+        top = Math.max(workspaceGridTopPx(), Math.min(workspaceGridBottomPx() - height, top));
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -6479,16 +6492,21 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams dateParams = new LinearLayout.LayoutParams(-1, -2);
         dateParams.topMargin = dp(2);
         content.addView(date, dateParams);
-        frame.addView(content, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        content.setBackgroundResource(R.drawable.qrierr_clock_widget_background);
 
-        // Consume touches on the clock itself: it must never trigger the
-        // empty-workspace long-press menu or interfere with page gestures.
-        frame.setOnTouchListener((view, event) -> true);
+        // Use the same widget frame, long-press drag, resize handles, and delete
+        // control as Android widgets. The clock is a native View, not a fake
+        // AppWidgetHostView, but it participates in the exact same workspace layer.
+        FrameLayout frame = createWidgetFrame(content, id);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height);
-        params.leftMargin = Math.max(0, (pageWidth - width) / 2);
-        params.topMargin = workspaceGridTopPx();
-        // Keep the centered clock footprint free of Home shortcuts.
-        reserveBuiltInClockFootprint(0, params.leftMargin, params.topMargin, width, height);
+        params.leftMargin = left;
+        params.topMargin = top;
+        if (!geometry.contains("x_" + id)) {
+            reserveBuiltInClockFootprint(page, left, top, width, height);
+            geometry.edit().putInt("page_" + id, page).putInt("x_" + id, left)
+                .putInt("y_" + id, top).putInt("width_" + id, 75)
+                .putInt("height_" + id, 0).commit();
+        }
         widgetContainer.addView(frame, params);
         frame.setVisibility(View.VISIBLE);
         frame.requestLayout();
