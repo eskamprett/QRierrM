@@ -1610,11 +1610,7 @@ public class MainActivity extends Activity {
         applyWallpaper();
 
         boolean simpleMode = LauncherPrefs.SIMPLE.equals(prefs.mode());
-        root.setOnLongClickListener(v -> {
-            if (LauncherPrefs.COMPLETE.equals(prefs.mode())) showWorkspaceOptions();
-            else showActions();
-            return true;
-        });
+        // The pager owns empty-workspace long-press handling to prevent early duplicate menus.
         loadApps();
         if (simpleMode) renderSimple(foreground, background);
         else renderFull(foreground, background);
@@ -2895,10 +2891,14 @@ public class MainActivity extends Activity {
                     new android.view.GestureDetector.SimpleOnGestureListener() {
                         @Override public boolean onDown(android.view.MotionEvent event) { return true; }
                         @Override public void onLongPress(android.view.MotionEvent event) {
-                            if (!gestureDownOnShortcut && !gestureDownOnWidget
-                                    && !gestureDownOnTrailingAppsPage
-                                    && !workspaceEditMode && !isWorkspaceLocked())
-                                showWorkspaceOptions();
+                             long heldFor = android.os.SystemClock.uptimeMillis() - gestureDownAt;
+                             if (gestureStillDown && heldFor >= android.view.ViewConfiguration.getLongPressTimeout()
+                                     && !gestureDownOnShortcut && !gestureDownOnWidget
+                                     && !gestureDownOnTrailingAppsPage
+                                     && !workspaceEditMode && !isWorkspaceLocked()) {
+                                 if (LauncherPrefs.SIMPLE.equals(prefs.mode())) showActions();
+                                 else showWorkspaceOptions();
+                             }
                         }
                     });
             private float gestureDownX;
