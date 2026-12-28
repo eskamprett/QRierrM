@@ -6,22 +6,39 @@
     android:gravity="center"
     android:padding="10dp"
     android:background="#CC171513">
-    <TextClock
-        android:id="@+id/qrierr_clock_time"
+    <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:format12Hour="h:mm"
-        android:format24Hour="HH:mm"
-        android:gravity="center"
-        android:textColor="#FFFFFFFF"
-        android:textSize="32sp"
-        android:fontFamily="sans" />
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+        <TextClock
+            android:id="@+id/qrierr_clock_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:format12Hour="h:mm"
+            android:format24Hour="HH:mm"
+            android:gravity="center"
+            android:textColor="#FFFFFFFF"
+            android:textSize="38sp"
+            android:fontFamily="sans" />
+        <TextClock
+            android:id="@+id/qrierr_clock_ampm"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:format12Hour="a"
+            android:format24Hour=""
+            android:gravity="center"
+            android:textColor="#FFD5C6B6"
+            android:textSize="12sp" />
+    </LinearLayout>
     <TextClock
         android:id="@+id/qrierr_clock_date"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:format12Hour="EEE, d MMM"
-        android:format24Hour="EEE, d MMM"
+        android:layout_marginTop="3dp"
+        android:format12Hour="EEEE, d MMMM yyyy"
+        android:format24Hour="EEEE, d MMMM yyyy"
         android:gravity="center"
         android:textColor="#FFD5C6B6"
         android:textSize="12sp" />
