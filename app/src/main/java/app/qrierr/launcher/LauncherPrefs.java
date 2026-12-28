@@ -149,7 +149,7 @@ final class LauncherPrefs {
                     : Math.max(0.28f, Math.min(0.58f, hsv[2] - 0.18f));
                 return String.format(java.util.Locale.ROOT, "#%06X", 0xFFFFFF & android.graphics.Color.HSVToColor(hsv));
             }
-            return "#A47449";
+            return "#F3E7D9";
         }
         return prefs.getString("ui_color", prefs.getString("icon_border_color", "#A47449"));
     }
@@ -174,7 +174,7 @@ final class LauncherPrefs {
     int uiBackgroundBaseColor() {
         if (isAdaptive()) {
             int wallpaper = adaptiveWallpaperColor();
-            if (wallpaper == android.graphics.Color.TRANSPARENT) return 0xFFA47449;
+            if (wallpaper == android.graphics.Color.TRANSPARENT) return 0xFF30251D;
             float[] hsv = new float[3];
             android.graphics.Color.colorToHSV(wallpaper, hsv);
             hsv[1] = Math.min(0.42f, hsv[1] * 0.45f);
