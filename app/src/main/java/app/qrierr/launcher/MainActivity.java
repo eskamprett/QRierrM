@@ -204,6 +204,7 @@ public class MainActivity extends Activity {
     private ViewGroup widgetContainer;
     private int configuringWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private int pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+    private boolean pendingDefaultClockWidget;
     private LinearLayout root;
     private LinearLayout homeShell;
     private FrameLayout screenRoot;
@@ -414,6 +415,7 @@ public class MainActivity extends Activity {
             && state.getBoolean("preserve_settings_on_resume", false);
         if (state != null) {
             pendingPickWidgetId = state.getInt("pending_widget_pick_id", AppWidgetManager.INVALID_APPWIDGET_ID);
+            pendingDefaultClockWidget = state.getBoolean("pending_default_clock_widget", false);
             configuringWidgetId = state.getInt("configuring_widget_id", AppWidgetManager.INVALID_APPWIDGET_ID);
             pendingPageWallpaperPage = state.getInt("pending_page_wallpaper_page", -1);
             String savedWidgetGeometry = state.getString("pending_homepack_widget_geometry", null);
@@ -655,6 +657,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle outState) {
         outState.putInt("pending_widget_pick_id", pendingPickWidgetId);
+        outState.putBoolean("pending_default_clock_widget", pendingDefaultClockWidget);
         outState.putInt("configuring_widget_id", configuringWidgetId);
         outState.putInt("pending_page_wallpaper_page", pendingPageWallpaperPage);
         if (pendingHomepackWidgetGeometry != null)
@@ -1508,12 +1511,15 @@ public class MainActivity extends Activity {
                 if (pendingPickWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) widgetHost.deleteAppWidgetId(pendingPickWidgetId);
                 pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
                 pendingHomepackWidgetGeometry = null;
-                widgetPreferences().edit().putBoolean("default_clock_attempted", true).apply();
+                if (pendingDefaultClockWidget)
+                    widgetPreferences().edit().putBoolean("default_clock_attempted", true).apply();
+                pendingDefaultClockWidget = false;
                 return;
             }
             int allocatedId = pendingPickWidgetId;
             int id = data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, allocatedId);
             pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+            pendingDefaultClockWidget = false;
             if (id == AppWidgetManager.INVALID_APPWIDGET_ID) {
                 if (allocatedId != AppWidgetManager.INVALID_APPWIDGET_ID) widgetHost.deleteAppWidgetId(allocatedId);
                 return;
@@ -6219,6 +6225,7 @@ public class MainActivity extends Activity {
                 } else addWidgetView(id);
             } else {
                 pendingPickWidgetId = id;
+                pendingDefaultClockWidget = true;
                 Intent bind = new Intent(AppWidgetManager.ACTION_APPWIDGET_BIND);
                 bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
                 bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, component);
@@ -6226,6 +6233,7 @@ public class MainActivity extends Activity {
             }
         } catch (Exception error) {
             pendingPickWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+            pendingDefaultClockWidget = false;
             store.edit().putBoolean("default_clock_attempted", true).apply();
             try { widgetHost.deleteAppWidgetId(id); } catch (Exception ignored) { }
             android.util.Log.w("QRierrM", "Default QRierrM clock widget could not be bound.", error);
