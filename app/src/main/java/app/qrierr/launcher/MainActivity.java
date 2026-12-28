@@ -2251,7 +2251,7 @@ public class MainActivity extends Activity {
             float dx = event.getRawX() - down[0];
             float dy = event.getRawY() - down[1];
             boolean horizontal = action == android.view.MotionEvent.ACTION_MOVE
-                && Math.abs(dx) > dp(16) && Math.abs(dx) > Math.abs(dy) * 1.12f;
+                && Math.abs(dx) > dp(10) && Math.abs(dx) > Math.abs(dy) * 1.04f;
             if (horizontal) horizontalSwipe[0] = true;
             boolean vertical = action == android.view.MotionEvent.ACTION_DOWN
                 || (action == android.view.MotionEvent.ACTION_MOVE
@@ -2266,7 +2266,7 @@ public class MainActivity extends Activity {
             }
             if (action == android.view.MotionEvent.ACTION_UP && horizontalSwipe[0]
                     && simpleStartOnAppsPage && simplePager != null
-                    && dx >= dp(40) && Math.abs(dx) > Math.abs(dy) * 1.12f) {
+                    && dx >= dp(24) && Math.abs(dx) > Math.abs(dy) * 1.04f) {
                 simpleStartOnAppsPage = false;
                 navigateSimplePage(simplePager, 0);
                 horizontalSwipe[0] = false;
@@ -3003,8 +3003,8 @@ public class MainActivity extends Activity {
                     if (gestureDownOnTrailingAppsPage) {
                         float dx = event.getX() - gestureDownX;
                         float dy = event.getY() - gestureDownY;
-                        float deliberateSwipe = Math.max(dp(32), pageWidth * 0.08f);
-                        if (Math.abs(dx) < deliberateSwipe || Math.abs(dx) < Math.abs(dy) * 1.12f)
+                        float deliberateSwipe = Math.max(dp(12), pageWidth * 0.035f);
+                        if (Math.abs(dx) < deliberateSwipe || Math.abs(dx) < Math.abs(dy) * 1.04f)
                             return false;
                     }
                 } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
@@ -3278,6 +3278,7 @@ public class MainActivity extends Activity {
         widgetContainer = widgetLayer;
         widgetLayer.setOnDragListener((target, event) -> handleWidgetCanvasDrag(target, event, pageWidth));
         workspaceCanvas.addView(widgetLayer, new FrameLayout.LayoutParams(pageWidth * pageCount, -1));
+        ensureNativeClockView();
         pager.addView(workspaceCanvas, new HorizontalScrollView.LayoutParams(pageWidth * pagerPageCount, -1));
         workspacePagerView = pager;
         pager.post(() -> updateLandscapeWallpaperPan(pager.getScrollX(), pageWidth));
@@ -6431,7 +6432,73 @@ public class MainActivity extends Activity {
         }
     }
 
+    /**
+     * The built-in Home clock is rendered natively by the launcher rather than
+     * relying on Android's external AppWidget bind/host permission flow. This
+     * guarantees that the clock is present on first launch and after every render.
+     */
+    private void ensureNativeClockView() {
+        if (widgetContainer == null) return;
+        View existing = widgetContainer.findViewWithTag("qrierr_native_clock");
+        if (existing != null) return;
+        int pageWidth = Math.max(dp(160), launcherPageWidthPx());
+        int columns = Math.max(3, workspaceGridColumns(0));
+        int rows = Math.max(2, workspaceGridRows(0));
+        int cellWidth = Math.max(dp(1), pageWidth / columns);
+        int cellHeight = Math.max(dp(1), workspaceGridCellHeightPx(rows));
+        int width = Math.min(pageWidth, cellWidth * 3);
+        int height = Math.min(Math.max(cellHeight, workspaceGridBottomPx() - workspaceGridTopPx()),
+            Math.max(dp(1), cellHeight * 2));
+
+        FrameLayout frame = new FrameLayout(this);
+        frame.setTag("qrierr_native_clock");
+        frame.setBackgroundResource(R.drawable.qrierr_clock_widget_background);
+        frame.setClickable(true);
+        frame.setFocusable(false);
+        frame.setElevation(dp(2));
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER);
+        content.setPadding(dp(8), dp(4), dp(8), dp(4));
+        android.widget.TextClock time = new android.widget.TextClock(this);
+        time.setFormat12Hour("h:mm");
+        time.setFormat24Hour("HH:mm");
+        time.setTextColor(Color.WHITE);
+        time.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 32);
+        time.setGravity(Gravity.CENTER);
+        time.setIncludeFontPadding(false);
+        android.widget.TextClock date = new android.widget.TextClock(this);
+        date.setFormat12Hour("EEEE, d MMMM");
+        date.setFormat24Hour("EEEE, d MMMM");
+        date.setTextColor(Color.rgb(213, 198, 182));
+        date.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+        date.setGravity(Gravity.CENTER);
+        date.setIncludeFontPadding(false);
+        content.addView(time, new LinearLayout.LayoutParams(-1, 0, 1f));
+        LinearLayout.LayoutParams dateParams = new LinearLayout.LayoutParams(-1, -2);
+        dateParams.topMargin = dp(2);
+        content.addView(date, dateParams);
+        frame.addView(content, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+
+        // Consume touches on the clock itself: it must never trigger the
+        // empty-workspace long-press menu or interfere with page gestures.
+        frame.setOnTouchListener((view, event) -> true);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height);
+        params.leftMargin = Math.max(0, (pageWidth - width) / 2);
+        params.topMargin = workspaceGridTopPx();
+        widgetContainer.addView(frame, params);
+        frame.setVisibility(View.VISIBLE);
+        frame.requestLayout();
+        widgetContainer.requestLayout();
+    }
+
     private void ensureDefaultClockWidget() {
+        // The built-in clock is a native launcher view (ensureNativeClockView),
+        // not an AppWidget; skip the unreliable Android bind flow entirely.
+        if (widgetContainer != null) ensureNativeClockView();
+        return;
+        // Legacy AppWidget clock migration code is intentionally unreachable.
         if (!widgetHostListening || widgetContainer == null) return;
         android.content.SharedPreferences store = widgetPreferences();
         java.util.Set<String> existing = store.getStringSet("ids", new java.util.HashSet<>());
