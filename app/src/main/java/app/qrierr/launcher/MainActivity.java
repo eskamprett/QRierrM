@@ -9177,7 +9177,7 @@ public class MainActivity extends Activity {
                 targetWidth, targetHeight, android.graphics.Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(output);
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            Rect sourceRect = new Rect(left, top, left + cropWidth, top + cropHeight);
+            android.graphics.Rect sourceRect = new android.graphics.Rect(left, top, left + cropWidth, top + cropHeight);
             canvas.drawBitmap(source, sourceRect, new RectF(0, 0, targetWidth, targetHeight), paint);
             source.recycle();
             source = null;
