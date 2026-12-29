@@ -165,6 +165,8 @@ public class MainActivity extends Activity {
     private AlertDialog appOptionsDialog;
     private View appOptionsOutsideLayer;
     private FrameLayout widgetResizeOverlay;
+    private FrameLayout selectedEditingWidget;
+    private boolean widgetEditMode;
     private FrameLayout editingWidgetFrame;
     private int editingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private int editingWidgetOriginalWidth;
@@ -645,6 +647,16 @@ public class MainActivity extends Activity {
                 if (appOptionsDialog != null && appOptionsDialog.isShowing()) appOptionsDialog.dismiss();
                 if (folderDialog != null && folderDialog.isShowing()) folderDialog.dismiss();
                 return true;
+            }
+            // A tap outside the selected widget closes its edit handles. Consume that
+            // first tap so it cannot also trigger a workspace swipe or launch an app.
+            if (widgetEditMode && selectedEditingWidget != null) {
+                android.graphics.Rect widgetBounds = new android.graphics.Rect();
+                boolean hasBounds = selectedEditingWidget.getGlobalVisibleRect(widgetBounds);
+                if (!hasBounds || !widgetBounds.contains(touchX, touchY)) {
+                    showWidgetEditControls(null);
+                    return true;
+                }
             }
         }
         // Do not release the Wallpaper Manager return guard on an arbitrary touch.
@@ -2402,6 +2414,9 @@ public class MainActivity extends Activity {
         final boolean[] drawerOpened = {false};
         final float[] swipeStartX = new float[1];
         pager.setOnTouchListener((view, event) -> {
+            // Keep horizontal workspace paging disabled while widget resize/delete
+            // handles are active; the user must explicitly dismiss edit mode first.
+            if (widgetEditMode) return true;
             if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
                 swipeStart[0] = event.getY();
                 swipeStartX[0] = event.getX();
@@ -3382,7 +3397,9 @@ public class MainActivity extends Activity {
     }
 
     private void showWidgetEditControls(FrameLayout selected) {
-        if (widgetContainer == null || selected == null) return;
+        if (widgetContainer == null) return;
+        selectedEditingWidget = selected;
+        widgetEditMode = selected != null;
         for (int i = 0; i < widgetContainer.getChildCount(); i++) {
             View child = widgetContainer.getChildAt(i);
             if (!(child instanceof FrameLayout) || child.getTag() == null
