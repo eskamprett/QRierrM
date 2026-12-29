@@ -97,17 +97,26 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
             use24Hour ? android.view.View.GONE : android.view.View.VISIBLE);
         LauncherPrefs launcherPrefs = new LauncherPrefs(context);
         int background = launcherPrefs.uiBackgroundColor();
-        // Clock surface follows UI Background Color with the launcher-standard 50% alpha.
+        // Match the launcher's current UI Background Color and its exact 50% opacity.
         int opacity = 50;
         int surface = android.graphics.Color.argb(
             opacity * 255 / 100,
             android.graphics.Color.red(background),
             android.graphics.Color.green(background),
             android.graphics.Color.blue(background));
+        int cornerRadiusDp = launcherPrefs.uiCornerShape() == 1 ? 0 : 16;
         int uiColor;
         try { uiColor = android.graphics.Color.parseColor(launcherPrefs.uiColor()); }
         catch (Exception ignored) { uiColor = 0xFFA47449; }
-        views.setInt(R.id.qrierr_clock_root, "setBackgroundColor", surface);
+        // Keep the XML GradientDrawable so its corner radius and 50% alpha remain
+        // independently configurable instead of replacing it with a square ColorDrawable.
+        views.setInt(R.id.qrierr_clock_root, "setColor", surface);
+        views.setInt(R.id.qrierr_clock_root, "setCornerRadius",
+            android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_DIP,
+                cornerRadiusDp, context.getResources().getDisplayMetrics()) > 0
+                ? Math.round(android.util.TypedValue.applyDimension(
+                    android.util.TypedValue.COMPLEX_UNIT_DIP, cornerRadiusDp,
+                    context.getResources().getDisplayMetrics())) : 0);
         views.setTextColor(R.id.qrierr_clock_time, uiColor);
         views.setTextColor(R.id.qrierr_clock_ampm, uiColor);
         views.setTextColor(R.id.qrierr_clock_date, uiColor);
