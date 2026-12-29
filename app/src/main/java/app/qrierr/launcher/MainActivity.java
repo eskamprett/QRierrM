@@ -4330,7 +4330,8 @@ public class MainActivity extends Activity {
     }
 
     private void animateDialogEntrance(AlertDialog dialog) {
-        if (dialog == null || dialog.getWindow() == null) return;
+        if (dialog == null || dialog.getWindow() == null || animatedDialogs.containsKey(dialog)) return;
+        animatedDialogs.put(dialog, Boolean.TRUE);
         int titleId = getResources().getIdentifier("alertTitle", "id", "android");
         TextView title = titleId == 0 ? null : dialog.findViewById(titleId);
         int dialogSurface = prefs == null ? background : prefs.uiBackgroundColor();
@@ -4343,15 +4344,14 @@ public class MainActivity extends Activity {
         }
         if (prefs != null) {
             try {
-                GradientDrawable dialogSurface = (GradientDrawable) uiSurfaceDrawable(16);
-                if (uiOutlineStroke() > 0) dialogSurface.setStroke(uiOutlineStroke(), ACCENT);
-                dialog.getWindow().setBackgroundDrawable(dialogSurface);
+                GradientDrawable dialogSurfaceDrawable = (GradientDrawable) uiSurfaceDrawable(16);
+                if (uiOutlineStroke() > 0)
+                    dialogSurfaceDrawable.setStroke(uiOutlineStroke(), ACCENT);
+                dialog.getWindow().setBackgroundDrawable(dialogSurfaceDrawable);
                 if (prefs.isAdaptive())
                     applyAdaptiveWhiteSurfaceInk((View) dialog.getWindow().getDecorView());
             } catch (Exception ignored) { }
         }
-        if (animatedDialogs.containsKey(dialog)) return;
-        animatedDialogs.put(dialog, Boolean.TRUE);
         String animation = prefs == null ? "zoom" : prefs.popupAnimation();
         View decor = dialog.getWindow().getDecorView();
         decor.animate().cancel();
@@ -9906,20 +9906,10 @@ public class MainActivity extends Activity {
     private void styleColorPickerDialog(AlertDialog dialog) {
         if (dialog == null) return;
         enableOutsideTapDismiss(dialog);
-        animateDialogEntrance(dialog);
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(uiSurfaceDrawable(16));
+        if (dialog.getWindow() != null)
             dialog.getWindow().setLayout(
                 Math.min(getResources().getDisplayMetrics().widthPixels - dp(40), dp(360)), -2);
-        }
-        int titleId = getResources().getIdentifier("alertTitle", "id", "android");
-        TextView title = titleId == 0 ? null : dialog.findViewById(titleId);
-        if (title != null)
-            title.setTextColor(parseUiFontColor(contrastingTextColor(prefs.uiBackgroundColor())));
-        if (dialog.getButton(AlertDialog.BUTTON_NEGATIVE) != null)
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ACCENT);
-        if (dialog.getButton(AlertDialog.BUTTON_POSITIVE) != null)
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENT);
+        animateDialogEntrance(dialog);
     }
 
     private void chooseUiFontColorFromSettings() {
