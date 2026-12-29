@@ -1760,8 +1760,8 @@ public class MainActivity extends Activity {
         try { simpleDividerColor = Color.parseColor(prefs.uiColor()); }
         catch (Exception ignored) { simpleDividerColor = ACCENT; }
         simpleClockDivider.setBackgroundColor(simpleDividerColor);
-        LinearLayout.LayoutParams simpleDividerParams = new LinearLayout.LayoutParams(dp(38), dp(1));
-        simpleDividerParams.topMargin = dp(1);
+        LinearLayout.LayoutParams simpleDividerParams = new LinearLayout.LayoutParams(dp(48), dp(1));
+        simpleDividerParams.topMargin = 0;
         simpleDividerParams.bottomMargin = dp(1);
         clockPanel.addView(simpleClockDivider, simpleDividerParams);
         clockPanel.addView(date);
@@ -2326,8 +2326,8 @@ public class MainActivity extends Activity {
             try { clockDividerColor = Color.parseColor(prefs.uiColor()); }
             catch (Exception ignored) { clockDividerColor = ACCENT; }
             homeClockDivider.setBackgroundColor(clockDividerColor);
-            LinearLayout.LayoutParams homeDividerParams = new LinearLayout.LayoutParams(dp(38), dp(1));
-            homeDividerParams.topMargin = dp(1);
+            LinearLayout.LayoutParams homeDividerParams = new LinearLayout.LayoutParams(dp(48), dp(1));
+            homeDividerParams.topMargin = 0;
             homeDividerParams.bottomMargin = dp(1);
             clockPanel.addView(homeClockDivider, homeDividerParams);
             clockPanel.addView(homeDate);
