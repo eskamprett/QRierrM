@@ -4313,17 +4313,30 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void prepareDialogWindow(AlertDialog dialog) {
+        if (dialog == null || dialog.getWindow() == null || prefs == null) return;
+        try {
+            GradientDrawable surface = (GradientDrawable) uiSurfaceDrawable(16);
+            if (uiOutlineStroke() > 0) surface.setStroke(uiOutlineStroke(), ACCENT);
+            dialog.getWindow().setBackgroundDrawable(surface);
+        } catch (Exception ignored) { }
+    }
+
     private final class AnimatedAlertDialogBuilder extends AlertDialog.Builder {
         AnimatedAlertDialogBuilder() { super(MainActivity.this); }
 
         @Override public AlertDialog show() {
-            AlertDialog dialog = super.show();
+            AlertDialog dialog = create();
+            dialog.show();
             animateDialogEntrance(dialog);
             return dialog;
         }
 
         @Override public AlertDialog create() {
             AlertDialog dialog = super.create();
+            // Install the live UI surface before the dialog's first frame so the
+            // platform's default alert panel never flashes behind themed content.
+            prepareDialogWindow(dialog);
             dialog.setOnShowListener(ignored -> animateDialogEntrance(dialog));
             return dialog;
         }
@@ -4342,15 +4355,9 @@ public class MainActivity extends Activity {
             android.widget.Button button = dialog.getButton(which);
             if (button != null) button.setTextColor(ACCENT);
         }
-        if (prefs != null) {
-            try {
-                GradientDrawable dialogSurfaceDrawable = (GradientDrawable) uiSurfaceDrawable(16);
-                if (uiOutlineStroke() > 0)
-                    dialogSurfaceDrawable.setStroke(uiOutlineStroke(), ACCENT);
-                dialog.getWindow().setBackgroundDrawable(dialogSurfaceDrawable);
-                if (prefs.isAdaptive())
-                    applyAdaptiveWhiteSurfaceInk((View) dialog.getWindow().getDecorView());
-            } catch (Exception ignored) { }
+        if (prefs != null && prefs.isAdaptive()) {
+            try { applyAdaptiveWhiteSurfaceInk((View) dialog.getWindow().getDecorView()); }
+            catch (Exception ignored) { }
         }
         String animation = prefs == null ? "zoom" : prefs.popupAnimation();
         View decor = dialog.getWindow().getDecorView();
