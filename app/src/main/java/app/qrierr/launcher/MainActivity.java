@@ -12733,6 +12733,7 @@ public class MainActivity extends Activity {
     private void showSettingsBackupList(File[] backups) {
         int base = prefs.uiBackgroundColor();
         int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38, 33, 29);
+        final AlertDialog[] listDialogRef = new AlertDialog[1];
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -12765,7 +12766,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton(isIndonesian() ? "Muat" : "Load", (dialog, which) -> {
                     try {
                         readSettingsBackup(android.net.Uri.fromFile(backup));
-                        listDialog.dismiss();
+                        if (listDialogRef[0] != null) listDialogRef[0].dismiss();
                         showSettings();
                         showMessage(isIndonesian() ? "Pengaturan berhasil dimuat." : "Settings loaded successfully.");
                     } catch (Exception error) {
@@ -12784,7 +12785,7 @@ public class MainActivity extends Activity {
         }
         scroll.addView(rows);
         panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        AlertDialog listDialog = new AnimatedAlertDialogBuilder()
+        listDialogRef[0] = new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Muat Pengaturan" : "Load Settings")
             .setView(panel)
             .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null)
@@ -12798,7 +12799,7 @@ public class MainActivity extends Activity {
                 try { startActivityForResult(intent, IMPORT_SETTINGS_REQUEST); }
                 catch (Exception error) { showMessage(isIndonesian() ? "Pemilih file tidak tersedia." : "File picker unavailable."); }
             }).create();
-        listDialog.show();
+        listDialogRef[0].show();
     }
 
     private JSONObject settingsSnapshot() throws org.json.JSONException {
