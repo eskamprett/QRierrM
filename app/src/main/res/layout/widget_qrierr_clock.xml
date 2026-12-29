@@ -59,5 +59,4 @@
             android:textColor="#FFD5C6B6"
             android:textSize="11sp"
             android:includeFontPadding="false" />
-    </app.qrierr.launcher.ClockWidgetSurface>
-</FrameLayout>
+    </FrameLayout>
