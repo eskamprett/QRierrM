@@ -1741,14 +1741,17 @@ public class MainActivity extends Activity {
         clock.setTextSize(64);
         clock.setTypeface(customLauncherTypeface != null ? customLauncherTypeface
             : Typeface.create("sans-serif-light", Typeface.NORMAL));
-        clock.setTextColor(textColor);
-        TextView date = label(new java.text.SimpleDateFormat("EEEE, d MMMM", Locale.getDefault())
+        clock.setTextColor(parseUiFontColor(contrastingTextColor(prefs.uiBackgroundColor())));
+        TextView date = label(new java.text.SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault())
             .format(new java.util.Date()), 14, false, textColor);
         date.setGravity(Gravity.CENTER);
         date.setAlpha(0.78f);
         clockPanel.addView(clock);
         View simpleClockDivider = new View(this);
-        simpleClockDivider.setBackgroundColor(parseUiFontColor(ACCENT));
+        int simpleDividerColor;
+        try { simpleDividerColor = Color.parseColor(prefs.uiColor()); }
+        catch (Exception ignored) { simpleDividerColor = ACCENT; }
+        simpleClockDivider.setBackgroundColor(simpleDividerColor);
         LinearLayout.LayoutParams simpleDividerParams = new LinearLayout.LayoutParams(dp(38), dp(1));
         simpleDividerParams.topMargin = dp(1);
         simpleDividerParams.bottomMargin = dp(1);
@@ -2302,12 +2305,12 @@ public class MainActivity extends Activity {
             homeClock.setTextSize(56);
             homeClock.setTypeface(customLauncherTypeface != null ? customLauncherTypeface
                 : Typeface.create("sans-serif-light", Typeface.NORMAL));
-            homeClock.setTextColor(textColor);
+            homeClock.setTextColor(parseUiFontColor(contrastingTextColor(prefs.uiBackgroundColor())));
             android.widget.TextClock homeDate = new android.widget.TextClock(this);
             homeDate.setFormat12Hour("EEEE, d MMMM yyyy");
             homeDate.setFormat24Hour("EEEE, d MMMM yyyy");
             homeDate.setTextSize(13);
-            homeDate.setTextColor(textColor);
+            homeDate.setTextColor(parseUiFontColor(contrastingTextColor(prefs.uiBackgroundColor())));
             homeDate.setAlpha(0.78f);
             clockPanel.addView(homeClock);
             View homeClockDivider = new View(this);
