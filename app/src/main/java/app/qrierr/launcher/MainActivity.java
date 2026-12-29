@@ -1008,7 +1008,8 @@ public class MainActivity extends Activity {
         }
         int homeSystemUi = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
-        homeSystemUi |= dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        homeSystemUi |= isLightColor(background)
+            ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0;
         getWindow().getDecorView().setSystemUiVisibility(homeSystemUi);
         String dockPosition = prefs.dockPosition();
         boolean sideDock = "left".equals(dockPosition) || "right".equals(dockPosition);
