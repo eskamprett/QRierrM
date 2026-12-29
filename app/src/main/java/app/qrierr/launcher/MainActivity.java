@@ -9459,26 +9459,38 @@ public class MainActivity extends Activity {
         appearanceMode.setOrientation(LinearLayout.HORIZONTAL);
         appearanceMode.setPadding(dp(5), dp(5), dp(5), dp(5));
         appearanceMode.setBackground(round(surface, 15));
-        TextView darkMode = label("Dark Mode", 13, true, prefs.isDark() ? Color.WHITE : muted);
-        darkMode.setGravity(Gravity.CENTER);
-        darkMode.setBackground(round(prefs.isDark() ? ACCENT : Color.TRANSPARENT, 11));
-        TextView lightMode = label("Light Mode", 13, true, prefs.isDark() ? muted : Color.WHITE);
-        lightMode.setGravity(Gravity.CENTER);
-        lightMode.setBackground(round(prefs.isDark() ? Color.TRANSPARENT : ACCENT, 11));
-        appearanceMode.addView(darkMode, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        appearanceMode.addView(lightMode, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        darkMode.setOnClickListener(v -> {
-            if (!prefs.isDark()) {
-                prefs.setDark(true);
-                applySettingsAppearanceInPlace();
-            }
-        });
-        lightMode.setOnClickListener(v -> {
-            if (prefs.isDark()) {
-                prefs.setDark(false);
-                applySettingsAppearanceInPlace();
-            }
-        });
+        int selectedAppearance = prefs.appearanceMode();
+        TextView darkMode = label("Dark Mode", 12, true,
+            selectedAppearance == LauncherPrefs.APPEARANCE_DARK ? Color.WHITE : muted);
+        TextView lightMode = label("Light Mode", 12, true,
+            selectedAppearance == LauncherPrefs.APPEARANCE_LIGHT ? Color.WHITE : muted);
+        TextView adaptiveMode = label("Adaptive", 12, true,
+            selectedAppearance == LauncherPrefs.APPEARANCE_ADAPTIVE ? Color.WHITE : muted);
+        boolean adaptiveWithoutWallpaper = prefs.isAdaptive()
+            && prefs.wallpaperUri() == null
+            && prefs.landscapeWallpaperUri() == null
+            && prefs.wallpaperSolidColor() == Color.TRANSPARENT;
+        TextView[] appearanceChoices = {darkMode, lightMode, adaptiveMode};
+        for (int i = 0; i < appearanceChoices.length; i++) {
+            final int mode = i;
+            TextView choice = appearanceChoices[i];
+            choice.setGravity(Gravity.CENTER);
+            choice.setSingleLine(true);
+            boolean selected = selectedAppearance == mode;
+            int selectedSurface = adaptiveWithoutWallpaper ? Color.WHITE : ACCENT;
+            int selectedInk = adaptiveWithoutWallpaper ? prefs.uiBackgroundColor() : Color.WHITE;
+            choice.setTextColor(selected ? selectedInk : (adaptiveWithoutWallpaper ? Color.WHITE : muted));
+            choice.setBackground(round(selected ? selectedSurface : Color.TRANSPARENT, 10));
+            LinearLayout.LayoutParams choiceParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
+            if (i > 0) choiceParams.leftMargin = dp(3);
+            appearanceMode.addView(choice, choiceParams);
+            choice.setOnClickListener(v -> {
+                if (prefs.appearanceMode() != mode) {
+                    prefs.setAppearanceMode(mode);
+                    applySettingsAppearanceInPlace();
+                }
+            });
+        }
         LinearLayout.LayoutParams appearanceParams = new LinearLayout.LayoutParams(-1, -2);
         appearanceParams.bottomMargin = dp(8);
         content.addView(appearanceMode, appearanceParams);
@@ -9704,6 +9716,7 @@ public class MainActivity extends Activity {
         credits.setPadding(0, dp(16), 0, dp(8));
         content.addView(credits);
         scroll.addView(content);
+        applyAdaptiveWhiteSurfaceInk(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         scroll.post(() -> scroll.scrollTo(0, Math.max(0, restoreSettingsScrollY)));
         if (!previousChildren.isEmpty()) {
@@ -9929,6 +9942,53 @@ public class MainActivity extends Activity {
         g = g <= 0.04045 ? g / 12.92 : Math.pow((g + 0.055) / 1.055, 2.4);
         b = b <= 0.04045 ? b / 12.92 : Math.pow((b + 0.055) / 1.055, 2.4);
         return (0.2126 * r + 0.7152 * g + 0.0722 * b) >= 0.179;
+    }
+
+    private void applyAdaptiveWhiteSurfaceInk(View view) {
+        if (!prefs.isAdaptive()
+                || (prefs.wallpaperUri() != null && !prefs.wallpaperUri().isEmpty())
+                || (prefs.landscapeWallpaperUri() != null && !prefs.landscapeWallpaperUri().isEmpty())
+                || prefs.wallpaperSolidColor() != Color.TRANSPARENT) return;
+        applyAdaptiveWhiteSurfaceInk(view, Color.TRANSPARENT);
+    }
+
+    private int adaptiveSurfaceColor(Drawable drawable, int fallback) {
+        if (drawable == null) return fallback;
+        if (drawable instanceof android.graphics.drawable.ColorDrawable)
+            return ((android.graphics.drawable.ColorDrawable) drawable).getColor();
+        if (drawable instanceof GradientDrawable) {
+            android.content.res.ColorStateList colors = ((GradientDrawable) drawable).getColor();
+            return colors == null ? fallback : colors.getDefaultColor();
+        }
+        if (drawable instanceof android.graphics.drawable.InsetDrawable)
+            return adaptiveSurfaceColor(((android.graphics.drawable.InsetDrawable) drawable).getDrawable(), fallback);
+        if (drawable instanceof android.graphics.drawable.LayerDrawable) {
+            android.graphics.drawable.LayerDrawable layers = (android.graphics.drawable.LayerDrawable) drawable;
+            for (int i = layers.getNumberOfLayers() - 1; i >= 0; i--) {
+                int found = adaptiveSurfaceColor(layers.getDrawable(i), fallback);
+                if (found != fallback) return found;
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 21 && drawable instanceof android.graphics.drawable.RippleDrawable) {
+            android.graphics.drawable.RippleDrawable ripple = (android.graphics.drawable.RippleDrawable) drawable;
+            if (ripple.getNumberOfLayers() > 0) return adaptiveSurfaceColor(ripple.getDrawable(0), fallback);
+        }
+        return fallback;
+    }
+
+    private void applyAdaptiveWhiteSurfaceInk(View view, int inheritedSurface) {
+        int surfaceColor = adaptiveSurfaceColor(view.getBackground(), inheritedSurface);
+        if (view instanceof TextView && surfaceColor != Color.TRANSPARENT
+                && Color.red(surfaceColor) >= 238
+                && Color.green(surfaceColor) >= 238
+                && Color.blue(surfaceColor) >= 238) {
+            ((TextView) view).setTextColor(parseUiFontColor(Color.rgb(126, 78, 43)));
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++)
+                applyAdaptiveWhiteSurfaceInk(group.getChildAt(i), surfaceColor);
+        }
     }
 
     private int parseUiFontColor(int fallback) {
