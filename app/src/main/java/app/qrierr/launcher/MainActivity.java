@@ -2450,8 +2450,8 @@ public class MainActivity extends Activity {
     }
 
     private void showWorkspaceOptions() {
-        int surface = prefs.isDark() ? Color.rgb(34, 30, 27) : Color.rgb(250, 248, 245);
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(40, 34, 29);
+        int surface = prefs.uiBackgroundColor();
+        int ink = contrastingTextColor(surface);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(16), dp(18), dp(16));
@@ -2506,9 +2506,7 @@ public class MainActivity extends Activity {
             return;
         }
         int surface = prefs.uiBackgroundColor();
-        int resolvedInk = prefs.isDark() ? Color.WHITE : Color.rgb(40, 34, 29);
-        try { resolvedInk = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { }
-        final int ink = resolvedInk;
+        final int ink = contrastingTextColor(surface);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(14), dp(12), dp(14), dp(12));
