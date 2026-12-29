@@ -8067,7 +8067,8 @@ public class MainActivity extends Activity {
                 prefs.setWallpaperDimOpacity(bar.getProgress());
             }
         });
-        wallpaperContent.addView(dim);
+        addSeekBarStepperControls(wallpaperContent, dim, 2, value ->
+            prefs.setWallpaperDimOpacity(value));
 
         LinearLayout solidRow = new LinearLayout(this);
         solidRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -11635,7 +11636,9 @@ public class MainActivity extends Activity {
             JSONObject homepack = settings == null ? null : settings.optJSONObject("homepack");
             if (homepack == null) {
                 applyThemeDirectory(directory);
-                render();
+                selectedThemeDirectory = directory;
+                selectedThemeName = name;
+                selectedThemeBuiltIn = false;
                 showThemeOrganizer();
                 return;
             }
@@ -13190,7 +13193,10 @@ public class MainActivity extends Activity {
                 refreshIconSizesInAttachedWorkspace();
             }
         });
-        content.addView(iconSizeControl);
+        addSeekBarStepperControls(content, iconSizeControl, 2, value -> {
+            prefs.setIconSizeDp(value + 24);
+            refreshIconSizesInAttachedWorkspace();
+        });
         final TextView[] iconShapeSummary = new TextView[1];
         iconShapeSummary[0] = addSettingsRow(content, "◇", isIndonesian() ? "Bentuk ikon" : "Icon Shape",
             new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()], surface, ink, muted, () -> {
@@ -13248,7 +13254,8 @@ public class MainActivity extends Activity {
                 prefs.setUiOutlineThicknessDp(1f + bar.getProgress() * 0.5f);
             }
         });
-        content.addView(uiOutlineThickness);
+        addSeekBarStepperControls(content, uiOutlineThickness, 1, value ->
+            prefs.setUiOutlineThicknessDp(1f + value * 0.5f));
         addSettingsRow(content, "▱", isIndonesian() ? "Bentuk sudut UI" : "UI Corner Shape",
             prefs.uiCornerShape() == 0 ? "Rounded" : "Square", surface, ink, muted, () -> {
                 prefs.setUiCornerShape(prefs.uiCornerShape() == 0 ? 1 : 0);
@@ -13565,7 +13572,8 @@ public class MainActivity extends Activity {
                 prefs.setUiBackgroundOpacity(bar.getProgress());
             }
         });
-        panel.addView(slider);
+        addSeekBarStepperControls(panel, slider, 2, value ->
+            prefs.setUiBackgroundOpacity(value));
         AlertDialog dialog = new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Transparansi Semua UI" : "Global UI Transparency")
             .setView(panel)
@@ -13707,6 +13715,38 @@ public class MainActivity extends Activity {
                 settingsScrollY = settingsScrollView.getScrollY();
             action.run();
         });
+    }
+
+    private interface SeekBarStepAction { void onValueChanged(int progress); }
+
+    private void addSeekBarStepperControls(LinearLayout parent, SeekBar slider, int step,
+            SeekBarStepAction onStep) {
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        TextView minus = label("−", 23, true, uiColorInt());
+        TextView plus = label("+", 23, true, uiColorInt());
+        for (TextView button : new TextView[]{minus, plus}) {
+            button.setGravity(Gravity.CENTER);
+            GradientDrawable background = (GradientDrawable) uiSurfaceDrawable(10);
+            background.setStroke(uiOutlineStroke(), uiColorInt());
+            button.setBackground(background);
+            controls.addView(button, new LinearLayout.LayoutParams(dp(46), dp(42)));
+        }
+        LinearLayout.LayoutParams sliderParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        sliderParams.leftMargin = dp(8);
+        sliderParams.rightMargin = dp(8);
+        controls.addView(slider, sliderParams);
+        minus.setOnClickListener(v -> {
+            int value = Math.max(slider.getMin(), slider.getProgress() - Math.max(1, step));
+            slider.setProgress(value);
+            onStep.onValueChanged(value);
+        });
+        plus.setOnClickListener(v -> {
+            int value = Math.min(slider.getMax(), slider.getProgress() + Math.max(1, step));
+            slider.setProgress(value);
+            onStep.onValueChanged(value);
+        });
+        parent.addView(controls, new LinearLayout.LayoutParams(-1, dp(46)));
     }
 
     private void addSettingsSwitchRow(LinearLayout parent, String icon, String title, boolean checked,
