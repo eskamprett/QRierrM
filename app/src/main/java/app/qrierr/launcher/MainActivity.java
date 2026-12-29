@@ -13777,7 +13777,7 @@ public class MainActivity extends Activity {
                     File old = new File(oldFont);
                     if (old.getParentFile() != null && old.getParentFile().getName().equals("Fonts")) old.delete();
                 }
-                if (settingsScrollView != null) settingsScrollView.invalidate();
+                showSettings();
             });
         addSettingsColorRow(content, "Aa", "UI Font Color", prefs.uiFontColor(),
             colorInt(prefs.uiFontColor(), foreground), surface, ink, muted,
