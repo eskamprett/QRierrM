@@ -3936,10 +3936,17 @@ public class MainActivity extends Activity {
             int cellHeightDp = workspaceCellHeightDp();
             int maxX = Math.max(0, widgetContainer.getWidth() - frame.getWidth());
             int maxY = Math.max(0, widgetContainer.getHeight() - frame.getHeight());
-            int left = Math.max(0, Math.min(maxX, Math.round(event.getX() - frame.getWidth() / 2f)));
-            int top = Math.max(0, Math.min(maxY, Math.round(event.getY() - frame.getHeight() / 2f)));
-            int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, left / pageWidth));
-            int localX = left - page * pageWidth;
+            int rawLeft = Math.max(0, Math.min(maxX, Math.round(event.getX() - frame.getWidth() / 2f)));
+            int rawTop = Math.max(0, Math.min(maxY, Math.round(event.getY() - frame.getHeight() / 2f)));
+            int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, rawLeft / pageWidth));
+            int localX = rawLeft - page * pageWidth;
+            int column = Math.max(0, Math.min(columns - 1, localX / cellWidth));
+            int row = Math.max(0, Math.min(rows - 1,
+                (rawTop - dp(8 + workspaceClockHeaderHeightDp())) / dp(cellHeightDp)));
+            // Widget origins snap to the same configurable cell grid as app shortcuts.
+            int left = page * pageWidth + column * cellWidth;
+            int top = dp(8 + workspaceClockHeaderHeightDp()) + row * dp(cellHeightDp);
+            localX = left - page * pageWidth;
             if (localX + frame.getWidth() > pageWidth
                     || !isWidgetPlacementFree(left, top, frame.getWidth(), frame.getHeight(), id)) {
                 showMessage(isIndonesian()
@@ -3947,8 +3954,6 @@ public class MainActivity extends Activity {
                     : "That area is occupied or too small for this widget.");
                 return false;
             }
-            int column = Math.max(0, Math.min(columns - 1, localX / cellWidth));
-            int row = Math.max(0, Math.min(rows - 1, (top - dp(8 + workspaceClockHeaderHeightDp())) / dp(cellHeightDp)));
             android.content.SharedPreferences store = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
             if (!store.edit().putInt("page_" + id, page).putInt("column_" + id, column)
                     .putInt("row_" + id, row).putInt("x_" + id, left).putInt("y_" + id, top).commit()) {
