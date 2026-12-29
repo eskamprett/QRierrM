@@ -7546,6 +7546,8 @@ public class MainActivity extends Activity {
                     || screenRoot != targetHost) return;
             if (nextRoot.getParent() != targetHost)
                 targetHost.addView(nextRoot, new FrameLayout.LayoutParams(-1, -1));
+            if (prefs != null && prefs.isAdaptive())
+                applyAdaptiveWhiteSurfaceInk(nextRoot);
             if (showingSettings || showingAppManager) addSettingsHomeButton();
             for (View previous : previousChildren) {
                 if (previous != nextRoot && previous.getParent() == targetHost)
