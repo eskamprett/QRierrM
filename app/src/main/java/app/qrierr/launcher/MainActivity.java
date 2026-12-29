@@ -13775,6 +13775,10 @@ public class MainActivity extends Activity {
         credits.setPadding(0, dp(16), 0, dp(8));
         content.addView(credits);
         scroll.addView(content);
+        // Adaptive's no-wallpaper base uses white UI surfaces with brown ink.
+        // Recolor only labels whose nearest actual surface is white; leave white
+        // text on brown/dark surfaces untouched.
+        applyAdaptiveWhiteSurfaceInk(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         scroll.post(() -> scroll.scrollTo(0, Math.max(0, restoreSettingsScrollY)));
     }
@@ -15717,6 +15721,37 @@ public class MainActivity extends Activity {
         if (LauncherPrefs.SIMPLE.equals(prefs.mode())) return "Simple Mode";
         
         return "Complete Mode";
+    }
+
+    private void applyAdaptiveWhiteSurfaceInk(View view) {
+        if (!prefs.isAdaptive()
+                || (prefs.wallpaperUri() != null && !prefs.wallpaperUri().isEmpty())
+                || (prefs.landscapeWallpaperUri() != null && !prefs.landscapeWallpaperUri().isEmpty())
+                || prefs.wallpaperSolidColor() != Color.TRANSPARENT) return;
+        applyAdaptiveWhiteSurfaceInk(view, Color.TRANSPARENT);
+    }
+
+    private void applyAdaptiveWhiteSurfaceInk(View view, int inheritedSurface) {
+        int surfaceColor = inheritedSurface;
+        Drawable backgroundDrawable = view.getBackground();
+        if (backgroundDrawable instanceof android.graphics.drawable.ColorDrawable) {
+            surfaceColor = ((android.graphics.drawable.ColorDrawable) backgroundDrawable).getColor();
+        } else if (backgroundDrawable instanceof GradientDrawable) {
+            android.content.res.ColorStateList colors =
+                ((GradientDrawable) backgroundDrawable).getColor();
+            if (colors != null) surfaceColor = colors.getDefaultColor();
+        }
+        if (view instanceof TextView && surfaceColor != Color.TRANSPARENT
+                && Color.red(surfaceColor) >= 238
+                && Color.green(surfaceColor) >= 238
+                && Color.blue(surfaceColor) >= 238) {
+            ((TextView) view).setTextColor(Color.rgb(126, 78, 43));
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++)
+                applyAdaptiveWhiteSurfaceInk(group.getChildAt(i), surfaceColor);
+        }
     }
 
     private TextView label(String text, int size, boolean bold, int color) {
