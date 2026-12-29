@@ -7533,19 +7533,25 @@ public class MainActivity extends Activity {
         for (int i = 0; i < settingsHost.getChildCount(); i++)
             previousChildren.add(settingsHost.getChildAt(i));
         screenRoot = settingsHost;
-        // Settings surfaces are opaque and replace the previous page immediately.
-        // Fading from alpha 0 exposed the live wallpaper underneath, causing a flash.
-        root.setAlpha(1f);
-        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        if (screenRoot.getParent() == null) setContentView(screenRoot);
-        if (showingSettings || showingAppManager) addSettingsHomeButton();
-        screenRoot.setBackgroundColor(pageColor);
-        // Keep the Activity window background stable while replacing opaque Settings
-        // pages. Replacing the window drawable on every toggle/reset caused a wallpaper
-        // flash between frames on some Android launchers.
-        for (View previous : previousChildren) {
-            if (previous.getParent() == screenRoot) screenRoot.removeView(previous);
-        }
+        final FrameLayout targetHost = settingsHost;
+        final LinearLayout nextRoot = root;
+        // Callers populate the new page immediately after this method returns.
+        // Attach it on the next UI-loop turn so the old opaque page remains visible
+        // until the replacement has its complete header, controls, and content.
+        nextRoot.setAlpha(1f);
+        if (targetHost.getParent() == null) setContentView(targetHost);
+        targetHost.setBackgroundColor(pageColor);
+        targetHost.post(() -> {
+            if (isFinishing() || isDestroyed() || root != nextRoot
+                    || screenRoot != targetHost) return;
+            if (nextRoot.getParent() != targetHost)
+                targetHost.addView(nextRoot, new FrameLayout.LayoutParams(-1, -1));
+            if (showingSettings || showingAppManager) addSettingsHomeButton();
+            for (View previous : previousChildren) {
+                if (previous != nextRoot && previous.getParent() == targetHost)
+                    targetHost.removeView(previous);
+            }
+        });
     }
 
     private void showCustomIconsScreen() {
