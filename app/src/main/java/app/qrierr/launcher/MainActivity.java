@@ -12010,6 +12010,12 @@ public class MainActivity extends Activity {
             settings.put("uiColor", prefs.uiColor());
             settings.put("uiBackgroundColor", prefs.uiBackgroundColor());
             settings.put("uiBackgroundOpacity", prefs.uiBackgroundOpacity());
+            settings.put("appearanceMode", prefs.appearanceMode());
+            settings.put("uiBackgroundBrightness", prefs.uiBackgroundBrightness());
+            settings.put("uiOutlineEnabled", prefs.uiOutlineEnabled());
+            settings.put("uiOutlineThicknessDp", prefs.uiOutlineThicknessDp());
+            settings.put("uiCornerShape", prefs.uiCornerShape());
+            settings.put("popupAnimation", prefs.popupAnimation());
             settings.put("presentation", prefs.presentation());
             settings.put("sorting", prefs.sorting());
             settings.put("orientation", prefs.orientation());
