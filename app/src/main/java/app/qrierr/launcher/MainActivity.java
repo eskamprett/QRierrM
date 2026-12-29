@@ -733,6 +733,27 @@ public class MainActivity extends Activity {
             .show();
     }
 
+    private void addStorageChoiceRow(LinearLayout parent, String title,
+            boolean selected, boolean enabled, Runnable action, int ink) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(2), dp(3), 0, dp(3));
+        TextView name = label(title, 11, true, ink);
+        row.addView(name, new LinearLayout.LayoutParams(0, dp(34), 1f));
+        TextView button = label(selected
+            ? (isIndonesian() ? "Dipilih" : "Selected")
+            : (isIndonesian() ? "Pilih" : "Choose"), 11, true,
+            selected ? ink : Color.WHITE);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(10), dp(6), dp(10), dp(6));
+        button.setBackground(round(selected ? permissionSurfaceForModePicker() : ACCENT, 9));
+        button.setEnabled(enabled && !selected);
+        button.setAlpha(enabled ? 1f : 0.45f);
+        row.addView(button, new LinearLayout.LayoutParams(dp(82), dp(34)));
+        button.setOnClickListener(v -> action.run());
+        parent.addView(row);
+    }
+
     private void addFirstRunPermissionRow(LinearLayout parent, String title,
             boolean granted, Runnable action, int ink) {
         LinearLayout row = new LinearLayout(this);
@@ -888,23 +909,7 @@ public class MainActivity extends Activity {
             TextView storageTitle = label(isIndonesian() ? "Lokasi Penyimpanan QRierr Documents" : "QRierr Documents Storage Location",
                 13, true, ACCENT);
             storagePanel.addView(storageTitle);
-            android.widget.RadioGroup storageChoices = new android.widget.RadioGroup(this);
-            storageChoices.setOrientation(android.widget.RadioGroup.HORIZONTAL);
-            android.widget.RadioButton internalStorage = new android.widget.RadioButton(this);
-            internalStorage.setId(View.generateViewId());
-            internalStorage.setText(isIndonesian() ? "Internal" : "Internal");
-            internalStorage.setTextColor(ink);
-            internalStorage.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
-            storageChoices.addView(internalStorage, new android.widget.RadioGroup.LayoutParams(0, -2, 1f));
-            android.widget.RadioButton sdStorage = new android.widget.RadioButton(this);
-            sdStorage.setId(View.generateViewId());
-            sdStorage.setText(isIndonesian() ? "Kartu SD" : "SD Card");
-            sdStorage.setTextColor(ink);
-            sdStorage.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
             boolean removableStorageAvailable = hasRemovableBackupStorage();
-            sdStorage.setEnabled(removableStorageAvailable);
-            storageChoices.addView(sdStorage, new android.widget.RadioGroup.LayoutParams(0, -2, 1f));
-            storagePanel.addView(storageChoices);
             String selectedStorage = getSharedPreferences("qrierr_launcher", MODE_PRIVATE)
                 .getString("backup_storage", "internal");
             if ("sd".equals(selectedStorage) && !removableStorageAvailable) {
@@ -912,13 +917,20 @@ public class MainActivity extends Activity {
                 getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
                     .putString("backup_storage", "internal").apply();
             }
-            storageChoices.check("sd".equals(selectedStorage) ? sdStorage.getId() : internalStorage.getId());
-            storageChoices.setOnCheckedChangeListener((group, checkedId) -> {
-                String value = checkedId == sdStorage.getId() ? "sd" : "internal";
-                getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
-                    .putString("backup_storage", value).apply();
-                ensureSharedStorageFolders();
-            });
+            addStorageChoiceRow(storagePanel, isIndonesian() ? "Penyimpanan internal" : "Internal storage",
+                "internal".equals(selectedStorage), true, () -> {
+                    getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                        .putString("backup_storage", "internal").apply();
+                    ensureSharedStorageFolders();
+                    showModePicker(true);
+                }, ink);
+            addStorageChoiceRow(storagePanel, isIndonesian() ? "Kartu SD" : "SD card",
+                "sd".equals(selectedStorage), removableStorageAvailable, () -> {
+                    getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
+                        .putString("backup_storage", "sd").apply();
+                    ensureSharedStorageFolders();
+                    showModePicker(true);
+                }, ink);
             TextView storageHint = label(isIndonesian()
                 ? "Folder tujuan: QRierr Documents/QRierrM/ (Backup Settings dan Themes)."
                 : "Destination: QRierr Documents/QRierrM/ (Backup Settings and Themes).",
