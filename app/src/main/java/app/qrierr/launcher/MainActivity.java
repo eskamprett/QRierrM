@@ -3375,11 +3375,20 @@ public class MainActivity extends Activity {
         frame.setClipChildren(false);
         frame.setClipToPadding(false);
         frame.setOnLongClickListener(v -> {
-            showWidgetEditControls(frame);
+            // First long-press enters edit mode and exposes only the four resize
+            // handles plus the remove control. A second long-press on the selected
+            // widget starts the move gesture, keeping editing and moving distinct.
+            if (selectedEditingWidget != frame || !widgetEditMode) {
+                showWidgetEditControls(frame);
+                return true;
+            }
             return startWidgetDrag(frame, id);
         });
         widget.setOnLongClickListener(v -> {
-            showWidgetEditControls(frame);
+            if (selectedEditingWidget != frame || !widgetEditMode) {
+                showWidgetEditControls(frame);
+                return true;
+            }
             return startWidgetDrag(frame, id);
         });
         addWidgetResizeHandle(frame, id, Gravity.LEFT | Gravity.TOP);
