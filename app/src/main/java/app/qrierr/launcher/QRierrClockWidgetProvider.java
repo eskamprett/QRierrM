@@ -111,18 +111,24 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
         try { uiColor = android.graphics.Color.parseColor(launcherPrefs.uiColor()); }
         catch (Exception ignored) { uiColor = 0xFFA47449; }
 
-        // Render the surface and outline at runtime. This keeps the widget in
-        // exact sync with the launcher settings without referencing generated
-        // drawable resources or unsupported custom RemoteViews setters.
+        // Render the surface at the actual widget aspect ratio. A square bitmap
+        // stretched into a wide widget distorted rounded corners and made the
+        // configured shape appear ineffective.
         float density = context.getResources().getDisplayMetrics().density;
+        int width = options == null ? 150
+            : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150);
+        int height = options == null ? 56
+            : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 56);
+        int bitmapWidth = Math.max(1, Math.round(width * density));
+        int bitmapHeight = Math.max(1, Math.round(height * density));
         boolean square = launcherPrefs.uiCornerShape() == 1;
         float radiusPx = square ? 0f : 14f * density;
         float strokePx = launcherPrefs.uiOutlineEnabled()
             ? launcherPrefs.uiOutlineThicknessDp() * density : 0f;
         Bitmap surfaceBitmap = createSurfaceBitmap(
-            256, 256, surface, radiusPx, 0f, density);
+            bitmapWidth, bitmapHeight, surface, radiusPx, 0f);
         Bitmap outlineBitmap = createSurfaceBitmap(
-            256, 256, uiColor, radiusPx, strokePx, density);
+            bitmapWidth, bitmapHeight, uiColor, radiusPx, strokePx);
         views.setImageViewBitmap(R.id.qrierr_clock_surface, surfaceBitmap);
         views.setImageViewBitmap(R.id.qrierr_clock_outline, outlineBitmap);
         views.setViewVisibility(R.id.qrierr_clock_outline,
@@ -132,10 +138,6 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
         catch (Exception ignored) { fontColor = uiColor; }
         views.setTextColor(R.id.qrierr_clock_ampm, fontColor);
         views.setInt(R.id.qrierr_clock_divider, "setBackgroundColor", uiColor);
-        int width = options == null ? 150
-            : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150);
-        int height = options == null ? 56
-            : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 56);
         float clockSize = Math.max(24f, Math.min(42f, Math.min(width / 5.0f, height / 1.65f)));
         float ampmSize = Math.max(10f, Math.min(16f, clockSize * 0.32f));
         float dateSize = Math.max(11f, Math.min(18f, clockSize * 0.34f));
@@ -172,28 +174,25 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
 
     /** Creates an alpha-aware rounded/square surface or a transparent outline. */
     private static Bitmap createSurfaceBitmap(int width, int height, int color,
-            float radiusPx, float strokePx, float density) {
+            float radiusPx, float strokePx) {
         Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float scale = width / (100f * density);
-        canvas.save();
-        canvas.scale(scale, scale);
-        RectF bounds = new RectF(0f, 0f, 100f * density, 100f * density);
+        RectF bounds = new RectF(0f, 0f, width, height);
+        float radius = Math.min(radiusPx, Math.min(width, height) / 2f);
         if (strokePx <= 0f) {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(color);
-            canvas.drawRoundRect(bounds, radiusPx, radiusPx, paint);
+            canvas.drawRoundRect(bounds, radius, radius, paint);
         } else {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(strokePx);
             paint.setColor(color);
             float half = strokePx / 2f;
             bounds.inset(half, half);
-            canvas.drawRoundRect(bounds, Math.max(0f, radiusPx - half),
-                Math.max(0f, radiusPx - half), paint);
+            float innerRadius = Math.max(0f, radius - half);
+            canvas.drawRoundRect(bounds, innerRadius, innerRadius, paint);
         }
-        canvas.restore();
         return bitmap;
     }
 
