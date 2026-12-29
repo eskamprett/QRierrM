@@ -11346,7 +11346,8 @@ public class MainActivity extends Activity {
         int deviceWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
         int deviceHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
         int previewColumns = deviceWidth / Math.max(1, dp(1)) >= 420 ? 4 : 3;
-        int previewWidth = Math.max(dp(58), (deviceWidth - dp(48)) / previewColumns);
+        int previewWidth = Math.max(dp(58),
+            (deviceWidth - dp(36)) / previewColumns - dp(22));
         int previewHeight = Math.max(dp(112), Math.round(previewWidth * (deviceHeight / (float)deviceWidth)));
         card.addView(preview, new LinearLayout.LayoutParams(-1, previewHeight));
         if (!builtIn && directory != null) {
