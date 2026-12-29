@@ -4,6 +4,10 @@ import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -108,58 +112,20 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
         try { uiColor = android.graphics.Color.parseColor(launcherPrefs.uiColor()); }
         catch (Exception ignored) { uiColor = 0xFFA47449; }
 
-        // Use ordinary ImageView RemoteViews actions only: custom view setters are
-        // not part of the public SDK and caused the previous builds to fail.
+        // Render the surface and outline at runtime. This keeps the widget in
+        // exact sync with the launcher settings without referencing generated
+        // drawable resources or unsupported custom RemoteViews setters.
+        float density = context.getResources().getDisplayMetrics().density;
         boolean square = launcherPrefs.uiCornerShape() == 1;
-        int surfaceDrawable = square
-            ? R.drawable.qrierr_clock_surface_square
-            : R.drawable.qrierr_clock_surface_rounded;
-        // The settings slider supports 1.0dp through 7.0dp in 0.5dp steps.
-        // Pick a matching native drawable so RemoteViews renders the exact stroke
-        // width without unsupported custom setters or lossy four-level buckets.
-        int thicknessTier = Math.max(2, Math.min(14,
-            Math.round(launcherPrefs.uiOutlineThicknessDp() * 2f)));
-        int outlineDrawable;
-        if (square) {
-            switch (thicknessTier) {
-                case 2: outlineDrawable = R.drawable.qrierr_clock_outline_square_t2; break;
-                case 3: outlineDrawable = R.drawable.qrierr_clock_outline_square_t3; break;
-                case 4: outlineDrawable = R.drawable.qrierr_clock_outline_square_t4; break;
-                case 5: outlineDrawable = R.drawable.qrierr_clock_outline_square_t5; break;
-                case 6: outlineDrawable = R.drawable.qrierr_clock_outline_square_t6; break;
-                case 7: outlineDrawable = R.drawable.qrierr_clock_outline_square_t7; break;
-                case 8: outlineDrawable = R.drawable.qrierr_clock_outline_square_t8; break;
-                case 9: outlineDrawable = R.drawable.qrierr_clock_outline_square_t9; break;
-                case 10: outlineDrawable = R.drawable.qrierr_clock_outline_square_t10; break;
-                case 11: outlineDrawable = R.drawable.qrierr_clock_outline_square_t11; break;
-                case 12: outlineDrawable = R.drawable.qrierr_clock_outline_square_t12; break;
-                case 13: outlineDrawable = R.drawable.qrierr_clock_outline_square_t13; break;
-                default: outlineDrawable = R.drawable.qrierr_clock_outline_square_t14; break;
-            }
-        } else {
-            switch (thicknessTier) {
-                case 2: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t2; break;
-                case 3: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t3; break;
-                case 4: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t4; break;
-                case 5: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t5; break;
-                case 6: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t6; break;
-                case 7: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t7; break;
-                case 8: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t8; break;
-                case 9: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t9; break;
-                case 10: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t10; break;
-                case 11: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t11; break;
-                case 12: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t12; break;
-                case 13: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t13; break;
-                default: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t14; break;
-            }
-        }
-        views.setImageViewResource(R.id.qrierr_clock_surface, surfaceDrawable);
-        views.setInt(R.id.qrierr_clock_surface, "setColorFilter", background);
-        views.setInt(R.id.qrierr_clock_surface, "setImageAlpha", opacity * 255 / 100);
-        views.setImageViewResource(R.id.qrierr_clock_outline, outlineDrawable);
-        views.setInt(R.id.qrierr_clock_outline, "setColorFilter", uiColor);
-        int outlineAlpha = launcherPrefs.uiOutlineEnabled() ? 255 : 0;
-        views.setInt(R.id.qrierr_clock_outline, "setImageAlpha", outlineAlpha);
+        float radiusPx = square ? 0f : 14f * density;
+        float strokePx = launcherPrefs.uiOutlineEnabled()
+            ? launcherPrefs.uiOutlineThicknessDp() * density : 0f;
+        Bitmap surfaceBitmap = createSurfaceBitmap(
+            256, 256, surface, radiusPx, 0f, density);
+        Bitmap outlineBitmap = createSurfaceBitmap(
+            256, 256, uiColor, radiusPx, strokePx, density);
+        views.setImageViewBitmap(R.id.qrierr_clock_surface, surfaceBitmap);
+        views.setImageViewBitmap(R.id.qrierr_clock_outline, outlineBitmap);
         views.setViewVisibility(R.id.qrierr_clock_outline,
             launcherPrefs.uiOutlineEnabled() ? android.view.View.VISIBLE : android.view.View.GONE);
         views.setTextColor(R.id.qrierr_clock_time, uiColor);
@@ -181,4 +147,31 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
             android.util.TypedValue.COMPLEX_UNIT_SP, dateSize);
         manager.updateAppWidget(id, views);
     }
+    /** Creates an alpha-aware rounded/square surface or a transparent outline. */
+    private static Bitmap createSurfaceBitmap(int width, int height, int color,
+            float radiusPx, float strokePx, float density) {
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float scale = width / (100f * density);
+        canvas.save();
+        canvas.scale(scale, scale);
+        RectF bounds = new RectF(0f, 0f, 100f * density, 100f * density);
+        if (strokePx <= 0f) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(color);
+            canvas.drawRoundRect(bounds, radiusPx, radiusPx, paint);
+        } else {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(strokePx);
+            paint.setColor(color);
+            float half = strokePx / 2f;
+            bounds.inset(half, half);
+            canvas.drawRoundRect(bounds, Math.max(0f, radiusPx - half),
+                Math.max(0f, radiusPx - half), paint);
+        }
+        canvas.restore();
+        return bitmap;
+    }
+
 }
