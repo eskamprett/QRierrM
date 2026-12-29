@@ -3491,19 +3491,20 @@ public class MainActivity extends Activity {
                     int pageWidth = Math.max(dp(160), launcherPageWidthPx());
                     int pageLeft = (startLeft / pageWidth) * pageWidth;
                     int maxWidth = Math.max(dp(140), pageWidth - dp(12));
-                    int maxHeight = Math.max(dp(100), widgetContainer == null ? dp(900) : widgetContainer.getHeight() - dp(12));
+                    int minTop = dp(8 + workspaceClockHeaderHeightDp());
+                    int maxHeight = Math.max(dp(100), widgetContainer == null ? dp(900)
+                        : widgetContainer.getHeight() - minTop - dp(12));
                     int width = Math.max(dp(140), Math.min(maxWidth, startWidth + (int)(left ? -dx : dx)));
                     int height = Math.max(dp(100), Math.min(maxHeight, startHeight + (int)(top ? -dy : dy)));
                     int newLeft = startLeft + (left ? startWidth - width : 0);
                     int newTop = startTop + (top ? startHeight - height : 0);
                     newLeft = Math.max(pageLeft, Math.min(pageLeft + pageWidth - width, newLeft));
-                    int minTop = dp(8 + workspaceClockHeaderHeightDp());
-                    int maxTop = widgetContainer == null ? minTop
-                        : Math.max(minTop, widgetContainer.getHeight() - height);
                     if (newTop < minTop && top) {
-                        height = Math.max(dp(100), startTop + startHeight - minTop);
+                        height = Math.max(dp(100), Math.min(maxHeight, startTop + startHeight - minTop));
                         newTop = minTop;
                     }
+                    int maxTop = widgetContainer == null ? minTop
+                        : Math.max(minTop, widgetContainer.getHeight() - height);
                     newTop = Math.max(minTop, Math.min(maxTop, newTop));
                     FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) frame.getLayoutParams();
                     lp.width = width; lp.height = height; lp.leftMargin = newLeft; lp.topMargin = newTop;
@@ -3770,7 +3771,7 @@ public class MainActivity extends Activity {
         if (widgetContainer == null || frame == null) return;
         int wp = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getInt("width_" + id, 75);
         int hp = getSharedPreferences("qrierr_widgets", MODE_PRIVATE).getInt("height_" + id, 60);
-        int available = Math.max(dp(160), getResources().getDisplayMetrics().widthPixels - dp(32));
+        int available = Math.max(dp(160), launcherPageWidthPx() - dp(32));
         int width = Math.max(dp(140), Math.min(available, available * (35 + wp * 65 / 100) / 100));
         int height = dp(100 + hp * 3);
         if (widgetContainer instanceof FrameLayout) {
