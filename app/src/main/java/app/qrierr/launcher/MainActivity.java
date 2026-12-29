@@ -8343,10 +8343,15 @@ public class MainActivity extends Activity {
             Drawable decoded = null;
             try {
                 if (saved != null) {
-                    decoded = decodeWallpaperPreview(android.net.Uri.parse(saved), lock);
+                    try {
+                        decoded = decodeWallpaperPreview(android.net.Uri.parse(saved), lock);
+                    } catch (Exception savedImageError) {
+                        android.util.Log.w("QRierrM", "Saved wallpaper preview could not be decoded; trying the system surface.", savedImageError);
+                    }
                 }
-                if (decoded == null && lock && Build.VERSION.SDK_INT >= 24)
-                    decoded = decodeLockWallpaperPreview();
+                // Read the actual Home/Lock wallpaper file first. getDrawable() alone
+                // can return null or the wrong surface on vendor Android builds.
+                if (decoded == null) decoded = decodeSystemWallpaperPreview(lock);
                 if (decoded == null)
                     decoded = android.app.WallpaperManager.getInstance(MainActivity.this).getDrawable();
             } catch (Exception error) {
@@ -8397,6 +8402,36 @@ public class MainActivity extends Activity {
             wp.getFloat(lockScreen ? "lock_wallpaper_position_y" : "wallpaper_position_y", 0f),
             wp.getFloat(lockScreen ? "lock_wallpaper_zoom" : "wallpaper_zoom", 1f));
         return bitmap == null ? null : new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
+    }
+
+    private Drawable decodeSystemWallpaperPreview(boolean lockScreen) throws Exception {
+        android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+        if (Build.VERSION.SDK_INT < 24) return manager.getDrawable();
+        int which = lockScreen
+            ? android.app.WallpaperManager.FLAG_LOCK
+            : android.app.WallpaperManager.FLAG_SYSTEM;
+        android.os.ParcelFileDescriptor first = manager.getWallpaperFile(which);
+        if (first == null) return null;
+        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (android.os.ParcelFileDescriptor pfd = first) {
+            android.graphics.BitmapFactory.decodeFileDescriptor(pfd.getFileDescriptor(), null, bounds);
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+        int sample = 1;
+        while (bounds.outWidth / (sample * 2) >= 900
+                && bounds.outHeight / (sample * 2) >= 900) sample *= 2;
+        android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+        options.inSampleSize = sample;
+        options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+        android.os.ParcelFileDescriptor second = manager.getWallpaperFile(which);
+        if (second == null) return null;
+        try (android.os.ParcelFileDescriptor pfd = second) {
+            android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeFileDescriptor(
+                pfd.getFileDescriptor(), null, options);
+            return bitmap == null ? null
+                : new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
+        }
     }
 
     private Drawable decodeLockWallpaperPreview() throws Exception {
