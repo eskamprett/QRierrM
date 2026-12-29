@@ -14180,6 +14180,7 @@ public class MainActivity extends Activity {
             }
         }));
         dialog.show();
+        animateDialogEntrance(dialog);
     }
 
     private void tintSeekBar(SeekBar seekBar) {
@@ -14510,6 +14511,7 @@ public class MainActivity extends Activity {
             }
         }));
         dialog.show();
+        animateDialogEntrance(dialog);
     }
 
     private void chooseUiFontColorFromSettings() {
@@ -14559,6 +14561,7 @@ public class MainActivity extends Activity {
             }
         }));
         dialog.show();
+        animateDialogEntrance(dialog);
     }
 
     private int colorInt(String value, int fallback) {
