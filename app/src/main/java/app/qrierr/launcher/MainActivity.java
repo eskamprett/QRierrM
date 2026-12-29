@@ -8712,7 +8712,19 @@ public class MainActivity extends Activity {
             else clip.addRoundRect(frame, radius, radius, Path.Direction.CW);
             int save = canvas.save();
             canvas.clipPath(clip);
-            icon.setBounds(bounds);
+            int intrinsicWidth = icon.getIntrinsicWidth();
+            int intrinsicHeight = icon.getIntrinsicHeight();
+            Rect iconBounds = new Rect(bounds);
+            if (intrinsicWidth > 0 && intrinsicHeight > 0) {
+                float fit = Math.min(bounds.width() / (float)intrinsicWidth,
+                    bounds.height() / (float)intrinsicHeight);
+                int fittedWidth = Math.max(1, Math.round(intrinsicWidth * fit));
+                int fittedHeight = Math.max(1, Math.round(intrinsicHeight * fit));
+                int left = bounds.centerX() - fittedWidth / 2;
+                int top = bounds.centerY() - fittedHeight / 2;
+                iconBounds.set(left, top, left + fittedWidth, top + fittedHeight);
+            }
+            icon.setBounds(iconBounds);
             if (border != null && !border.isRecycled()) {
                 // Use the PNG alpha as a true cut-out mask: opaque border pixels erase
                 // the app icon underneath, leaving the icon visible only through the
