@@ -12564,6 +12564,14 @@ public class MainActivity extends Activity {
     }
 
     private void startSettingsImport() {
+        File directory = getSelectedBackupDirectory();
+        File[] backups = directory.isDirectory() ? directory.listFiles((dir, name) ->
+            name.endsWith(".qrierrm.settings") && new File(dir, name).isFile()) : null;
+        if (backups != null && backups.length > 0) {
+            java.util.Arrays.sort(backups, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            showSettingsBackupList(backups);
+            return;
+        }
         preserveSettingsOnNextResume = showingSettings || showingAppManager;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -12574,6 +12582,75 @@ public class MainActivity extends Activity {
         catch (Exception e) {
             showMessage(isIndonesian() ? "Pemilih file backup tidak tersedia." : "Settings backup picker is unavailable.");
         }
+    }
+
+    private void showSettingsBackupList(File[] backups) {
+        int base = prefs.uiBackgroundColor();
+        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38, 33, 29);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(12), dp(8), dp(12), dp(8));
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        for (File backup : backups) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(10), dp(9), dp(8), dp(9));
+            row.setBackground(round(Color.argb(uiBackgroundAlpha(), Color.red(base), Color.green(base), Color.blue(base)), 12));
+            LinearLayout text = new LinearLayout(this);
+            text.setOrientation(LinearLayout.VERTICAL);
+            TextView title = label(backup.getName().replace(".qrierrm.settings", ""), 13, true, ink);
+            TextView date = label(android.text.format.DateFormat.format("dd MMM yyyy · HH:mm", backup.lastModified()).toString(), 10, false, ink);
+            text.addView(title);
+            text.addView(date);
+            row.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView remove = label("×", 22, true, Color.WHITE);
+            remove.setGravity(Gravity.CENTER);
+            remove.setBackground(round(Color.rgb(150, 55, 45), 9));
+            row.addView(remove, new LinearLayout.LayoutParams(dp(40), dp(38)));
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+            rowParams.bottomMargin = dp(6);
+            rows.addView(row, rowParams);
+            row.setOnClickListener(v -> new AnimatedAlertDialogBuilder()
+                .setTitle(isIndonesian() ? "Muat pengaturan ini?" : "Load these settings?")
+                .setMessage(backup.getName())
+                .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+                .setPositiveButton(isIndonesian() ? "Muat" : "Load", (dialog, which) -> {
+                    try {
+                        readSettingsBackup(android.net.Uri.fromFile(backup));
+                        showSettings();
+                        showMessage(isIndonesian() ? "Pengaturan berhasil dimuat." : "Settings loaded successfully.");
+                    } catch (Exception error) {
+                        showMessage((isIndonesian() ? "Gagal memuat pengaturan: " : "Could not load settings: ") + error.getMessage());
+                    }
+                }).show());
+            remove.setOnClickListener(v -> new AnimatedAlertDialogBuilder()
+                .setTitle(isIndonesian() ? "Hapus backup?" : "Delete backup?")
+                .setMessage(backup.getName())
+                .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+                .setPositiveButton(isIndonesian() ? "Hapus" : "Delete", (dialog, which) -> {
+                    if (backup.delete()) {
+                        row.animate().alpha(0f).setDuration(100).withEndAction(() -> rows.removeView(row)).start();
+                    } else showMessage(isIndonesian() ? "Backup tidak dapat dihapus." : "Could not delete backup.");
+                }).show());
+        }
+        scroll.addView(rows);
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Muat Pengaturan" : "Load Settings")
+            .setView(panel)
+            .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null)
+            .setNeutralButton(isIndonesian() ? "Pilih file lain" : "Choose another file", (dialog, which) -> {
+                preserveSettingsOnNextResume = showingSettings || showingAppManager;
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "application/octet-stream"});
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                try { startActivityForResult(intent, IMPORT_SETTINGS_REQUEST); }
+                catch (Exception error) { showMessage(isIndonesian() ? "Pemilih file tidak tersedia." : "File picker unavailable."); }
+            }).show();
     }
 
     private JSONObject settingsSnapshot() throws org.json.JSONException {
