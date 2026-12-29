@@ -4840,25 +4840,24 @@ public class MainActivity extends Activity {
         for (int i = 0; i < settingsHost.getChildCount(); i++)
             previousChildren.add(settingsHost.getChildAt(i));
         screenRoot = settingsHost;
-        root.setAlpha(previousChildren.isEmpty() ? 1f : 0f);
-        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        if (screenRoot.getParent() == null) setContentView(screenRoot);
-        if (showingSettings || showingAppManager) addSettingsHomeButton();
-        screenRoot.setBackgroundColor(pageColor);
-        getWindow().setBackgroundDrawable(new ColorDrawable(pageColor));
-        screenRoot.setAlpha(1f);
-        final View pageView = root;
-        final FrameLayout targetHost = screenRoot;
-        pageView.post(() -> {
-            if (isFinishing() || isDestroyed() || root != pageView || screenRoot != targetHost) return;
-            if (prefs != null && prefs.isAdaptive()) applyAdaptiveWhiteSurfaceInk(pageView);
-            if (!previousChildren.isEmpty()) {
-                pageView.animate().alpha(1f).setDuration(130L)
-                    .withEndAction(() -> {
-                        for (View previous : previousChildren) {
-                            if (previous.getParent() == targetHost) targetHost.removeView(previous);
-                        }
-                    }).start();
+        final FrameLayout targetHost = settingsHost;
+        final LinearLayout nextRoot = root;
+        // Keep the current opaque page attached while the caller finishes building
+        // the replacement page. Attach the new hierarchy only on the next UI turn.
+        nextRoot.setAlpha(1f);
+        if (targetHost.getParent() == null) setContentView(targetHost);
+        targetHost.setBackgroundColor(pageColor);
+        targetHost.post(() -> {
+            if (isFinishing() || isDestroyed() || root != nextRoot
+                    || screenRoot != targetHost) return;
+            if (nextRoot.getParent() != targetHost)
+                targetHost.addView(nextRoot, new FrameLayout.LayoutParams(-1, -1));
+            if (prefs != null && prefs.isAdaptive())
+                applyAdaptiveWhiteSurfaceInk(nextRoot);
+            if (showingSettings || showingAppManager) addSettingsHomeButton();
+            for (View previous : previousChildren) {
+                if (previous != nextRoot && previous.getParent() == targetHost)
+                    targetHost.removeView(previous);
             }
         });
     }
