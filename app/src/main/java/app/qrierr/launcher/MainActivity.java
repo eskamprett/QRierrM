@@ -9426,20 +9426,7 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(page);
         showingSettings = true;
         showingAppManager = false;
-        FrameLayout settingsHost = screenRoot;
-        if (settingsHost == null || settingsHost.getParent() == null)
-            settingsHost = new FrameLayout(this);
-        ArrayList<View> previousChildren = new ArrayList<>();
-        for (int i = 0; i < settingsHost.getChildCount(); i++)
-            previousChildren.add(settingsHost.getChildAt(i));
-        screenRoot = settingsHost;
-        root.setAlpha(previousChildren.isEmpty() ? 1f : 0f);
-        screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        if (screenRoot.getParent() == null) setContentView(screenRoot);
-        if (showingSettings || showingAppManager) addSettingsHomeButton();
-        screenRoot.setBackgroundColor(page);
-        getWindow().setBackgroundDrawable(new ColorDrawable(page));
-        screenRoot.setAlpha(1f);
+        attachSettingsPage(page);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = label("‹", 34, false, ink);
