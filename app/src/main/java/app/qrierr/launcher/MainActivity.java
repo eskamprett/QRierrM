@@ -2845,7 +2845,13 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams handleParams = new FrameLayout.LayoutParams(-1, dp(28), Gravity.BOTTOM);
         workspaceGestureArea.addView(drawerHandle, handleParams);
         renderWorkspacePages(workspaceGestureArea, textColor);
-        if (widgetHostListening) restoreAndroidWidgets();
+        if (widgetHostListening && widgetContainer != null) {
+            FrameLayout restoreTarget = (FrameLayout) widgetContainer;
+            restoreTarget.post(() -> {
+                if (widgetContainer == restoreTarget && restoreTarget.getChildCount() == 0
+                        && !isFinishing() && !isDestroyed()) restoreAndroidWidgets();
+            });
+        }
         workspaceGestureArea.setOnDragListener((view, event) -> {
             if (event.getAction() == android.view.DragEvent.ACTION_DROP && event.getClipData() != null) {
                 String packageName = event.getClipData().getItemAt(0).getText().toString();
