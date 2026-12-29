@@ -8764,7 +8764,10 @@ public class MainActivity extends Activity {
             if (shape == 1) clip.addOval(frame, Path.Direction.CW);
             else clip.addRoundRect(frame, radius, radius, Path.Direction.CW);
             int save = canvas.save();
-            canvas.clipPath(clip);
+            // A custom PNG border owns its silhouette. Only apply the standard icon
+            // shape mask when no custom border is active; otherwise abstract/circle/
+            // square PNG frames would be clipped back into the default icon shape.
+            if (border == null || border.isRecycled()) canvas.clipPath(clip);
             RectF insetFrame = new RectF(frame);
             insetFrame.inset(1f, 1f);
             int intrinsicWidth = icon.getIntrinsicWidth();
