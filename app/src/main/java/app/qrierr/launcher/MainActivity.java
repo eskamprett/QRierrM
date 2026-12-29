@@ -4847,15 +4847,20 @@ public class MainActivity extends Activity {
         screenRoot.setBackgroundColor(pageColor);
         getWindow().setBackgroundDrawable(new ColorDrawable(pageColor));
         screenRoot.setAlpha(1f);
-        if (!previousChildren.isEmpty()) {
-            final View pageView = root;
-            pageView.post(() -> pageView.animate().alpha(1f).setDuration(130L)
-                .withEndAction(() -> {
-                    for (View previous : previousChildren) {
-                        if (previous.getParent() == screenRoot) screenRoot.removeView(previous);
-                    }
-                }).start());
-        }
+        final View pageView = root;
+        final FrameLayout targetHost = screenRoot;
+        pageView.post(() -> {
+            if (isFinishing() || isDestroyed() || root != pageView || screenRoot != targetHost) return;
+            if (prefs != null && prefs.isAdaptive()) applyAdaptiveWhiteSurfaceInk(pageView);
+            if (!previousChildren.isEmpty()) {
+                pageView.animate().alpha(1f).setDuration(130L)
+                    .withEndAction(() -> {
+                        for (View previous : previousChildren) {
+                            if (previous.getParent() == targetHost) targetHost.removeView(previous);
+                        }
+                    }).start();
+            }
+        });
     }
 
     private void showCustomIconsScreen() {
