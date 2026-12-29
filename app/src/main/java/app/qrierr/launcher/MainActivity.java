@@ -2164,6 +2164,8 @@ public class MainActivity extends Activity {
         private final int pageWidth;
         private float downX;
         private float downY;
+        private float lastX;
+        private int startScrollX;
         private boolean horizontalGesture;
         private final int touchSlop;
 
@@ -2171,6 +2173,10 @@ public class MainActivity extends Activity {
             super(context);
             this.pageWidth = pageWidth;
             touchSlop = android.view.ViewConfiguration.get(context).getScaledTouchSlop();
+            setFillViewport(true);
+            setSmoothScrollingEnabled(true);
+            setHorizontalScrollBarEnabled(false);
+            setOverScrollMode(View.OVER_SCROLL_NEVER);
         }
 
         @Override protected void onScrollChanged(int l, int t, int oldl, int oldt) {
@@ -2179,55 +2185,63 @@ public class MainActivity extends Activity {
         }
 
         @Override public boolean onInterceptTouchEvent(android.view.MotionEvent event) {
-            switch (event.getActionMasked()) {
-                case android.view.MotionEvent.ACTION_DOWN:
-                    downX = event.getX();
-                    downY = event.getY();
-                    horizontalGesture = false;
-                    break;
-                case android.view.MotionEvent.ACTION_MOVE:
-                    float dx = event.getX() - downX;
-                    float dy = event.getY() - downY;
-                    if (Math.abs(dx) > Math.max(dp(3), touchSlop * 0.48f) && Math.abs(dx) > Math.abs(dy) * 0.78f) {
-                        horizontalGesture = true;
-                        return true;
-                    }
-                    break;
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                downX = lastX = event.getX();
+                downY = event.getY();
+                startScrollX = getScrollX();
+                horizontalGesture = false;
+                return false;
+            }
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                float dx = event.getX() - downX;
+                float dy = event.getY() - downY;
+                float threshold = Math.max(dp(3), touchSlop * 0.38f);
+                if (Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy) * 0.72f) {
+                    horizontalGesture = true;
+                    return true;
+                }
             }
             return false;
         }
 
         @Override public boolean onTouchEvent(android.view.MotionEvent event) {
-            if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+            final int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_MOVE) {
                 float dx = event.getX() - downX;
                 float dy = event.getY() - downY;
-                if (Math.abs(dx) > Math.max(dp(3), touchSlop * 0.48f) && Math.abs(dx) > Math.abs(dy) * 0.78f)
-                    horizontalGesture = true;
+                if (!horizontalGesture && Math.abs(dx) > Math.max(dp(3), touchSlop * 0.38f)
+                        && Math.abs(dx) > Math.abs(dy) * 0.72f) horizontalGesture = true;
+                if (horizontalGesture) {
+                    boolean beganOnApps = startScrollX >= pageWidth / 2 || simpleStartOnAppsPage;
+                    int max = Math.max(pageWidth, getChildCount() == 0
+                        ? pageWidth : getChildAt(0).getWidth() - getWidth());
+                    int target = startScrollX - Math.round(dx);
+                    // Apps Screen is a one-way exit: only a leftward finger movement
+                    // can return to Home. A rightward movement is consumed in place.
+                    if (beganOnApps && dx > 0) target = pageWidth;
+                    scrollTo(Math.max(0, Math.min(max, target)), 0);
+                    lastX = event.getX();
+                }
                 return true;
             }
-            if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
-                    || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+            if (action == android.view.MotionEvent.ACTION_UP
+                    || action == android.view.MotionEvent.ACTION_CANCEL) {
                 float dx = event.getX() - downX;
-                boolean onAppsPage = getScrollX() >= pageWidth / 2 || simpleStartOnAppsPage;
-                if (horizontalGesture && Math.abs(dx) > Math.max(dp(6), pageWidth / 36)
-                        && onAppsPage && dx >= 0) {
-                    // Rightward swipe from Apps Screen is consumed without scrolling.
-                    horizontalGesture = false;
-                    return true;
-                }
+                float dy = event.getY() - downY;
+                boolean beganOnApps = startScrollX >= pageWidth / 2 || simpleStartOnAppsPage;
+                boolean horizontal = horizontalGesture
+                    && Math.abs(dx) > Math.max(dp(8), pageWidth * 0.025f)
+                    && Math.abs(dx) > Math.abs(dy) * 0.72f;
                 int target;
-                if (horizontalGesture && Math.abs(dx) > Math.max(dp(6), pageWidth / 36)) {
-                    if (onAppsPage) target = 0;
-                    else target = dx < 0 ? pageWidth : 0;
+                if (action == android.view.MotionEvent.ACTION_CANCEL || !horizontal) {
+                    target = beganOnApps ? pageWidth : 0;
+                } else if (beganOnApps) {
+                    target = dx < 0 ? 0 : pageWidth;
                 } else {
-                    target = onAppsPage ? pageWidth : 0;
+                    target = dx < 0 ? pageWidth : 0;
                 }
-                simpleStartOnAppsPage = target == pageWidth;
-                if (simplePageTransitionAnimator != null) {
-                    simplePageTransitionAnimator.cancel();
-                    simplePageTransitionAnimator = null;
-                }
-                scrollTo(target, 0);
+                simpleStartOnAppsPage = target >= pageWidth / 2;
+                smoothScrollTo(target, 0);
                 updateLandscapeWallpaperPan(target, pageWidth);
                 horizontalGesture = false;
                 return true;
@@ -2287,50 +2301,10 @@ public class MainActivity extends Activity {
     }
 
     private void installAppsVerticalScrollFocus(View list) {
-        final float[] down = new float[2];
-        final boolean[] horizontalSwipe = {false};
-        list.setOnTouchListener((view, event) -> {
-            int action = event.getActionMasked();
-            if (action == android.view.MotionEvent.ACTION_DOWN) {
-                down[0] = event.getRawX();
-                down[1] = event.getRawY();
-                horizontalSwipe[0] = false;
-            }
-            float dx = event.getRawX() - down[0];
-            float dy = event.getRawY() - down[1];
-            boolean horizontal = action == android.view.MotionEvent.ACTION_MOVE
-                && Math.abs(dx) > dp(4) && Math.abs(dx) > Math.abs(dy) * 0.78f;
-            if (horizontal) horizontalSwipe[0] = true;
-            boolean vertical = action == android.view.MotionEvent.ACTION_DOWN
-                || (action == android.view.MotionEvent.ACTION_MOVE
-                    && !horizontal
-                    && Math.abs(dy) >= Math.abs(dx) * 0.85f);
-            android.view.ViewParent parent = view.getParent();
-            SnapPageScrollView simplePager = null;
-            while (parent != null) {
-                parent.requestDisallowInterceptTouchEvent(vertical);
-                if (parent instanceof SnapPageScrollView) simplePager = (SnapPageScrollView) parent;
-                parent = parent.getParent();
-            }
-            if (action == android.view.MotionEvent.ACTION_UP && horizontalSwipe[0]
-                    && simpleStartOnAppsPage && simplePager != null
-                    && dx <= -dp(8) && Math.abs(dx) > Math.abs(dy) * 0.78f) {
-                simpleStartOnAppsPage = false;
-                navigateSimplePage(simplePager, 0);
-                horizontalSwipe[0] = false;
-                return true;
-            }
-            if (action == android.view.MotionEvent.ACTION_UP
-                    || action == android.view.MotionEvent.ACTION_CANCEL) {
-                android.view.ViewParent release = view.getParent();
-                while (release != null) {
-                    release.requestDisallowInterceptTouchEvent(false);
-                    release = release.getParent();
-                }
-                horizontalSwipe[0] = false;
-            }
-            return false;
-        });
+        // Keep vertical gestures owned by ListView/GridView. The horizontal parent
+        // intercepts only when the user's movement is clearly sideways; this avoids
+        // child listeners repeatedly toggling requestDisallowIntercept during a swipe.
+        list.setOnTouchListener(null);
     }
 
     private void refreshSimplePresentation() {
@@ -7761,7 +7735,7 @@ public class MainActivity extends Activity {
                     configureAppIcon(iconPreview, sample, actualIconSize[0]);
                     configureAppIcon(borderIcon, sample, borderPreviewSize[0]);
                 }
-                refreshIconSizesInAttachedWorkspace();
+                refreshIconDecorationInAttachedWorkspace();
             });
 
         LinearLayout groupStyleRow = new LinearLayout(this);
@@ -11067,8 +11041,10 @@ public class MainActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         android.widget.GridLayout grid = new android.widget.GridLayout(this);
-        // A theme preview represents a real launcher screen, not a small landscape card.
-        grid.setColumnCount(1);
+        // Four portrait device-shaped previews per row; the next rows grow naturally
+        // with the number of saved themes.
+        grid.setColumnCount(4);
+        grid.setUseDefaultMargins(false);
         grid.setPadding(dp(2), dp(2), dp(2), dp(12));
         scroll.addView(grid, new ScrollView.LayoutParams(-1, -2));
         addThemeCard(grid, "QRierrM Default", null, true, surface, ink, muted);
@@ -11264,11 +11240,11 @@ public class MainActivity extends Activity {
             : (!selectedThemeBuiltIn && directory != null && directory.equals(selectedThemeDirectory));
         if (selected) cardBackground.setStroke(uiOutlineStroke(), ACCENT);
         card.setBackground(cardBackground);
-        int screenWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels - dp(52));
-        int screenHeight = Math.max(dp(420), Math.round(screenWidth
-            * (getResources().getDisplayMetrics().heightPixels
-                / (float)Math.max(1, getResources().getDisplayMetrics().widthPixels))));
-        card.addView(preview, new LinearLayout.LayoutParams(-1, screenHeight));
+        int deviceWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
+        int deviceHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+        int previewWidth = Math.max(dp(58), (deviceWidth - dp(56)) / 4);
+        int previewHeight = Math.max(dp(112), Math.round(previewWidth * (deviceHeight / (float)deviceWidth)));
+        card.addView(preview, new LinearLayout.LayoutParams(-1, previewHeight));
         if (!builtIn && directory != null) {
             TextView rename = label("✎", 17, true, Color.WHITE);
             rename.setGravity(Gravity.CENTER);
@@ -13449,7 +13425,11 @@ public class MainActivity extends Activity {
         addSettingsSwitchRow(content, "◌", "Icon Border",
             prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
                 prefs.setIconBorderEnabled(enabled);
-                refreshIconSizesInAttachedWorkspace();
+                if (sample != null) {
+                    configureAppIcon(iconPreview, sample, actualIconSize[0]);
+                    configureAppIcon(borderIcon, sample, borderPreviewSize[0]);
+                }
+                refreshIconDecorationInAttachedWorkspace();
             });
         boolean groupStackEnabled = modeContentPreferences().getBoolean("group_stack_style", false);
         final boolean[] stackStyle = {groupStackEnabled};
@@ -13510,8 +13490,33 @@ public class MainActivity extends Activity {
         addSettingsColorRow(content, "▧", "UI Background Color",
             String.format(Locale.ROOT, "#%06X", 0xFFFFFF & prefs.uiBackgroundColor()),
             prefs.uiBackgroundColor(), surface, ink, muted, () -> chooseUiBackgroundColorFromSettings());
-        addSettingsRow(content, "◐", isIndonesian() ? "Transparansi UI" : "UI Transparency",
-            prefs.uiBackgroundOpacity() + "%", surface, ink, muted, () -> showUiTransparencyPicker());
+        TextView uiTransparencyLabel = label(
+            (isIndonesian() ? "Transparansi UI: " : "UI Transparency: ")
+                + prefs.uiBackgroundOpacity() + "%", 13, true, ink);
+        uiTransparencyLabel.setPadding(dp(4), dp(8), dp(4), 0);
+        content.addView(uiTransparencyLabel);
+        SeekBar uiTransparency = new SeekBar(this);
+        tintSeekBar(uiTransparency);
+        uiTransparency.setMax(100);
+        uiTransparency.setProgress(prefs.uiBackgroundOpacity());
+        uiTransparency.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                uiTransparencyLabel.setText((isIndonesian() ? "Transparansi UI: " : "UI Transparency: ")
+                    + value + "%");
+                if (fromUser) prefs.setUiBackgroundOpacity(value);
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {
+                prefs.setUiBackgroundOpacity(bar.getProgress());
+                refreshAllBuiltInClockWidgets();
+            }
+        });
+        addSeekBarStepperControls(content, uiTransparency, 2, value -> {
+            prefs.setUiBackgroundOpacity(value);
+            uiTransparencyLabel.setText((isIndonesian() ? "Transparansi UI: " : "UI Transparency: ")
+                + value + "%");
+            refreshAllBuiltInClockWidgets();
+        });
         addSettingsRow(content, "◌", isIndonesian() ? "Animasi Popup UI" : "UI Popup Animation",
             prefs.popupAnimation().equals("none") ? "None"
                 : prefs.popupAnimation().equals("fade") ? "Fade"
@@ -15392,6 +15397,15 @@ public class MainActivity extends Activity {
             }
         }
         return cachedBorderBitmap;
+    }
+
+    private void refreshIconDecorationInAttachedWorkspace() {
+        if (workspacePagerView instanceof ViewGroup)
+            refreshIconViews((ViewGroup) workspacePagerView, prefs.iconSizeDp());
+        if (appDockFrame instanceof ViewGroup)
+            refreshIconViews((ViewGroup) appDockFrame, Math.min(56, prefs.iconSizeDp()));
+        if (appAdapter != null) appAdapter.notifyDataSetChanged();
+        if (simpleAppListHost != null) simpleAppListHost.invalidate();
     }
 
     private void refreshIconSizesInAttachedWorkspace() {
