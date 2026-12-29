@@ -2413,7 +2413,8 @@ public class MainActivity extends Activity {
                             ((int)(getResources().getDisplayMetrics().heightPixels
                                 / getResources().getDisplayMetrics().density) - 320) / rows));
                         int column = Math.max(0, Math.min(columns - 1, (int)(event.getX() / cellWidth)));
-                        int row = Math.max(0, Math.min(rows - 1, (int)(event.getY() / dp(dropCellHeightDp))));
+                        int row = Math.max(0, Math.min(rows - 1,
+                            (int)((event.getY() - dp(8 + workspaceClockHeaderHeightDp())) / dp(dropCellHeightDp))));
                         moveHomePackageToSlot(value.toString(), targetPage, row * columns + column);
                     }
                     return true;
@@ -2955,7 +2956,7 @@ public class MainActivity extends Activity {
         int cellWidth = Math.max(1, workspaceWidth / columns);
         int cellHeightDp = workspaceCellHeightDp();
         int column = Math.max(0, Math.min(columns - 1, (int)(localX / cellWidth)));
-        int row = Math.max(0, Math.min(rows - 1, (int)((localY - dp(workspaceClockHeaderHeightDp())) / dp(cellHeightDp))));
+        int row = Math.max(0, Math.min(rows - 1, (int)((localY - dp(8 + workspaceClockHeaderHeightDp())) / dp(cellHeightDp))));
         return row * columns + column;
     }
 
