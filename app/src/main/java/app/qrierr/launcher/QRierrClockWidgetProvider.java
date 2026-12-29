@@ -99,11 +99,11 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
         int background = launcherPrefs.uiBackgroundColor();
         // Match the actual global UI Background Color and transparency setting.
         int opacity = launcherPrefs.uiBackgroundOpacity();
-        int surface = android.graphics.Color.argb(
-            opacity * 255 / 100,
+        int surfaceOpaque = android.graphics.Color.rgb(
             android.graphics.Color.red(background),
             android.graphics.Color.green(background),
             android.graphics.Color.blue(background));
+        int surfaceAlpha = opacity * 255 / 100;
         int surfaceMask = launcherPrefs.uiCornerShape() == 1
             ? R.drawable.qrierr_clock_surface_square
             : R.drawable.qrierr_clock_surface_rounded;
@@ -114,7 +114,8 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
         // Tint a real rounded/square white mask instead; this preserves its silhouette
         // and applies the configured UI color and alpha without reflection failures.
         views.setImageViewResource(R.id.qrierr_clock_surface, surfaceMask);
-        views.setInt(R.id.qrierr_clock_surface, "setColorFilter", surface);
+        views.setInt(R.id.qrierr_clock_surface, "setColorFilter", surfaceOpaque);
+        views.setInt(R.id.qrierr_clock_surface, "setImageAlpha", surfaceAlpha);
         views.setTextColor(R.id.qrierr_clock_time, uiColor);
         views.setTextColor(R.id.qrierr_clock_ampm, uiColor);
         views.setTextColor(R.id.qrierr_clock_date, uiColor);
