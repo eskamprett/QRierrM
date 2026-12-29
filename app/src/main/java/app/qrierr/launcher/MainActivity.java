@@ -12765,6 +12765,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton(isIndonesian() ? "Muat" : "Load", (dialog, which) -> {
                     try {
                         readSettingsBackup(android.net.Uri.fromFile(backup));
+                        listDialog.dismiss();
                         showSettings();
                         showMessage(isIndonesian() ? "Pengaturan berhasil dimuat." : "Settings loaded successfully.");
                     } catch (Exception error) {
@@ -12783,7 +12784,7 @@ public class MainActivity extends Activity {
         }
         scroll.addView(rows);
         panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        new AnimatedAlertDialogBuilder()
+        AlertDialog listDialog = new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Muat Pengaturan" : "Load Settings")
             .setView(panel)
             .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null)
@@ -12796,7 +12797,8 @@ public class MainActivity extends Activity {
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
                 try { startActivityForResult(intent, IMPORT_SETTINGS_REQUEST); }
                 catch (Exception error) { showMessage(isIndonesian() ? "Pemilih file tidak tersedia." : "File picker unavailable."); }
-            }).show();
+            }).create();
+        listDialog.show();
     }
 
     private JSONObject settingsSnapshot() throws org.json.JSONException {
