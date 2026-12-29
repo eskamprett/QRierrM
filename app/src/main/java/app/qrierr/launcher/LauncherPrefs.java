@@ -158,6 +158,21 @@ final class LauncherPrefs {
         return prefs.getString("ui_color", prefs.getString("icon_border_color", "#A47449"));
     }
     void setUiColor(String color) { prefs.edit().putString("ui_color", color).apply(); }
+    String uiFontColor() {
+        if (prefs.contains("ui_font_color")) return prefs.getString("ui_font_color", "#7E4E2B");
+        if (isAdaptive()) {
+            int wallpaper = adaptiveWallpaperColor();
+            if (wallpaper == android.graphics.Color.TRANSPARENT) return "#7E4E2B";
+            double luminance = 0.2126 * android.graphics.Color.red(wallpaper)
+                + 0.7152 * android.graphics.Color.green(wallpaper)
+                + 0.0722 * android.graphics.Color.blue(wallpaper);
+            return luminance >= 150 ? "#4A3020" : "#F5EBDD";
+        }
+        return isDark() ? "#F5EBDD" : "#302820";
+    }
+    void setUiFontColor(String color) {
+        prefs.edit().putString("ui_font_color", color).apply();
+    }
     boolean uiOutlineEnabled() { return prefs.getBoolean("ui_outline_enabled", true); }
     void setUiOutlineEnabled(boolean enabled) { prefs.edit().putBoolean("ui_outline_enabled", enabled).apply(); }
     float uiOutlineThicknessDp() {
