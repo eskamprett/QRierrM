@@ -9683,7 +9683,6 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
                 prefs.setUiOutlineThicknessDp(1f + bar.getProgress() * 0.5f);
-                refreshAllBuiltInClockWidgets();
             }
         });
         content.addView(uiOutlineThickness);
