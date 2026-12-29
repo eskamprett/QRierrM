@@ -12993,7 +12993,7 @@ public class MainActivity extends Activity {
         }
         scroll.addView(rows);
         panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        listDialogRef[0] = new AnimatedAlertDialogBuilder()
+        listDialogRef[0] = new AlertDialog.Builder(this)
             .setTitle(isIndonesian() ? "Muat Pengaturan" : "Load Settings")
             .setView(panel)
             .setNegativeButton(isIndonesian() ? "Tutup" : "Close", null)
