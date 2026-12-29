@@ -13592,7 +13592,10 @@ public class MainActivity extends Activity {
             public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                 uiTransparencyLabel.setText((isIndonesian() ? "Transparansi UI: " : "UI Transparency: ")
                     + value + "%");
-                if (fromUser) prefs.setUiBackgroundOpacity(value);
+                if (fromUser) {
+                    prefs.setUiBackgroundOpacity(value);
+                    applyUiSurfaceOpacity(root);
+                }
             }
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
@@ -13604,6 +13607,7 @@ public class MainActivity extends Activity {
             prefs.setUiBackgroundOpacity(value);
             uiTransparencyLabel.setText((isIndonesian() ? "Transparansi UI: " : "UI Transparency: ")
                 + value + "%");
+            applyUiSurfaceOpacity(root);
             refreshAllBuiltInClockWidgets();
         });
         addSettingsRow(content, "◌", isIndonesian() ? "Animasi Popup UI" : "UI Popup Animation",
@@ -13876,6 +13880,29 @@ public class MainActivity extends Activity {
     }
 
     private interface BooleanSettingAction { void accept(boolean enabled); }
+
+    private void applyUiSurfaceOpacity(View view) {
+        if (view == null || prefs == null) return;
+        Drawable backgroundDrawable = view.getBackground();
+        if (backgroundDrawable instanceof GradientDrawable) {
+            android.content.res.ColorStateList fill = ((GradientDrawable)backgroundDrawable).getColor();
+            if (fill != null) {
+                int color = fill.getDefaultColor();
+                int base = prefs.uiBackgroundColor();
+                if ((color & 0x00FFFFFF) == (base & 0x00FFFFFF)) {
+                    ((GradientDrawable)backgroundDrawable).setColor(Color.argb(
+                        prefs.uiBackgroundOpacity() * 255 / 100,
+                        Color.red(base), Color.green(base), Color.blue(base)));
+                }
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup)view;
+            for (int i = 0; i < group.getChildCount(); i++)
+                applyUiSurfaceOpacity(group.getChildAt(i));
+        }
+        view.invalidate();
+    }
 
     private int uiBackgroundAlpha() {
         // Honor the same 0–100% transparency control in both Light and Dark modes.
@@ -15634,6 +15661,10 @@ public class MainActivity extends Activity {
 
     private GradientDrawable round(int color, int radius) {
         GradientDrawable d = new GradientDrawable();
+        if (prefs != null && (color & 0x00FFFFFF) == (prefs.uiBackgroundColor() & 0x00FFFFFF)) {
+            int alpha = prefs.uiBackgroundOpacity() * 255 / 100;
+            color = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
+        }
         d.setColor(color);
         int effectiveRadius = prefs != null && prefs.uiCornerShape() == 1 ? 0 : radius;
         d.setCornerRadius(dp(effectiveRadius));
