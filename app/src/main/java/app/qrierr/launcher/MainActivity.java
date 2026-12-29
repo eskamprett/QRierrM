@@ -2408,9 +2408,10 @@ public class MainActivity extends Activity {
                     if (value != null) {
                         int columns = workspaceGridColumns();
                         int rows = workspaceGridRows();
-                        int cellWidth = Math.max(1, pageWidth / columns);
+                        int cellWidth = workspaceGridCellWidthPx(pageWidth);
                         int dropCellHeightDp = workspaceCellHeightDp();
-                        int column = Math.max(0, Math.min(columns - 1, (int)(event.getX() / cellWidth)));
+                        int localX = Math.round(event.getX()) - workspaceGridHorizontalInsetPx();
+                        int column = Math.max(0, Math.min(columns - 1, localX / cellWidth));
                         int row = Math.max(0, Math.min(rows - 1,
                             (int)((event.getY() - dp(8 + workspaceClockHeaderHeightDp())) / dp(dropCellHeightDp))));
                         moveHomePackageToSlot(value.toString(), targetPage, row * columns + column);
@@ -2925,6 +2926,21 @@ public class MainActivity extends Activity {
 
     private int workspaceClockHeaderHeightDp() { return 92; }
 
+    private int workspaceGridHorizontalInsetPx() { return dp(4); }
+
+    private int workspaceGridContentWidthPx(int pageWidth) {
+        return Math.max(1, pageWidth - workspaceGridHorizontalInsetPx() * 2);
+    }
+
+    private int workspaceGridCellWidthPx(int pageWidth) {
+        return Math.max(1, workspaceGridContentWidthPx(pageWidth) / workspaceGridColumns());
+    }
+
+    private int workspaceGridCellLeftPx(int page, int column, int pageWidth) {
+        return page * pageWidth + workspaceGridHorizontalInsetPx()
+            + column * workspaceGridCellWidthPx(pageWidth);
+    }
+
     private int workspaceCellHeightDp() {
         int rows = workspaceGridRows();
         int screenHeightDp = (int)(getResources().getDisplayMetrics().heightPixels
@@ -2950,9 +2966,9 @@ public class MainActivity extends Activity {
             workspaceTop = workspaceLocation[1] - overlayLocation[1];
             workspaceWidth = Math.max(1, Math.min(workspaceWidth, workspaceGestureArea.getWidth()));
         }
-        float localX = x - workspaceLeft;
+        float localX = x - workspaceLeft - workspaceGridHorizontalInsetPx();
         float localY = y - workspaceTop;
-        int cellWidth = Math.max(1, workspaceWidth / columns);
+        int cellWidth = workspaceGridCellWidthPx(workspaceWidth);
         int cellHeightDp = workspaceCellHeightDp();
         int column = Math.max(0, Math.min(columns - 1, (int)(localX / cellWidth)));
         int row = Math.max(0, Math.min(rows - 1, (int)((localY - dp(8 + workspaceClockHeaderHeightDp())) / dp(cellHeightDp))));
@@ -3526,9 +3542,10 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) frame.getLayoutParams();
         int pageWidth = Math.max(dp(160), launcherPageWidthPx());
         int page = Math.max(0, lp.leftMargin / pageWidth);
-        int localX = lp.leftMargin - page * pageWidth;
+        int localX = lp.leftMargin - page * pageWidth - workspaceGridHorizontalInsetPx();
         int columns = workspaceGridColumns();
-        int column = Math.max(0, Math.min(columns - 1, localX * columns / pageWidth));
+        int column = Math.max(0, Math.min(columns - 1,
+            localX * columns / workspaceGridContentWidthPx(pageWidth)));
         int row = Math.max(0, Math.min(workspaceGridRows() - 1,
             (lp.topMargin - dp(8 + workspaceClockHeaderHeightDp()))
                 / Math.max(1, dp(workspaceCellHeightDp()))));
@@ -3786,10 +3803,10 @@ public class MainActivity extends Activity {
                 store.getInt("page_" + id, defaultIndex / capacity)));
             int column = Math.max(0, Math.min(columns - 1, store.getInt("column_" + id, defaultIndex % columns)));
             int row = Math.max(0, Math.min(rows - 1, store.getInt("row_" + id, (defaultIndex % capacity) / columns)));
-            int cellWidth = Math.max(dp(1), pageWidth / columns);
+            int cellWidth = workspaceGridCellWidthPx(pageWidth);
             int cellHeightDp = workspaceCellHeightDp();
             int cellHeight = dp(cellHeightDp);
-            int defaultLeft = page * pageWidth + column * cellWidth;
+            int defaultLeft = workspaceGridCellLeftPx(page, column, pageWidth);
             int defaultTop = dp(8 + workspaceClockHeaderHeightDp()) + row * cellHeight;
             int left = store.contains("x_" + id) ? store.getInt("x_" + id, defaultLeft) : defaultLeft;
             int top = store.contains("y_" + id) ? store.getInt("y_" + id, defaultTop) : defaultTop;
@@ -3800,7 +3817,7 @@ public class MainActivity extends Activity {
                 for (int candidatePage = 0; candidatePage < pageCount && !foundFreeSpot; candidatePage++) {
                     for (int candidateRow = 0; candidateRow < rows && !foundFreeSpot; candidateRow++) {
                         for (int candidateColumn = 0; candidateColumn < columns; candidateColumn++) {
-                            int candidateLeft = candidatePage * pageWidth + candidateColumn * cellWidth;
+                            int candidateLeft = workspaceGridCellLeftPx(candidatePage, candidateColumn, pageWidth);
                             int candidateTop = dp(8 + workspaceClockHeaderHeightDp()) + candidateRow * cellHeight;
                             if (candidateLeft + width <= (candidatePage + 1) * pageWidth
                                     && candidateTop + height <= widgetContainer.getHeight()
@@ -3821,7 +3838,8 @@ public class MainActivity extends Activity {
                         .putInt("row_" + id, row).putInt("x_" + id, left).putInt("y_" + id, top).apply();
                 }
             }
-            left = Math.max(page * pageWidth, Math.min((page + 1) * pageWidth - width, left));
+            left = Math.max(page * pageWidth + workspaceGridHorizontalInsetPx(),
+                Math.min((page + 1) * pageWidth - workspaceGridHorizontalInsetPx() - width, left));
             top = Math.max(dp(8 + workspaceClockHeaderHeightDp()),
                 Math.min(Math.max(dp(8 + workspaceClockHeaderHeightDp()), widgetContainer.getHeight() - height), top));
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height);
@@ -3893,7 +3911,7 @@ public class MainActivity extends Activity {
         }
         int columns = workspaceGridColumns();
         int rows = workspaceGridRows();
-        int cellWidth = Math.max(1, pageWidth / columns);
+        int cellWidth = workspaceGridCellWidthPx(pageWidth);
         int cellHeight = dp(workspaceCellHeightDp());
         for (String packageName : homePackages()) {
             int appPage = homePageFor(packageName);
@@ -3901,7 +3919,7 @@ public class MainActivity extends Activity {
             if (slot < 0) continue;
             int appColumn = slot % columns;
             int appRow = slot / columns;
-            int appLeft = appPage * pageWidth + appColumn * cellWidth;
+            int appLeft = workspaceGridCellLeftPx(appPage, appColumn, pageWidth);
             int appTop = dp(8 + workspaceClockHeaderHeightDp()) + appRow * cellHeight;
             android.graphics.Rect occupied = new android.graphics.Rect(appLeft, appTop,
                 appLeft + cellWidth, appTop + cellHeight);
@@ -3932,22 +3950,22 @@ public class MainActivity extends Activity {
             FrameLayout frame = (FrameLayout) frameView;
             int columns = workspaceGridColumns();
             int rows = workspaceGridRows();
-            int cellWidth = Math.max(1, pageWidth / columns);
+            int cellWidth = workspaceGridCellWidthPx(pageWidth);
             int cellHeightDp = workspaceCellHeightDp();
             int maxX = Math.max(0, widgetContainer.getWidth() - frame.getWidth());
             int maxY = Math.max(0, widgetContainer.getHeight() - frame.getHeight());
             int rawLeft = Math.max(0, Math.min(maxX, Math.round(event.getX() - frame.getWidth() / 2f)));
             int rawTop = Math.max(0, Math.min(maxY, Math.round(event.getY() - frame.getHeight() / 2f)));
             int page = Math.max(0, Math.min(WorkspaceLayout.MAX_PAGES - 1, rawLeft / pageWidth));
-            int localX = rawLeft - page * pageWidth;
+            int localX = rawLeft - page * pageWidth - workspaceGridHorizontalInsetPx();
             int column = Math.max(0, Math.min(columns - 1, localX / cellWidth));
             int row = Math.max(0, Math.min(rows - 1,
                 (rawTop - dp(8 + workspaceClockHeaderHeightDp())) / dp(cellHeightDp)));
             // Widget origins snap to the same configurable cell grid as app shortcuts.
-            int left = page * pageWidth + column * cellWidth;
+            int left = workspaceGridCellLeftPx(page, column, pageWidth);
             int top = dp(8 + workspaceClockHeaderHeightDp()) + row * dp(cellHeightDp);
             localX = left - page * pageWidth;
-            if (localX + frame.getWidth() > pageWidth
+            if (localX + frame.getWidth() > pageWidth - workspaceGridHorizontalInsetPx()
                     || !isWidgetPlacementFree(left, top, frame.getWidth(), frame.getHeight(), id)) {
                 showMessage(isIndonesian()
                     ? "Area tersebut sudah ditempati atau tidak cukup untuk widget."
