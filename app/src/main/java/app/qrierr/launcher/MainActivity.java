@@ -2988,6 +2988,7 @@ public class MainActivity extends Activity {
             private boolean gestureDownOnShortcut;
             private boolean gestureDownOnWidget;
             private boolean gestureDownOnTrailingAppsPage;
+            private boolean ignoreRightSwipeFromApps;
 
             @Override public boolean onInterceptTouchEvent(android.view.MotionEvent event) {
                 // Observe the complete touch stream here: a child page can consume taps,
@@ -3002,6 +3003,7 @@ public class MainActivity extends Activity {
                     gestureDownOnShortcut = false;
                     gestureDownOnWidget = false;
                     gestureDownOnTrailingAppsPage = false;
+                    ignoreRightSwipeFromApps = false;
                     // Use screen-space bounds: widgetContainer may sit inside a scrolled
                     // page strip, so mixing its local hit rect with pager coordinates can
                     // misclassify a long press on a widget as an empty-workspace press.
@@ -3039,7 +3041,12 @@ public class MainActivity extends Activity {
                     float threshold = Math.max(dp(13),
                         android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop() * 1.15f);
                     if (Math.abs(dy) >= threshold && Math.abs(dy) > Math.abs(dx) * 1.08f) {
-                        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) return false;
+                        if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
+                            // Consume vertical swipes that begin on Simple Home. They must
+                            // never fall through to a drawer action or pager transition.
+                            drawerGestureConsumed = true;
+                            return true;
+                        }
                         String key = dy < 0 ? "gesture_swipe_up" : "gesture_swipe_down";
                         String fallback = "gesture_swipe_up".equals(key) ? "drawer" : "none";
                         String action = workspaceGestureAction(key, fallback);
@@ -3066,8 +3073,9 @@ public class MainActivity extends Activity {
                         float deliberateSwipe = Math.max(dp(3), pageWidth * 0.008f);
                         if (Math.abs(dx) < deliberateSwipe || Math.abs(dx) < Math.abs(dy) * 0.92f)
                             return false;
-                        // Explicitly take horizontal gestures from the Apps list so its
-                        // vertical scrolling child cannot keep the Home pager trapped.
+                        // Apps Screen is intentionally one-way: only a leftward finger
+                        // swipe returns to Home. A rightward swipe is consumed in place.
+                        if (dx > 0) ignoreRightSwipeFromApps = true;
                         return true;
                     }
                 } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
@@ -3103,6 +3111,12 @@ public class MainActivity extends Activity {
             }
 
             @Override public void fling(int velocityX) {
+                int currentPageForDirection = Math.max(0,
+                    Math.round(getScrollX() / (float)Math.max(1, pageWidth)));
+                if (LauncherPrefs.SIMPLE.equals(prefs.mode()) && trailingPage != null
+                        && currentPageForDirection >= workspacePageLimit[0] && velocityX > 0) {
+                    return;
+                }
                 if (getChildCount() == 0 || pageWidth <= 0) {
                     super.fling(velocityX);
                     return;
@@ -3120,6 +3134,12 @@ public class MainActivity extends Activity {
             }
 
             @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+                if (ignoreRightSwipeFromApps) {
+                    if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                            || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL)
+                        ignoreRightSwipeFromApps = false;
+                    return true;
+                }
                 if (drawerGestureConsumed) {
                     if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
                             || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL)
@@ -6598,7 +6618,10 @@ public class MainActivity extends Activity {
         content.addView(timeRow, new LinearLayout.LayoutParams(-1, 0, 1f));
         content.addView(divider, dividerParams);
         content.addView(date, new LinearLayout.LayoutParams(-1, -2));
-        content.setBackgroundColor(Color.TRANSPARENT);
+        int clockSurface = prefs.uiBackgroundColor();
+        int clockAlpha = prefs.uiBackgroundOpacity() * 255 / 100;
+        content.setBackgroundColor(Color.argb(clockAlpha,
+            Color.red(clockSurface), Color.green(clockSurface), Color.blue(clockSurface)));
 
         // Use the same widget frame, long-press drag, resize handles, and delete
         // control as Android widgets. The clock is a native View, not a fake
@@ -7452,20 +7475,16 @@ public class MainActivity extends Activity {
         for (int i = 0; i < settingsHost.getChildCount(); i++)
             previousChildren.add(settingsHost.getChildAt(i));
         screenRoot = settingsHost;
-        root.setAlpha(previousChildren.isEmpty() ? 1f : 0f);
+        // Settings surfaces are opaque and replace the previous page immediately.
+        // Fading from alpha 0 exposed the live wallpaper underneath, causing a flash.
+        root.setAlpha(1f);
         screenRoot.addView(root, new FrameLayout.LayoutParams(-1, -1));
         if (screenRoot.getParent() == null) setContentView(screenRoot);
         if (showingSettings || showingAppManager) addSettingsHomeButton();
         screenRoot.setBackgroundColor(pageColor);
         getWindow().setBackgroundDrawable(new ColorDrawable(pageColor));
-        if (!previousChildren.isEmpty()) {
-            final View pageView = root;
-            pageView.post(() -> pageView.animate().alpha(1f).setDuration(130L)
-                .withEndAction(() -> {
-                    for (View previous : previousChildren) {
-                        if (previous.getParent() == screenRoot) screenRoot.removeView(previous);
-                    }
-                }).start());
+        for (View previous : previousChildren) {
+            if (previous.getParent() == screenRoot) screenRoot.removeView(previous);
         }
     }
 
