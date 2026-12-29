@@ -733,6 +733,26 @@ public class MainActivity extends Activity {
             .show();
     }
 
+    private void addFirstRunPermissionRow(LinearLayout parent, String title,
+            boolean granted, Runnable action, int ink) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(2), dp(4), 0, dp(2));
+        TextView name = label(title, 11, true, ink);
+        row.addView(name, new LinearLayout.LayoutParams(0, dp(34), 1f));
+        TextView button = label(granted
+            ? (isIndonesian() ? "Aktif" : "Ready")
+            : (isIndonesian() ? "Atur" : "Set up"), 11, true,
+            granted ? ink : Color.WHITE);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(12), dp(6), dp(12), dp(6));
+        button.setBackground(round(granted ? permissionSurfaceForModePicker() : ACCENT, 9));
+        button.setEnabled(!granted);
+        row.addView(button, new LinearLayout.LayoutParams(dp(82), dp(34)));
+        button.setOnClickListener(v -> action.run());
+        parent.addView(row);
+    }
+
     private void runFirstRunPermissionSetup() {
         if ((pendingFirstRunPermissionMask & 1) != 0) {
             pendingFirstRunPermissionMask &= ~1;
@@ -774,9 +794,15 @@ public class MainActivity extends Activity {
         try { ACCENT = Color.parseColor(prefs.uiColor()); }
         catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
         boolean dark = prefs.isDark();
-        int ink = dark ? Color.WHITE : Color.rgb(35,31,27);
-        int surface = dark ? Color.BLACK : Color.WHITE;
-        int selectedSurface = dark ? Color.rgb(43,31,22) : Color.rgb(250,243,235);
+        boolean adaptiveBase = prefs.isAdaptive()
+            && (prefs.wallpaperUri() == null || prefs.wallpaperUri().isEmpty())
+            && (prefs.landscapeWallpaperUri() == null || prefs.landscapeWallpaperUri().isEmpty())
+            && prefs.wallpaperSolidColor() == Color.TRANSPARENT;
+        int ink = adaptiveBase ? Color.rgb(126, 78, 43)
+            : dark ? Color.WHITE : Color.rgb(35,31,27);
+        int surface = adaptiveBase ? Color.WHITE : dark ? Color.BLACK : Color.WHITE;
+        int selectedSurface = adaptiveBase ? Color.WHITE
+            : dark ? Color.rgb(43,31,22) : Color.rgb(250,243,235);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(12), dp(8), dp(12), dp(12));
@@ -827,7 +853,7 @@ public class MainActivity extends Activity {
             int previewAccent = ACCENT;
             try { previewAccent = Color.parseColor(prefs.uiColor()); } catch (Exception ignored) { }
             ModePreview preview = new ModePreview(this, i, previewBackground, previewAccent);
-            card.addView(preview, new LinearLayout.LayoutParams(-1, dp(88)));
+            card.addView(preview, new LinearLayout.LayoutParams(-1, dp(64)));
             TextView mode = label(names[i], 12, true, ink);
             mode.setGravity(Gravity.CENTER);
             mode.setPadding(0, dp(8), 0, dp(2));
@@ -915,75 +941,33 @@ public class MainActivity extends Activity {
             Color.green(permissionBase), Color.blue(permissionBase));
         LinearLayout permissionPanel = new LinearLayout(this);
         permissionPanel.setOrientation(LinearLayout.VERTICAL);
-        permissionPanel.setPadding(dp(12), dp(10), dp(12), dp(10));
-        GradientDrawable permissionBackground = round(permissionSurface, 14);
+        permissionPanel.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable permissionBackground = round(permissionSurface, 12);
         permissionBackground.setStroke(uiOutlineStroke(), ACCENT);
         permissionPanel.setBackground(permissionBackground);
-        LinearLayout.LayoutParams permissionParams = new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT);
-        permissionParams.topMargin = dp(14);
-        TextView permissionTitle = label(isIndonesian() ? "Integrasi Izin QRierrM" : "QRierrM Permission Setup", 13, true, ACCENT);
+        LinearLayout.LayoutParams permissionParams = new LinearLayout.LayoutParams(-1, -2);
+        permissionParams.topMargin = dp(10);
+        TextView permissionTitle = label(isIndonesian() ? "Izin utama" : "Required access", 12, true, ink);
         permissionPanel.addView(permissionTitle);
-
-        boolean storageGranted = hasStorageIntegrationReady();
-        boolean usageGranted = hasUsageStatsAccess();
-        boolean shizukuGranted = false;
-        try { shizukuGranted = isShizukuReady(); } catch (Exception ignored) { }
-        android.widget.CheckBox selectAllPermissions = new android.widget.CheckBox(this);
-        selectAllPermissions.setText(isIndonesian() ? "Pilih semua izin utama" : "Select all core permissions");
-        selectAllPermissions.setTextColor(ink);
-        selectAllPermissions.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
-        selectAllPermissions.setChecked(!storageGranted && !usageGranted);
-        permissionPanel.addView(selectAllPermissions);
-
-        android.widget.CheckBox storagePermission = new android.widget.CheckBox(this);
-        storagePermission.setText(isIndonesian() ? "Akses penyimpanan bersama" : "Shared storage access");
-        storagePermission.setTextColor(ink);
-        storagePermission.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
-        storagePermission.setChecked(!storageGranted);
-        storagePermission.setEnabled(!storageGranted);
-        permissionPanel.addView(storagePermission);
-        android.widget.CheckBox usagePermission = new android.widget.CheckBox(this);
-        usagePermission.setText(isIndonesian() ? "Akses penggunaan aplikasi (untuk sortir aktivitas)" : "App Usage Access (for activity sorting)");
-        usagePermission.setTextColor(ink);
-        usagePermission.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
-        usagePermission.setChecked(!usageGranted);
-        usagePermission.setEnabled(!usageGranted);
-        permissionPanel.addView(usagePermission);
-        selectAllPermissions.setOnCheckedChangeListener((button, checked) -> {
-            if (storagePermission.isEnabled()) storagePermission.setChecked(checked);
-            if (usagePermission.isEnabled()) usagePermission.setChecked(checked);
-        });
-        android.widget.CheckBox shizukuPermission = new android.widget.CheckBox(this);
-        shizukuPermission.setText(isIndonesian() ? "Shizuku (opsional untuk Freeze)" : "Shizuku (optional for Freeze)");
-        shizukuPermission.setTextColor(ink);
-        shizukuPermission.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
-        shizukuPermission.setChecked(false);
-        shizukuPermission.setEnabled(!shizukuGranted);
-        permissionPanel.addView(shizukuPermission);
-
-        TextView permissionHint = label(isIndonesian()
-            ? "Akses penyimpanan dan Usage Access wajib diaktifkan untuk menyelesaikan setup. Shizuku tetap opsional."
-            : "Storage access and Usage Access are required to finish setup. Shizuku remains optional.", 10, false,
-            dark ? Color.LTGRAY : Color.DKGRAY);
-        permissionHint.setPadding(0, dp(4), 0, dp(8));
-        permissionPanel.addView(permissionHint);
-        TextView permissionButton = label(isIndonesian() ? "Aktifkan izin yang dipilih" : "Enable selected permissions", 12, true, Color.WHITE);
-        permissionButton.setGravity(Gravity.CENTER);
-        permissionButton.setPadding(dp(12), dp(10), dp(12), dp(10));
-        permissionButton.setBackground(round(ACCENT, 10));
-        permissionPanel.addView(permissionButton, new LinearLayout.LayoutParams(-1, dp(42)));
-        permissionButton.setOnClickListener(v -> {
-            int mask = 0;
-            if (storagePermission.isChecked() && !hasStorageIntegrationReady()) mask |= 1;
-            if (usagePermission.isChecked() && !hasUsageStatsAccess()) mask |= 2;
-            if (shizukuPermission.isChecked() && !isShizukuReady()) mask |= 4;
-            pendingFirstRunPermissionMask = mask;
-            if (mask == 0) {
-                showMessage(isIndonesian() ? "Semua izin yang dipilih sudah aktif." : "All selected permissions are already enabled.");
-            } else {
+        addFirstRunPermissionRow(permissionPanel,
+            isIndonesian() ? "Akses penyimpanan" : "Storage access",
+            hasStorageIntegrationReady(),
+            () -> {
+                pendingFirstRunPermissionMask = 1;
                 runFirstRunPermissionSetup();
-            }
-        });
+            }, ink);
+        addFirstRunPermissionRow(permissionPanel,
+            isIndonesian() ? "Usage Access" : "Usage Access",
+            hasUsageStatsAccess(),
+            () -> {
+                pendingFirstRunPermissionMask = 2;
+                runFirstRunPermissionSetup();
+            }, ink);
+        TextView permissionHint = label(isIndonesian()
+            ? "Shizuku opsional dan bisa diaktifkan nanti di Settings."
+            : "Shizuku is optional and can be enabled later in Settings.", 10, false, ink);
+        permissionHint.setPadding(dp(2), dp(4), dp(2), 0);
+        permissionPanel.addView(permissionHint);
         content.addView(permissionPanel, permissionParams);
         if (firstRun) {
             LinearLayout defaultPanel = new LinearLayout(this);
