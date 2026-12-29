@@ -13219,10 +13219,6 @@ public class MainActivity extends Activity {
         background = prefs.uiBackgroundColor();
         foreground = dark ? Color.WHITE : Color.rgb(35,31,27);
         int page = prefs.uiBackgroundColor();
-        getWindow().setStatusBarColor(page);
-        getWindow().setNavigationBarColor(page);
-        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 :
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         int surface = page;
         int ink = dark ? Color.WHITE : Color.rgb(38,33,29);
         int muted = dark ? Color.rgb(210,198,186) : Color.rgb(92,82,72);
@@ -13233,6 +13229,12 @@ public class MainActivity extends Activity {
         showingSettings = true;
         showingAppManager = false;
         attachSettingsPage(page);
+        // Update system bars only after the replacement Settings surface is attached;
+        // changing them before the new opaque page is on screen exposed a one-frame flash.
+        getWindow().setStatusBarColor(page);
+        getWindow().setNavigationBarColor(page);
+        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 :
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = label("‹", 34, false, ink);
