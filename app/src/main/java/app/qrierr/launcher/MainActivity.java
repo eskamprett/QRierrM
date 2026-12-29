@@ -3040,8 +3040,8 @@ public class MainActivity extends Activity {
                         && !gestureDownOnTrailingAppsPage) {
                     float dx = event.getX() - gestureDownX;
                     float dy = event.getY() - gestureDownY;
-                    float threshold = Math.max(dp(13),
-                        android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop() * 1.15f);
+                    float threshold = Math.max(dp(6),
+                        android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop() * 0.72f);
                     if (Math.abs(dy) >= threshold && Math.abs(dy) > Math.abs(dx) * 1.08f) {
                         if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
                             // Consume vertical swipes that begin on Simple Home. They must
@@ -3127,8 +3127,8 @@ public class MainActivity extends Activity {
                 pageFlingStarted = true;
                 int maxScroll = Math.max(0, getChildAt(0).getWidth() - getWidth());
                 int currentPage = Math.round(getScrollX() / (float) pageWidth);
-                int minimum = Math.max(dp(80),
-                    Math.round(android.view.ViewConfiguration.get(MainActivity.this).getScaledMinimumFlingVelocity() * 0.55f));
+                int minimum = Math.max(dp(42),
+                    Math.round(android.view.ViewConfiguration.get(MainActivity.this).getScaledMinimumFlingVelocity() * 0.32f));
                 int targetPage = currentPage;
                 if (Math.abs(velocityX) >= minimum)
                     targetPage += velocityX < 0 ? 1 : -1;
@@ -7504,7 +7504,9 @@ public class MainActivity extends Activity {
         if (screenRoot.getParent() == null) setContentView(screenRoot);
         if (showingSettings || showingAppManager) addSettingsHomeButton();
         screenRoot.setBackgroundColor(pageColor);
-        getWindow().setBackgroundDrawable(new ColorDrawable(pageColor));
+        // Keep the Activity window background stable while replacing opaque Settings
+        // pages. Replacing the window drawable on every toggle/reset caused a wallpaper
+        // flash between frames on some Android launchers.
         for (View previous : previousChildren) {
             if (previous.getParent() == screenRoot) screenRoot.removeView(previous);
         }
@@ -11038,7 +11040,7 @@ public class MainActivity extends Activity {
         actions.setGravity(Gravity.CENTER);
         actions.setPadding(0, dp(8), 0, dp(2));
         boolean completeMode = LauncherPrefs.COMPLETE.equals(prefs.mode());
-        TextView save = label(isIndonesian() ? "Simpan" : "Save", 12, true, Color.WHITE);
+        TextView save = label("Save", 12, true, Color.WHITE);
         TextView importTheme = label(isIndonesian() ? "Muat" : "Load", 12, true, Color.WHITE);
         for (TextView button : new TextView[]{save, importTheme}) {
             button.setGravity(Gravity.CENTER);
