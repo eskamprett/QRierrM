@@ -97,26 +97,24 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
             use24Hour ? android.view.View.GONE : android.view.View.VISIBLE);
         LauncherPrefs launcherPrefs = new LauncherPrefs(context);
         int background = launcherPrefs.uiBackgroundColor();
-        // Match the launcher's current UI Background Color and its exact 50% opacity.
-        int opacity = 50;
+        // Match the actual global UI Background Color and transparency setting.
+        int opacity = launcherPrefs.uiBackgroundOpacity();
         int surface = android.graphics.Color.argb(
             opacity * 255 / 100,
             android.graphics.Color.red(background),
             android.graphics.Color.green(background),
             android.graphics.Color.blue(background));
-        int cornerRadiusDp = launcherPrefs.uiCornerShape() == 1 ? 0 : 16;
+        int surfaceMask = launcherPrefs.uiCornerShape() == 1
+            ? R.drawable.qrierr_clock_surface_square
+            : R.drawable.qrierr_clock_surface_rounded;
         int uiColor;
         try { uiColor = android.graphics.Color.parseColor(launcherPrefs.uiColor()); }
         catch (Exception ignored) { uiColor = 0xFFA47449; }
-        // Keep the XML GradientDrawable so its corner radius and 50% alpha remain
-        // independently configurable instead of replacing it with a square ColorDrawable.
-        views.setInt(R.id.qrierr_clock_root, "setColor", surface);
-        views.setInt(R.id.qrierr_clock_root, "setCornerRadius",
-            android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_DIP,
-                cornerRadiusDp, context.getResources().getDisplayMetrics()) > 0
-                ? Math.round(android.util.TypedValue.applyDimension(
-                    android.util.TypedValue.COMPLEX_UNIT_DIP, cornerRadiusDp,
-                    context.getResources().getDisplayMetrics())) : 0);
+        // RemoteViews cannot mutate a GradientDrawable owned by a View background.
+        // Tint a real rounded/square white mask instead; this preserves its silhouette
+        // and applies the configured UI color and alpha without reflection failures.
+        views.setImageViewResource(R.id.qrierr_clock_surface, surfaceMask);
+        views.setInt(R.id.qrierr_clock_surface, "setColorFilter", surface);
         views.setTextColor(R.id.qrierr_clock_time, uiColor);
         views.setTextColor(R.id.qrierr_clock_ampm, uiColor);
         views.setTextColor(R.id.qrierr_clock_date, uiColor);
