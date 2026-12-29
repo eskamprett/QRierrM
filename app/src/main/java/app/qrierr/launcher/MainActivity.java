@@ -993,8 +993,13 @@ public class MainActivity extends Activity {
         showingSettings = false;
         showingAppManager = false;
         boolean dark = prefs.isDark();
-        background = dark ? Color.rgb(23,21,19) : Color.rgb(247,244,240);
-        foreground = dark ? Color.WHITE : Color.rgb(35,31,27);
+        boolean adaptiveWarmStart = prefs.isAdaptive()
+            && (prefs.wallpaperUri() == null || prefs.wallpaperUri().isEmpty())
+            && (prefs.landscapeWallpaperUri() == null || prefs.landscapeWallpaperUri().isEmpty())
+            && prefs.wallpaperSolidColor() == Color.TRANSPARENT;
+        background = adaptiveWarmStart ? prefs.uiBackgroundColor()
+            : dark ? Color.rgb(23,21,19) : Color.rgb(247,244,240);
+        foreground = contrastingTextColor(background);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         if (Build.VERSION.SDK_INT >= 29) {
@@ -1053,6 +1058,7 @@ public class MainActivity extends Activity {
         else renderFull(foreground, background);
         renderAppDock();
         addBottomMenuButton();
+        if (prefs.isAdaptive()) applyAdaptiveWhiteSurfaceInk(screenRoot);
     }
 
     private void sortApps() {
