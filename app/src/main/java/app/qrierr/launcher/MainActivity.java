@@ -3283,6 +3283,10 @@ public class MainActivity extends Activity {
                 }
                 if (app != null) {
                     ImageView shortcutIcon = appIcon(app, iconSizeDp);
+                    // Keep the icon and its outline constrained to the actual icon size;
+                    // the surrounding workspace cell is intentionally larger for the label/grid.
+                    shortcutIcon.setLayoutParams(new LinearLayout.LayoutParams(
+                        dp(iconSizeDp), dp(iconSizeDp)));
                     attachAppDragGesture(shortcutIcon, app);
                     cell.addView(shortcutIcon);
                     TextView title = label(appLabel(app), gridRows >= 10 ? 9 : 11, false, textColor);
@@ -9514,8 +9518,10 @@ public class MainActivity extends Activity {
             .remove("wallpaper_position_y")
             .remove("wallpaper_zoom")
             .apply();
-        cachedWallpaperBitmapUri = null;
-        cachedWallpaperBitmap = null;
+        // Keep the last decoded bitmap cached after Clear. It is no longer drawn, but
+        // retaining it avoids a second full-resolution decode if the same wallpaper is
+        // immediately selected again and prevents recycling a bitmap still referenced
+        // by the previous frame during the Home hierarchy transition.
         // clearSystemWallpaperSilently refreshes the preview once the system operation
         // finishes; rebinding it here as well caused a blank-frame flicker.
         if (showingSettings && "wallpaper".equals(settingsSubpage)) {
