@@ -2221,9 +2221,12 @@ public class MainActivity extends Activity {
                     boolean beganOnApps = startScrollX >= pageWidth / 2 || simpleStartOnAppsPage;
                     int max = Math.max(pageWidth, getChildCount() == 0
                         ? pageWidth : getChildAt(0).getWidth() - getWidth());
-                    int target = startScrollX - Math.round(dx);
-                    // Apps Screen is a one-way exit: only a leftward finger movement
-                    // can return to Home. A rightward movement is consumed in place.
+                    // Mirror the intended one-way Apps Screen gesture: a leftward
+                    // finger movement visibly drags the Apps page back toward Home.
+                    // On Home, the same leftward movement advances to Apps Screen.
+                    int target = beganOnApps
+                        ? startScrollX + Math.round(dx)
+                        : startScrollX - Math.round(dx);
                     if (beganOnApps && dx > 0) target = pageWidth;
                     scrollTo(Math.max(0, Math.min(max, target)), 0);
                     lastX = event.getX();
