@@ -9615,7 +9615,7 @@ public class MainActivity extends Activity {
             String.format(Locale.ROOT, "#%06X", 0xFFFFFF & prefs.uiBackgroundColor()),
             prefs.uiBackgroundColor(), surface, ink, muted, () -> chooseUiBackgroundColorFromSettings());
         addSettingsColorRow(content, "Aa", "UI Font Color", prefs.uiFontColor(),
-            colorInt(prefs.uiFontColor(), ink), surface, ink, muted,
+            parseUiFontColor(ink), surface, ink, muted,
             () -> chooseUiFontColorFromSettings());
         addSettingsRow(content, "◐", isIndonesian() ? "Transparansi UI" : "UI Transparency",
             prefs.uiBackgroundOpacity() + "%", surface, ink, muted, () -> showUiTransparencyPicker());
@@ -9844,7 +9844,7 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(14), dp(18), dp(10));
         panel.setBackground(uiSurfaceDrawable(14));
-        int initial = colorInt(prefs.uiFontColor(), contrastingTextColor(prefs.uiBackgroundColor()));
+        int initial = parseUiFontColor(contrastingTextColor(prefs.uiBackgroundColor()));
         TextView preview = label("●", 34, true, initial);
         preview.setTextSize(56f);
         preview.setGravity(Gravity.CENTER);
@@ -9929,6 +9929,11 @@ public class MainActivity extends Activity {
         g = g <= 0.04045 ? g / 12.92 : Math.pow((g + 0.055) / 1.055, 2.4);
         b = b <= 0.04045 ? b / 12.92 : Math.pow((b + 0.055) / 1.055, 2.4);
         return (0.2126 * r + 0.7152 * g + 0.0722 * b) >= 0.179;
+    }
+
+    private int parseUiFontColor(int fallback) {
+        try { return Color.parseColor(prefs.uiFontColor()); }
+        catch (Exception ignored) { return fallback; }
     }
 
     private int contrastingTextColor(int surface) {
