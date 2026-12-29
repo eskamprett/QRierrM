@@ -9670,7 +9670,7 @@ public class MainActivity extends Activity {
         content.addView(uiOutlineThicknessLabel);
         SeekBar uiOutlineThickness = new SeekBar(this);
         tintSeekBar(uiOutlineThickness);
-        uiOutlineThickness.setMax(12);
+        uiOutlineThickness.setMax(14);
         uiOutlineThickness.setProgress(Math.round((prefs.uiOutlineThicknessDp() - 1f) * 2f));
         uiOutlineThickness.setEnabled(prefs.uiOutlineEnabled());
         uiOutlineThickness.setAlpha(prefs.uiOutlineEnabled() ? 1f : 0.45f);
