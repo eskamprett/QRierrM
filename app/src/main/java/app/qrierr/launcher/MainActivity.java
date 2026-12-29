@@ -879,7 +879,8 @@ public class MainActivity extends Activity {
             mode.setGravity(Gravity.CENTER);
             mode.setPadding(0, dp(8), 0, dp(2));
             card.addView(mode);
-            TextView description = label(descriptions[i], 10, false, dark ? Color.LTGRAY : Color.DKGRAY);
+            TextView description = label(descriptions[i], 10, false,
+                adaptiveBase ? ink : dark ? Color.LTGRAY : Color.DKGRAY);
             description.setGravity(Gravity.CENTER);
             card.addView(description);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -930,6 +931,7 @@ public class MainActivity extends Activity {
                     getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
                         .putString("backup_storage", "sd").apply();
                     ensureSharedStorageFolders();
+                    if (modeDialog != null) modeDialog.dismiss();
                     showModePicker(true);
                 }, ink);
             TextView storageHint = label(isIndonesian()
