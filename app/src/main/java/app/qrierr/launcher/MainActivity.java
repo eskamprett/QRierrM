@@ -5188,7 +5188,7 @@ public class MainActivity extends Activity {
         SeekBar thickness = new SeekBar(this);
         tintSeekBar(thickness);
         thickness.setMax(7);
-        thickness.setProgress(prefs.iconBorderThicknessDp() - 1);
+        thickness.setProgress(Math.round(prefs.iconBorderThicknessDp()) - 1);
         thickness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                 thicknessLabel.setText((isIndonesian() ? "Ketebalan outline: " : "Outline thickness: ")
@@ -9642,7 +9642,7 @@ public class MainActivity extends Activity {
         SeekBar uiOutlineThickness = new SeekBar(this);
         tintSeekBar(uiOutlineThickness);
         uiOutlineThickness.setMax(7);
-        uiOutlineThickness.setProgress(prefs.uiOutlineThicknessDp() - 1);
+        uiOutlineThickness.setProgress(Math.round(prefs.uiOutlineThicknessDp()) - 1);
         uiOutlineThickness.setEnabled(prefs.uiOutlineEnabled());
         uiOutlineThickness.setAlpha(prefs.uiOutlineEnabled() ? 1f : 0.45f);
         uiOutlineThickness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -11781,6 +11781,7 @@ public class MainActivity extends Activity {
     }
 
     private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
+    private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
     private static final class AppRowHolder {
         final ImageView icon;
