@@ -4911,18 +4911,19 @@ public class MainActivity extends Activity {
                 || (action == android.view.MotionEvent.ACTION_MOVE
                     && Math.abs(dy) >= Math.abs(dx) * 0.85f);
             boolean horizontalExitGesture = action == android.view.MotionEvent.ACTION_MOVE
-                    && dx < -dp(12) && Math.abs(dx) > Math.abs(dy) * 1.12f;
+                    && dx < -dp(8) && Math.abs(dx) > Math.abs(dy) * 1.08f;
             if (horizontalExitGesture) {
                 drawerDismissSwipe[0] = true;
                 verticalScroll = false;
             }
             android.view.ViewParent parent = view.getParent();
+            boolean ownGesture = verticalScroll || drawerDismissSwipe[0];
             while (parent != null) {
-                parent.requestDisallowInterceptTouchEvent(verticalScroll);
+                parent.requestDisallowInterceptTouchEvent(ownGesture);
                 parent = parent.getParent();
             }
             if (action == android.view.MotionEvent.ACTION_UP && drawerDismissSwipe[0]
-                    && dx <= -dp(42) && Math.abs(dx) > Math.abs(dy) * 1.12f) {
+                    && dx <= -dp(30) && Math.abs(dx) > Math.abs(dy) * 1.08f) {
                 clearSearchState(false);
                 closeDrawerAndReturnHomePage();
                 return true;
@@ -11036,8 +11037,7 @@ public class MainActivity extends Activity {
         actions.setGravity(Gravity.CENTER);
         actions.setPadding(0, dp(8), 0, dp(2));
         boolean completeMode = LauncherPrefs.COMPLETE.equals(prefs.mode());
-        TextView save = label(completeMode ? "Homepack" : (isIndonesian() ? "Tema" : "Theme"),
-            12, true, Color.WHITE);
+        TextView save = label(isIndonesian() ? "Simpan" : "Save", 12, true, Color.WHITE);
         TextView importTheme = label(isIndonesian() ? "Muat" : "Load", 12, true, Color.WHITE);
         for (TextView button : new TextView[]{save, importTheme}) {
             button.setGravity(Gravity.CENTER);
@@ -11145,6 +11145,17 @@ public class MainActivity extends Activity {
         if (selected) cardBackground.setStroke(uiOutlineStroke(), ACCENT);
         card.setBackground(cardBackground);
         card.addView(preview, new LinearLayout.LayoutParams(-1, dp(116)));
+        if (!builtIn && directory != null) {
+            TextView rename = label("✎", 17, true, Color.WHITE);
+            rename.setGravity(Gravity.CENTER);
+            rename.setBackground(round(Color.argb(215, 15, 15, 15), 18));
+            FrameLayout.LayoutParams renameLp = new FrameLayout.LayoutParams(dp(32), dp(32),
+                Gravity.RIGHT | Gravity.BOTTOM);
+            renameLp.rightMargin = dp(6);
+            renameLp.bottomMargin = dp(6);
+            preview.addView(rename, renameLp);
+            rename.setOnClickListener(v -> promptRenameTheme(directory, name));
+        }
         if (selected) {
             TextView inUse = label("In Use", 10, true, Color.WHITE);
             inUse.setGravity(Gravity.CENTER);
@@ -11185,7 +11196,6 @@ public class MainActivity extends Activity {
                     if (homepackCard) confirmApplyHomepack(directory, name);
                     else {
                         applyThemeDirectory(directory);
-                        render();
                         showThemeOrganizer();
                         showMessage(isIndonesian() ? "Tema diterapkan: " + name : "Theme applied: " + name);
                     }
@@ -11194,6 +11204,43 @@ public class MainActivity extends Activity {
                 showMessage("Could not apply theme: " + error.getMessage());
             }
         });
+    }
+
+    private void promptRenameTheme(File directory, String currentName) {
+        if (directory == null || !directory.isDirectory()) return;
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(currentName);
+        input.setSelection(input.length());
+        new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Ubah nama tema" : "Rename theme")
+            .setView(input)
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Simpan" : "Save", (dialog, which) -> {
+                String updatedName = input.getText().toString().trim();
+                if (updatedName.isEmpty() || updatedName.length() > 48) {
+                    showMessage(isIndonesian() ? "Nama tema harus 1–48 karakter." : "Theme name must be 1–48 characters.");
+                    return;
+                }
+                try {
+                    JSONObject manifest = ThemeArchive.readManifest(directory);
+                    manifest.put("name", updatedName);
+                    File manifestFile = new File(directory, "theme.qrrier");
+                    if (!manifestFile.isFile()) manifestFile = new File(directory, "manifest.json");
+                    File temporary = new File(manifestFile.getParentFile(), manifestFile.getName() + ".tmp");
+                    try (java.io.FileOutputStream output = new java.io.FileOutputStream(temporary)) {
+                        output.write(manifest.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        output.flush();
+                        output.getFD().sync();
+                    }
+                    if (manifestFile.exists() && !manifestFile.delete()) throw new java.io.IOException("Cannot replace theme manifest.");
+                    if (!temporary.renameTo(manifestFile)) throw new java.io.IOException("Cannot save renamed theme.");
+                    if (directory.equals(selectedThemeDirectory)) selectedThemeName = updatedName;
+                    showThemeOrganizer();
+                } catch (Exception error) {
+                    showMessage((isIndonesian() ? "Nama tema gagal diubah: " : "Could not rename theme: ") + error.getMessage());
+                }
+            }).show();
     }
 
     private void exportSelectedTheme() {
