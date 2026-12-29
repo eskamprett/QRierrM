@@ -9651,7 +9651,8 @@ public class MainActivity extends Activity {
         addSettingsColorRow(content, "▧", "UI Background Color",
             String.format(Locale.ROOT, "#%06X", 0xFFFFFF & prefs.uiBackgroundColor()),
             prefs.uiBackgroundColor(), surface, ink, muted, () -> chooseUiBackgroundColorFromSettings());
-        addSettingsColorRow(content, "Aa", "UI Font Color", prefs.uiFontColor(),
+        addSettingsColorRow(content, "Aa", "UI Font Color",
+            String.format(Locale.ROOT, "#%06X", 0xFFFFFF & parseUiFontColor(ink)),
             parseUiFontColor(ink), surface, ink, muted,
             () -> chooseUiFontColorFromSettings());
         addSettingsRow(content, "◐", isIndonesian() ? "Transparansi UI" : "UI Transparency",
@@ -10025,6 +10026,7 @@ public class MainActivity extends Activity {
     }
 
     private int parseUiFontColor(int fallback) {
+        if (prefs == null || !prefs.hasUiFontColor()) return fallback;
         try { return Color.parseColor(prefs.uiFontColor()); }
         catch (Exception ignored) { return fallback; }
     }
