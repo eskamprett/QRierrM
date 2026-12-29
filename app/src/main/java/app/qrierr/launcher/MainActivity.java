@@ -15870,7 +15870,16 @@ public class MainActivity extends Activity {
         TextView v = new TextView(this);
         v.setText(text);
         v.setTextSize(size);
-        v.setTextColor(color);
+        int resolvedTextColor = color;
+        // UI Font Color replaces ordinary foreground/muted text, while preserving
+        // explicit accent and white-on-accent button labels.
+        if (prefs != null && (color == foreground
+                || color == Color.rgb(35, 31, 27)
+                || color == Color.rgb(38, 33, 29)
+                || color == Color.LTGRAY || color == Color.DKGRAY)) {
+            resolvedTextColor = colorInt(prefs.uiFontColor(), color);
+        }
+        v.setTextColor(resolvedTextColor);
         if (customLauncherTypeface != null)
             v.setTypeface(Typeface.create(customLauncherTypeface, bold ? Typeface.BOLD : Typeface.NORMAL));
         else if (bold) v.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
