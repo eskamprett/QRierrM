@@ -7752,6 +7752,15 @@ public class MainActivity extends Activity {
                 }
                 refreshIconDecorationInAttachedWorkspace();
             });
+        addSettingsSwitchRow(content, "◌", "Icon Border",
+            prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
+                prefs.setIconBorderEnabled(enabled);
+                if (sample != null) {
+                    configureAppIcon(iconPreview, sample, actualIconSize[0]);
+                    configureAppIcon(borderIcon, sample, borderPreviewSize[0]);
+                }
+                refreshIconDecorationInAttachedWorkspace();
+            });
 
         LinearLayout groupStyleRow = new LinearLayout(this);
         groupStyleRow.setGravity(Gravity.CENTER_VERTICAL);
