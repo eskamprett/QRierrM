@@ -415,7 +415,7 @@ public class MainActivity extends Activity {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(12), dp(8), dp(12), dp(12));
-        TextView intro = label(isIndonesian() ? "Pilih satu mode untuk melanjutkan" : "Select one mode to continue", 13, false, ACCENT);
+        TextView intro = label(isIndonesian() ? "Pilih satu mode untuk melanjutkan" : "Select one mode to continue", 13, false, ink);
         intro.setGravity(Gravity.CENTER);
         intro.setPadding(0, dp(4), 0, dp(18));
         content.addView(intro);
@@ -491,6 +491,10 @@ public class MainActivity extends Activity {
             window.setBackgroundDrawable(new ColorDrawable(surface));
             window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(520)), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
+        int modeTitleId = getResources().getIdentifier("alertTitle", "id", "android");
+        TextView modeTitle = modeTitleId == 0 ? null : modeDialog.findViewById(modeTitleId);
+        if (modeTitle != null) modeTitle.setTextColor(ink);
+        if (!firstRun) modeDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ink);
     }
 
     private static final class ModePreview extends View {
@@ -3281,7 +3285,6 @@ public class MainActivity extends Activity {
         java.util.List<AppWidgetProviderInfo> providers=AppWidgetManager.getInstance(this).getInstalledProviders();
         if(providers==null||providers.isEmpty()){showMessage(isIndonesian()?"Tidak ada widget yang tersedia.":"No widgets are available.");return;}
         int surface=prefs.uiBackgroundColor();
-        int ink=contrastingTextColor(surface);
         LinearLayout panel=new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(14),dp(12),dp(14),dp(12));
         GradientDrawable bg=round(surface,18); bg.setStroke(uiOutlineStroke(),ACCENT); panel.setBackground(bg);
@@ -9912,6 +9915,7 @@ public class MainActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(14), dp(18), dp(12));
+        panel.setBackground(uiSurfaceDrawable(14));
         TextView value = label((isIndonesian() ? "Transparansi UI: " : "UI Transparency: ")
             + initial + "%", 14, true, contrastingTextColor(prefs.uiBackgroundColor()));
         panel.addView(value);
