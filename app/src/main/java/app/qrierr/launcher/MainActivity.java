@@ -13617,6 +13617,7 @@ public class MainActivity extends Activity {
         addSettingsSwitchRow(content, "▣", "UI Outline",
             prefs.uiOutlineEnabled(), surface, ink, muted, enabled -> {
                 prefs.setUiOutlineEnabled(enabled);
+                refreshAllBuiltInClockWidgets();
                 if (settingsScrollView != null) settingsScrollView.invalidate();
             });
         TextView uiOutlineThicknessLabel = label(
@@ -13639,10 +13640,13 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
                 prefs.setUiOutlineThicknessDp(1f + bar.getProgress() * 0.5f);
+                refreshAllBuiltInClockWidgets();
             }
         });
-        addSeekBarStepperControls(content, uiOutlineThickness, 1, value ->
-            prefs.setUiOutlineThicknessDp(1f + value * 0.5f));
+        addSeekBarStepperControls(content, uiOutlineThickness, 1, value -> {
+            prefs.setUiOutlineThicknessDp(1f + value * 0.5f);
+            refreshAllBuiltInClockWidgets();
+        });
         final TextView[] cornerShapeSummary = new TextView[1];
         cornerShapeSummary[0] = addSettingsRow(content, "▱",
             isIndonesian() ? "Bentuk sudut UI" : "UI Corner Shape",
