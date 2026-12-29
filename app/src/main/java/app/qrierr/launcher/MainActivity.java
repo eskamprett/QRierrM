@@ -8666,14 +8666,81 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static final class BorderMaskData {
+        final android.graphics.Bitmap mask;
+        final android.graphics.Rect aperture;
+        BorderMaskData(android.graphics.Bitmap mask, android.graphics.Rect aperture) {
+            this.mask = mask;
+            this.aperture = aperture;
+        }
+    }
+
+    private static final java.util.WeakHashMap<android.graphics.Bitmap, BorderMaskData> BORDER_MASK_CACHE =
+        new java.util.WeakHashMap<>();
+
+    private static synchronized BorderMaskData borderMaskFor(android.graphics.Bitmap border) {
+        if (border == null || border.isRecycled()) return null;
+        BorderMaskData cached = BORDER_MASK_CACHE.get(border);
+        if (cached != null && !cached.mask.isRecycled()) return cached;
+        int width = border.getWidth(), height = border.getHeight();
+        if (width < 3 || height < 3 || width * (long)height > 4_500_000L) return null;
+        int count = width * height;
+        int[] pixels = new int[count];
+        border.getPixels(pixels, 0, width, 0, 0, width, height);
+        boolean[] outside = new boolean[count];
+        int[] queue = new int[count];
+        int head = 0, tail = 0;
+        for (int x = 0; x < width; x++) {
+            int top = x, bottom = (height - 1) * width + x;
+            if (Color.alpha(pixels[top]) < 250 && !outside[top]) { outside[top] = true; queue[tail++] = top; }
+            if (Color.alpha(pixels[bottom]) < 250 && !outside[bottom]) { outside[bottom] = true; queue[tail++] = bottom; }
+        }
+        for (int y = 0; y < height; y++) {
+            int left = y * width, right = left + width - 1;
+            if (Color.alpha(pixels[left]) < 250 && !outside[left]) { outside[left] = true; queue[tail++] = left; }
+            if (Color.alpha(pixels[right]) < 250 && !outside[right]) { outside[right] = true; queue[tail++] = right; }
+        }
+        while (head < tail) {
+            int at = queue[head++], x = at % width, y = at / width;
+            if (x > 0) { int n = at - 1; if (!outside[n] && Color.alpha(pixels[n]) < 250) { outside[n] = true; queue[tail++] = n; } }
+            if (x + 1 < width) { int n = at + 1; if (!outside[n] && Color.alpha(pixels[n]) < 250) { outside[n] = true; queue[tail++] = n; } }
+            if (y > 0) { int n = at - width; if (!outside[n] && Color.alpha(pixels[n]) < 250) { outside[n] = true; queue[tail++] = n; } }
+            if (y + 1 < height) { int n = at + width; if (!outside[n] && Color.alpha(pixels[n]) < 250) { outside[n] = true; queue[tail++] = n; } }
+        }
+        int[] maskPixels = new int[count];
+        int minX = width, minY = height, maxX = -1, maxY = -1;
+        for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
+            int at = y * width + x;
+            int alpha = outside[at] ? 0 : 255 - Color.alpha(pixels[at]);
+            if (alpha > 8) {
+                maskPixels[at] = (alpha << 24) | 0x00FFFFFF;
+                minX = Math.min(minX, x); minY = Math.min(minY, y);
+                maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+            }
+        }
+        if (maxX < minX || maxY < minY) {
+            minX = width / 5; minY = height / 5;
+            maxX = width - minX - 1; maxY = height - minY - 1;
+            for (int y = minY; y <= maxY; y++) for (int x = minX; x <= maxX; x++)
+                maskPixels[y * width + x] = 0xFFFFFFFF;
+        }
+        android.graphics.Bitmap mask = android.graphics.Bitmap.createBitmap(
+            width, height, android.graphics.Bitmap.Config.ARGB_8888);
+        mask.setPixels(maskPixels, 0, width, 0, 0, width, height);
+        BorderMaskData result = new BorderMaskData(mask,
+            new android.graphics.Rect(minX, minY, maxX + 1, maxY + 1));
+        BORDER_MASK_CACHE.put(border, result);
+        return result;
+    }
+
     private static final class ShapeBorderDrawable extends Drawable implements Drawable.Callback {
         private final Drawable icon;
         private final android.graphics.Bitmap border;
         private final int shape;
         private final float radius;
         private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private final Paint borderCutoutPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        { borderCutoutPaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)); }
+        private final Paint borderMaskPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        { borderMaskPaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)); }
 
         ShapeBorderDrawable(Drawable icon, android.graphics.Bitmap border, int shape, float radius) {
             this.icon = icon;
@@ -8692,32 +8759,50 @@ public class MainActivity extends Activity {
             else clip.addRoundRect(frame, radius, radius, Path.Direction.CW);
             int save = canvas.save();
             canvas.clipPath(clip);
+            RectF insetFrame = new RectF(frame);
+            insetFrame.inset(1f, 1f);
             int intrinsicWidth = icon.getIntrinsicWidth();
             int intrinsicHeight = icon.getIntrinsicHeight();
             android.graphics.Rect iconBounds = new android.graphics.Rect(bounds);
-            if (intrinsicWidth > 0 && intrinsicHeight > 0) {
+            BorderMaskData mask = border == null || border.isRecycled() ? null : borderMaskFor(border);
+            if (mask != null) {
+                android.graphics.Rect aperture = mask.aperture;
+                float left = insetFrame.left + aperture.left / (float)border.getWidth() * insetFrame.width();
+                float top = insetFrame.top + aperture.top / (float)border.getHeight() * insetFrame.height();
+                float right = insetFrame.left + aperture.right / (float)border.getWidth() * insetFrame.width();
+                float bottom = insetFrame.top + aperture.bottom / (float)border.getHeight() * insetFrame.height();
+                float apertureWidth = Math.max(1f, right - left);
+                float apertureHeight = Math.max(1f, bottom - top);
+                if (intrinsicWidth > 0 && intrinsicHeight > 0) {
+                    float fit = Math.min(apertureWidth / intrinsicWidth, apertureHeight / intrinsicHeight);
+                    int fittedWidth = Math.max(1, Math.round(intrinsicWidth * fit));
+                    int fittedHeight = Math.max(1, Math.round(intrinsicHeight * fit));
+                    int fittedLeft = Math.round((left + right - fittedWidth) / 2f);
+                    int fittedTop = Math.round((top + bottom - fittedHeight) / 2f);
+                    iconBounds.set(fittedLeft, fittedTop, fittedLeft + fittedWidth, fittedTop + fittedHeight);
+                } else {
+                    iconBounds.set(Math.round(left), Math.round(top), Math.round(right), Math.round(bottom));
+                }
+            } else if (intrinsicWidth > 0 && intrinsicHeight > 0) {
                 float fit = Math.min(bounds.width() / (float)intrinsicWidth,
                     bounds.height() / (float)intrinsicHeight);
                 int fittedWidth = Math.max(1, Math.round(intrinsicWidth * fit));
                 int fittedHeight = Math.max(1, Math.round(intrinsicHeight * fit));
-                int left = bounds.centerX() - fittedWidth / 2;
-                int top = bounds.centerY() - fittedHeight / 2;
-                iconBounds.set(left, top, left + fittedWidth, top + fittedHeight);
+                int fittedLeft = bounds.centerX() - fittedWidth / 2;
+                int fittedTop = bounds.centerY() - fittedHeight / 2;
+                iconBounds.set(fittedLeft, fittedTop, fittedLeft + fittedWidth, fittedTop + fittedHeight);
             }
             icon.setBounds(iconBounds);
-            if (border != null && !border.isRecycled()) {
-                // Use the PNG alpha as a true cut-out mask: opaque border pixels erase
-                // the app icon underneath, leaving the icon visible only through the
-                // transparent center (including irregular/abstract cut-out shapes).
+            if (mask != null && border != null && !border.isRecycled()) {
                 int layer = canvas.saveLayer(frame, null);
                 icon.draw(canvas);
-                RectF insetFrame = new RectF(frame);
-                insetFrame.inset(1f, 1f);
-                canvas.drawBitmap(border, null, insetFrame, borderCutoutPaint);
+                canvas.drawBitmap(mask.mask, null, insetFrame, borderMaskPaint);
                 canvas.restoreToCount(layer);
                 canvas.drawBitmap(border, null, insetFrame, borderPaint);
             } else {
                 icon.draw(canvas);
+                if (border != null && !border.isRecycled())
+                    canvas.drawBitmap(border, null, insetFrame, borderPaint);
             }
             canvas.restoreToCount(save);
         }
@@ -8727,13 +8812,11 @@ public class MainActivity extends Activity {
             borderPaint.setAlpha(alpha);
             invalidateSelf();
         }
-
         @Override public void setColorFilter(android.graphics.ColorFilter filter) {
             icon.setColorFilter(filter);
             borderPaint.setColorFilter(filter);
             invalidateSelf();
         }
-
         @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
         @Override public int getIntrinsicWidth() { return icon.getIntrinsicWidth(); }
         @Override public int getIntrinsicHeight() { return icon.getIntrinsicHeight(); }
