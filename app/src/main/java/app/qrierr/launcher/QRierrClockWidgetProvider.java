@@ -91,6 +91,9 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
 
     private void updateOne(Context context, AppWidgetManager manager, int id, Bundle options) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_qrierr_clock);
+        // Remove launcher/host default panel backgrounds; only our themed surface
+        // and outline bitmaps may paint behind the clock content.
+        views.setInt(R.id.qrierr_clock_root, "setBackgroundColor", android.graphics.Color.TRANSPARENT);
         Date now = new Date();
         boolean use24Hour = DateFormat.is24HourFormat(context);
         String timeText = DateFormat.format(use24Hour ? "HH:mm" : "h:mm", now).toString();
@@ -122,7 +125,7 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
         int bitmapWidth = Math.max(1, Math.round(width * density));
         int bitmapHeight = Math.max(1, Math.round(height * density));
         boolean square = launcherPrefs.uiCornerShape() == 1;
-        float radiusPx = square ? 0f : 14f * density;
+        float radiusPx = square ? 0f : Math.min(22f * density, bitmapHeight * 0.24f);
         float strokePx = launcherPrefs.uiOutlineEnabled()
             ? launcherPrefs.uiOutlineThicknessDp() * density : 0f;
         Bitmap surfaceBitmap = createSurfaceBitmap(
@@ -138,9 +141,9 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
         catch (Exception ignored) { fontColor = uiColor; }
         views.setTextColor(R.id.qrierr_clock_ampm, fontColor);
         views.setInt(R.id.qrierr_clock_divider, "setBackgroundColor", uiColor);
-        float clockSize = Math.max(24f, Math.min(42f, Math.min(width / 5.0f, height / 1.65f)));
+        float clockSize = Math.max(32f, Math.min(48f, Math.min(width / 3.6f, height / 1.7f)));
         float ampmSize = Math.max(10f, Math.min(16f, clockSize * 0.32f));
-        float dateSize = Math.max(11f, Math.min(18f, clockSize * 0.34f));
+        float dateSize = Math.max(13f, Math.min(20f, clockSize * 0.38f));
         views.setTextViewTextSize(R.id.qrierr_clock_ampm,
             android.util.TypedValue.COMPLEX_UNIT_SP, ampmSize);
         android.graphics.Typeface customTypeface = null;
