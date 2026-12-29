@@ -10185,10 +10185,9 @@ public class MainActivity extends Activity {
         brightness.setProgress(prefs.uiBackgroundBrightness());
         TextView brightnessLabel = label((isIndonesian() ? "Kecerahan: " : "Brightness: ")
             + brightness.getProgress() + "%", 12, true, contrastingTextColor(prefs.uiBackgroundColor()));
-        TextView preview = label("UI", 20, true,
-            contrastingTextColor(colorAtUiBrightness(initial, brightness.getProgress())));
+        TextView preview = label("●", 34, true, initial);
+        preview.setTextSize(56f);
         preview.setGravity(Gravity.CENTER);
-        preview.setBackground(round(colorAtUiBrightness(initial, brightness.getProgress()), 12));
         ColorWheelView wheel = new ColorWheelView(this);
         wheel.setColor(initial);
         EditText hex = new EditText(this);
@@ -10202,8 +10201,7 @@ public class MainActivity extends Activity {
         chip.setGravity(Gravity.CENTER);
         Runnable refreshPreview = () -> {
             int shown = colorAtUiBrightness(selectedColor[0], brightness.getProgress());
-            preview.setBackground(round(shown, 12));
-            preview.setTextColor(contrastingTextColor(shown));
+            preview.setTextColor(shown);
             chip.setBackground(round(shown, 8));
         };
         wheel.setOnColorChanged(color -> {
@@ -10224,7 +10222,7 @@ public class MainActivity extends Activity {
         colors.addView(wheel, new LinearLayout.LayoutParams(0, dp(230), 1f));
         colors.addView(buildColorPaletteColumn(wheel, preview, hex, chip, initial, false),
             new LinearLayout.LayoutParams(dp(116), dp(230)));
-        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(54)));
+        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(64)));
         panel.addView(colors);
         panel.addView(brightnessLabel);
         panel.addView(brightness);
