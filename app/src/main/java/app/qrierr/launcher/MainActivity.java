@@ -1643,7 +1643,7 @@ public class MainActivity extends Activity {
         simpleSearch.setTextSize(14);
         simpleSearch.setTextColor(textColor);
         simpleSearch.setHint(isIndonesian() ? "Cari aplikasi..." : "Search apps...");
-        simpleSearch.setHintTextColor(prefs.isDark() ? Color.LTGRAY : Color.GRAY);
+        simpleSearch.setHintTextColor(secondaryTextColor(prefs.uiBackgroundColor()));
         simpleSearch.setBackgroundColor(Color.TRANSPARENT);
         simpleSearch.setText(simpleSearchQuery);
         simpleSearch.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
@@ -2571,7 +2571,7 @@ public class MainActivity extends Activity {
                     TextView icon = label("▦", 30, true, ACCENT);
                     icon.setGravity(Gravity.CENTER);
                     tile.addView(icon,new LinearLayout.LayoutParams(dp(42),dp(42)));
-                    TextView name=label((String)item,10,true,ink); name.setGravity(Gravity.CENTER_VERTICAL);
+                    TextView name=label((String)item,10,true,contrastingTextColor(tileSurface)); name.setGravity(Gravity.CENTER_VERTICAL);
                     name.setMaxLines(2);
                     LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(0,-2,1f);
                     nameLp.leftMargin = dp(6);
@@ -3265,7 +3265,7 @@ public class MainActivity extends Activity {
         java.util.List<AppWidgetProviderInfo> providers=AppWidgetManager.getInstance(this).getInstalledProviders();
         if(providers==null||providers.isEmpty()){showMessage(isIndonesian()?"Tidak ada widget yang tersedia.":"No widgets are available.");return;}
         int surface=prefs.uiBackgroundColor();
-        int ink=prefs.isDark()?Color.WHITE:Color.rgb(40,34,29);
+        int ink=contrastingTextColor(surface);
         LinearLayout panel=new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(14),dp(12),dp(14),dp(12));
         GradientDrawable bg=round(surface,18); bg.setStroke(uiOutlineStroke(),ACCENT); panel.setBackground(bg);
@@ -4778,8 +4778,8 @@ public class MainActivity extends Activity {
         settingsSubpage = "customicons";
         int page = prefs.uiBackgroundColor();
         int surface = prefs.uiBackgroundColor();
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
-        int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
+        int ink = contrastingTextColor(page);
+        int muted = secondaryTextColor(page);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(14), dp(16), dp(10));
@@ -4896,8 +4896,8 @@ public class MainActivity extends Activity {
         showingAppManager = false;
         int page = prefs.uiBackgroundColor();
         int surface = prefs.uiBackgroundColor();
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
-        int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
+        int ink = contrastingTextColor(page);
+        int muted = secondaryTextColor(page);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(16), dp(18), dp(12));
@@ -5065,7 +5065,7 @@ public class MainActivity extends Activity {
         showingSettings = true;
         showingAppManager = false;
         int page = prefs.uiBackgroundColor();
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        int ink = contrastingTextColor(page);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(20), dp(18), dp(12));
@@ -7977,8 +7977,8 @@ public class MainActivity extends Activity {
         settingsSubpage = "themes";
         int page = prefs.uiBackgroundColor();
         int surface = prefs.uiBackgroundColor();
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
-        int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
+        int ink = contrastingTextColor(page);
+        int muted = secondaryTextColor(page);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(14), dp(16), dp(10));
@@ -9149,7 +9149,7 @@ public class MainActivity extends Activity {
 
     private void showDefaultLauncherDialog() {
         boolean active = isDefaultHomeLauncher();
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(76, 55, 39);
+        int ink = contrastingTextColor(prefs.uiBackgroundColor());
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(20), dp(18), dp(20), dp(16));
@@ -10342,7 +10342,7 @@ public class MainActivity extends Activity {
         int dockColor = prefs.uiBackgroundColor();
         int surface = Color.argb(uiBackgroundAlpha(),
             Color.red(dockColor), Color.green(dockColor), Color.blue(dockColor));
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
+        int ink = contrastingTextColor(surface);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(14), dp(18), dp(14));
@@ -10551,7 +10551,7 @@ public class MainActivity extends Activity {
         showingSettings = false;
         loadApps();
         int page = prefs.uiBackgroundColor();
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
+        int ink = contrastingTextColor(page);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(18), dp(16), dp(12));
@@ -10581,7 +10581,7 @@ public class MainActivity extends Activity {
                     row = new LinearLayout(MainActivity.this);
                     row.setGravity(Gravity.CENTER_VERTICAL);
                     row.setPadding(dp(8), dp(8), dp(6), dp(8));
-                    GradientDrawable rowBg = round(prefs.isDark() ? Color.rgb(35, 31, 28) : Color.WHITE, 14);
+                    GradientDrawable rowBg = round(blendUiSurface(page, ACCENT, 0.06f), 14);
                     rowBg.setStroke(uiOutlineStroke(), ACCENT);
                     row.setBackground(rowBg);
                     ImageView icon = new ImageView(MainActivity.this);
@@ -10621,7 +10621,7 @@ public class MainActivity extends Activity {
         TextView button = label("", 17, true, ACCENT);
         button.setGravity(Gravity.CENTER);
         button.setPadding(dp(5), dp(8), dp(5), dp(8));
-        button.setBackground(round(prefs.isDark() ? Color.rgb(49, 43, 38) : Color.rgb(246, 241, 235), 9));
+        button.setBackground(round(blendUiSurface(prefs.uiBackgroundColor(), ACCENT, 0.10f), 9));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(34), dp(38));
         params.leftMargin = dp(3);
         row.addView(button, params);
@@ -10852,7 +10852,7 @@ public class MainActivity extends Activity {
     private void showLauncherInfoPanel(String title, String message, String actionLabel, Runnable action) {
         int base = prefs.uiBackgroundColor();
         int surface = Color.argb(uiBackgroundAlpha(), Color.red(base), Color.green(base), Color.blue(base));
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
+        int ink = contrastingTextColor(surface);
         android.app.Dialog dialog = new android.app.Dialog(this);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -10977,7 +10977,7 @@ public class MainActivity extends Activity {
     private void requestSettingsReset() {
         int base = prefs.uiBackgroundColor();
         int surface = Color.argb(uiBackgroundAlpha(), Color.red(base), Color.green(base), Color.blue(base));
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
+        int ink = contrastingTextColor(surface);
         android.app.Dialog dialog = new android.app.Dialog(this);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -11181,8 +11181,8 @@ public class MainActivity extends Activity {
         showingAppManager = true;
         loadApps();
         int page = prefs.uiBackgroundColor();
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29);
-        int muted = prefs.isDark() ? Color.rgb(190,177,164) : Color.rgb(105,91,78);
+        int ink = contrastingTextColor(page);
+        int muted = secondaryTextColor(page);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(18), dp(16), dp(12));
@@ -11197,7 +11197,7 @@ public class MainActivity extends Activity {
             : (isIndonesian() ? "Kelola semua aplikasi" : "Manage all apps"), 13, true, ACCENT);
         filter.setGravity(Gravity.CENTER);
         filter.setPadding(dp(12), dp(10), dp(12), dp(10));
-        GradientDrawable filterBg = round(prefs.isDark() ? Color.rgb(39, 34, 30) : Color.WHITE, 14);
+        GradientDrawable filterBg = round(blendUiSurface(page, ACCENT, 0.06f), 14);
         filterBg.setStroke(uiOutlineStroke(), ACCENT);
         filter.setBackground(filterBg);
         filter.setOnClickListener(v -> { showAllFreezerApps = !showAllFreezerApps; showFreezerLimits(); });
@@ -11250,7 +11250,7 @@ public class MainActivity extends Activity {
                 LinearLayout row = new LinearLayout(MainActivity.this);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(10), dp(8), dp(10), dp(8));
-                GradientDrawable rowBg = round(prefs.isDark() ? Color.rgb(35, 31, 28) : Color.WHITE, 14);
+                GradientDrawable rowBg = round(blendUiSurface(page, ACCENT, 0.06f), 14);
                 rowBg.setStroke(uiOutlineStroke(), ACCENT);
                 row.setBackground(rowBg);
                 ImageView icon = appIcon(app, 40);
