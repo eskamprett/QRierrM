@@ -13523,10 +13523,6 @@ public class MainActivity extends Activity {
         addSettingsSwitchRow(content, "◌", "Icon Border",
             prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
                 prefs.setIconBorderEnabled(enabled);
-                if (sample != null) {
-                    configureAppIcon(iconPreview, sample, actualIconSize[0]);
-                    configureAppIcon(borderIcon, sample, borderPreviewSize[0]);
-                }
                 refreshIconDecorationInAttachedWorkspace();
             });
         boolean groupStackEnabled = modeContentPreferences().getBoolean("group_stack_style", false);
