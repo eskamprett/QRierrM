@@ -12951,6 +12951,7 @@ public class MainActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(12), dp(8), dp(12), dp(8));
+        panel.setBackground(uiSurfaceDrawable(14));
         ScrollView scroll = new ScrollView(this);
         LinearLayout rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
@@ -14198,8 +14199,10 @@ public class MainActivity extends Activity {
                 showMessage(isIndonesian() ? "Warna HEX tidak valid." : "Invalid HEX color.");
             }
         }));
+        if (dialog.getWindow() != null)
+            dialog.getWindow().setBackgroundDrawable(uiSurfaceDrawable(14));
         dialog.show();
-        animateDialogEntrance(dialog);
+        styleColorPickerDialog(dialog);
     }
 
     private void tintSeekBar(SeekBar seekBar) {
@@ -14453,6 +14456,25 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel", null).show();
     }
 
+    private void styleColorPickerDialog(AlertDialog dialog) {
+        if (dialog == null) return;
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(uiSurfaceDrawable(14));
+            dialog.getWindow().setLayout(
+                Math.min(getResources().getDisplayMetrics().widthPixels - dp(40), dp(360)), -2);
+        }
+        int titleId = getResources().getIdentifier("alertTitle", "id", "android");
+        TextView title = titleId == 0 ? null : dialog.findViewById(titleId);
+        int ink = colorInt(prefs.uiFontColor(), foreground);
+        if (title != null) title.setTextColor(ink);
+        for (int which : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE,
+                AlertDialog.BUTTON_NEUTRAL}) {
+            android.widget.Button button = dialog.getButton(which);
+            if (button != null) button.setTextColor(uiColorInt());
+        }
+        enableOutsideTapDismiss(dialog);
+    }
+
     private void chooseUiColorFromSettings() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -14529,8 +14551,10 @@ public class MainActivity extends Activity {
                     "Enter a valid HEX color, for example #A47449.");
             }
         }));
+        if (dialog.getWindow() != null)
+            dialog.getWindow().setBackgroundDrawable(uiSurfaceDrawable(14));
         dialog.show();
-        animateDialogEntrance(dialog);
+        styleColorPickerDialog(dialog);
     }
 
     private void chooseUiFontColorFromSettings() {
@@ -14604,8 +14628,10 @@ public class MainActivity extends Activity {
                 showMessage(isIndonesian() ? "Warna HEX tidak valid." : "Invalid HEX color.");
             }
         }));
+        if (dialog.getWindow() != null)
+            dialog.getWindow().setBackgroundDrawable(uiSurfaceDrawable(14));
         dialog.show();
-        animateDialogEntrance(dialog);
+        styleColorPickerDialog(dialog);
     }
 
     private int colorInt(String value, int fallback) {
