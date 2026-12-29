@@ -12946,7 +12946,7 @@ public class MainActivity extends Activity {
 
     private void showSettingsBackupList(File[] backups) {
         int base = prefs.uiBackgroundColor();
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(38, 33, 29);
+        int ink = colorInt(prefs.uiFontColor(), prefs.isDark() ? Color.WHITE : Color.rgb(38, 33, 29));
         final AlertDialog[] listDialogRef = new AlertDialog[1];
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -13013,7 +13013,26 @@ public class MainActivity extends Activity {
                 try { startActivityForResult(intent, IMPORT_SETTINGS_REQUEST); }
                 catch (Exception error) { showMessage(isIndonesian() ? "Pemilih file tidak tersedia." : "File picker unavailable."); }
             }).create();
+        // Replace the platform's legacy alert surface before the first frame is drawn.
+        // This prevents the old light dialog panel flashing behind the themed content.
+        if (listDialogRef[0].getWindow() != null) {
+            listDialogRef[0].getWindow().setBackgroundDrawable(uiSurfaceDrawable(16));
+            listDialogRef[0].getWindow().setDimAmount(0.42f);
+        }
         listDialogRef[0].show();
+        if (listDialogRef[0].getWindow() != null) {
+            listDialogRef[0].getWindow().setBackgroundDrawable(uiSurfaceDrawable(16));
+            listDialogRef[0].getWindow().setLayout(
+                Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(380)), -2);
+        }
+        int titleId = getResources().getIdentifier("alertTitle", "id", "android");
+        TextView titleView = titleId == 0 ? null : listDialogRef[0].findViewById(titleId);
+        if (titleView != null) titleView.setTextColor(colorInt(prefs.uiFontColor(), ink));
+        for (int which : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL}) {
+            android.widget.Button button = listDialogRef[0].getButton(which);
+            if (button != null) button.setTextColor(uiColorInt());
+        }
+        applyAdaptiveWhiteSurfaceInk((View) listDialogRef[0].getWindow().getDecorView());
     }
 
     private JSONObject settingsSnapshot() throws org.json.JSONException {
@@ -14110,7 +14129,7 @@ public class MainActivity extends Activity {
     private void chooseUiBackgroundColorFromSettings() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(16), dp(12), dp(16), dp(10));
+        panel.setPadding(dp(18), dp(14), dp(18), dp(10));
         panel.setBackground(uiSurfaceDrawable(14));
         int initial = prefs.uiBackgroundBaseColor();
         final int[] selectedColor = {initial};
@@ -14522,10 +14541,9 @@ public class MainActivity extends Activity {
         int initial;
         try { initial = Color.parseColor(prefs.uiFontColor()); }
         catch (Exception ignored) { initial = Color.rgb(74, 48, 32); }
-        TextView preview = label(isIndonesian() ? "Contoh teks" : "Sample text", 20, true, initial);
+        TextView preview = label("●", 34, true, initial);
+        preview.setTextSize(56f);
         preview.setGravity(Gravity.CENTER);
-        preview.setPadding(0, dp(10), 0, dp(10));
-        preview.setBackground(round(prefs.uiBackgroundColor(), 10));
         ColorWheelView wheel = new ColorWheelView(this);
         wheel.setColor(initial);
         EditText hex = new EditText(this);
@@ -14533,14 +14551,40 @@ public class MainActivity extends Activity {
         hex.setTextColor(initial);
         hex.setHint("#7E4E2B");
         hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
+        TextView selectedChip = label(" ", 10, true, Color.WHITE);
+        selectedChip.setBackground(round(initial, 8));
+        selectedChip.setGravity(Gravity.CENTER);
+        LinearLayout colorRow = new LinearLayout(this);
+        colorRow.setOrientation(LinearLayout.HORIZONTAL);
+        SeekBar brightness = new SeekBar(this);
+        tintSeekBar(brightness);
+        brightness.setMax(100);
+        float[] initialHsv = new float[3];
+        Color.colorToHSV(initial, initialHsv);
+        brightness.setProgress(Math.round(initialHsv[2] * 100));
+        brightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                wheel.setBrightness(value / 100f);
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
         wheel.setOnColorChanged(color -> {
             preview.setTextColor(color);
             hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
             hex.setTextColor(color);
+            selectedChip.setBackground(round(color, 8));
+            brightness.setProgress(Math.round(wheel.selectedBrightness() * 100));
         });
-        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(52)));
-        panel.addView(wheel, new LinearLayout.LayoutParams(-1, dp(220)));
+        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(64)));
+        colorRow.addView(wheel, new LinearLayout.LayoutParams(0, dp(230), 1f));
+        colorRow.addView(buildColorPaletteColumn(wheel, preview, hex, selectedChip, initial),
+            new LinearLayout.LayoutParams(dp(116), dp(230)));
+        panel.addView(colorRow);
+        panel.addView(label(isIndonesian() ? "Terang / Gelap" : "Brightness", 12, true, ACCENT));
+        panel.addView(brightness);
         panel.addView(hex);
+        bindHexToWheel(hex, wheel, preview, selectedChip);
         bindHexToWheel(hex, wheel, preview, null);
         AlertDialog dialog = new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Warna Font UI" : "UI Font Color")
