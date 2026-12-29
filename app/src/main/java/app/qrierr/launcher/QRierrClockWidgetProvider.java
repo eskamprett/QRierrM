@@ -93,10 +93,9 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_qrierr_clock);
         Date now = new Date();
         boolean use24Hour = DateFormat.is24HourFormat(context);
-        views.setTextViewText(R.id.qrierr_clock_time,
-            DateFormat.format(use24Hour ? "HH:mm" : "h:mm", now));
+        String timeText = DateFormat.format(use24Hour ? "HH:mm" : "h:mm", now).toString();
+        String dateText = DateFormat.format("yyyy, MMMM d", now).toString();
         views.setTextViewText(R.id.qrierr_clock_ampm, DateFormat.format("a", now));
-        views.setTextViewText(R.id.qrierr_clock_date, DateFormat.format("yyyy, MMMM d", now));
         views.setViewVisibility(R.id.qrierr_clock_ampm,
             use24Hour ? android.view.View.GONE : android.view.View.VISIBLE);
         LauncherPrefs launcherPrefs = new LauncherPrefs(context);
@@ -128,25 +127,50 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
         views.setImageViewBitmap(R.id.qrierr_clock_outline, outlineBitmap);
         views.setViewVisibility(R.id.qrierr_clock_outline,
             launcherPrefs.uiOutlineEnabled() ? android.view.View.VISIBLE : android.view.View.GONE);
-        views.setTextColor(R.id.qrierr_clock_time, uiColor);
-        views.setTextColor(R.id.qrierr_clock_ampm, uiColor);
-        views.setTextColor(R.id.qrierr_clock_date, uiColor);
+        int fontColor;
+        try { fontColor = android.graphics.Color.parseColor(launcherPrefs.uiFontColor()); }
+        catch (Exception ignored) { fontColor = uiColor; }
+        views.setTextColor(R.id.qrierr_clock_ampm, fontColor);
         views.setInt(R.id.qrierr_clock_divider, "setBackgroundColor", uiColor);
         int width = options == null ? 150
             : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150);
         int height = options == null ? 56
             : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 56);
-        float clockSize = Math.max(20f, Math.min(34f, Math.min(width / 5.8f, height / 1.9f)));
-        float ampmSize = Math.max(10f, Math.min(16f, clockSize * 0.34f));
-        float dateSize = Math.max(11f, Math.min(18f, clockSize * 0.36f));
-        views.setTextViewTextSize(R.id.qrierr_clock_time,
-            android.util.TypedValue.COMPLEX_UNIT_SP, clockSize);
+        float clockSize = Math.max(24f, Math.min(42f, Math.min(width / 5.0f, height / 1.65f)));
+        float ampmSize = Math.max(10f, Math.min(16f, clockSize * 0.32f));
+        float dateSize = Math.max(11f, Math.min(18f, clockSize * 0.34f));
         views.setTextViewTextSize(R.id.qrierr_clock_ampm,
             android.util.TypedValue.COMPLEX_UNIT_SP, ampmSize);
-        views.setTextViewTextSize(R.id.qrierr_clock_date,
-            android.util.TypedValue.COMPLEX_UNIT_SP, dateSize);
+        float density = context.getResources().getDisplayMetrics().density;
+        android.graphics.Typeface customTypeface = null;
+        String customFontPath = launcherPrefs.customFontPath();
+        if (customFontPath != null && !customFontPath.isEmpty()) {
+            try { customTypeface = android.graphics.Typeface.createFromFile(customFontPath); }
+            catch (Exception ignored) { customTypeface = null; }
+        }
+        views.setImageViewBitmap(R.id.qrierr_clock_time,
+            createTextBitmap(timeText, fontColor, clockSize * density, customTypeface));
+        views.setImageViewBitmap(R.id.qrierr_clock_date,
+            createTextBitmap(dateText, fontColor, dateSize * density, customTypeface));
         manager.updateAppWidget(id, views);
     }
+    /** Draws widget text to bitmaps so imported TTF/OTF files work in RemoteViews. */
+    private static Bitmap createTextBitmap(String text, int color, float textSize,
+            android.graphics.Typeface typeface) {
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        paint.setColor(color);
+        paint.setTextSize(textSize);
+        paint.setTypeface(typeface == null ? android.graphics.Typeface.create(
+            android.graphics.Typeface.DEFAULT, android.graphics.Typeface.NORMAL) : typeface);
+        Paint.FontMetrics metrics = paint.getFontMetrics();
+        int width = Math.max(1, (int) Math.ceil(paint.measureText(text) + textSize * 0.25f));
+        int height = Math.max(1, (int) Math.ceil(metrics.descent - metrics.ascent + textSize * 0.2f));
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        canvas.drawText(text, textSize * 0.12f, -metrics.ascent + textSize * 0.1f, paint);
+        return bitmap;
+    }
+
     /** Creates an alpha-aware rounded/square surface or a transparent outline. */
     private static Bitmap createSurfaceBitmap(int width, int height, int color,
             float radiusPx, float strokePx, float density) {
