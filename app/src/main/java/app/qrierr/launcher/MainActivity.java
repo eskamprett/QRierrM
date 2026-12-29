@@ -10401,6 +10401,7 @@ public class MainActivity extends Activity {
                         return;
                     }
                     customLauncherTypeface = ready;
+                    refreshAllBuiltInClockWidgets();
                     showingSettings = true;
                     showingAppManager = false;
                     showSettings();
@@ -13758,6 +13759,7 @@ public class MainActivity extends Activity {
                 String oldFont = prefs.customFontPath();
                 prefs.setCustomFontPath(null);
                 customLauncherTypeface = null;
+                refreshAllBuiltInClockWidgets();
                 if (oldFont != null) {
                     File old = new File(oldFont);
                     if (old.getParentFile() != null && old.getParentFile().getName().equals("Fonts")) old.delete();
