@@ -11085,15 +11085,23 @@ public class MainActivity extends Activity {
         int previewColor = builtIn ? Color.rgb(30,27,25) : surface;
         int accent = ACCENT;
         String previewWallpaper = null;
+        JSONArray previewShortcuts = null;
+        JSONArray previewWidgets = null;
         if (!builtIn) {
             try {
-                org.json.JSONObject settings = ThemeArchive.readManifest(directory).optJSONObject("settings");
+                org.json.JSONObject manifest = ThemeArchive.readManifest(directory);
+                org.json.JSONObject settings = manifest.optJSONObject("settings");
                 if (settings != null) {
                     accent = Color.parseColor(settings.optString("uiColor", "#A47449"));
                     int solidColor = settings.optInt("wallpaperSolidColor", Color.TRANSPARENT);
                     if (solidColor != Color.TRANSPARENT) previewColor = solidColor;
                     String asset = settings.optString("wallpaperAsset", "");
                     if (!asset.isEmpty()) previewWallpaper = new File(directory, asset).getAbsolutePath();
+                    JSONObject homepackPreview = settings.optJSONObject("homepack");
+                    if (homepackPreview != null) {
+                        previewShortcuts = homepackPreview.optJSONArray("shortcuts");
+                        previewWidgets = homepackPreview.optJSONArray("widgets");
+                    }
                 }
             } catch (Exception ignored) { }
         }
@@ -11122,19 +11130,76 @@ public class MainActivity extends Activity {
         }
         LinearLayout mini = new LinearLayout(this);
         mini.setOrientation(LinearLayout.VERTICAL);
-        mini.setPadding(dp(9), dp(9), dp(9), dp(8));
-        TextView bar = label("QRierrM", 10, true, Color.WHITE);
-        bar.setBackground(round(accent, 5));
-        bar.setPadding(dp(6), dp(5), dp(6), dp(5));
-        mini.addView(bar);
-        LinearLayout miniIcons = new LinearLayout(this);
-        miniIcons.setGravity(Gravity.CENTER);
-        for (int i = 0; i < 3; i++) {
-            TextView dot = label("●", 17, true, accent);
-            dot.setGravity(Gravity.CENTER);
-            miniIcons.addView(dot, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        mini.setGravity(Gravity.BOTTOM);
+        mini.setPadding(dp(10), dp(10), dp(10), dp(10));
+        TextView brand = label("QRierrM", 9, true, Color.WHITE);
+        brand.setGravity(Gravity.CENTER);
+        brand.setBackground(round(Color.argb(150, Color.red(accent), Color.green(accent), Color.blue(accent)), 6));
+        brand.setPadding(dp(7), dp(4), dp(7), dp(4));
+        LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(-2, -2);
+        brandParams.gravity = Gravity.CENTER_HORIZONTAL;
+        mini.addView(brand, brandParams);
+        android.widget.GridLayout appPreview = new android.widget.GridLayout(this);
+        appPreview.setColumnCount(4);
+        appPreview.setAlignmentMode(android.widget.GridLayout.ALIGN_BOUNDS);
+        appPreview.setUseDefaultMargins(false);
+        LinearLayout.LayoutParams appPreviewParams = new LinearLayout.LayoutParams(-1, -2);
+        appPreviewParams.topMargin = dp(12);
+        mini.addView(appPreview, appPreviewParams);
+        int addedPreviewApps = 0;
+        if (previewShortcuts != null) {
+            for (int i = 0; i < previewShortcuts.length() && addedPreviewApps < 12; i++) {
+                JSONObject shortcut = previewShortcuts.optJSONObject(i);
+                String packageName = shortcut == null ? "" : shortcut.optString("package", "");
+                ResolveInfo app = findApp(packageName);
+                if (app == null || (shortcut != null && shortcut.optBoolean("hidden", false))) continue;
+                LinearLayout appCell = new LinearLayout(this);
+                appCell.setOrientation(LinearLayout.VERTICAL);
+                appCell.setGravity(Gravity.CENTER);
+                ImageView appImage = new ImageView(this);
+                appImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                configureAppIcon(appImage, app, 27);
+                appCell.addView(appImage, new LinearLayout.LayoutParams(dp(27), dp(27)));
+                TextView appName = label(appLabel(app), 7, false, Color.WHITE);
+                appName.setGravity(Gravity.CENTER);
+                appName.setMaxLines(1);
+                appCell.addView(appName, new LinearLayout.LayoutParams(-1, -2));
+                android.widget.GridLayout.LayoutParams cellParams = new android.widget.GridLayout.LayoutParams();
+                cellParams.width = 0;
+                cellParams.columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f);
+                cellParams.setMargins(dp(2), dp(3), dp(2), dp(3));
+                appPreview.addView(appCell, cellParams);
+                addedPreviewApps++;
+            }
         }
-        mini.addView(miniIcons);
+        if (addedPreviewApps == 0) {
+            for (int i = 0; i < Math.min(4, apps.size()); i++) {
+                ResolveInfo app = apps.get(i);
+                LinearLayout appCell = new LinearLayout(this);
+                appCell.setOrientation(LinearLayout.VERTICAL);
+                appCell.setGravity(Gravity.CENTER);
+                ImageView appImage = new ImageView(this);
+                configureAppIcon(appImage, app, 27);
+                appCell.addView(appImage, new LinearLayout.LayoutParams(dp(27), dp(27)));
+                TextView appName = label(appLabel(app), 7, false, Color.WHITE);
+                appName.setGravity(Gravity.CENTER);
+                appName.setMaxLines(1);
+                appCell.addView(appName);
+                android.widget.GridLayout.LayoutParams cellParams = new android.widget.GridLayout.LayoutParams();
+                cellParams.width = 0;
+                cellParams.columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f);
+                appPreview.addView(appCell, cellParams);
+            }
+        }
+        if (previewWidgets != null && previewWidgets.length() > 0) {
+            TextView widgetBadge = label("▦  " + previewWidgets.length() + " widget", 8, true, Color.WHITE);
+            widgetBadge.setGravity(Gravity.CENTER);
+            widgetBadge.setBackground(round(Color.argb(175, 20, 20, 20), 6));
+            LinearLayout.LayoutParams widgetParams = new LinearLayout.LayoutParams(-2, dp(24));
+            widgetParams.gravity = Gravity.CENTER_HORIZONTAL;
+            widgetParams.topMargin = dp(5);
+            mini.addView(widgetBadge, widgetParams);
+        }
         preview.addView(mini, new FrameLayout.LayoutParams(-1, -1));
         if (!builtIn) {
             TextView delete = label("×", 20, true, Color.WHITE);
