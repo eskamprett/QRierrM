@@ -13256,9 +13256,13 @@ public class MainActivity extends Activity {
         });
         addSeekBarStepperControls(content, uiOutlineThickness, 1, value ->
             prefs.setUiOutlineThicknessDp(1f + value * 0.5f));
-        addSettingsRow(content, "▱", isIndonesian() ? "Bentuk sudut UI" : "UI Corner Shape",
+        final TextView[] cornerShapeSummary = new TextView[1];
+        cornerShapeSummary[0] = addSettingsRow(content, "▱",
+            isIndonesian() ? "Bentuk sudut UI" : "UI Corner Shape",
             prefs.uiCornerShape() == 0 ? "Rounded" : "Square", surface, ink, muted, () -> {
                 prefs.setUiCornerShape(prefs.uiCornerShape() == 0 ? 1 : 0);
+                if (cornerShapeSummary[0] != null)
+                    cornerShapeSummary[0].setText(prefs.uiCornerShape() == 0 ? "Rounded" : "Square");
                 if (settingsScrollView != null) settingsScrollView.invalidate();
             });
         addSettingsColorRow(content, "✎", "UI Color", prefs.uiColor(), accentPreview,
@@ -13284,12 +13288,11 @@ public class MainActivity extends Activity {
                         showSettings();
                     });
             });
-        addSettingsRow(content, "Aa", isIndonesian() ? "Font Launcher" : "Launcher Font",
+        addSettingsFileActionRow(content, "Aa", isIndonesian() ? "Font Launcher" : "Launcher Font",
             prefs.customFontPath() == null ? (isIndonesian() ? "Font Bawaan" : "Default Font")
                 : (isIndonesian() ? "Font Kustom Aktif" : "Custom Font Active"),
-            surface, ink, muted, () -> openLauncherFontPicker());
-        addSettingsRow(content, "×", isIndonesian() ? "Hapus Font Kustom" : "Clear Custom Font", "",
-            surface, ink, muted, () -> {
+            isIndonesian() ? "Buka" : "Open", isIndonesian() ? "Hapus" : "Clear",
+            surface, ink, () -> openLauncherFontPicker(), () -> {
                 String oldFont = prefs.customFontPath();
                 prefs.setCustomFontPath(null);
                 customLauncherTypeface = null;
@@ -13297,16 +13300,18 @@ public class MainActivity extends Activity {
                     File old = new File(oldFont);
                     if (old.getParentFile() != null && old.getParentFile().getName().equals("Fonts")) old.delete();
                 }
-                showSettings();
+                if (settingsScrollView != null) settingsScrollView.invalidate();
             });
-        customBorderStatusView = addSettingsRow(content, "▧", isIndonesian() ? "Border Kustom" : "Custom Border",
-            prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Belum ada" : "Not set") : (isIndonesian() ? "PNG terpasang" : "PNG applied"),
-            surface, ink, muted, () -> openBorderImagePicker());
-        addSettingsRow(content, "×", isIndonesian() ? "Hapus Border Kustom" : "Clear Custom Border", "",
-            surface, ink, muted, () -> {
+        customBorderStatusView = addSettingsFileActionRow(content, "▧",
+            isIndonesian() ? "Border Kustom" : "Custom Border",
+            prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Belum ada" : "Not set")
+                : (isIndonesian() ? "PNG terpasang" : "PNG applied"),
+            isIndonesian() ? "Buka" : "Open", isIndonesian() ? "Hapus" : "Clear",
+            surface, ink, () -> openBorderImagePicker(), () -> {
                 prefs.setIconBorderImageUri(null);
                 cachedBorderUri = null;
                 cachedBorderBitmap = null;
+                refreshIconSizesInAttachedWorkspace();
                 if (customBorderStatusView != null)
                     customBorderStatusView.setText(isIndonesian() ? "Belum ada" : "Not set");
             });
@@ -13747,6 +13752,43 @@ public class MainActivity extends Activity {
             onStep.onValueChanged(value);
         });
         parent.addView(controls, new LinearLayout.LayoutParams(-1, dp(46)));
+    }
+
+    private TextView addSettingsFileActionRow(LinearLayout parent, String icon, String title,
+            String status, String openText, String clearText, int surface, int ink,
+            Runnable openAction, Runnable clearAction) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(8), dp(8), dp(8));
+        row.setBackground(round(surface, 14));
+        TextView glyph = label(icon, 20, true, uiColorInt());
+        glyph.setGravity(Gravity.CENTER);
+        row.addView(glyph, new LinearLayout.LayoutParams(dp(30), dp(40)));
+        LinearLayout textColumn = new LinearLayout(this);
+        textColumn.setOrientation(LinearLayout.VERTICAL);
+        TextView heading = label(titleCaseMenuLabel(title), 13, true, ink);
+        TextView detail = label(status, 10, false, ink);
+        textColumn.addView(heading);
+        textColumn.addView(detail);
+        LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        textParams.leftMargin = dp(7);
+        row.addView(textColumn, textParams);
+        for (String labelText : new String[]{openText, clearText}) {
+            TextView action = label(labelText, 11, true, Color.WHITE);
+            action.setGravity(Gravity.CENTER);
+            action.setPadding(dp(9), dp(8), dp(9), dp(8));
+            action.setBackground(round(uiColorInt(), 9));
+            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-2, dp(36));
+            actionParams.leftMargin = dp(4);
+            row.addView(action, actionParams);
+            action.setOnClickListener(v -> {
+                if (labelText.equals(openText)) openAction.run(); else clearAction.run();
+            });
+        }
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+        rowParams.bottomMargin = dp(7);
+        parent.addView(row, rowParams);
+        return detail;
     }
 
     private void addSettingsSwitchRow(LinearLayout parent, String icon, String title, boolean checked,
