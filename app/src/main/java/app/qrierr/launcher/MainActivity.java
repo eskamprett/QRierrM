@@ -8714,7 +8714,7 @@ public class MainActivity extends Activity {
             canvas.clipPath(clip);
             int intrinsicWidth = icon.getIntrinsicWidth();
             int intrinsicHeight = icon.getIntrinsicHeight();
-            Rect iconBounds = new Rect(bounds);
+            android.graphics.Rect iconBounds = new android.graphics.Rect(bounds);
             if (intrinsicWidth > 0 && intrinsicHeight > 0) {
                 float fit = Math.min(bounds.width() / (float)intrinsicWidth,
                     bounds.height() / (float)intrinsicHeight);
