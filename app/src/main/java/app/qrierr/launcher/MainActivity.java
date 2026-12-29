@@ -5660,17 +5660,7 @@ public class MainActivity extends Activity {
             }
         }));
         picker.show();
-        enableOutsideTapDismiss(picker);
-        animateDialogEntrance(picker);
-        if (picker.getWindow() != null) {
-            picker.getWindow().setBackgroundDrawable(round(prefs.uiBackgroundColor(), 14));
-            picker.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(40), dp(360)), -2);
-        }
-        int titleId = getResources().getIdentifier("alertTitle", "id", "android");
-        TextView pickerTitle = titleId == 0 ? null : picker.findViewById(titleId);
-        if (pickerTitle != null) pickerTitle.setTextColor(ACCENT);
-        picker.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ACCENT);
-        picker.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENT);
+        styleColorPickerDialog(picker);
     }
 
     private void bindHexToWheel(EditText hex, ColorWheelView wheel, TextView preview, TextView selectedChip) {
@@ -9852,6 +9842,24 @@ public class MainActivity extends Activity {
         root.addView(credits, new LinearLayout.LayoutParams(-1, -2));
     }
 
+    private void styleColorPickerDialog(AlertDialog dialog) {
+        if (dialog == null) return;
+        enableOutsideTapDismiss(dialog);
+        animateDialogEntrance(dialog);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(uiSurfaceDrawable(14));
+            dialog.getWindow().setLayout(
+                Math.min(getResources().getDisplayMetrics().widthPixels - dp(40), dp(360)), -2);
+        }
+        int titleId = getResources().getIdentifier("alertTitle", "id", "android");
+        TextView title = titleId == 0 ? null : dialog.findViewById(titleId);
+        if (title != null) title.setTextColor(ACCENT);
+        if (dialog.getButton(AlertDialog.BUTTON_NEGATIVE) != null)
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ACCENT);
+        if (dialog.getButton(AlertDialog.BUTTON_POSITIVE) != null)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENT);
+    }
+
     private void chooseUiFontColorFromSettings() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -9920,17 +9928,7 @@ public class MainActivity extends Activity {
             }
         }));
         dialog.show();
-        enableOutsideTapDismiss(dialog);
-        animateDialogEntrance(dialog);
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(uiSurfaceDrawable(14));
-            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(40), dp(360)), -2);
-        }
-        int titleId = getResources().getIdentifier("alertTitle", "id", "android");
-        TextView title = titleId == 0 ? null : dialog.findViewById(titleId);
-        if (title != null) title.setTextColor(ACCENT);
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ACCENT);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENT);
+        styleColorPickerDialog(dialog);
     }
 
     private boolean isLightColor(int color) {
@@ -10198,6 +10196,7 @@ public class MainActivity extends Activity {
             }
         }));
         dialog.show();
+        styleColorPickerDialog(dialog);
     }
 
     private void tintSeekBar(SeekBar seekBar) {
@@ -10454,6 +10453,7 @@ public class MainActivity extends Activity {
             }
         }));
         dialog.show();
+        styleColorPickerDialog(dialog);
     }
 
     private void chooseLanguage() {
