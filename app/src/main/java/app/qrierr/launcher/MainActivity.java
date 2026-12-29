@@ -5517,6 +5517,8 @@ public class MainActivity extends Activity {
         hex.setTextColor(ACCENT);
         hex.setHintTextColor(prefs.isDark() ? Color.LTGRAY : Color.GRAY);
         hex.setHint("#A47449");
+        hex.setTextColor(contrastingTextColor(prefs.uiBackgroundColor()));
+        hex.setHintTextColor(secondaryTextColor(prefs.uiBackgroundColor()));
         hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
         LinearLayout colorRow = new LinearLayout(this);
         colorRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -5702,6 +5704,9 @@ public class MainActivity extends Activity {
             hue = hsv[0]; saturation = hsv[1]; value = hsv[2];
             color = selected;
             invalidate();
+            // Palette swatches and HEX input also flow through this callback so
+            // every picker keeps its preview and selected-color state synchronized.
+            if (listener != null) listener.onColorChanged(color);
         }
         void setBrightness(float brightness) {
             value = Math.max(0f, Math.min(1f, brightness));
@@ -10162,12 +10167,12 @@ public class MainActivity extends Activity {
             public void onStopTrackingTouch(SeekBar bar) {}
         });
         panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(64)));
-        colorRow.addView(wheel, new LinearLayout.LayoutParams(0, dp(220), 1f));
+        colorRow.addView(wheel, new LinearLayout.LayoutParams(0, dp(230), 1f));
         colorRow.addView(buildColorPaletteColumn(wheel, preview, hex, selectedChip, initial),
-            new LinearLayout.LayoutParams(dp(116), dp(220)));
+            new LinearLayout.LayoutParams(dp(116), dp(230)));
         panel.addView(colorRow);
         panel.addView(label(isIndonesian() ? "Terang / Gelap" : "Brightness", 12, true,
-            prefs.isDark() ? Color.WHITE : Color.DKGRAY));
+            contrastingTextColor(prefs.uiBackgroundColor())));
         panel.addView(brightness);
         panel.addView(hex);
         bindHexToWheel(hex, wheel, preview, selectedChip);
