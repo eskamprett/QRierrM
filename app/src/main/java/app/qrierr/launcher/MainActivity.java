@@ -1730,6 +1730,8 @@ public class MainActivity extends Activity {
         LinearLayout clockPanel = new LinearLayout(this);
         clockPanel.setOrientation(LinearLayout.VERTICAL);
         clockPanel.setGravity(Gravity.CENTER);
+        clockPanel.setPadding(dp(8), dp(2), dp(8), dp(2));
+        clockPanel.setBackground(workspaceClockOutlineDrawable());
         android.widget.TextClock clock = new android.widget.TextClock(this);
         android.text.SpannableString clock12 = new android.text.SpannableString("h:mm a");
         clock12.setSpan(new android.text.style.RelativeSizeSpan(0.55f), 5, 6,
@@ -1745,13 +1747,19 @@ public class MainActivity extends Activity {
         date.setGravity(Gravity.CENTER);
         date.setAlpha(0.78f);
         clockPanel.addView(clock);
+        View simpleClockDivider = new View(this);
+        simpleClockDivider.setBackgroundColor(parseUiFontColor(ACCENT));
+        LinearLayout.LayoutParams simpleDividerParams = new LinearLayout.LayoutParams(dp(38), dp(1));
+        simpleDividerParams.topMargin = dp(1);
+        simpleDividerParams.bottomMargin = dp(1);
+        clockPanel.addView(simpleClockDivider, simpleDividerParams);
         clockPanel.addView(date);
         clock.setOnClickListener(v -> openClockApp());
         date.setOnClickListener(v -> openClockApp());
         clockPanel.setOnClickListener(v -> openClockApp());
-        clockPanel.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
-        clock.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
-        date.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
+        clockPanel.setOnLongClickListener(v -> true);
+        clock.setOnLongClickListener(v -> true);
+        date.setOnLongClickListener(v -> true);
         LinearLayout simpleWidgetContainer = new LinearLayout(this);
         simpleWidgetContainer.setOrientation(LinearLayout.VERTICAL);
         widgetContainer = simpleWidgetContainer;
@@ -2286,27 +2294,38 @@ public class MainActivity extends Activity {
             LinearLayout clockPanel = new LinearLayout(this);
             clockPanel.setOrientation(LinearLayout.VERTICAL);
             clockPanel.setGravity(Gravity.CENTER);
+            clockPanel.setPadding(dp(8), dp(2), dp(8), dp(2));
+            clockPanel.setBackground(workspaceClockOutlineDrawable());
             android.widget.TextClock homeClock = new android.widget.TextClock(this);
             homeClock.setFormat12Hour("h:mm a");
             homeClock.setFormat24Hour("HH:mm");
-            homeClock.setTextSize(48);
+            homeClock.setTextSize(56);
             homeClock.setTypeface(customLauncherTypeface != null ? customLauncherTypeface
                 : Typeface.create("sans-serif-light", Typeface.NORMAL));
             homeClock.setTextColor(textColor);
             android.widget.TextClock homeDate = new android.widget.TextClock(this);
-            homeDate.setFormat12Hour("EEEE, d MMMM");
-            homeDate.setFormat24Hour("EEEE, d MMMM");
+            homeDate.setFormat12Hour("EEEE, d MMMM yyyy");
+            homeDate.setFormat24Hour("EEEE, d MMMM yyyy");
             homeDate.setTextSize(13);
             homeDate.setTextColor(textColor);
             homeDate.setAlpha(0.78f);
             clockPanel.addView(homeClock);
+            View homeClockDivider = new View(this);
+            int clockDividerColor;
+            try { clockDividerColor = Color.parseColor(prefs.uiColor()); }
+            catch (Exception ignored) { clockDividerColor = ACCENT; }
+            homeClockDivider.setBackgroundColor(clockDividerColor);
+            LinearLayout.LayoutParams homeDividerParams = new LinearLayout.LayoutParams(dp(38), dp(1));
+            homeDividerParams.topMargin = dp(1);
+            homeDividerParams.bottomMargin = dp(1);
+            clockPanel.addView(homeClockDivider, homeDividerParams);
             clockPanel.addView(homeDate);
             clockPanel.setOnClickListener(v -> openClockApp());
             homeClock.setOnClickListener(v -> openClockApp());
             homeDate.setOnClickListener(v -> openClockApp());
-            clockPanel.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
-            homeClock.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
-            homeDate.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
+            clockPanel.setOnLongClickListener(v -> true);
+            homeClock.setOnLongClickListener(v -> true);
+            homeDate.setOnLongClickListener(v -> true);
             page.addView(clockPanel, new LinearLayout.LayoutParams(-1, dp(workspaceClockHeaderHeightDp())));
 
             int gridColumns = workspaceGridColumns();
@@ -2932,6 +2951,17 @@ public class MainActivity extends Activity {
                 if (first instanceof TextView) ((TextView) first).setText("list".equals(prefs.presentation()) ? "☷  List" : "▦  Grid");
             }
         }
+    }
+
+    private GradientDrawable workspaceClockOutlineDrawable() {
+        GradientDrawable drawable = round(Color.TRANSPARENT, 14);
+        if (prefs.uiOutlineEnabled() && uiOutlineStroke() > 0) {
+            int outline;
+            try { outline = Color.parseColor(prefs.uiColor()); }
+            catch (Exception ignored) { outline = ACCENT; }
+            drawable.setStroke(uiOutlineStroke(), outline);
+        }
+        return drawable;
     }
 
     private int workspaceClockHeaderHeightDp() { return 92; }
