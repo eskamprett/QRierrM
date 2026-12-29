@@ -1680,6 +1680,9 @@ public class MainActivity extends Activity {
         else renderFull(foreground, background);
         renderAppDock();
         addBottomMenuButton();
+        // Apply Adaptive's brown ink to every white-backed control in the
+        // completed screen tree, not only the Settings panel.
+        if (prefs.isAdaptive()) applyAdaptiveWhiteSurfaceInk(screenRoot);
     }
 
     private void sortApps() {
