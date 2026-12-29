@@ -5654,6 +5654,11 @@ public class MainActivity extends Activity {
     }
 
     private void bindHexToWheel(EditText hex, ColorWheelView wheel, TextView preview, TextView selectedChip) {
+        bindHexToWheel(hex, wheel, preview, selectedChip, true);
+    }
+
+    private void bindHexToWheel(EditText hex, ColorWheelView wheel, TextView preview,
+            TextView selectedChip, boolean tintPreviewText) {
         hex.addTextChangedListener(new TextWatcher() {
             private boolean updating;
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
@@ -5666,7 +5671,7 @@ public class MainActivity extends Activity {
                     int color = Color.parseColor(text);
                     updating = true;
                     wheel.setColor(color);
-                    preview.setTextColor(color);
+                    if (tintPreviewText) preview.setTextColor(color);
                     selectedChip.setBackground(round(color, 8));
                 } catch (IllegalArgumentException ignored) {
                 } finally {
@@ -5678,6 +5683,11 @@ public class MainActivity extends Activity {
 
     private LinearLayout buildColorPaletteColumn(ColorWheelView wheel, TextView preview,
             EditText hex, TextView selectedChip, int selectedColor) {
+        return buildColorPaletteColumn(wheel, preview, hex, selectedChip, selectedColor, true);
+    }
+
+    private LinearLayout buildColorPaletteColumn(ColorWheelView wheel, TextView preview,
+            EditText hex, TextView selectedChip, int selectedColor, boolean tintPreviewText) {
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setPadding(dp(3), 0, 0, 0);
@@ -5705,7 +5715,7 @@ public class MainActivity extends Activity {
             grid.addView(swatch, lp);
             swatch.setOnClickListener(v -> {
                 wheel.setColor(color);
-                preview.setTextColor(color);
+                if (tintPreviewText) preview.setTextColor(color);
                 hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
                 selectedChip.setBackground(round(color, 8));
             });
@@ -5729,7 +5739,7 @@ public class MainActivity extends Activity {
                     recent.addView(swatch, lp);
                     swatch.setOnClickListener(v -> {
                         wheel.setColor(color);
-                        preview.setTextColor(color);
+                        if (tintPreviewText) preview.setTextColor(color);
                         hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
                         selectedChip.setBackground(round(color, 8));
                     });
@@ -9950,14 +9960,17 @@ public class MainActivity extends Activity {
         brightness.setMax(200);
         brightness.setProgress(prefs.uiBackgroundBrightness());
         TextView brightnessLabel = label((isIndonesian() ? "Kecerahan: " : "Brightness: ")
-            + brightness.getProgress() + "%", 12, true, foreground);
-        TextView preview = label("UI", 20, true, Color.WHITE);
+            + brightness.getProgress() + "%", 12, true, contrastingTextColor(prefs.uiBackgroundColor()));
+        TextView preview = label("UI", 20, true,
+            contrastingTextColor(colorAtUiBrightness(initial, brightness.getProgress())));
         preview.setGravity(Gravity.CENTER);
         preview.setBackground(round(colorAtUiBrightness(initial, brightness.getProgress()), 12));
         ColorWheelView wheel = new ColorWheelView(this);
         wheel.setColor(initial);
         EditText hex = new EditText(this);
         hex.setSingleLine(true);
+        hex.setTextColor(contrastingTextColor(prefs.uiBackgroundColor()));
+        hex.setHintTextColor(secondaryTextColor(prefs.uiBackgroundColor()));
         hex.setHint("#070707");
         hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
         TextView chip = label(" ", 10, true, Color.WHITE);
@@ -9966,6 +9979,7 @@ public class MainActivity extends Activity {
         Runnable refreshPreview = () -> {
             int shown = colorAtUiBrightness(selectedColor[0], brightness.getProgress());
             preview.setBackground(round(shown, 12));
+            preview.setTextColor(contrastingTextColor(shown));
             chip.setBackground(round(shown, 8));
         };
         wheel.setOnColorChanged(color -> {
@@ -9984,14 +9998,14 @@ public class MainActivity extends Activity {
         LinearLayout colors = new LinearLayout(this);
         colors.setOrientation(LinearLayout.HORIZONTAL);
         colors.addView(wheel, new LinearLayout.LayoutParams(0, dp(230), 1f));
-        colors.addView(buildColorPaletteColumn(wheel, preview, hex, chip, initial),
+        colors.addView(buildColorPaletteColumn(wheel, preview, hex, chip, initial, false),
             new LinearLayout.LayoutParams(dp(116), dp(230)));
         panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(54)));
         panel.addView(colors);
         panel.addView(brightnessLabel);
         panel.addView(brightness);
         panel.addView(hex);
-        bindHexToWheel(hex, wheel, preview, chip);
+        bindHexToWheel(hex, wheel, preview, chip, false);
         AlertDialog dialog = new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Warna Background UI" : "UI Background Color")
             .setView(panel)
