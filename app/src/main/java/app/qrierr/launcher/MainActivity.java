@@ -6948,6 +6948,21 @@ public class MainActivity extends Activity {
 
     private void animateDialogEntrance(AlertDialog dialog) {
         if (dialog == null || dialog.getWindow() == null) return;
+        // Every launcher dialog uses the same live UI palette, including Theme
+        // Manager actions, Load Settings, and the color-wheel confirmation UI.
+        try {
+            GradientDrawable dialogSurface = (GradientDrawable) uiSurfaceDrawable(16);
+            dialogSurface.setStroke(Math.max(dp(1), uiOutlineStroke()), uiColorInt());
+            dialog.getWindow().setBackgroundDrawable(dialogSurface);
+            int buttonInk = colorInt(prefs.uiFontColor(), foreground);
+            for (int which : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE,
+                    AlertDialog.BUTTON_NEUTRAL}) {
+                android.widget.Button button = dialog.getButton(which);
+                if (button != null) button.setTextColor(uiColorInt());
+            }
+            if (prefs.isAdaptive()) applyAdaptiveWhiteSurfaceInk(
+                (View) dialog.getWindow().getDecorView());
+        } catch (Exception ignored) { }
         String animation = prefs == null ? "zoom" : prefs.popupAnimation();
         View decor = dialog.getWindow().getDecorView();
         decor.animate().cancel();
@@ -14057,6 +14072,7 @@ public class MainActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(12), dp(16), dp(10));
+        panel.setBackground(uiSurfaceDrawable(14));
         int initial = prefs.uiBackgroundBaseColor();
         final int[] selectedColor = {initial};
         SeekBar brightness = new SeekBar(this);
@@ -14382,6 +14398,7 @@ public class MainActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(10), dp(16), dp(8));
+        panel.setBackground(uiSurfaceDrawable(14));
         TextView preview = label("●", 34, true, ACCENT);
         preview.setTextSize(56f);
         preview.setGravity(Gravity.CENTER);
