@@ -13726,6 +13726,9 @@ public class MainActivity extends Activity {
                 }
                 if (settingsScrollView != null) settingsScrollView.invalidate();
             });
+        addSettingsColorRow(content, "Aa", "UI Font Color", prefs.uiFontColor(),
+            colorInt(prefs.uiFontColor(), foreground), surface, ink, muted,
+            () -> chooseUiFontColorFromSettings());
         customBorderStatusView = addSettingsFileActionRow(content, "▧",
             isIndonesian() ? "Border Kustom" : "Custom Border",
             prefs.iconBorderImageUri() == null ? (isIndonesian() ? "Belum ada" : "Not set")
@@ -14452,6 +14455,60 @@ public class MainActivity extends Activity {
             }
         }));
         dialog.show();
+    }
+
+    private void chooseUiFontColorFromSettings() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(12), dp(16), dp(10));
+        panel.setBackground(uiSurfaceDrawable(14));
+        int initial;
+        try { initial = Color.parseColor(prefs.uiFontColor()); }
+        catch (Exception ignored) { initial = Color.rgb(74, 48, 32); }
+        TextView preview = label(isIndonesian() ? "Contoh teks" : "Sample text", 20, true, initial);
+        preview.setGravity(Gravity.CENTER);
+        preview.setPadding(0, dp(10), 0, dp(10));
+        preview.setBackground(round(prefs.uiBackgroundColor(), 10));
+        ColorWheelView wheel = new ColorWheelView(this);
+        wheel.setColor(initial);
+        EditText hex = new EditText(this);
+        hex.setSingleLine(true);
+        hex.setTextColor(initial);
+        hex.setHint("#7E4E2B");
+        hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
+        wheel.setOnColorChanged(color -> {
+            preview.setTextColor(color);
+            hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
+            hex.setTextColor(color);
+        });
+        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(52)));
+        panel.addView(wheel, new LinearLayout.LayoutParams(-1, dp(220)));
+        panel.addView(hex);
+        bindHexToWheel(hex, wheel, preview, null);
+        AlertDialog dialog = new AnimatedAlertDialogBuilder()
+            .setTitle(isIndonesian() ? "Warna Font UI" : "UI Font Color")
+            .setView(panel)
+            .setNegativeButton(isIndonesian() ? "Batal" : "Cancel", null)
+            .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", null)
+            .create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            try {
+                int selected = Color.parseColor(hex.getText().toString().trim());
+                prefs.setUiFontColor(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & selected));
+                refreshAllBuiltInClockWidgets();
+                dialog.dismiss();
+                if (showingSettings) showSettings();
+                else render();
+            } catch (Exception error) {
+                showMessage(isIndonesian() ? "Warna HEX tidak valid." : "Invalid HEX color.");
+            }
+        }));
+        dialog.show();
+    }
+
+    private int colorInt(String value, int fallback) {
+        try { return Color.parseColor(value); }
+        catch (Exception ignored) { return fallback; }
     }
 
     private void chooseLanguage() {
@@ -15738,21 +15795,37 @@ public class MainActivity extends Activity {
         applyAdaptiveWhiteSurfaceInk(view, Color.TRANSPARENT);
     }
 
-    private void applyAdaptiveWhiteSurfaceInk(View view, int inheritedSurface) {
-        int surfaceColor = inheritedSurface;
-        Drawable backgroundDrawable = view.getBackground();
-        if (backgroundDrawable instanceof android.graphics.drawable.ColorDrawable) {
-            surfaceColor = ((android.graphics.drawable.ColorDrawable) backgroundDrawable).getColor();
-        } else if (backgroundDrawable instanceof GradientDrawable) {
-            android.content.res.ColorStateList colors =
-                ((GradientDrawable) backgroundDrawable).getColor();
-            if (colors != null) surfaceColor = colors.getDefaultColor();
+    private int adaptiveSurfaceColor(Drawable drawable, int fallback) {
+        if (drawable == null) return fallback;
+        if (drawable instanceof android.graphics.drawable.ColorDrawable)
+            return ((android.graphics.drawable.ColorDrawable) drawable).getColor();
+        if (drawable instanceof GradientDrawable) {
+            android.content.res.ColorStateList colors = ((GradientDrawable) drawable).getColor();
+            return colors == null ? fallback : colors.getDefaultColor();
         }
+        if (drawable instanceof android.graphics.drawable.InsetDrawable)
+            return adaptiveSurfaceColor(((android.graphics.drawable.InsetDrawable) drawable).getDrawable(), fallback);
+        if (drawable instanceof android.graphics.drawable.LayerDrawable) {
+            android.graphics.drawable.LayerDrawable layers = (android.graphics.drawable.LayerDrawable) drawable;
+            for (int i = layers.getNumberOfLayers() - 1; i >= 0; i--) {
+                int found = adaptiveSurfaceColor(layers.getDrawable(i), fallback);
+                if (found != fallback) return found;
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 21 && drawable instanceof android.graphics.drawable.RippleDrawable) {
+            android.graphics.drawable.RippleDrawable ripple = (android.graphics.drawable.RippleDrawable) drawable;
+            if (ripple.getNumberOfLayers() > 0) return adaptiveSurfaceColor(ripple.getDrawable(0), fallback);
+        }
+        return fallback;
+    }
+
+    private void applyAdaptiveWhiteSurfaceInk(View view, int inheritedSurface) {
+        int surfaceColor = adaptiveSurfaceColor(view.getBackground(), inheritedSurface);
         if (view instanceof TextView && surfaceColor != Color.TRANSPARENT
                 && Color.red(surfaceColor) >= 238
                 && Color.green(surfaceColor) >= 238
                 && Color.blue(surfaceColor) >= 238) {
-            ((TextView) view).setTextColor(Color.rgb(126, 78, 43));
+            ((TextView) view).setTextColor(colorInt(prefs.uiFontColor(), Color.rgb(126, 78, 43)));
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
