@@ -3514,7 +3514,8 @@ public class MainActivity extends Activity {
                     int height = Math.max(dp(100), Math.min(maxHeight, startHeight + (int)(top ? -dy : dy)));
                     int newLeft = startLeft + (left ? startWidth - width : 0);
                     int newTop = startTop + (top ? startHeight - height : 0);
-                    newLeft = Math.max(pageLeft, Math.min(pageLeft + pageWidth - width, newLeft));
+                    newLeft = Math.max(pageLeft + workspaceGridHorizontalInsetPx(),
+                        Math.min(pageLeft + pageWidth - workspaceGridHorizontalInsetPx() - width, newLeft));
                     if (newTop < minTop && top) {
                         height = Math.max(dp(100), Math.min(maxHeight, startTop + startHeight - minTop));
                         newTop = minTop;
@@ -3819,7 +3820,7 @@ public class MainActivity extends Activity {
                         for (int candidateColumn = 0; candidateColumn < columns; candidateColumn++) {
                             int candidateLeft = workspaceGridCellLeftPx(candidatePage, candidateColumn, pageWidth);
                             int candidateTop = dp(8 + workspaceClockHeaderHeightDp()) + candidateRow * cellHeight;
-                            if (candidateLeft + width <= (candidatePage + 1) * pageWidth
+                            if (candidateLeft + width <= (candidatePage + 1) * pageWidth - workspaceGridHorizontalInsetPx()
                                     && candidateTop + height <= widgetContainer.getHeight()
                                     && isWidgetPlacementFree(candidateLeft, candidateTop, width, height, id)) {
                                 left = candidateLeft;
