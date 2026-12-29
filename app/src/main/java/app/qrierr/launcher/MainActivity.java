@@ -2169,6 +2169,12 @@ public class MainActivity extends Activity {
         private boolean horizontalGesture;
         private final int touchSlop;
 
+        @Override public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {
+            // AbsListView requests this as soon as a finger touches an app cell. Ignore
+            // that blanket lock: directional interception below still leaves vertical
+            // scrolling to the list while allowing the parent to take horizontal swipes.
+        }
+
         SnapPageScrollView(android.content.Context context, int pageWidth) {
             super(context);
             this.pageWidth = pageWidth;
@@ -15048,8 +15054,11 @@ public class MainActivity extends Activity {
             // alive as well; discarding/recycling them here forced an unnecessary decode
             // when leaving Settings and produced a visible flash on Home.
             cachedBorderUri = null;
-            if (cachedBorderBitmap != null && !cachedBorderBitmap.isRecycled()) cachedBorderBitmap.recycle();
+            // Existing ImageViews may still hold drawables backed by this bitmap.
+            // Never recycle it during a Settings transition; replace their drawables
+            // first so Android cannot render a recycled bitmap on the next frame.
             cachedBorderBitmap = null;
+            refreshIconDecorationInAttachedWorkspace();
             showSettings();
         });
         dialog.setContentView(panel);
@@ -15353,6 +15362,7 @@ public class MainActivity extends Activity {
             cachedBorderUri = uriValue;
             cachedBorderBitmap = null;
         }
+        if (!prefs.iconBorderEnabled()) return null;
         if (cachedBorderBitmap == null && pendingBorderBitmapLoads.add(uriValue)) {
             try {
                 iconExecutor.execute(() -> {
