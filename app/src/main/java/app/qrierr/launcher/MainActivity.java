@@ -398,6 +398,7 @@ public class MainActivity extends Activity {
         CrashLogger.install(this);
         initializeShizukuIntegration();
         prefs = new LauncherPrefs(this);
+        attemptAutomaticSettingsRestore();
         loadCustomLauncherTypeface();
         appLock = new AppLock(this);
         android.content.IntentFilter packageFilter = new android.content.IntentFilter();
@@ -1254,6 +1255,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        attemptAutomaticSettingsRestore();
         if (waitingForUsagePermissionReturn) {
             waitingForUsagePermissionReturn = false;
             runFirstRunPermissionSetup();
@@ -12656,6 +12658,43 @@ public class MainActivity extends Activity {
         if (directory == null || !directory.isDirectory() || !directory.canWrite())
             throw new java.io.IOException("Cannot access backup folder: " + name);
         return directory;
+    }
+
+    private void attemptAutomaticSettingsRestore() {
+        android.content.SharedPreferences marker = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
+        if (marker.getBoolean("auto_settings_restore_checked", false)) return;
+        if (!hasSharedStorageAccess()) return;
+        String[] stores = {"qrierr_launcher", "qrierr_workspace", "qrierr_widgets",
+            "qrierr_workspace_simple", "qrierr_workspace_complete", "qrierr_widgets_simple",
+            "qrierr_widgets_complete", "qrierr_mode_simple", "qrierr_mode_complete",
+            "qrierr_theme_icons_simple", "qrierr_theme_icons_complete"};
+        boolean freshInstall = true;
+        for (String store : stores) {
+            if (!getSharedPreferences(store, MODE_PRIVATE).getAll().isEmpty()) {
+                freshInstall = false;
+                break;
+            }
+        }
+        if (!freshInstall) {
+            marker.edit().putBoolean("auto_settings_restore_checked", true).apply();
+            return;
+        }
+        File directory = getSelectedBackupDirectory();
+        File[] backups = directory.isDirectory() ? directory.listFiles((dir, name) ->
+            name.endsWith(".qrierrm.settings") && new File(dir, name).isFile()) : null;
+        if (backups == null || backups.length == 0) {
+            marker.edit().putBoolean("auto_settings_restore_checked", true).apply();
+            return;
+        }
+        java.util.Arrays.sort(backups, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        try {
+            readSettingsBackup(android.net.Uri.fromFile(backups[0]));
+            marker.edit().putBoolean("auto_settings_restore_checked", true).apply();
+            android.util.Log.i("QRierrM", "Restored settings from the latest date-based external backup.");
+        } catch (Exception error) {
+            android.util.Log.e("QRierrM", "Automatic settings restore failed; manual Load remains available.", error);
+            marker.edit().putBoolean("auto_settings_restore_checked", true).apply();
+        }
     }
 
     private void startSettingsImport() {
