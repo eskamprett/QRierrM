@@ -4341,6 +4341,15 @@ public class MainActivity extends Activity {
             android.widget.Button button = dialog.getButton(which);
             if (button != null) button.setTextColor(ACCENT);
         }
+        if (prefs != null) {
+            try {
+                GradientDrawable dialogSurface = (GradientDrawable) uiSurfaceDrawable(16);
+                if (uiOutlineStroke() > 0) dialogSurface.setStroke(uiOutlineStroke(), ACCENT);
+                dialog.getWindow().setBackgroundDrawable(dialogSurface);
+                if (prefs.isAdaptive())
+                    applyAdaptiveWhiteSurfaceInk((View) dialog.getWindow().getDecorView());
+            } catch (Exception ignored) { }
+        }
         if (animatedDialogs.containsKey(dialog)) return;
         animatedDialogs.put(dialog, Boolean.TRUE);
         String animation = prefs == null ? "zoom" : prefs.popupAnimation();
@@ -9899,7 +9908,7 @@ public class MainActivity extends Activity {
         enableOutsideTapDismiss(dialog);
         animateDialogEntrance(dialog);
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(uiSurfaceDrawable(14));
+            dialog.getWindow().setBackgroundDrawable(uiSurfaceDrawable(16));
             dialog.getWindow().setLayout(
                 Math.min(getResources().getDisplayMetrics().widthPixels - dp(40), dp(360)), -2);
         }
