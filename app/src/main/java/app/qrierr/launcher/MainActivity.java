@@ -3508,8 +3508,9 @@ public class MainActivity extends Activity {
                     int pageLeft = (startLeft / pageWidth) * pageWidth;
                     int maxWidth = Math.max(dp(140), pageWidth - dp(12));
                     int minTop = dp(8 + workspaceClockHeaderHeightDp());
+                    int resizeTopLimit = top ? minTop : startTop;
                     int maxHeight = Math.max(dp(100), widgetContainer == null ? dp(900)
-                        : widgetContainer.getHeight() - minTop - dp(12));
+                        : widgetContainer.getHeight() - resizeTopLimit - dp(12));
                     int width = Math.max(dp(140), Math.min(maxWidth, startWidth + (int)(left ? -dx : dx)));
                     int height = Math.max(dp(100), Math.min(maxHeight, startHeight + (int)(top ? -dy : dy)));
                     int newLeft = startLeft + (left ? startWidth - width : 0);
@@ -9952,7 +9953,8 @@ public class MainActivity extends Activity {
     private void chooseUiBackgroundColorFromSettings() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(16), dp(12), dp(16), dp(10));
+        panel.setPadding(dp(18), dp(14), dp(18), dp(10));
+        panel.setBackground(uiSurfaceDrawable(14));
         int initial = prefs.uiBackgroundBaseColor();
         final int[] selectedColor = {initial};
         SeekBar brightness = new SeekBar(this);
@@ -10211,7 +10213,8 @@ public class MainActivity extends Activity {
     private void chooseUiColorFromSettings() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(16), dp(10), dp(16), dp(8));
+        panel.setPadding(dp(18), dp(14), dp(18), dp(10));
+        panel.setBackground(uiSurfaceDrawable(14));
         TextView preview = label("●", 34, true, ACCENT);
         preview.setTextSize(56f);
         preview.setGravity(Gravity.CENTER);
@@ -10222,6 +10225,8 @@ public class MainActivity extends Activity {
         wheel.setColor(initial);
         EditText hex = new EditText(this);
         hex.setSingleLine(true);
+        hex.setTextColor(contrastingTextColor(prefs.uiBackgroundColor()));
+        hex.setHintTextColor(secondaryTextColor(prefs.uiBackgroundColor()));
         hex.setHint("#A47449");
         hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & initial));
         LinearLayout colorRow = new LinearLayout(this);
