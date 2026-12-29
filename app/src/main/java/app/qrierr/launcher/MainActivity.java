@@ -2181,7 +2181,7 @@ public class MainActivity extends Activity {
                 case android.view.MotionEvent.ACTION_MOVE:
                     float dx = event.getX() - downX;
                     float dy = event.getY() - downY;
-                    if (Math.abs(dx) > Math.max(dp(6), touchSlop * 0.75f) && Math.abs(dx) > Math.abs(dy) * 1.02f) {
+                    if (Math.abs(dx) > Math.max(dp(3), touchSlop * 0.48f) && Math.abs(dx) > Math.abs(dy) * 0.78f) {
                         horizontalGesture = true;
                         return true;
                     }
@@ -2194,7 +2194,7 @@ public class MainActivity extends Activity {
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
                 float dx = event.getX() - downX;
                 float dy = event.getY() - downY;
-                if (Math.abs(dx) > Math.max(dp(6), touchSlop * 0.75f) && Math.abs(dx) > Math.abs(dy) * 1.02f)
+                if (Math.abs(dx) > Math.max(dp(3), touchSlop * 0.48f) && Math.abs(dx) > Math.abs(dy) * 0.78f)
                     horizontalGesture = true;
                 return true;
             }
@@ -2202,21 +2202,26 @@ public class MainActivity extends Activity {
                     || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
                 float dx = event.getX() - downX;
                 boolean onAppsPage = getScrollX() >= pageWidth / 2 || simpleStartOnAppsPage;
-                if (horizontalGesture && Math.abs(dx) > Math.max(dp(18), pageWidth / 16)
+                if (horizontalGesture && Math.abs(dx) > Math.max(dp(6), pageWidth / 36)
                         && onAppsPage && dx >= 0) {
                     // Rightward swipe from Apps Screen is consumed without scrolling.
                     horizontalGesture = false;
                     return true;
                 }
                 int target;
-                if (horizontalGesture && Math.abs(dx) > Math.max(dp(18), pageWidth / 16)) {
+                if (horizontalGesture && Math.abs(dx) > Math.max(dp(6), pageWidth / 36)) {
                     if (onAppsPage) target = 0;
                     else target = dx < 0 ? pageWidth : 0;
                 } else {
                     target = onAppsPage ? pageWidth : 0;
                 }
                 simpleStartOnAppsPage = target == pageWidth;
-                navigateSimplePage(this, target);
+                if (simplePageTransitionAnimator != null) {
+                    simplePageTransitionAnimator.cancel();
+                    simplePageTransitionAnimator = null;
+                }
+                scrollTo(target, 0);
+                updateLandscapeWallpaperPan(target, pageWidth);
                 horizontalGesture = false;
                 return true;
             }
@@ -2232,8 +2237,8 @@ public class MainActivity extends Activity {
             list.setCacheColorHint(Color.TRANSPARENT);
             list.setScrollingCacheEnabled(true);
             list.setSmoothScrollbarEnabled(true);
-            list.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
-            list.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
+            list.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.62f);
+            list.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.62f);
             list.setVerticalScrollBarEnabled(true);
             list.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
             appAdapter = new SimpleModeAdapter(false, textColor, prefs.iconSizeDp(), 0);
@@ -2266,7 +2271,7 @@ public class MainActivity extends Activity {
         grid.setVerticalScrollBarEnabled(true);
         grid.setScrollingCacheEnabled(true);
         grid.setSmoothScrollbarEnabled(true);
-        grid.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
+        grid.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.62f);
         appAdapter = new SimpleModeAdapter(true, textColor, fittedIconDp, cellHeightDp);
         grid.setAdapter(appAdapter);
         if (Build.VERSION.SDK_INT >= 21) grid.setClipToOutline(true);
@@ -4617,7 +4622,7 @@ public class MainActivity extends Activity {
             view.setSmoothScrollbarEnabled(true);
             view.setVerticalScrollBarEnabled(true);
             view.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-            view.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
+            view.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.62f);
             view.setAdapter(appAdapter);
             list = view;
         } else {
@@ -4885,7 +4890,7 @@ public class MainActivity extends Activity {
             grid.setCacheColorHint(Color.TRANSPARENT);
             grid.setScrollingCacheEnabled(true);
             grid.setSmoothScrollbarEnabled(true);
-            grid.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.9f);
+            grid.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.62f);
             grid.setVerticalScrollBarEnabled(false);
             grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
             appAdapter = new AppAdapter(true, textColor);
