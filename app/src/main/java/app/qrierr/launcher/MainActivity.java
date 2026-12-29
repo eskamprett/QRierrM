@@ -408,10 +408,10 @@ public class MainActivity extends Activity {
     private int pendingModeSelection = -1;
 
     private void showModePicker(boolean firstRun) {
-        boolean dark = prefs.isDark();
-        int ink = dark ? Color.WHITE : Color.rgb(35,31,27);
-        int surface = dark ? Color.BLACK : Color.WHITE;
-        int selectedSurface = dark ? Color.rgb(43,31,22) : Color.rgb(250,243,235);
+        int surface = prefs.uiBackgroundColor();
+        int ink = contrastingTextColor(surface);
+        int muted = secondaryTextColor(surface);
+        int selectedSurface = blendUiSurface(surface, ACCENT, isLightColor(surface) ? 0.10f : 0.22f);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(12), dp(8), dp(12), dp(12));
@@ -443,7 +443,7 @@ public class MainActivity extends Activity {
             mode.setGravity(Gravity.CENTER);
             mode.setPadding(0, dp(8), 0, dp(2));
             card.addView(mode);
-            TextView description = label(descriptions[i], 10, false, dark ? Color.LTGRAY : Color.DKGRAY);
+            TextView description = label(descriptions[i], 10, false, muted);
             description.setGravity(Gravity.CENTER);
             card.addView(description);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -488,7 +488,7 @@ public class MainActivity extends Activity {
         animateDialogEntrance(modeDialog);
         android.view.Window window = modeDialog.getWindow();
         if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(dark ? Color.BLACK : Color.WHITE));
+            window.setBackgroundDrawable(new ColorDrawable(surface));
             window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(520)), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
     }
@@ -9877,7 +9877,7 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(14), dp(18), dp(12));
         TextView value = label((isIndonesian() ? "Transparansi UI: " : "UI Transparency: ")
-            + initial + "%", 14, true, prefs.isDark() ? Color.WHITE : Color.DKGRAY);
+            + initial + "%", 14, true, contrastingTextColor(prefs.uiBackgroundColor()));
         panel.addView(value);
         SeekBar slider = new SeekBar(this);
         tintSeekBar(slider);
@@ -10018,7 +10018,7 @@ public class MainActivity extends Activity {
         row.addView(textColumn, textLp);
         View swatch = new View(this);
         GradientDrawable colorBox = round(color, 5);
-        colorBox.setStroke(uiOutlineStroke(), prefs.isDark() ? Color.WHITE : Color.DKGRAY);
+        colorBox.setStroke(uiOutlineStroke(), contrastingTextColor(prefs.uiBackgroundColor()));
         swatch.setBackground(colorBox);
         row.addView(swatch, new LinearLayout.LayoutParams(dp(28), dp(28)));
         TextView arrow = label("›", 24, false, muted);
@@ -11285,7 +11285,7 @@ public class MainActivity extends Activity {
             panel.addView(heading);
         }
         TextView body = label(message == null ? "" : message, 14, false,
-            prefs.isDark() ? Color.WHITE : Color.rgb(38,33,29));
+            contrastingTextColor(prefs.uiBackgroundColor()));
         body.setLineSpacing(dp(2), 1f);
         panel.addView(body);
         TextView close = label("OK", 14, true, Color.WHITE);
