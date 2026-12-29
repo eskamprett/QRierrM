@@ -11758,6 +11758,8 @@ public class MainActivity extends Activity {
         if (prefs != null && (color == foreground
                 || color == Color.rgb(35, 31, 27)
                 || color == Color.rgb(38, 33, 29)
+                || color == Color.rgb(91, 82, 73)
+                || color == Color.rgb(211, 201, 190)
                 || color == Color.LTGRAY || color == Color.DKGRAY)) {
             resolvedTextColor = parseUiFontColor(color);
         }
