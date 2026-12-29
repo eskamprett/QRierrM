@@ -404,6 +404,7 @@ public class MainActivity extends Activity {
     }
 
     private AlertDialog modeDialog;
+    private final java.util.WeakHashMap<AlertDialog, Boolean> animatedDialogs = new java.util.WeakHashMap<>();
 
     private int pendingModeSelection = -1;
 
@@ -4322,7 +4323,8 @@ public class MainActivity extends Activity {
     }
 
     private void animateDialogEntrance(AlertDialog dialog) {
-        if (dialog == null || dialog.getWindow() == null) return;
+        if (dialog == null || dialog.getWindow() == null || animatedDialogs.containsKey(dialog)) return;
+        animatedDialogs.put(dialog, Boolean.TRUE);
         String animation = prefs == null ? "zoom" : prefs.popupAnimation();
         View decor = dialog.getWindow().getDecorView();
         decor.animate().cancel();
