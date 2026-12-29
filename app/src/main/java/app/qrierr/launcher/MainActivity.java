@@ -2989,6 +2989,7 @@ public class MainActivity extends Activity {
             private boolean gestureDownOnWidget;
             private boolean gestureDownOnTrailingAppsPage;
             private boolean ignoreRightSwipeFromApps;
+            private boolean returnHomeFromAppsSwipe;
 
             @Override public boolean onInterceptTouchEvent(android.view.MotionEvent event) {
                 // Observe the complete touch stream here: a child page can consume taps,
@@ -3004,6 +3005,7 @@ public class MainActivity extends Activity {
                     gestureDownOnWidget = false;
                     gestureDownOnTrailingAppsPage = false;
                     ignoreRightSwipeFromApps = false;
+                    returnHomeFromAppsSwipe = false;
                     // Use screen-space bounds: widgetContainer may sit inside a scrolled
                     // page strip, so mixing its local hit rect with pager coordinates can
                     // misclassify a long press on a widget as an empty-workspace press.
@@ -3076,6 +3078,7 @@ public class MainActivity extends Activity {
                         // Apps Screen is intentionally one-way: only a leftward finger
                         // swipe returns to Home. A rightward swipe is consumed in place.
                         if (dx > 0) ignoreRightSwipeFromApps = true;
+                        else returnHomeFromAppsSwipe = true;
                         return true;
                     }
                 } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
@@ -3134,6 +3137,17 @@ public class MainActivity extends Activity {
             }
 
             @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+                if (returnHomeFromAppsSwipe) {
+                    if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                        int homePage = Math.max(0, workspacePageLimit[0] - 1);
+                        simpleStartOnAppsPage = false;
+                        smoothScrollTo(homePage * pageWidth, 0);
+                        returnHomeFromAppsSwipe = false;
+                    } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                        returnHomeFromAppsSwipe = false;
+                    }
+                    return true;
+                }
                 if (ignoreRightSwipeFromApps) {
                     if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
                             || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL)
