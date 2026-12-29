@@ -8321,14 +8321,8 @@ public class MainActivity extends Activity {
     }
 
     private void bindWallpaperPreview(ImageView view, boolean lock) {
-        // Landscape is a launcher-only parallax layer. Keep the ordinary Home wallpaper
-        // preview intentionally empty while it is active; never mirror the panorama here.
-        if (!lock && prefs.landscapeWallpaperUri() != null) {
-            view.setTag("home:landscape-empty");
-            view.setImageDrawable(null);
-            view.setBackgroundColor(prefs.uiBackgroundColor());
-            return;
-        }
+        // Home preview always shows the configured Home wallpaper, even when a
+        // separate Landscape wallpaper is active. Do not replace it with a blank tile.
         final String saved = lock
             ? getSharedPreferences("qrierr_launcher", MODE_PRIVATE).getString("lock_wallpaper_preview_uri", null)
             : prefs.wallpaperUri();
@@ -8342,20 +8336,19 @@ public class MainActivity extends Activity {
         }
         final String key = (lock ? "lock:" : "home:") + (saved == null ? "system" : saved);
         view.setTag(key);
-        // Keep the last rendered frame until the replacement drawable is ready. Clearing
-        // the ImageView first produced a visible brown flash during Clear Wallpaper.
-        if (view.getDrawable() == null && view.getBackground() == null)
-            view.setBackgroundColor(prefs.uiBackgroundColor());
+        // Give both previews a deterministic UI-colored fallback immediately; a newly
+        // opened ImageView otherwise inherits a theme white/brown canvas while decoding.
+        view.setBackgroundColor(prefs.uiBackgroundColor());
         wallpaperExecutor.execute(() -> {
             Drawable decoded = null;
             try {
                 if (saved != null) {
                     decoded = decodeWallpaperPreview(android.net.Uri.parse(saved), lock);
-                } else if (lock && Build.VERSION.SDK_INT >= 24) {
-                    decoded = decodeLockWallpaperPreview();
-                } else {
-                    decoded = android.app.WallpaperManager.getInstance(MainActivity.this).getDrawable();
                 }
+                if (decoded == null && lock && Build.VERSION.SDK_INT >= 24)
+                    decoded = decodeLockWallpaperPreview();
+                if (decoded == null)
+                    decoded = android.app.WallpaperManager.getInstance(MainActivity.this).getDrawable();
             } catch (Exception error) {
                 android.util.Log.w("QRierrM", "Could not load wallpaper preview.", error);
             }
@@ -8365,13 +8358,12 @@ public class MainActivity extends Activity {
                     if (result != null) {
                         setWallpaperPreviewDrawable(view, result);
                         if (!lock) view.clearColorFilter();
-                    } else if (saved == null) {
-                        // A cleared system surface can legitimately return no Drawable.
-                        // Remove the old frame only after the replacement lookup completes.
+                    } else {
+                        // Preserve a useful fallback when Android denies access to a
+                        // wallpaper file or the persisted content URI has been revoked.
                         view.setImageDrawable(null);
                         view.setBackgroundColor(prefs.uiBackgroundColor());
-                    } else if (view.getDrawable() == null) {
-                        view.setBackgroundColor(prefs.uiBackgroundColor());
+                        android.util.Log.w("QRierrM", "Wallpaper preview unavailable for " + key);
                     }
                 }
             });
