@@ -114,15 +114,26 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
         int surfaceDrawable = square
             ? R.drawable.qrierr_clock_surface_square
             : R.drawable.qrierr_clock_surface_rounded;
-        int outlineDrawable = square
-            ? R.drawable.qrierr_clock_outline_square
-            : R.drawable.qrierr_clock_outline_rounded;
+        float outlineDp = launcherPrefs.uiOutlineThicknessDp();
+        int thicknessTier = outlineDp <= 2f ? 1 : outlineDp <= 3.5f ? 2
+            : outlineDp <= 5f ? 3 : 4;
+        int outlineDrawable;
+        if (square) {
+            outlineDrawable = thicknessTier == 1 ? R.drawable.qrierr_clock_outline_square_1
+                : thicknessTier == 2 ? R.drawable.qrierr_clock_outline_square
+                : thicknessTier == 3 ? R.drawable.qrierr_clock_outline_square_3
+                : R.drawable.qrierr_clock_outline_square_4;
+        } else {
+            outlineDrawable = thicknessTier == 1 ? R.drawable.qrierr_clock_outline_rounded_1
+                : thicknessTier == 2 ? R.drawable.qrierr_clock_outline_rounded
+                : thicknessTier == 3 ? R.drawable.qrierr_clock_outline_rounded_3
+                : R.drawable.qrierr_clock_outline_rounded_4;
+        }
         views.setImageViewResource(R.id.qrierr_clock_surface, surfaceDrawable);
         views.setInt(R.id.qrierr_clock_surface, "setColorFilter", background);
         views.setInt(R.id.qrierr_clock_surface, "setImageAlpha", opacity * 255 / 100);
         views.setImageViewResource(R.id.qrierr_clock_outline, outlineDrawable);
         views.setInt(R.id.qrierr_clock_outline, "setColorFilter", uiColor);
-        float outlineDp = launcherPrefs.uiOutlineThicknessDp();
         int outlineAlpha = launcherPrefs.uiOutlineEnabled() ? 255 : 0;
         views.setInt(R.id.qrierr_clock_outline, "setImageAlpha", outlineAlpha);
         views.setViewVisibility(R.id.qrierr_clock_outline,
