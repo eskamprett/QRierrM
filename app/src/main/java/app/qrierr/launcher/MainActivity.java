@@ -2401,6 +2401,9 @@ public class MainActivity extends Activity {
         FrameLayout widgetLayer = new FrameLayout(this);
         widgetLayer.setClipChildren(false);
         widgetLayer.setClipToPadding(false);
+        // A rebuilt workspace must not retain an edit target from the old view tree.
+        selectedEditingWidget = null;
+        widgetEditMode = false;
         widgetContainer = widgetLayer;
         widgetLayer.setOnDragListener((target, event) -> handleWidgetCanvasDrag(target, event, pageWidth));
         workspaceCanvas.addView(widgetLayer, new FrameLayout.LayoutParams(pageWidth * pageCount, -1));
