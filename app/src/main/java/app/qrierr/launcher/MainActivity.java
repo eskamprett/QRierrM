@@ -9998,7 +9998,7 @@ public class MainActivity extends Activity {
 
     private int contrastingTextColor(int surface) {
         if (prefs != null && prefs.hasUiFontColor())
-            return colorInt(prefs.uiFontColor(), isLightColor(surface)
+            return parseUiFontColor(isLightColor(surface)
                 ? Color.rgb(28, 25, 22) : Color.rgb(250, 247, 242));
         return isLightColor(surface) ? Color.rgb(28, 25, 22) : Color.rgb(250, 247, 242);
     }
@@ -11704,7 +11704,14 @@ public class MainActivity extends Activity {
         TextView v = new TextView(this);
         v.setText(text);
         v.setTextSize(size);
-        v.setTextColor(color);
+        int resolvedTextColor = color;
+        if (prefs != null && (color == foreground
+                || color == Color.rgb(35, 31, 27)
+                || color == Color.rgb(38, 33, 29)
+                || color == Color.LTGRAY || color == Color.DKGRAY)) {
+            resolvedTextColor = parseUiFontColor(color);
+        }
+        v.setTextColor(resolvedTextColor);
         if (customLauncherTypeface != null)
             v.setTypeface(Typeface.create(customLauncherTypeface, bold ? Typeface.BOLD : Typeface.NORMAL));
         else if (bold) v.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
