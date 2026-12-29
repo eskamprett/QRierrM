@@ -8679,6 +8679,8 @@ public class MainActivity extends Activity {
         private final int shape;
         private final float radius;
         private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Paint borderCutoutPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        { borderCutoutPaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)); }
 
         ShapeBorderDrawable(Drawable icon, android.graphics.Bitmap border, int shape, float radius) {
             this.icon = icon;
@@ -8698,16 +8700,21 @@ public class MainActivity extends Activity {
             int save = canvas.save();
             canvas.clipPath(clip);
             icon.setBounds(bounds);
-            icon.draw(canvas);
-            canvas.restoreToCount(save);
             if (border != null && !border.isRecycled()) {
+                // Use the PNG alpha as a true cut-out mask: opaque border pixels erase
+                // the app icon underneath, leaving the icon visible only through the
+                // transparent center (including irregular/abstract cut-out shapes).
+                int layer = canvas.saveLayer(frame, null);
+                icon.draw(canvas);
                 RectF insetFrame = new RectF(frame);
                 insetFrame.inset(1f, 1f);
-                int borderSave = canvas.save();
-                canvas.clipPath(clip);
+                canvas.drawBitmap(border, null, insetFrame, borderCutoutPaint);
+                canvas.restoreToCount(layer);
                 canvas.drawBitmap(border, null, insetFrame, borderPaint);
-                canvas.restoreToCount(borderSave);
+            } else {
+                icon.draw(canvas);
             }
+            canvas.restoreToCount(save);
         }
 
         @Override public void setAlpha(int alpha) {
@@ -11016,7 +11023,8 @@ public class MainActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         android.widget.GridLayout grid = new android.widget.GridLayout(this);
-        grid.setColumnCount(2);
+        // A theme preview represents a real launcher screen, not a small landscape card.
+        grid.setColumnCount(1);
         grid.setPadding(dp(2), dp(2), dp(2), dp(12));
         scroll.addView(grid, new ScrollView.LayoutParams(-1, -2));
         addThemeCard(grid, "QRierrM Default", null, true, surface, ink, muted);
@@ -11147,7 +11155,11 @@ public class MainActivity extends Activity {
             : (!selectedThemeBuiltIn && directory != null && directory.equals(selectedThemeDirectory));
         if (selected) cardBackground.setStroke(uiOutlineStroke(), ACCENT);
         card.setBackground(cardBackground);
-        card.addView(preview, new LinearLayout.LayoutParams(-1, dp(116)));
+        int screenWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels - dp(52));
+        int screenHeight = Math.max(dp(420), Math.round(screenWidth
+            * (getResources().getDisplayMetrics().heightPixels
+                / (float)Math.max(1, getResources().getDisplayMetrics().widthPixels))));
+        card.addView(preview, new LinearLayout.LayoutParams(-1, screenHeight));
         if (!builtIn && directory != null) {
             TextView rename = label("✎", 17, true, Color.WHITE);
             rename.setGravity(Gravity.CENTER);
@@ -15097,7 +15109,8 @@ public class MainActivity extends Activity {
         if (customUri != null) {
             Drawable.ConstantState customCached = customIconCache.get(customUri);
             if (customCached == null) {
-                image.setImageDrawable(getDrawable(android.R.drawable.sym_def_app_icon));
+                // Do not flash Android's green generic placeholder while a custom icon
+                // is decoded. The cell stays clean until its real image is ready.
                 requestCustomIconLoad(image, app, customUri, sizeDp);
             } else {
                 Drawable customDrawable = customCached.newDrawable(getResources()).mutate();
@@ -15108,7 +15121,7 @@ public class MainActivity extends Activity {
         } else {
             Drawable.ConstantState cached = appIconCache.get(packageName);
             if (cached == null) {
-                image.setImageDrawable(getDrawable(android.R.drawable.sym_def_app_icon));
+                // Avoid the green generic Android placeholder during fast scrolling.
                 requestAppIconLoad(image, app, sizeDp);
             } else {
                 image.setImageDrawable(cached.newDrawable(getResources()).mutate());
@@ -15316,7 +15329,7 @@ public class MainActivity extends Activity {
             Drawable icon = app == null ? null : app.loadIcon(getPackageManager());
             if (icon != null) return icon;
         } catch (Exception ignored) { }
-        return getDrawable(android.R.drawable.sym_def_app_icon);
+        return null;
     }
 
     private void bindAppIcon(ImageView image, ResolveInfo app, int sizeDp) {
