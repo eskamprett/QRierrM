@@ -2276,6 +2276,35 @@ public class MainActivity extends Activity {
             page.setOrientation(LinearLayout.VERTICAL);
             // The page is already measured to the remaining width beside a side Dock.
             page.setPadding(dp(4), dp(8), dp(4), dp(64));
+
+            // Keep the clock centered in its own full-width header row. The
+            // left and right portions remain empty; app slots begin underneath.
+            LinearLayout clockPanel = new LinearLayout(this);
+            clockPanel.setOrientation(LinearLayout.VERTICAL);
+            clockPanel.setGravity(Gravity.CENTER);
+            android.widget.TextClock homeClock = new android.widget.TextClock(this);
+            homeClock.setFormat12Hour("h:mm a");
+            homeClock.setFormat24Hour("HH:mm");
+            homeClock.setTextSize(48);
+            homeClock.setTypeface(customLauncherTypeface != null ? customLauncherTypeface
+                : Typeface.create("sans-serif-light", Typeface.NORMAL));
+            homeClock.setTextColor(textColor);
+            android.widget.TextClock homeDate = new android.widget.TextClock(this);
+            homeDate.setFormat12Hour("EEEE, d MMMM");
+            homeDate.setFormat24Hour("EEEE, d MMMM");
+            homeDate.setTextSize(13);
+            homeDate.setTextColor(textColor);
+            homeDate.setAlpha(0.78f);
+            clockPanel.addView(homeClock);
+            clockPanel.addView(homeDate);
+            clockPanel.setOnClickListener(v -> openClockApp());
+            homeClock.setOnClickListener(v -> openClockApp());
+            homeDate.setOnClickListener(v -> openClockApp());
+            clockPanel.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
+            homeClock.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
+            homeDate.setOnLongClickListener(v -> { showWorkspaceOptions(); return true; });
+            page.addView(clockPanel, new LinearLayout.LayoutParams(-1, dp(workspaceClockHeaderHeightDp())));
+
             int gridColumns = workspaceGridColumns();
             int gridRows = workspaceGridRows();
             int slotCount = gridColumns * gridRows;
@@ -2894,11 +2923,14 @@ public class MainActivity extends Activity {
         }
     }
 
+    private int workspaceClockHeaderHeightDp() { return 92; }
+
     private int workspaceCellHeightDp() {
         int rows = workspaceGridRows();
         int screenHeightDp = (int)(getResources().getDisplayMetrics().heightPixels
             / getResources().getDisplayMetrics().density);
-        int available = Math.max(52, Math.min(116, (screenHeightDp - 320) / Math.max(1, rows)));
+        int available = Math.max(52, Math.min(116,
+            (screenHeightDp - 320 - workspaceClockHeaderHeightDp()) / Math.max(1, rows)));
         int iconFit = Math.max(52, Math.min(116, prefs.iconSizeDp() + 32));
         return Math.max(52, Math.min(available, iconFit));
     }
@@ -2910,7 +2942,7 @@ public class MainActivity extends Activity {
         int[] workspaceLocation = new int[2];
         overlay.getLocationOnScreen(overlayLocation);
         int workspaceLeft = 0;
-        int workspaceTop = dp(32);
+        int workspaceTop = dp(32 + workspaceClockHeaderHeightDp());
         int workspaceWidth = launcherPageWidthPx();
         if (workspaceGestureArea != null && workspaceGestureArea.getWidth() > 0) {
             workspaceGestureArea.getLocationOnScreen(workspaceLocation);
@@ -2923,7 +2955,7 @@ public class MainActivity extends Activity {
         int cellWidth = Math.max(1, workspaceWidth / columns);
         int cellHeightDp = workspaceCellHeightDp();
         int column = Math.max(0, Math.min(columns - 1, (int)(localX / cellWidth)));
-        int row = Math.max(0, Math.min(rows - 1, (int)(localY / dp(cellHeightDp))));
+        int row = Math.max(0, Math.min(rows - 1, (int)((localY - dp(workspaceClockHeaderHeightDp())) / dp(cellHeightDp))));
         return row * columns + column;
     }
 
@@ -3747,7 +3779,7 @@ public class MainActivity extends Activity {
             int cellHeightDp = workspaceCellHeightDp();
             int cellHeight = dp(cellHeightDp);
             int defaultLeft = page * pageWidth + column * cellWidth;
-            int defaultTop = row * cellHeight;
+            int defaultTop = dp(8 + workspaceClockHeaderHeightDp()) + row * cellHeight;
             int left = store.contains("x_" + id) ? store.getInt("x_" + id, defaultLeft) : defaultLeft;
             int top = store.contains("y_" + id) ? store.getInt("y_" + id, defaultTop) : defaultTop;
             if (!store.contains("x_" + id) && widgetContainer.getWidth() > 0
@@ -3758,7 +3790,7 @@ public class MainActivity extends Activity {
                     for (int candidateRow = 0; candidateRow < rows && !foundFreeSpot; candidateRow++) {
                         for (int candidateColumn = 0; candidateColumn < columns; candidateColumn++) {
                             int candidateLeft = candidatePage * pageWidth + candidateColumn * cellWidth;
-                            int candidateTop = dp(8) + candidateRow * cellHeight;
+                            int candidateTop = dp(8 + workspaceClockHeaderHeightDp()) + candidateRow * cellHeight;
                             if (candidateLeft + width <= (candidatePage + 1) * pageWidth
                                     && candidateTop + height <= widgetContainer.getHeight()
                                     && isWidgetPlacementFree(candidateLeft, candidateTop, width, height, id)) {
@@ -3779,7 +3811,8 @@ public class MainActivity extends Activity {
                 }
             }
             left = Math.max(page * pageWidth, Math.min((page + 1) * pageWidth - width, left));
-            top = Math.max(0, Math.min(Math.max(0, widgetContainer.getHeight() - height), top));
+            top = Math.max(dp(8 + workspaceClockHeaderHeightDp()),
+                Math.min(Math.max(dp(8 + workspaceClockHeaderHeightDp()), widgetContainer.getHeight() - height), top));
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height);
             params.leftMargin = left;
             params.topMargin = top;
@@ -3829,6 +3862,7 @@ public class MainActivity extends Activity {
     private boolean isWidgetPlacementFree(int left, int top, int width, int height, int excludedWidgetId) {
         if (widgetContainer == null || width <= 0 || height <= 0) return false;
         int pageWidth = launcherPageWidthPx();
+        if (top < dp(8 + workspaceClockHeaderHeightDp())) return false;
         if (left < 0 || top < 0 || left + width > widgetContainer.getWidth()
                 || top + height > widgetContainer.getHeight()) return false;
         android.graphics.Rect candidate = new android.graphics.Rect(left, top, left + width, top + height);
@@ -3857,7 +3891,7 @@ public class MainActivity extends Activity {
             int appColumn = slot % columns;
             int appRow = slot / columns;
             int appLeft = appPage * pageWidth + appColumn * cellWidth;
-            int appTop = dp(8) + appRow * cellHeight;
+            int appTop = dp(8 + workspaceClockHeaderHeightDp()) + appRow * cellHeight;
             android.graphics.Rect occupied = new android.graphics.Rect(appLeft, appTop,
                 appLeft + cellWidth, appTop + cellHeight);
             if (android.graphics.Rect.intersects(candidate, occupied)) return false;
@@ -3903,7 +3937,7 @@ public class MainActivity extends Activity {
                 return false;
             }
             int column = Math.max(0, Math.min(columns - 1, localX / cellWidth));
-            int row = Math.max(0, Math.min(rows - 1, top / dp(cellHeightDp)));
+            int row = Math.max(0, Math.min(rows - 1, (top - dp(8 + workspaceClockHeaderHeightDp())) / dp(cellHeightDp)));
             android.content.SharedPreferences store = getSharedPreferences("qrierr_widgets", MODE_PRIVATE);
             if (!store.edit().putInt("page_" + id, page).putInt("column_" + id, column)
                     .putInt("row_" + id, row).putInt("x_" + id, left).putInt("y_" + id, top).commit()) {
