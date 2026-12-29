@@ -114,20 +114,44 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
         int surfaceDrawable = square
             ? R.drawable.qrierr_clock_surface_square
             : R.drawable.qrierr_clock_surface_rounded;
-        float outlineDp = launcherPrefs.uiOutlineThicknessDp();
-        int thicknessTier = outlineDp <= 2f ? 1 : outlineDp <= 3.5f ? 2
-            : outlineDp <= 5f ? 3 : 4;
+        // The settings slider supports 1.0dp through 7.0dp in 0.5dp steps.
+        // Pick a matching native drawable so RemoteViews renders the exact stroke
+        // width without unsupported custom setters or lossy four-level buckets.
+        int thicknessTier = Math.max(2, Math.min(14,
+            Math.round(launcherPrefs.uiOutlineThicknessDp() * 2f)));
         int outlineDrawable;
         if (square) {
-            outlineDrawable = thicknessTier == 1 ? R.drawable.qrierr_clock_outline_square_1
-                : thicknessTier == 2 ? R.drawable.qrierr_clock_outline_square
-                : thicknessTier == 3 ? R.drawable.qrierr_clock_outline_square_3
-                : R.drawable.qrierr_clock_outline_square_4;
+            switch (thicknessTier) {
+                case 2: outlineDrawable = R.drawable.qrierr_clock_outline_square_t2; break;
+                case 3: outlineDrawable = R.drawable.qrierr_clock_outline_square_t3; break;
+                case 4: outlineDrawable = R.drawable.qrierr_clock_outline_square_t4; break;
+                case 5: outlineDrawable = R.drawable.qrierr_clock_outline_square_t5; break;
+                case 6: outlineDrawable = R.drawable.qrierr_clock_outline_square_t6; break;
+                case 7: outlineDrawable = R.drawable.qrierr_clock_outline_square_t7; break;
+                case 8: outlineDrawable = R.drawable.qrierr_clock_outline_square_t8; break;
+                case 9: outlineDrawable = R.drawable.qrierr_clock_outline_square_t9; break;
+                case 10: outlineDrawable = R.drawable.qrierr_clock_outline_square_t10; break;
+                case 11: outlineDrawable = R.drawable.qrierr_clock_outline_square_t11; break;
+                case 12: outlineDrawable = R.drawable.qrierr_clock_outline_square_t12; break;
+                case 13: outlineDrawable = R.drawable.qrierr_clock_outline_square_t13; break;
+                default: outlineDrawable = R.drawable.qrierr_clock_outline_square_t14; break;
+            }
         } else {
-            outlineDrawable = thicknessTier == 1 ? R.drawable.qrierr_clock_outline_rounded_1
-                : thicknessTier == 2 ? R.drawable.qrierr_clock_outline_rounded
-                : thicknessTier == 3 ? R.drawable.qrierr_clock_outline_rounded_3
-                : R.drawable.qrierr_clock_outline_rounded_4;
+            switch (thicknessTier) {
+                case 2: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t2; break;
+                case 3: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t3; break;
+                case 4: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t4; break;
+                case 5: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t5; break;
+                case 6: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t6; break;
+                case 7: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t7; break;
+                case 8: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t8; break;
+                case 9: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t9; break;
+                case 10: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t10; break;
+                case 11: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t11; break;
+                case 12: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t12; break;
+                case 13: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t13; break;
+                default: outlineDrawable = R.drawable.qrierr_clock_outline_rounded_t14; break;
+            }
         }
         views.setImageViewResource(R.id.qrierr_clock_surface, surfaceDrawable);
         views.setInt(R.id.qrierr_clock_surface, "setColorFilter", background);
