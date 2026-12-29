@@ -13524,7 +13524,7 @@ public class MainActivity extends Activity {
                 if (iconShapeSummary[0] != null)
                     iconShapeSummary[0].setText(new String[]{"Rounded", "Circle", "Square"}[prefs.iconShape()]);
                 if (previewApp != null) configureAppIcon(previewIcon, previewApp, previewSize[0]);
-                refreshIconSizesInAttachedWorkspace();
+                refreshIconDecorationInAttachedWorkspace();
             });
         addSettingsSwitchRow(content, "◌", "Icon Border",
             prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
