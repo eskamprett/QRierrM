@@ -13585,6 +13585,7 @@ public class MainActivity extends Activity {
                 prefs.setUiCornerShape(prefs.uiCornerShape() == 0 ? 1 : 0);
                 if (cornerShapeSummary[0] != null)
                     cornerShapeSummary[0].setText(prefs.uiCornerShape() == 0 ? "Rounded" : "Square");
+                refreshAllBuiltInClockWidgets();
                 if (settingsScrollView != null) settingsScrollView.invalidate();
             });
         addSettingsColorRow(content, "✎", "UI Color", prefs.uiColor(), accentPreview,
