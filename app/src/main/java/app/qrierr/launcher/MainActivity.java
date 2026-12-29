@@ -14602,7 +14602,6 @@ public class MainActivity extends Activity {
         panel.addView(brightness);
         panel.addView(hex);
         bindHexToWheel(hex, wheel, preview, selectedChip);
-        bindHexToWheel(hex, wheel, preview, null);
         AlertDialog dialog = new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Warna Font UI" : "UI Font Color")
             .setView(panel)
