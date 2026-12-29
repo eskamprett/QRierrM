@@ -10563,6 +10563,18 @@ public class MainActivity extends Activity {
         try { Color.parseColor(uiColor); } catch (Exception ignored) { uiColor = prefs.uiColor(); }
         try { Color.parseColor(borderColor); }
         catch (IllegalArgumentException invalidColor) { borderColor = prefs.iconBorderColor(); }
+        int appearanceMode = Math.max(LauncherPrefs.APPEARANCE_DARK,
+            Math.min(LauncherPrefs.APPEARANCE_ADAPTIVE, settings.optInt("appearanceMode", dark
+                ? LauncherPrefs.APPEARANCE_DARK : LauncherPrefs.APPEARANCE_LIGHT)));
+        int uiBackgroundBrightness = Math.max(0, Math.min(200,
+            settings.optInt("uiBackgroundBrightness", prefs.uiBackgroundBrightness())));
+        boolean uiOutlineEnabled = settings.optBoolean("uiOutlineEnabled", prefs.uiOutlineEnabled());
+        float uiOutlineThickness = Math.max(1f, Math.min(7f,
+            (float)settings.optDouble("uiOutlineThicknessDp", prefs.uiOutlineThicknessDp())));
+        int uiCornerShape = Math.max(0, Math.min(1, settings.optInt("uiCornerShape", prefs.uiCornerShape())));
+        String popupAnimation = settings.optString("popupAnimation", prefs.popupAnimation());
+        if (!"none".equals(popupAnimation) && !"zoom".equals(popupAnimation)
+                && !"fade".equals(popupAnimation) && !"slide".equals(popupAnimation)) popupAnimation = "zoom";
         String presentation = settings.optString("presentation", prefs.presentation());
         if (!"grid".equals(presentation) && !"list".equals(presentation)) presentation = prefs.presentation();
         String sorting = settings.optString("sorting", prefs.sorting());
@@ -10680,6 +10692,12 @@ public class MainActivity extends Activity {
             android.content.SharedPreferences launcherStore = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
             android.content.SharedPreferences.Editor launcherEditor = launcherStore.edit()
                 .putBoolean("dark", dark)
+                .putInt("appearance_mode", appearanceMode)
+                .putInt("ui_background_brightness", uiBackgroundBrightness)
+                .putBoolean("ui_outline_enabled", uiOutlineEnabled)
+                .putFloat("ui_outline_thickness_dp_v2", uiOutlineThickness)
+                .putInt("ui_corner_shape", uiCornerShape)
+                .putString("popup_animation", popupAnimation)
                 .putInt("icon_shape", iconShape)
                 .putBoolean("icon_border_enabled", borderEnabled)
                 .putString("icon_border_color", borderColor)
@@ -11456,6 +11474,12 @@ public class MainActivity extends Activity {
             settings.put("uiColor", prefs.uiColor());
             settings.put("uiBackgroundColor", prefs.uiBackgroundColor());
             settings.put("uiBackgroundOpacity", prefs.uiBackgroundOpacity());
+            settings.put("appearanceMode", prefs.appearanceMode());
+            settings.put("uiBackgroundBrightness", prefs.uiBackgroundBrightness());
+            settings.put("uiOutlineEnabled", prefs.uiOutlineEnabled());
+            settings.put("uiOutlineThicknessDp", prefs.uiOutlineThicknessDp());
+            settings.put("uiCornerShape", prefs.uiCornerShape());
+            settings.put("popupAnimation", prefs.popupAnimation());
             settings.put("presentation", prefs.presentation());
             settings.put("sorting", prefs.sorting());
             settings.put("orientation", prefs.orientation());
