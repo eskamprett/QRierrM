@@ -2942,7 +2942,7 @@ public class MainActivity extends Activity {
         int[] workspaceLocation = new int[2];
         overlay.getLocationOnScreen(overlayLocation);
         int workspaceLeft = 0;
-        int workspaceTop = dp(32 + workspaceClockHeaderHeightDp());
+        int workspaceTop = dp(32);
         int workspaceWidth = launcherPageWidthPx();
         if (workspaceGestureArea != null && workspaceGestureArea.getWidth() > 0) {
             workspaceGestureArea.getLocationOnScreen(workspaceLocation);
