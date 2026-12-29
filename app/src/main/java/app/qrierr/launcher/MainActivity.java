@@ -3073,6 +3073,12 @@ public class MainActivity extends Activity {
                         else returnHomeFromAppsSwipe = true;
                         return true;
                     }
+                    float homeDx = event.getX() - gestureDownX;
+                    float homeDy = event.getY() - gestureDownY;
+                    float horizontalThreshold = Math.max(dp(3),
+                        android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop() * 0.38f);
+                    if (Math.abs(homeDx) > horizontalThreshold
+                            && Math.abs(homeDx) > Math.abs(homeDy) * 0.72f) return true;
                 } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
                     gestureStillDown = false;
                      float distance = (float)Math.hypot(event.getX() - gestureDownX,
@@ -11132,7 +11138,9 @@ public class MainActivity extends Activity {
         android.widget.GridLayout grid = new android.widget.GridLayout(this);
         // Four portrait device-shaped previews per row; the next rows grow naturally
         // with the number of saved themes.
-        grid.setColumnCount(4);
+        int previewColumns = getResources().getDisplayMetrics().widthPixels
+            / Math.max(1, dp(1)) >= 420 ? 4 : 3;
+        grid.setColumnCount(previewColumns);
         grid.setUseDefaultMargins(false);
         grid.setPadding(dp(2), dp(2), dp(2), dp(12));
         scroll.addView(grid, new ScrollView.LayoutParams(-1, -2));
@@ -11331,7 +11339,8 @@ public class MainActivity extends Activity {
         card.setBackground(cardBackground);
         int deviceWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
         int deviceHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
-        int previewWidth = Math.max(dp(58), (deviceWidth - dp(56)) / 4);
+        int previewColumns = deviceWidth / Math.max(1, dp(1)) >= 420 ? 4 : 3;
+        int previewWidth = Math.max(dp(58), (deviceWidth - dp(48)) / previewColumns);
         int previewHeight = Math.max(dp(112), Math.round(previewWidth * (deviceHeight / (float)deviceWidth)));
         card.addView(preview, new LinearLayout.LayoutParams(-1, previewHeight));
         if (!builtIn && directory != null) {
@@ -13884,7 +13893,7 @@ public class MainActivity extends Activity {
     private void applyUiSurfaceOpacity(View view) {
         if (view == null || prefs == null) return;
         Drawable backgroundDrawable = view.getBackground();
-        if (backgroundDrawable instanceof GradientDrawable) {
+        if (Build.VERSION.SDK_INT >= 24 && backgroundDrawable instanceof GradientDrawable) {
             android.content.res.ColorStateList fill = ((GradientDrawable)backgroundDrawable).getColor();
             if (fill != null) {
                 int color = fill.getDefaultColor();
@@ -15497,6 +15506,7 @@ public class MainActivity extends Activity {
                         android.util.Log.w("QRierrM", "Could not decode custom icon border.", error);
                     }
                     final android.graphics.Bitmap result = decoded;
+                    if (result != null) borderMaskFor(result);
                     gestureHandler.post(() -> {
                         pendingBorderBitmapLoads.remove(uriValue);
                         if (!uriValue.equals(prefs.iconBorderImageUri())) {
