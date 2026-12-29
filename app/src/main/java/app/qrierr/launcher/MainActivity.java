@@ -7647,10 +7647,12 @@ public class MainActivity extends Activity {
         boolean borderEnabled = settings.optBoolean("iconBorderEnabled", prefs.iconBorderEnabled());
         String borderColor = settings.optString("iconBorderColor", prefs.iconBorderColor());
         String uiColor = settings.optString("uiColor", prefs.uiColor());
+        String uiFontColor = settings.optString("uiFontColor", prefs.uiFontColor());
         int uiBackgroundColor = settings.optInt("uiBackgroundColor", prefs.uiBackgroundColor());
         int uiBackgroundOpacity = Math.max(0, Math.min(100,
             settings.optInt("uiBackgroundOpacity", prefs.uiBackgroundOpacity())));
         try { Color.parseColor(uiColor); } catch (Exception ignored) { uiColor = prefs.uiColor(); }
+        try { Color.parseColor(uiFontColor); } catch (Exception ignored) { uiFontColor = prefs.uiFontColor(); }
         try { Color.parseColor(borderColor); }
         catch (IllegalArgumentException invalidColor) { borderColor = prefs.iconBorderColor(); }
         String presentation = settings.optString("presentation", prefs.presentation());
@@ -7774,6 +7776,7 @@ public class MainActivity extends Activity {
                 .putBoolean("icon_border_enabled", borderEnabled)
                 .putString("icon_border_color", borderColor)
                 .putString("ui_color", uiColor)
+                .putString("ui_font_color", uiFontColor)
                 .putInt("ui_background_color", uiBackgroundColor)
                 .putInt("ui_background_opacity", uiBackgroundOpacity)
                 .putString("presentation", presentation)
@@ -8374,6 +8377,7 @@ public class MainActivity extends Activity {
             settings.put("iconBorderEnabled", prefs.iconBorderEnabled());
             settings.put("iconBorderColor", prefs.iconBorderColor());
             settings.put("uiColor", prefs.uiColor());
+            settings.put("uiFontColor", prefs.uiFontColor());
             settings.put("uiBackgroundColor", prefs.uiBackgroundColor());
             settings.put("uiBackgroundOpacity", prefs.uiBackgroundOpacity());
             settings.put("presentation", prefs.presentation());
