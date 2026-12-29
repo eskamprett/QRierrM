@@ -2292,7 +2292,7 @@ public class MainActivity extends Activity {
             float dx = event.getRawX() - down[0];
             float dy = event.getRawY() - down[1];
             boolean horizontal = action == android.view.MotionEvent.ACTION_MOVE
-                && Math.abs(dx) > dp(10) && Math.abs(dx) > Math.abs(dy) * 1.04f;
+                && Math.abs(dx) > dp(4) && Math.abs(dx) > Math.abs(dy) * 0.78f;
             if (horizontal) horizontalSwipe[0] = true;
             boolean vertical = action == android.view.MotionEvent.ACTION_DOWN
                 || (action == android.view.MotionEvent.ACTION_MOVE
@@ -2307,7 +2307,7 @@ public class MainActivity extends Activity {
             }
             if (action == android.view.MotionEvent.ACTION_UP && horizontalSwipe[0]
                     && simpleStartOnAppsPage && simplePager != null
-                    && dx >= dp(24) && Math.abs(dx) > Math.abs(dy) * 1.04f) {
+                    && dx >= dp(8) && Math.abs(dx) > Math.abs(dy) * 0.78f) {
                 simpleStartOnAppsPage = false;
                 navigateSimplePage(simplePager, 0);
                 horizontalSwipe[0] = false;
@@ -3045,8 +3045,8 @@ public class MainActivity extends Activity {
                         && !gestureDownOnTrailingAppsPage) {
                     float dx = event.getX() - gestureDownX;
                     float dy = event.getY() - gestureDownY;
-                    float threshold = Math.max(dp(6),
-                        android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop() * 0.72f);
+                    float threshold = Math.max(dp(4),
+                        android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop() * 0.52f);
                     if (Math.abs(dy) >= threshold && Math.abs(dy) > Math.abs(dx) * 1.08f) {
                         if (LauncherPrefs.SIMPLE.equals(prefs.mode())) {
                             // Consume vertical swipes that begin on Simple Home. They must
@@ -13742,7 +13742,7 @@ public class MainActivity extends Activity {
         sliderParams.rightMargin = dp(8);
         controls.addView(slider, sliderParams);
         minus.setOnClickListener(v -> {
-            int value = Math.max(slider.getMin(), slider.getProgress() - Math.max(1, step));
+            int value = Math.max(0, slider.getProgress() - Math.max(1, step));
             slider.setProgress(value);
             onStep.onValueChanged(value);
         });
