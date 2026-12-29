@@ -14139,9 +14139,9 @@ public class MainActivity extends Activity {
         brightness.setProgress(prefs.uiBackgroundBrightness());
         TextView brightnessLabel = label((isIndonesian() ? "Kecerahan: " : "Brightness: ")
             + brightness.getProgress() + "%", 12, true, foreground);
-        TextView preview = label("UI", 20, true, Color.WHITE);
+        TextView preview = label("●", 34, true, initial);
+        preview.setTextSize(56f);
         preview.setGravity(Gravity.CENTER);
-        preview.setBackground(round(colorAtUiBrightness(initial, brightness.getProgress()), 12));
         ColorWheelView wheel = new ColorWheelView(this);
         wheel.setColor(initial);
         EditText hex = new EditText(this);
@@ -14153,7 +14153,7 @@ public class MainActivity extends Activity {
         chip.setGravity(Gravity.CENTER);
         Runnable refreshPreview = () -> {
             int shown = colorAtUiBrightness(selectedColor[0], brightness.getProgress());
-            preview.setBackground(round(shown, 12));
+            preview.setTextColor(shown);
             chip.setBackground(round(shown, 8));
         };
         wheel.setOnColorChanged(color -> {
@@ -14171,10 +14171,10 @@ public class MainActivity extends Activity {
         });
         LinearLayout colors = new LinearLayout(this);
         colors.setOrientation(LinearLayout.HORIZONTAL);
-        colors.addView(wheel, new LinearLayout.LayoutParams(0, dp(220), 1f));
+        colors.addView(wheel, new LinearLayout.LayoutParams(0, dp(230), 1f));
         colors.addView(buildColorPaletteColumn(wheel, preview, hex, chip, initial),
             new LinearLayout.LayoutParams(dp(116), dp(220)));
-        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(54)));
+        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(64)));
         panel.addView(colors);
         panel.addView(brightnessLabel);
         panel.addView(brightness);
@@ -14456,7 +14456,7 @@ public class MainActivity extends Activity {
     private void chooseUiColorFromSettings() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(16), dp(10), dp(16), dp(8));
+        panel.setPadding(dp(18), dp(14), dp(18), dp(10));
         panel.setBackground(uiSurfaceDrawable(14));
         TextView preview = label("●", 34, true, ACCENT);
         preview.setTextSize(56f);
@@ -14501,7 +14501,7 @@ public class MainActivity extends Activity {
             brightness.setProgress(Math.round(wheel.selectedBrightness() * 100));
         });
         panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(64)));
-        colorRow.addView(wheel, new LinearLayout.LayoutParams(0, dp(220), 1f));
+        colorRow.addView(wheel, new LinearLayout.LayoutParams(0, dp(230), 1f));
         colorRow.addView(buildColorPaletteColumn(wheel, preview, hex, selectedChip, initial),
             new LinearLayout.LayoutParams(dp(116), dp(220)));
         panel.addView(colorRow);
