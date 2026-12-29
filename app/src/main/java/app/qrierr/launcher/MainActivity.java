@@ -8352,8 +8352,28 @@ public class MainActivity extends Activity {
                 // Read the actual Home/Lock wallpaper file first. getDrawable() alone
                 // can return null or the wrong surface on vendor Android builds.
                 if (decoded == null) decoded = decodeSystemWallpaperPreview(lock);
-                if (decoded == null)
-                    decoded = android.app.WallpaperManager.getInstance(MainActivity.this).getDrawable();
+                if (decoded == null) {
+                    android.app.WallpaperManager manager =
+                        android.app.WallpaperManager.getInstance(MainActivity.this);
+                    decoded = manager.getDrawable();
+                    if (decoded == null && Build.VERSION.SDK_INT >= 24) {
+                        android.os.ParcelFileDescriptor systemFile =
+                            manager.getWallpaperFile(android.app.WallpaperManager.FLAG_SYSTEM);
+                        if (systemFile != null) {
+                            try (android.os.ParcelFileDescriptor pfd = systemFile) {
+                                android.graphics.BitmapFactory.Options options =
+                                    new android.graphics.BitmapFactory.Options();
+                                options.inSampleSize = 2;
+                                android.graphics.Bitmap bitmap =
+                                    android.graphics.BitmapFactory.decodeFileDescriptor(
+                                        pfd.getFileDescriptor(), null, options);
+                                if (bitmap != null)
+                                    decoded = new android.graphics.drawable.BitmapDrawable(
+                                        getResources(), bitmap);
+                            }
+                        }
+                    }
+                }
             } catch (Exception error) {
                 android.util.Log.w("QRierrM", "Could not load wallpaper preview.", error);
             }
@@ -8397,10 +8417,20 @@ public class MainActivity extends Activity {
         android.content.SharedPreferences wp = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
         int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
         int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
-        android.graphics.Bitmap bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight,
-            wp.getFloat(lockScreen ? "lock_wallpaper_position_x" : "wallpaper_position_x", 0f),
-            wp.getFloat(lockScreen ? "lock_wallpaper_position_y" : "wallpaper_position_y", 0f),
-            wp.getFloat(lockScreen ? "lock_wallpaper_zoom" : "wallpaper_zoom", 1f));
+        float offsetX = wp.getFloat(lockScreen ? "lock_wallpaper_position_x" : "wallpaper_position_x", 0f);
+        float offsetY = wp.getFloat(lockScreen ? "lock_wallpaper_position_y" : "wallpaper_position_y", 0f);
+        float zoom = wp.getFloat(lockScreen ? "lock_wallpaper_zoom" : "wallpaper_zoom", 1f);
+        android.graphics.Bitmap bitmap;
+        try {
+            bitmap = decodeWallpaperCrop(uri, targetWidth, targetHeight, offsetX, offsetY, zoom);
+        } catch (Exception regionDecodeFailure) {
+            // Some document providers expose streams that BitmapRegionDecoder cannot
+            // seek. Decode a sampled bitmap instead so Home/Lock previews still render.
+            android.util.Log.w("QRierrM", "Region preview decode failed; using sampled fallback.",
+                regionDecodeFailure);
+            bitmap = decodeWallpaperCropFallback(uri, targetWidth, targetHeight,
+                offsetX, offsetY, zoom);
+        }
         return bitmap == null ? null : new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
     }
 
