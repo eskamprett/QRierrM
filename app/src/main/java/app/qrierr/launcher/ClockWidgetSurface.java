@@ -3,6 +3,7 @@ package app.qrierr.launcher;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.util.AttributeSet;
+import android.view.RemotableViewMethod;
 import android.widget.LinearLayout;
 import android.widget.RemoteViews;
 
@@ -40,25 +41,25 @@ public final class ClockWidgetSurface extends LinearLayout {
         rebuildSurface();
     }
 
-    @RemoteViews.RemotableViewMethod
+    @RemotableViewMethod
     public void setSurfaceColor(int color) {
         surfaceColor = color;
         rebuildSurface();
     }
 
-    @RemoteViews.RemotableViewMethod
+    @RemotableViewMethod
     public void setSurfaceCornerRadius(float radiusPx) {
         cornerRadiusPx = Math.max(0f, radiusPx);
         rebuildSurface();
     }
 
-    @RemoteViews.RemotableViewMethod
+    @RemotableViewMethod
     public void setSurfaceOutlineColor(int color) {
         outlineColor = color;
         rebuildSurface();
     }
 
-    @RemoteViews.RemotableViewMethod
+    @RemotableViewMethod
     public void setSurfaceOutlineThickness(float widthPx) {
         outlineWidthPx = Math.max(0f, widthPx);
         rebuildSurface();
