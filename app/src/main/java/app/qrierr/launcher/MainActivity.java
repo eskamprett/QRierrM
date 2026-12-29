@@ -4906,8 +4906,9 @@ public class MainActivity extends Activity {
             boolean verticalScroll = action == android.view.MotionEvent.ACTION_DOWN
                 || (action == android.view.MotionEvent.ACTION_MOVE
                     && Math.abs(dy) >= Math.abs(dx) * 0.85f);
-            if (action == android.view.MotionEvent.ACTION_MOVE
-                    && dx < -dp(24) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+            boolean horizontalExitGesture = action == android.view.MotionEvent.ACTION_MOVE
+                    && dx < -dp(12) && Math.abs(dx) > Math.abs(dy) * 1.12f;
+            if (horizontalExitGesture) {
                 drawerDismissSwipe[0] = true;
                 verticalScroll = false;
             }
@@ -4917,7 +4918,7 @@ public class MainActivity extends Activity {
                 parent = parent.getParent();
             }
             if (action == android.view.MotionEvent.ACTION_UP && drawerDismissSwipe[0]
-                    && dx <= -dp(64) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                    && dx <= -dp(42) && Math.abs(dx) > Math.abs(dy) * 1.12f) {
                 clearSearchState(false);
                 closeDrawerAndReturnHomePage();
                 return true;
@@ -4931,7 +4932,9 @@ public class MainActivity extends Activity {
                 }
                 drawerDismissSwipe[0] = false;
             }
-            return false;
+            // Once a horizontal exit starts, own the complete gesture. Letting the
+            // child GridView/ListView keep dispatching it makes the parent pager feel sticky.
+            return drawerDismissSwipe[0];
         });
         listHost.addView(appList, new FrameLayout.LayoutParams(-1, -1));
         if ("bottom".equals(prefs.searchPosition())) drawer.addView(searchPanel, searchParams);
@@ -13128,7 +13131,7 @@ public class MainActivity extends Activity {
         addSettingsSwitchRow(content, "◌", "Icon Border",
             prefs.iconBorderEnabled(), surface, ink, muted, enabled -> {
                 prefs.setIconBorderEnabled(enabled);
-                showSettings();
+                refreshIconSizesInAttachedWorkspace();
             });
         boolean groupStackEnabled = modeContentPreferences().getBoolean("group_stack_style", false);
         final boolean[] stackStyle = {groupStackEnabled};
@@ -13149,7 +13152,7 @@ public class MainActivity extends Activity {
         addSettingsSwitchRow(content, "▣", "UI Outline",
             prefs.uiOutlineEnabled(), surface, ink, muted, enabled -> {
                 prefs.setUiOutlineEnabled(enabled);
-                showSettings();
+                if (settingsScrollView != null) settingsScrollView.invalidate();
             });
         TextView uiOutlineThicknessLabel = label(
             (isIndonesian() ? "Ketebalan Outline UI: " : "UI Outline Thickness: ")
@@ -13177,7 +13180,7 @@ public class MainActivity extends Activity {
         addSettingsRow(content, "▱", isIndonesian() ? "Bentuk sudut UI" : "UI Corner Shape",
             prefs.uiCornerShape() == 0 ? "Rounded" : "Square", surface, ink, muted, () -> {
                 prefs.setUiCornerShape(prefs.uiCornerShape() == 0 ? 1 : 0);
-                showSettings();
+                if (settingsScrollView != null) settingsScrollView.invalidate();
             });
         addSettingsColorRow(content, "✎", "UI Color", prefs.uiColor(), accentPreview,
             surface, ink, muted, () -> chooseUiColorFromSettings());
@@ -14642,16 +14645,12 @@ public class MainActivity extends Activity {
             }
             settingsAuthenticated = false;
             settingsScrollY = 0;
+            // Reset preserves wallpaper preferences. Keep the decoded wallpaper frames
+            // alive as well; discarding/recycling them here forced an unnecessary decode
+            // when leaving Settings and produced a visible flash on Home.
             cachedBorderUri = null;
             if (cachedBorderBitmap != null && !cachedBorderBitmap.isRecycled()) cachedBorderBitmap.recycle();
             cachedBorderBitmap = null;
-            cachedLandscapeWallpaperUri = null;
-            if (cachedLandscapeWallpaperBitmap != null && !cachedLandscapeWallpaperBitmap.isRecycled())
-                cachedLandscapeWallpaperBitmap.recycle();
-            cachedLandscapeWallpaperBitmap = null;
-            cachedWallpaperBitmapUri = null;
-            if (cachedWallpaperBitmap != null && !cachedWallpaperBitmap.isRecycled()) cachedWallpaperBitmap.recycle();
-            cachedWallpaperBitmap = null;
             showSettings();
         });
         dialog.setContentView(panel);
