@@ -139,6 +139,10 @@ final class LauncherPrefs {
     String iconBorderColor() { return prefs.getString("icon_border_color", "#A47449"); }
     void setIconBorderColor(String color) { prefs.edit().putString("icon_border_color", color).apply(); }
     String uiColor() {
+        // Adaptive keeps wallpaper-derived colors as its default, but explicit
+        // user-selected UI Color must take precedence until changed again.
+        if (isAdaptive() && prefs.contains("ui_color"))
+            return prefs.getString("ui_color", "#F3E7D9");
         if (isAdaptive()) {
             int wallpaper = adaptiveWallpaperColor();
             if (wallpaper != android.graphics.Color.TRANSPARENT) {
@@ -172,6 +176,10 @@ final class LauncherPrefs {
         prefs.edit().putString("popup_animation", value).apply();
     }
     int uiBackgroundBaseColor() {
+        // In Adaptive mode an explicit selection overrides the wallpaper-derived
+        // base color; brightness remains a separate, live adjustment.
+        if (isAdaptive() && prefs.contains("ui_background_color"))
+            return prefs.getInt("ui_background_color", 0xFF30251D);
         if (isAdaptive()) {
             int wallpaper = adaptiveWallpaperColor();
             if (wallpaper == android.graphics.Color.TRANSPARENT) return 0xFF30251D;
