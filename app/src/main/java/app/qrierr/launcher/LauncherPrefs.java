@@ -246,9 +246,12 @@ final class LauncherPrefs {
                 }
             }
         }
-        boolean globalSaved = editor.commit();
-        boolean modeSaved = modePrefs().edit().clear().commit();
-        return globalSaved && modeSaved;
+        // apply() updates the in-memory preferences immediately and persists them off
+        // the UI thread. Synchronous commit() here stalled the Settings transition and
+        // produced a visible frame hitch/flicker on slower devices.
+        editor.apply();
+        modePrefs().edit().clear().apply();
+        return true;
     }
     String searchPosition() {
         String value = prefs.getString("search_position", "top");
