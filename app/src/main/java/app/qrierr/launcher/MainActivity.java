@@ -255,6 +255,7 @@ public class MainActivity extends Activity {
     private View homeWallpaperDimOverlay;
     private View landscapeWallpaperDimOverlay;
     private boolean showingSettings;
+    private boolean themeManagerReturnProtected;
     private String settingsSubpage = "";
     private boolean showingAppManager;
     private boolean showingHiddenSimpleApps;
@@ -1256,6 +1257,10 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         attemptAutomaticSettingsRestore();
+        if (themeManagerReturnProtected && showingSettings && "themes".equals(settingsSubpage)) {
+            themeManagerReturnProtected = false;
+            return;
+        }
         if (waitingForUsagePermissionReturn) {
             waitingForUsagePermissionReturn = false;
             runFirstRunPermissionSetup();
@@ -10810,6 +10815,7 @@ public class MainActivity extends Activity {
         });
         ACCENT = Color.rgb(164, 116, 73);
         showThemeOrganizer();
+        themeManagerReturnProtected = true;
     }
 
     private void syncSharedThemesAsync() {
@@ -11301,8 +11307,10 @@ public class MainActivity extends Activity {
                 else {
                     if (homepackCard) confirmApplyHomepack(directory, name);
                     else {
+                        themeManagerReturnProtected = true;
                         applyThemeDirectory(directory);
                         showThemeOrganizer();
+                        themeManagerReturnProtected = true;
                         showMessage(isIndonesian() ? "Tema diterapkan: " + name : "Theme applied: " + name);
                     }
                 }
@@ -11726,11 +11734,13 @@ public class MainActivity extends Activity {
             JSONObject settings = manifest.optJSONObject("settings");
             JSONObject homepack = settings == null ? null : settings.optJSONObject("homepack");
             if (homepack == null) {
+                themeManagerReturnProtected = true;
                 applyThemeDirectory(directory);
                 selectedThemeDirectory = directory;
                 selectedThemeName = name;
                 selectedThemeBuiltIn = false;
                 showThemeOrganizer();
+                themeManagerReturnProtected = true;
                 return;
             }
             JSONArray shortcuts = homepack.optJSONArray("shortcuts");
@@ -11750,12 +11760,14 @@ public class MainActivity extends Activity {
                 })
                 .setPositiveButton(isIndonesian() ? "Terapkan" : "Apply", (dialog, which) -> {
                     try {
+                        themeManagerReturnProtected = true;
                         applyThemeDirectory(directory, LauncherPrefs.COMPLETE);
                         applyHomepackDirectory(directory);
                         selectedThemeDirectory = directory;
                         selectedThemeName = name;
                         selectedThemeBuiltIn = false;
                         showThemeOrganizer();
+                        themeManagerReturnProtected = true;
                         showMessage(isIndonesian() ? "Homepack diterapkan: " + name : "Homepack applied: " + name);
                         gestureHandler.postDelayed(this::promptRestoreHomepackWidgets, 350);
                     } catch (Exception error) {
