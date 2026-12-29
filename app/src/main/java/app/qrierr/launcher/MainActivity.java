@@ -6245,7 +6245,7 @@ public class MainActivity extends Activity {
             int alertTitleId = getResources().getIdentifier("alertTitle", "id", "android");
             View alertTitleView = alertTitleId == 0 ? null : dialog.findViewById(alertTitleId);
             if (alertTitleView instanceof TextView)
-                ((TextView) alertTitleView).setTextColor(ACCENT);
+                ((TextView) alertTitleView).setTextColor(parseUiFontColor(contrastingTextColor(prefs.uiBackgroundColor())));
             if (dialog.getButton(AlertDialog.BUTTON_POSITIVE) != null)
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENT);
             if (dialog.getButton(AlertDialog.BUTTON_NEGATIVE) != null)
@@ -9542,9 +9542,13 @@ public class MainActivity extends Activity {
             choice.setGravity(Gravity.CENTER);
             choice.setSingleLine(true);
             boolean selected = selectedAppearance == mode;
-            int selectedSurface = adaptiveWithoutWallpaper ? Color.WHITE : ACCENT;
-            int selectedInk = adaptiveWithoutWallpaper ? prefs.uiBackgroundColor() : Color.WHITE;
-            choice.setTextColor(selected ? selectedInk : (adaptiveWithoutWallpaper ? Color.WHITE : muted));
+            int selectedSurface = adaptiveWithoutWallpaper
+                ? blendUiSurface(surface, ACCENT, isLightColor(surface) ? 0.10f : 0.22f) : ACCENT;
+            int selectedInk = adaptiveWithoutWallpaper
+                ? parseUiFontColor(contrastingTextColor(selectedSurface)) : Color.WHITE;
+            int unselectedInk = adaptiveWithoutWallpaper
+                ? parseUiFontColor(contrastingTextColor(surface)) : muted;
+            choice.setTextColor(selected ? selectedInk : unselectedInk);
             choice.setBackground(round(selected ? selectedSurface : Color.TRANSPARENT, 10));
             LinearLayout.LayoutParams choiceParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
             if (i > 0) choiceParams.leftMargin = dp(3);
@@ -9891,7 +9895,7 @@ public class MainActivity extends Activity {
                     if (child instanceof TextView) {
                         child.setBackground(round(j == index
                             ? (dark ? Color.rgb(57,43,32) : Color.rgb(250,241,231)) : surface, 9));
-                        ((TextView) child).setTextColor(j == index ? ACCENT : muted);
+                        ((TextView) child).setTextColor(j == index ? ACCENT : (prefs.hasUiFontColor() ? parseUiFontColor(muted) : (prefs.isAdaptive() ? contrastingTextColor(surface) : muted)));
                     }
                 }
                 detailTitle.setText(names[index]);
