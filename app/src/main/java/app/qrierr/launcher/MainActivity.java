@@ -2170,6 +2170,9 @@ public class MainActivity extends Activity {
         private int startScrollX;
         private boolean horizontalGesture;
         private final int touchSlop;
+        private long lastMotionTime;
+        private float lastMotionX;
+        private float horizontalVelocity;
 
         @Override public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {
             // AbsListView requests this as soon as a finger touches an app cell. Ignore
@@ -2198,9 +2201,17 @@ public class MainActivity extends Activity {
                 downY = event.getY();
                 startScrollX = getScrollX();
                 horizontalGesture = false;
+                lastMotionTime = event.getEventTime();
+                lastMotionX = event.getX();
+                horizontalVelocity = 0f;
                 return false;
             }
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                long now = event.getEventTime();
+                long elapsed = Math.max(1L, now - lastMotionTime);
+                horizontalVelocity = (event.getX() - lastMotionX) * 1000f / elapsed;
+                lastMotionTime = now;
+                lastMotionX = event.getX();
                 float dx = event.getX() - downX;
                 float dy = event.getY() - downY;
                 float threshold = Math.max(dp(3), touchSlop * 0.38f);
@@ -2241,15 +2252,20 @@ public class MainActivity extends Activity {
                 float dy = event.getY() - downY;
                 boolean beganOnApps = startScrollX >= pageWidth / 2 || simpleStartOnAppsPage;
                 boolean horizontal = horizontalGesture
-                    && Math.abs(dx) > Math.max(dp(8), pageWidth * 0.025f)
+                    && (Math.abs(dx) > Math.max(dp(8), pageWidth * 0.025f)
+                        || Math.abs(horizontalVelocity) > dp(420))
                     && Math.abs(dx) > Math.abs(dy) * 0.72f;
+                float flingThreshold = dp(520);
+                boolean fastLeft = horizontalVelocity < -flingThreshold;
                 int target;
                 if (action == android.view.MotionEvent.ACTION_CANCEL || !horizontal) {
                     target = beganOnApps ? pageWidth : 0;
                 } else if (beganOnApps) {
-                    target = dx < 0 ? 0 : pageWidth;
+                    // The Apps Screen is deliberately one-way: only a leftward
+                    // finger swipe returns to Home; rightward motion is a no-op.
+                    target = dx < 0 || fastLeft ? 0 : pageWidth;
                 } else {
-                    target = dx < 0 ? pageWidth : 0;
+                    target = dx < 0 || fastLeft ? pageWidth : 0;
                 }
                 simpleStartOnAppsPage = target >= pageWidth / 2;
                 smoothScrollTo(target, 0);
