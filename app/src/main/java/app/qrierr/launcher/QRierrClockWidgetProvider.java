@@ -141,7 +141,6 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
         float dateSize = Math.max(11f, Math.min(18f, clockSize * 0.34f));
         views.setTextViewTextSize(R.id.qrierr_clock_ampm,
             android.util.TypedValue.COMPLEX_UNIT_SP, ampmSize);
-        float density = context.getResources().getDisplayMetrics().density;
         android.graphics.Typeface customTypeface = null;
         String customFontPath = launcherPrefs.customFontPath();
         if (customFontPath != null && !customFontPath.isEmpty()) {
