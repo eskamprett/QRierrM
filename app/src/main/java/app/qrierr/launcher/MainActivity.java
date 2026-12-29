@@ -13802,8 +13802,8 @@ public class MainActivity extends Activity {
                 prefs.setUiBackgroundOpacity(bar.getProgress());
             }
         });
-        addSeekBarStepperControls(panel, slider, 2, value ->
-            prefs.setUiBackgroundOpacity(value));
+        addSeekBarStepperControls(panel, slider, 2, progress ->
+            prefs.setUiBackgroundOpacity(progress));
         AlertDialog dialog = new AnimatedAlertDialogBuilder()
             .setTitle(isIndonesian() ? "Transparansi Semua UI" : "Global UI Transparency")
             .setView(panel)
