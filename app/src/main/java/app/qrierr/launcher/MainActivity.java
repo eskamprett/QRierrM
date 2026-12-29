@@ -7642,16 +7642,24 @@ public class MainActivity extends Activity {
         if (settings == null || mappings == null) throw new java.io.IOException("Theme manifest is incomplete.");
 
         boolean dark = settings.optBoolean("dark", prefs.isDark());
+        int appearanceMode = Math.max(LauncherPrefs.APPEARANCE_DARK,
+            Math.min(LauncherPrefs.APPEARANCE_ADAPTIVE, settings.optInt("appearanceMode",
+                dark ? LauncherPrefs.APPEARANCE_DARK : LauncherPrefs.APPEARANCE_LIGHT)));
+        dark = appearanceMode != LauncherPrefs.APPEARANCE_LIGHT;
         int iconShape = Math.max(0, Math.min(2, settings.optInt("iconShape", prefs.iconShape())));
         boolean borderEnabled = settings.optBoolean("iconBorderEnabled", prefs.iconBorderEnabled());
         String borderColor = settings.optString("iconBorderColor", prefs.iconBorderColor());
         String uiColor = settings.optString("uiColor", prefs.uiColor());
-        String uiFontColor = settings.optString("uiFontColor", prefs.uiFontColor());
+        String uiFontColor = settings.has("uiFontColor") ? settings.optString("uiFontColor", null)
+            : (prefs.hasUiFontColor() ? prefs.uiFontColor() : null);
         int uiBackgroundColor = settings.optInt("uiBackgroundColor", prefs.uiBackgroundColor());
         int uiBackgroundOpacity = Math.max(0, Math.min(100,
             settings.optInt("uiBackgroundOpacity", prefs.uiBackgroundOpacity())));
         try { Color.parseColor(uiColor); } catch (Exception ignored) { uiColor = prefs.uiColor(); }
-        try { Color.parseColor(uiFontColor); } catch (Exception ignored) { uiFontColor = prefs.uiFontColor(); }
+        if (uiFontColor != null) {
+            try { Color.parseColor(uiFontColor); }
+            catch (Exception ignored) { uiFontColor = prefs.hasUiFontColor() ? prefs.uiFontColor() : null; }
+        }
         try { Color.parseColor(borderColor); }
         catch (IllegalArgumentException invalidColor) { borderColor = prefs.iconBorderColor(); }
         String presentation = settings.optString("presentation", prefs.presentation());
@@ -7771,11 +7779,11 @@ public class MainActivity extends Activity {
             android.content.SharedPreferences launcherStore = getSharedPreferences("qrierr_launcher", MODE_PRIVATE);
             android.content.SharedPreferences.Editor launcherEditor = launcherStore.edit()
                 .putBoolean("dark", dark)
+                .putInt("appearance_mode", appearanceMode)
                 .putInt("icon_shape", iconShape)
                 .putBoolean("icon_border_enabled", borderEnabled)
                 .putString("icon_border_color", borderColor)
                 .putString("ui_color", uiColor)
-                .putString("ui_font_color", uiFontColor)
                 .putInt("ui_background_color", uiBackgroundColor)
                 .putInt("ui_background_opacity", uiBackgroundOpacity)
                 .putString("presentation", presentation)
@@ -7792,6 +7800,8 @@ public class MainActivity extends Activity {
                 .putBoolean("group_stack_style", groupStackStyle)
                 .putFloat("wallpaper_position_x", wallpaperPositionX)
                 .putFloat("wallpaper_position_y", wallpaperPositionY);
+            if (uiFontColor == null) launcherEditor.remove("ui_font_color");
+            else launcherEditor.putString("ui_font_color", uiFontColor);
             if (installedBorderUri == null) launcherEditor.remove("icon_border_image_uri");
             else launcherEditor.putString("icon_border_image_uri", installedBorderUri);
             if (landscapeWallpaperUri == null) launcherEditor.remove("landscape_wallpaper_uri");
@@ -8372,11 +8382,12 @@ public class MainActivity extends Activity {
         try {
             org.json.JSONObject settings = new org.json.JSONObject();
             settings.put("dark", prefs.isDark());
+            settings.put("appearanceMode", prefs.appearanceMode());
             settings.put("iconShape", prefs.iconShape());
             settings.put("iconBorderEnabled", prefs.iconBorderEnabled());
             settings.put("iconBorderColor", prefs.iconBorderColor());
             settings.put("uiColor", prefs.uiColor());
-            settings.put("uiFontColor", prefs.uiFontColor());
+            if (prefs.hasUiFontColor()) settings.put("uiFontColor", prefs.uiFontColor());
             settings.put("uiBackgroundColor", prefs.uiBackgroundColor());
             settings.put("uiBackgroundOpacity", prefs.uiBackgroundOpacity());
             settings.put("presentation", prefs.presentation());
