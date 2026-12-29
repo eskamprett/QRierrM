@@ -5165,9 +5165,9 @@ public class MainActivity extends Activity {
             clock.initialLayout = R.layout.widget_qrierr_clock;
             clock.previewImage = R.drawable.ic_qrierr_clock_preview;
             clock.minWidth = 150;
-            clock.minHeight = 72;
+            clock.minHeight = 84;
             clock.minResizeWidth = 110;
-            clock.minResizeHeight = 56;
+            clock.minResizeHeight = 64;
             providers.add(clock);
         }
         java.util.Collections.sort(providers, (left, right) ->
