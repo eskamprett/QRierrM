@@ -1665,10 +1665,11 @@ public class MainActivity extends Activity {
         homeShell.addView(root, mainParams);
         screenRoot = new FrameLayout(this);
         screenRoot.addView(homeShell, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(screenRoot);
+        // Build the complete replacement hierarchy while the previous screen remains
+        // attached. Swapping only after all children and wallpaper surfaces are ready
+        // prevents black/blank frames during settings changes and wallpaper clears.
         if (showingSettings || showingAppManager) addSettingsHomeButton();
         screenRoot.setBackgroundColor(background);
-        getWindow().setBackgroundDrawable(new ColorDrawable(background));
         screenRoot.setAlpha(1f);
         drawerOverlay = null;
         applyWallpaper();
@@ -1683,6 +1684,8 @@ public class MainActivity extends Activity {
         // Apply Adaptive's brown ink to every white-backed control in the
         // completed screen tree, not only the Settings panel.
         if (prefs.isAdaptive()) applyAdaptiveWhiteSurfaceInk(screenRoot);
+        getWindow().setBackgroundDrawable(new ColorDrawable(background));
+        setContentView(screenRoot);
     }
 
     private void sortApps() {
