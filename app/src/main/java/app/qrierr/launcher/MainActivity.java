@@ -9406,15 +9406,12 @@ public class MainActivity extends Activity {
                 else manager.clear();
                 gestureHandler.post(() -> {
                     if (isFinishing()) return;
-                    if ((which & android.app.WallpaperManager.FLAG_SYSTEM) != 0
-                            && wallpaperHomePreview != null)
-                        bindWallpaperPreview(wallpaperHomePreview, false);
-                    if ((which & android.app.WallpaperManager.FLAG_LOCK) != 0
-                            && wallpaperLockPreview != null)
-                        bindWallpaperPreview(wallpaperLockPreview, true);
+                    // Preview is already placed in its final cleared state by the caller.
+                    // Avoid rebinding/redecoding after WallpaperManager returns.
+                    if ((which & android.app.WallpaperManager.FLAG_SYSTEM) != 0) refreshAllBuiltInClockWidgets();
                 });
-            } catch (Exception error) {
-                android.util.Log.w("QRierrM", "System wallpaper clear failed.", error);
+            } catch (Throwable error) {
+                android.util.Log.e("QRierrM", "System wallpaper clear failed.", error);
             } finally {
                 gestureHandler.post(this::releaseWallpaperManagerReturnProtectionAfterApply);
             }
@@ -9508,10 +9505,13 @@ public class MainActivity extends Activity {
         }
         // Home and Landscape are independent surfaces. Clearing Home must never
         // re-apply the Landscape image to Android's system wallpaper.
-        clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_SYSTEM);
         prefs.setWallpaperUri(null);
         prefs.setWallpaperSolidColor(Color.TRANSPARENT);
-        refreshAllBuiltInClockWidgets();
+        if (wallpaperHomePreview != null) {
+            wallpaperHomePreview.setImageDrawable(null);
+            wallpaperHomePreview.setBackgroundColor(prefs.uiBackgroundColor());
+        }
+        clearSystemWallpaperSilently(android.app.WallpaperManager.FLAG_SYSTEM);
         prefs.setWallpaperDimOpacity(0);
         getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
             .remove("solid_wallpaper_color")
@@ -10764,15 +10764,16 @@ public class MainActivity extends Activity {
         }
         cachedWallpaperBitmapUri = null;
         cachedWallpaperBitmap = null;
-        try {
-            android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
-            if (Build.VERSION.SDK_INT >= 24) manager.clear(android.app.WallpaperManager.FLAG_SYSTEM);
-            else manager.clear();
-        } catch (Exception error) {
-            android.util.Log.w("QRierrM", "Could not reset system wallpaper for the built-in theme.", error);
-        }
+        wallpaperExecutor.execute(() -> {
+            try {
+                android.app.WallpaperManager manager = android.app.WallpaperManager.getInstance(this);
+                if (Build.VERSION.SDK_INT >= 24) manager.clear(android.app.WallpaperManager.FLAG_SYSTEM);
+                else manager.clear();
+            } catch (Throwable error) {
+                android.util.Log.w("QRierrM", "Could not reset system wallpaper for the built-in theme.", error);
+            }
+        });
         ACCENT = Color.rgb(164, 116, 73);
-        render();
         showThemeOrganizer();
     }
 
@@ -11641,7 +11642,6 @@ public class MainActivity extends Activity {
                         selectedThemeDirectory = directory;
                         selectedThemeName = name;
                         selectedThemeBuiltIn = false;
-                        render();
                         showThemeOrganizer();
                         showMessage(isIndonesian() ? "Homepack diterapkan: " + name : "Homepack applied: " + name);
                         gestureHandler.postDelayed(this::promptRestoreHomepackWidgets, 350);
