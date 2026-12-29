@@ -104,24 +104,29 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
             android.graphics.Color.red(background),
             android.graphics.Color.green(background),
             android.graphics.Color.blue(background));
-        float density = context.getResources().getDisplayMetrics().density;
-        // Use the exact global UI shape and outline settings; do not hard-code a
-        // separate clock radius or omit the outline used by other launcher surfaces.
-        float surfaceCornerRadius = launcherPrefs.uiCornerShape() == 1 ? 0f : 14f * density;
-        float outlineThickness = launcherPrefs.uiOutlineEnabled()
-            ? launcherPrefs.uiOutlineThicknessDp() * density : 0f;
-        int outlineColor;
-        try { outlineColor = android.graphics.Color.parseColor(launcherPrefs.uiColor()); }
-        catch (Exception ignored) { outlineColor = 0xFFA47449; }
         int uiColor;
         try { uiColor = android.graphics.Color.parseColor(launcherPrefs.uiColor()); }
         catch (Exception ignored) { uiColor = 0xFFA47449; }
-        // Match all launcher UI surfaces: fill + configured alpha, UI outline,
-        // outline thickness, and the global Rounded/Square shape setting.
-        views.setInt(R.id.qrierr_clock_root, "setSurfaceColor", surface);
-        views.setFloat(R.id.qrierr_clock_root, "setSurfaceCornerRadius", surfaceCornerRadius);
-        views.setInt(R.id.qrierr_clock_root, "setSurfaceOutlineColor", outlineColor);
-        views.setFloat(R.id.qrierr_clock_root, "setSurfaceOutlineThickness", outlineThickness);
+
+        // Use ordinary ImageView RemoteViews actions only: custom view setters are
+        // not part of the public SDK and caused the previous builds to fail.
+        boolean square = launcherPrefs.uiCornerShape() == 1;
+        int surfaceDrawable = square
+            ? R.drawable.qrierr_clock_surface_square
+            : R.drawable.qrierr_clock_surface_rounded;
+        int outlineDrawable = square
+            ? R.drawable.qrierr_clock_outline_square
+            : R.drawable.qrierr_clock_outline_rounded;
+        views.setImageViewResource(R.id.qrierr_clock_surface, surfaceDrawable);
+        views.setInt(R.id.qrierr_clock_surface, "setColorFilter", background);
+        views.setInt(R.id.qrierr_clock_surface, "setImageAlpha", opacity * 255 / 100);
+        views.setImageViewResource(R.id.qrierr_clock_outline, outlineDrawable);
+        views.setInt(R.id.qrierr_clock_outline, "setColorFilter", uiColor);
+        float outlineDp = launcherPrefs.uiOutlineThicknessDp();
+        int outlineAlpha = launcherPrefs.uiOutlineEnabled() ? 255 : 0;
+        views.setInt(R.id.qrierr_clock_outline, "setImageAlpha", outlineAlpha);
+        views.setViewVisibility(R.id.qrierr_clock_outline,
+            launcherPrefs.uiOutlineEnabled() ? android.view.View.VISIBLE : android.view.View.GONE);
         views.setTextColor(R.id.qrierr_clock_time, uiColor);
         views.setTextColor(R.id.qrierr_clock_ampm, uiColor);
         views.setTextColor(R.id.qrierr_clock_date, uiColor);
