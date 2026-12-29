@@ -3809,21 +3809,30 @@ public class MainActivity extends Activity {
             int column = Math.max(0, Math.min(columns - 1, store.getInt("column_" + id, defaultIndex % columns)));
             int row = Math.max(0, Math.min(rows - 1, store.getInt("row_" + id, (defaultIndex % capacity) / columns)));
             int cellWidth = workspaceGridCellWidthPx(pageWidth);
-            int cellHeightDp = workspaceCellHeightDp();
-            int cellHeight = dp(cellHeightDp);
-            int defaultLeft = workspaceGridCellLeftPx(page, column, pageWidth);
-            int defaultTop = dp(8 + workspaceClockHeaderHeightDp()) + row * cellHeight;
-            int left = store.contains("x_" + id) ? store.getInt("x_" + id, defaultLeft) : defaultLeft;
-            int top = store.contains("y_" + id) ? store.getInt("y_" + id, defaultTop) : defaultTop;
-            if (!store.contains("x_" + id) && widgetContainer.getWidth() > 0
-                    && widgetContainer.getHeight() > 0) {
+            int cellHeight = dp(workspaceCellHeightDp());
+            int contentTop = dp(8 + workspaceClockHeaderHeightDp());
+            if (store.contains("x_" + id)) {
+                int storedLocalX = store.getInt("x_" + id, page * pageWidth) - page * pageWidth
+                    - workspaceGridHorizontalInsetPx();
+                column = Math.max(0, Math.min(columns - 1, storedLocalX / cellWidth));
+            }
+            if (store.contains("y_" + id)) {
+                int storedLocalY = store.getInt("y_" + id, contentTop) - contentTop;
+                row = Math.max(0, Math.min(rows - 1, storedLocalY / Math.max(1, cellHeight)));
+            }
+            // Rebuild from current grid coordinates so changing grid dimensions also
+            // repositions saved widgets instead of preserving stale pixel coordinates.
+            int left = workspaceGridCellLeftPx(page, column, pageWidth);
+            int top = contentTop + row * cellHeight;
+            if (widgetContainer.getWidth() > 0 && widgetContainer.getHeight() > 0
+                    && !isWidgetPlacementFree(left, top, width, height, id)) {
                 boolean foundFreeSpot = false;
                 int pageCount = Math.max(1, widgetContainer.getWidth() / Math.max(1, pageWidth));
                 for (int candidatePage = 0; candidatePage < pageCount && !foundFreeSpot; candidatePage++) {
                     for (int candidateRow = 0; candidateRow < rows && !foundFreeSpot; candidateRow++) {
                         for (int candidateColumn = 0; candidateColumn < columns; candidateColumn++) {
                             int candidateLeft = workspaceGridCellLeftPx(candidatePage, candidateColumn, pageWidth);
-                            int candidateTop = dp(8 + workspaceClockHeaderHeightDp()) + candidateRow * cellHeight;
+                            int candidateTop = contentTop + candidateRow * cellHeight;
                             if (candidateLeft + width <= (candidatePage + 1) * pageWidth - workspaceGridHorizontalInsetPx()
                                     && candidateTop + height <= widgetContainer.getHeight()
                                     && isWidgetPlacementFree(candidateLeft, candidateTop, width, height, id)) {
@@ -3838,15 +3847,16 @@ public class MainActivity extends Activity {
                         }
                     }
                 }
-                if (foundFreeSpot) {
-                    store.edit().putInt("page_" + id, page).putInt("column_" + id, column)
-                        .putInt("row_" + id, row).putInt("x_" + id, left).putInt("y_" + id, top).apply();
-                }
             }
             left = Math.max(page * pageWidth + workspaceGridHorizontalInsetPx(),
                 Math.min((page + 1) * pageWidth - workspaceGridHorizontalInsetPx() - width, left));
-            top = Math.max(dp(8 + workspaceClockHeaderHeightDp()),
-                Math.min(Math.max(dp(8 + workspaceClockHeaderHeightDp()), widgetContainer.getHeight() - height), top));
+            top = Math.max(contentTop,
+                Math.min(Math.max(contentTop, widgetContainer.getHeight() - height), top));
+            column = Math.max(0, Math.min(columns - 1,
+                (left - page * pageWidth - workspaceGridHorizontalInsetPx()) / cellWidth));
+            row = Math.max(0, Math.min(rows - 1, (top - contentTop) / Math.max(1, cellHeight)));
+            store.edit().putInt("page_" + id, page).putInt("column_" + id, column)
+                .putInt("row_" + id, row).putInt("x_" + id, left).putInt("y_" + id, top).apply();
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height);
             params.leftMargin = left;
             params.topMargin = top;
