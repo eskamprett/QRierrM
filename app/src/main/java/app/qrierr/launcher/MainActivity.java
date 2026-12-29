@@ -9665,23 +9665,25 @@ public class MainActivity extends Activity {
             });
         TextView uiOutlineThicknessLabel = label(
             (isIndonesian() ? "Ketebalan Outline UI: " : "UI Outline Thickness: ")
-                + prefs.uiOutlineThicknessDp() + " dp", 13, true, ink);
+                + String.format(Locale.ROOT, "%.1f", prefs.uiOutlineThicknessDp()) + " dp", 13, true, ink);
         uiOutlineThicknessLabel.setPadding(dp(4), dp(8), dp(4), 0);
         content.addView(uiOutlineThicknessLabel);
         SeekBar uiOutlineThickness = new SeekBar(this);
         tintSeekBar(uiOutlineThickness);
-        uiOutlineThickness.setMax(7);
-        uiOutlineThickness.setProgress(Math.round(prefs.uiOutlineThicknessDp()) - 1);
+        uiOutlineThickness.setMax(12);
+        uiOutlineThickness.setProgress(Math.round((prefs.uiOutlineThicknessDp() - 1f) * 2f));
         uiOutlineThickness.setEnabled(prefs.uiOutlineEnabled());
         uiOutlineThickness.setAlpha(prefs.uiOutlineEnabled() ? 1f : 0.45f);
         uiOutlineThickness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                float thickness = 1f + value * 0.5f;
                 uiOutlineThicknessLabel.setText((isIndonesian() ? "Ketebalan Outline UI: " : "UI Outline Thickness: ")
-                    + (value + 1) + " dp");
+                    + String.format(Locale.ROOT, "%.1f", thickness) + " dp");
             }
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) {
-                prefs.setUiOutlineThicknessDp(bar.getProgress() + 1);
+                prefs.setUiOutlineThicknessDp(1f + bar.getProgress() * 0.5f);
+                refreshAllBuiltInClockWidgets();
             }
         });
         content.addView(uiOutlineThickness);
