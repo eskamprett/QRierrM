@@ -9719,6 +9719,12 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        // Invalidate any in-flight decode before changing the URI. Otherwise an
+        // older background task can finish after Clear and repaint the removed image,
+        // causing a flash and unnecessary frame work.
+        wallpaperLoadGeneration++;
+        if (wallpaperLoadTask != null) wallpaperLoadTask.cancel(true);
+        wallpaperLoadTask = null;
         // Home and Landscape are independent surfaces. Clearing Home must never
         // re-apply the Landscape image to Android's system wallpaper.
         prefs.setWallpaperUri(null);
