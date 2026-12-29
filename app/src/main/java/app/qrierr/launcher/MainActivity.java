@@ -9274,14 +9274,14 @@ public class MainActivity extends Activity {
         if (prefs == null || isFinishing()) return;
         try { ACCENT = Color.parseColor(prefs.uiColor()); }
         catch (Exception ignored) { ACCENT = Color.rgb(164, 116, 73); }
-        boolean dark = prefs.isDark();
-        int page = dark ? Color.rgb(22,20,18) : Color.rgb(246,243,239);
+        int page = prefs.uiBackgroundColor();
+        boolean lightSurface = isLightColor(page);
         getWindow().setStatusBarColor(page);
         getWindow().setNavigationBarColor(page);
         if (screenRoot != null) screenRoot.setBackgroundColor(page);
         if (root != null) root.setBackgroundColor(page);
-        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 :
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        getWindow().getDecorView().setSystemUiVisibility(lightSurface
+            ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
         settingsScrollY = settingsScrollView == null ? settingsScrollY : settingsScrollView.getScrollY();
         showSettings();
     }
