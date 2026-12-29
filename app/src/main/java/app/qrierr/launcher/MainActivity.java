@@ -2314,7 +2314,7 @@ public class MainActivity extends Activity {
             }
             if (action == android.view.MotionEvent.ACTION_UP && horizontalSwipe[0]
                     && simpleStartOnAppsPage && simplePager != null
-                    && dx >= dp(8) && Math.abs(dx) > Math.abs(dy) * 0.78f) {
+                    && dx <= -dp(8) && Math.abs(dx) > Math.abs(dy) * 0.78f) {
                 simpleStartOnAppsPage = false;
                 navigateSimplePage(simplePager, 0);
                 horizontalSwipe[0] = false;
