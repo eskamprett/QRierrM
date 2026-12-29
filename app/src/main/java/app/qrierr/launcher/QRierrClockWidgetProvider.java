@@ -104,15 +104,24 @@ public final class QRierrClockWidgetProvider extends AppWidgetProvider {
             android.graphics.Color.red(background),
             android.graphics.Color.green(background),
             android.graphics.Color.blue(background));
-        float surfaceCornerRadius = launcherPrefs.uiCornerShape() == 1 ? 0f
-            : 14f * context.getResources().getDisplayMetrics().density;
+        float density = context.getResources().getDisplayMetrics().density;
+        // Use the exact global UI shape and outline settings; do not hard-code a
+        // separate clock radius or omit the outline used by other launcher surfaces.
+        float surfaceCornerRadius = launcherPrefs.uiCornerShape() == 1 ? 0f : 14f * density;
+        float outlineThickness = launcherPrefs.uiOutlineEnabled()
+            ? launcherPrefs.uiOutlineThicknessDp() * density : 0f;
+        int outlineColor;
+        try { outlineColor = android.graphics.Color.parseColor(launcherPrefs.uiColor()); }
+        catch (Exception ignored) { outlineColor = 0xFFA47449; }
         int uiColor;
         try { uiColor = android.graphics.Color.parseColor(launcherPrefs.uiColor()); }
         catch (Exception ignored) { uiColor = 0xFFA47449; }
-        // ClockWidgetSurface exposes explicitly remotable setters for its drawable,
-        // applying the configured color, alpha and corner radius to the actual shape.
+        // Match all launcher UI surfaces: fill + configured alpha, UI outline,
+        // outline thickness, and the global Rounded/Square shape setting.
         views.setInt(R.id.qrierr_clock_root, "setSurfaceColor", surface);
         views.setFloat(R.id.qrierr_clock_root, "setSurfaceCornerRadius", surfaceCornerRadius);
+        views.setInt(R.id.qrierr_clock_root, "setSurfaceOutlineColor", outlineColor);
+        views.setFloat(R.id.qrierr_clock_root, "setSurfaceOutlineThickness", outlineThickness);
         views.setTextColor(R.id.qrierr_clock_time, uiColor);
         views.setTextColor(R.id.qrierr_clock_ampm, uiColor);
         views.setTextColor(R.id.qrierr_clock_date, uiColor);
