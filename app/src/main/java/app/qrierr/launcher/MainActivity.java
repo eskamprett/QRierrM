@@ -4333,8 +4333,9 @@ public class MainActivity extends Activity {
         if (dialog == null || dialog.getWindow() == null) return;
         int titleId = getResources().getIdentifier("alertTitle", "id", "android");
         TextView title = titleId == 0 ? null : dialog.findViewById(titleId);
+        int dialogSurface = prefs == null ? background : prefs.uiBackgroundColor();
         if (title != null)
-            title.setTextColor(parseUiFontColor(contrastingTextColor(prefs.uiBackgroundColor())));
+            title.setTextColor(parseUiFontColor(contrastingTextColor(dialogSurface)));
         for (int which : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE,
                 AlertDialog.BUTTON_NEUTRAL}) {
             android.widget.Button button = dialog.getButton(which);
