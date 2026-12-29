@@ -2409,10 +2409,7 @@ public class MainActivity extends Activity {
                         int columns = workspaceGridColumns();
                         int rows = workspaceGridRows();
                         int cellWidth = Math.max(1, pageWidth / columns);
-                        int dropCellHeightDp = Math.max(52, Math.min(116,
-                            ((int)(getResources().getDisplayMetrics().heightPixels
-                                / getResources().getDisplayMetrics().density) - 320
-                                - workspaceClockHeaderHeightDp()) / rows));
+                        int dropCellHeightDp = workspaceCellHeightDp();
                         int column = Math.max(0, Math.min(columns - 1, (int)(event.getX() / cellWidth)));
                         int row = Math.max(0, Math.min(rows - 1,
                             (int)((event.getY() - dp(8 + workspaceClockHeaderHeightDp())) / dp(dropCellHeightDp))));
@@ -2566,7 +2563,8 @@ public class MainActivity extends Activity {
                 Object item=entries.get(p);
                 LinearLayout tile=new LinearLayout(MainActivity.this); tile.setOrientation(LinearLayout.VERTICAL);
                 tile.setGravity(Gravity.CENTER); tile.setPadding(dp(4),dp(8),dp(4),dp(8));
-                tile.setBackground(round(prefs.isDark()?Color.rgb(48,42,37):Color.rgb(242,238,232),12));
+                int tileSurface = blendUiSurface(surface, ACCENT, 0.08f);
+                tile.setBackground(round(tileSurface,12));
                 if(item instanceof String){
                     tile.setGravity(Gravity.CENTER_VERTICAL);
                     tile.setOrientation(LinearLayout.HORIZONTAL);
@@ -2581,7 +2579,7 @@ public class MainActivity extends Activity {
                 }else{
                     ResolveInfo app=(ResolveInfo)item;
                     tile.addView(appIcon(app,42),new LinearLayout.LayoutParams(dp(48),dp(48)));
-                    TextView name=label(appLabel(app),10,false,ink); name.setGravity(Gravity.CENTER); name.setMaxLines(2);
+                    TextView name=label(appLabel(app),10,false,contrastingTextColor(tileSurface)); name.setGravity(Gravity.CENTER); name.setMaxLines(2);
                     tile.addView(name,new LinearLayout.LayoutParams(-1,-2));
                 }
                 return tile;
@@ -2663,7 +2661,7 @@ public class MainActivity extends Activity {
         TextView item = label(title, 15, true, ink);
         item.setGravity(Gravity.CENTER_VERTICAL);
         item.setPadding(dp(14), dp(13), dp(14), dp(13));
-        GradientDrawable border = round(prefs.isDark() ? Color.rgb(43, 38, 34) : Color.WHITE, 14);
+        GradientDrawable border = round(blendUiSurface(prefs.uiBackgroundColor(), ACCENT, 0.06f), 14);
         border.setStroke(uiOutlineStroke(), ACCENT);
         item.setBackground(border);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -3283,13 +3281,14 @@ public class MainActivity extends Activity {
                 AppWidgetProviderInfo info=providers.get(p);
                 LinearLayout tile=new LinearLayout(MainActivity.this); tile.setOrientation(LinearLayout.VERTICAL);
                 tile.setGravity(Gravity.CENTER); tile.setPadding(dp(5),dp(9),dp(5),dp(9));
-                tile.setBackground(round(prefs.isDark()?Color.rgb(48,42,37):Color.rgb(242,238,232),12));
+                int tileSurface = blendUiSurface(surface, ACCENT, 0.08f);
+                tile.setBackground(round(tileSurface,12));
                 ImageView icon=new ImageView(MainActivity.this); Drawable drawable=null;
                 try{drawable=info.loadPreviewImage(MainActivity.this,0);}catch(Exception ignored){}
                 if(drawable==null)try{drawable=info.loadIcon(MainActivity.this,0);}catch(Exception ignored){}
                 if(drawable!=null)icon.setImageDrawable(drawable);else icon.setImageResource(android.R.drawable.ic_menu_view);
                 icon.setScaleType(ImageView.ScaleType.FIT_CENTER); tile.addView(icon,new LinearLayout.LayoutParams(dp(54),dp(54)));
-                TextView name=label(String.valueOf(info.loadLabel(getPackageManager())),11,true,ink);
+                TextView name=label(String.valueOf(info.loadLabel(getPackageManager())),11,true,contrastingTextColor(tileSurface));
                 name.setGravity(Gravity.CENTER);name.setMaxLines(2);tile.addView(name,new LinearLayout.LayoutParams(-1,-2));
                 return tile;
             }
@@ -3498,7 +3497,14 @@ public class MainActivity extends Activity {
                     int newLeft = startLeft + (left ? startWidth - width : 0);
                     int newTop = startTop + (top ? startHeight - height : 0);
                     newLeft = Math.max(pageLeft, Math.min(pageLeft + pageWidth - width, newLeft));
-                    newTop = Math.max(0, Math.min(maxHeight + startTop - startHeight, newTop));
+                    int minTop = dp(8 + workspaceClockHeaderHeightDp());
+                    int maxTop = widgetContainer == null ? minTop
+                        : Math.max(minTop, widgetContainer.getHeight() - height);
+                    if (newTop < minTop && top) {
+                        height = Math.max(dp(100), startTop + startHeight - minTop);
+                        newTop = minTop;
+                    }
+                    newTop = Math.max(minTop, Math.min(maxTop, newTop));
                     FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) frame.getLayoutParams();
                     lp.width = width; lp.height = height; lp.leftMargin = newLeft; lp.topMargin = newTop;
                     frame.setLayoutParams(lp);
@@ -3522,7 +3528,9 @@ public class MainActivity extends Activity {
         int localX = lp.leftMargin - page * pageWidth;
         int columns = workspaceGridColumns();
         int column = Math.max(0, Math.min(columns - 1, localX * columns / pageWidth));
-        int row = Math.max(0, lp.topMargin / Math.max(1, dp(workspaceCellHeightDp())));
+        int row = Math.max(0, Math.min(workspaceGridRows() - 1,
+            (lp.topMargin - dp(8 + workspaceClockHeaderHeightDp()))
+                / Math.max(1, dp(workspaceCellHeightDp()))));
         int available = Math.max(dp(160), pageWidth - dp(32));
         int widthPercent = Math.max(0, Math.min(100, (frame.getWidth() * 100 / available - 35) * 100 / 65));
         int heightPercent = Math.max(0, Math.min(100,
@@ -4158,7 +4166,7 @@ public class MainActivity extends Activity {
         int color = prefs.uiBackgroundColor();
         int alpha = uiBackgroundAlpha();
         int surface = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
+        int ink = contrastingTextColor(surface);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(14), dp(16), dp(14));
@@ -4306,7 +4314,7 @@ public class MainActivity extends Activity {
         int background = prefs.uiBackgroundColor();
         int alpha = uiBackgroundAlpha();
         int surface = Color.argb(alpha, Color.red(background), Color.green(background), Color.blue(background));
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36, 32, 28);
+        int ink = contrastingTextColor(surface);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(14), dp(16), dp(14));
@@ -4368,7 +4376,7 @@ public class MainActivity extends Activity {
         int background = prefs.uiBackgroundColor();
         int alpha = uiBackgroundAlpha();
         int surface = Color.argb(alpha, Color.red(background), Color.green(background), Color.blue(background));
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36, 32, 28);
+        int ink = contrastingTextColor(surface);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(16), dp(18), dp(14));
@@ -4381,10 +4389,11 @@ public class MainActivity extends Activity {
         EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setTextColor(ink);
-        input.setHintTextColor(prefs.isDark() ? Color.LTGRAY : Color.GRAY);
+        int inputSurface = blendUiSurface(surface, ACCENT, 0.08f);
+        input.setHintTextColor(secondaryTextColor(inputSurface));
         input.setHint(isIndonesian() ? "Nama Group" : "Group Name");
         input.setPadding(dp(12), dp(10), dp(12), dp(10));
-        input.setBackground(round(prefs.isDark() ? Color.rgb(48, 42, 36) : Color.WHITE, 12));
+        input.setBackground(round(inputSurface, 12));
         panel.addView(input, new LinearLayout.LayoutParams(-1, dp(48)));
         LinearLayout buttons = new LinearLayout(this);
         buttons.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
@@ -4453,7 +4462,7 @@ public class MainActivity extends Activity {
         content.setBackground(groupPanelBackground);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        int groupInk = prefs.isDark() ? Color.WHITE : Color.rgb(36,32,28);
+        int groupInk = contrastingTextColor(prefs.uiBackgroundColor());
         TextView title = label(folder, 18, true, ACCENT);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(42), 1f));
         TextView options = label("⋮", 24, true, ACCENT);
@@ -9201,7 +9210,7 @@ public class MainActivity extends Activity {
         int surfaceColor = prefs.uiBackgroundColor();
         int alpha = uiBackgroundAlpha();
         int panelColor = Color.argb(alpha, Color.red(surfaceColor), Color.green(surfaceColor), Color.blue(surfaceColor));
-        int ink = prefs.isDark() ? Color.WHITE : Color.rgb(36, 32, 28);
+        int ink = contrastingTextColor(panelColor);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(16), dp(18), dp(14));
