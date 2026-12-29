@@ -14553,7 +14553,7 @@ public class MainActivity extends Activity {
     private void chooseUiFontColorFromSettings() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(16), dp(12), dp(16), dp(10));
+        panel.setPadding(dp(18), dp(14), dp(18), dp(10));
         panel.setBackground(uiSurfaceDrawable(14));
         int initial;
         try { initial = Color.parseColor(prefs.uiFontColor()); }
