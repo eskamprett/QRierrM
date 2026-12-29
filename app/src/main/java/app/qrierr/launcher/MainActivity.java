@@ -922,6 +922,7 @@ public class MainActivity extends Activity {
                     getSharedPreferences("qrierr_launcher", MODE_PRIVATE).edit()
                         .putString("backup_storage", "internal").apply();
                     ensureSharedStorageFolders();
+                    if (modeDialog != null) modeDialog.dismiss();
                     showModePicker(true);
                 }, ink);
             addStorageChoiceRow(storagePanel, isIndonesian() ? "Kartu SD" : "SD card",
@@ -2283,10 +2284,9 @@ public class MainActivity extends Activity {
             list.setDivider(new ColorDrawable(Color.TRANSPARENT));
             list.setDividerHeight(dp(1));
             list.setCacheColorHint(Color.TRANSPARENT);
-            list.setScrollingCacheEnabled(true);
+            list.setScrollingCacheEnabled(false);
             list.setSmoothScrollbarEnabled(true);
-            list.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.62f);
-            list.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.62f);
+            list.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.58f);
             list.setVerticalScrollBarEnabled(true);
             list.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
             appAdapter = new SimpleModeAdapter(false, textColor, prefs.iconSizeDp(), 0);
@@ -2317,7 +2317,7 @@ public class MainActivity extends Activity {
         grid.setVerticalScrollBarEnabled(false);
         grid.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         grid.setVerticalScrollBarEnabled(true);
-        grid.setScrollingCacheEnabled(true);
+        grid.setScrollingCacheEnabled(false);
         grid.setSmoothScrollbarEnabled(true);
         grid.setFriction(android.view.ViewConfiguration.getScrollFriction() * 0.62f);
         appAdapter = new SimpleModeAdapter(true, textColor, fittedIconDp, cellHeightDp);
