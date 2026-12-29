@@ -4330,7 +4330,17 @@ public class MainActivity extends Activity {
     }
 
     private void animateDialogEntrance(AlertDialog dialog) {
-        if (dialog == null || dialog.getWindow() == null || animatedDialogs.containsKey(dialog)) return;
+        if (dialog == null || dialog.getWindow() == null) return;
+        int titleId = getResources().getIdentifier("alertTitle", "id", "android");
+        TextView title = titleId == 0 ? null : dialog.findViewById(titleId);
+        if (title != null)
+            title.setTextColor(parseUiFontColor(contrastingTextColor(prefs.uiBackgroundColor())));
+        for (int which : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE,
+                AlertDialog.BUTTON_NEUTRAL}) {
+            android.widget.Button button = dialog.getButton(which);
+            if (button != null) button.setTextColor(ACCENT);
+        }
+        if (animatedDialogs.containsKey(dialog)) return;
         animatedDialogs.put(dialog, Boolean.TRUE);
         String animation = prefs == null ? "zoom" : prefs.popupAnimation();
         View decor = dialog.getWindow().getDecorView();
@@ -9894,7 +9904,8 @@ public class MainActivity extends Activity {
         }
         int titleId = getResources().getIdentifier("alertTitle", "id", "android");
         TextView title = titleId == 0 ? null : dialog.findViewById(titleId);
-        if (title != null) title.setTextColor(ACCENT);
+        if (title != null)
+            title.setTextColor(parseUiFontColor(contrastingTextColor(prefs.uiBackgroundColor())));
         if (dialog.getButton(AlertDialog.BUTTON_NEGATIVE) != null)
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ACCENT);
         if (dialog.getButton(AlertDialog.BUTTON_POSITIVE) != null)
