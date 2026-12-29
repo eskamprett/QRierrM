@@ -9234,16 +9234,20 @@ public class MainActivity extends Activity {
         if (!keepWallpaperManagerPage) settingsSubpage = "";
         customBorderStatusView = null;
         boolean dark = prefs.isDark();
-        background = prefs.uiBackgroundColor();
-        foreground = dark ? Color.WHITE : Color.rgb(35,31,27);
         int page = prefs.uiBackgroundColor();
+        // Adaptive text contrast follows the actual configured UI surface, not the
+        // separate launcher Dark/Light preference. This prevents unreadable text
+        // when users choose a light background while Dark mode is enabled (or vice versa).
+        boolean lightSurface = isLightColor(page);
+        background = page;
+        foreground = contrastingTextColor(page);
         getWindow().setStatusBarColor(page);
         getWindow().setNavigationBarColor(page);
-        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 :
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        getWindow().getDecorView().setSystemUiVisibility(lightSurface
+            ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
         int surface = page;
-        int ink = dark ? Color.WHITE : Color.rgb(38,33,29);
-        int muted = dark ? Color.rgb(210,198,186) : Color.rgb(92,82,72);
+        int ink = contrastingTextColor(page);
+        int muted = secondaryTextColor(page);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(20), dp(18), dp(12));
@@ -9700,6 +9704,25 @@ public class MainActivity extends Activity {
         root.addView(credits, new LinearLayout.LayoutParams(-1, -2));
     }
 
+    private boolean isLightColor(int color) {
+        // WCAG relative luminance, including sRGB linearization.
+        double r = Color.red(color) / 255.0;
+        double g = Color.green(color) / 255.0;
+        double b = Color.blue(color) / 255.0;
+        r = r <= 0.04045 ? r / 12.92 : Math.pow((r + 0.055) / 1.055, 2.4);
+        g = g <= 0.04045 ? g / 12.92 : Math.pow((g + 0.055) / 1.055, 2.4);
+        b = b <= 0.04045 ? b / 12.92 : Math.pow((b + 0.055) / 1.055, 2.4);
+        return (0.2126 * r + 0.7152 * g + 0.0722 * b) >= 0.179;
+    }
+
+    private int contrastingTextColor(int surface) {
+        return isLightColor(surface) ? Color.rgb(28, 25, 22) : Color.rgb(250, 247, 242);
+    }
+
+    private int secondaryTextColor(int surface) {
+        return isLightColor(surface) ? Color.rgb(91, 82, 73) : Color.rgb(211, 201, 190);
+    }
+
     private int blendUiSurface(int surface, int accent, float amount) {
         float t = Math.max(0f, Math.min(1f, amount));
         return Color.rgb(
@@ -9858,9 +9881,9 @@ public class MainActivity extends Activity {
         });
         LinearLayout colors = new LinearLayout(this);
         colors.setOrientation(LinearLayout.HORIZONTAL);
-        colors.addView(wheel, new LinearLayout.LayoutParams(0, dp(220), 1f));
+        colors.addView(wheel, new LinearLayout.LayoutParams(0, dp(230), 1f));
         colors.addView(buildColorPaletteColumn(wheel, preview, hex, chip, initial),
-            new LinearLayout.LayoutParams(dp(116), dp(220)));
+            new LinearLayout.LayoutParams(dp(116), dp(230)));
         panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(54)));
         panel.addView(colors);
         panel.addView(brightnessLabel);
