@@ -134,7 +134,7 @@ final class LauncherPrefs {
     void setIconBorderEnabled(boolean enabled) { prefs.edit().putBoolean("icon_border_enabled", enabled).apply(); }
     float iconBorderThicknessDp() { return uiOutlineThicknessDp(); }
     void setIconBorderThicknessDp(int value) {
-        setUiOutlineThicknessDp(Math.max(1, Math.min(7, value)));
+        setUiOutlineThicknessDp(Math.max(1, Math.min(8, value)));
     }
     String iconBorderColor() { return prefs.getString("icon_border_color", "#A47449"); }
     void setIconBorderColor(String color) { prefs.edit().putString("icon_border_color", color).apply(); }
@@ -179,10 +179,10 @@ final class LauncherPrefs {
     float uiOutlineThicknessDp() {
         float legacy = prefs.contains("ui_outline_thickness_dp")
             ? prefs.getInt("ui_outline_thickness_dp", 2) : 1.5f;
-        return Math.max(1f, Math.min(7f, prefs.getFloat("ui_outline_thickness_dp_v2", legacy)));
+        return Math.max(1f, Math.min(8f, prefs.getFloat("ui_outline_thickness_dp_v2", legacy)));
     }
     void setUiOutlineThicknessDp(float value) {
-        prefs.edit().putFloat("ui_outline_thickness_dp_v2", Math.max(1f, Math.min(7f, value))).apply();
+        prefs.edit().putFloat("ui_outline_thickness_dp_v2", Math.max(1f, Math.min(8f, value))).apply();
     }
     int uiCornerShape() { return Math.max(0, Math.min(1, prefs.getInt("ui_corner_shape", 0))); }
     void setUiCornerShape(int value) { prefs.edit().putInt("ui_corner_shape", Math.max(0, Math.min(1, value))).apply(); }
