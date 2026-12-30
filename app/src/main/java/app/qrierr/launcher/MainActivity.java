@@ -9896,7 +9896,7 @@ public class MainActivity extends Activity {
                     if (child instanceof TextView) {
                         child.setBackground(round(j == index
                             ? (dark ? Color.rgb(57,43,32) : Color.rgb(250,241,231)) : surface, 9));
-                        ((TextView) child).setTextColor(j == index ? ACCENT : (prefs.hasUiFontColor() ? parseUiFontColor(muted) : (prefs.isAdaptive() ? contrastingTextColor(surface) : muted)));
+                        ((TextView) child).setTextColor(j == index ? ACCENT : (prefs.hasUiFontColor() && !prefs.isAdaptive() ? parseUiFontColor(muted) : (prefs.isAdaptive() ? contrastingTextColor(surface) : muted)));
                     }
                 }
                 detailTitle.setText(names[index]);
@@ -10007,10 +10007,9 @@ public class MainActivity extends Activity {
     }
 
     private void applyAdaptiveWhiteSurfaceInk(View view) {
-        if (!prefs.isAdaptive()
-                || (prefs.wallpaperUri() != null && !prefs.wallpaperUri().isEmpty())
-                || (prefs.landscapeWallpaperUri() != null && !prefs.landscapeWallpaperUri().isEmpty())
-                || prefs.wallpaperSolidColor() != Color.TRANSPARENT) return;
+        if (prefs == null || !prefs.isAdaptive() || view == null) return;
+        // Resolve text against each actual UI surface, regardless of wallpaper mode.
+        // Transparent workspace content is left alone because its wallpaper varies by pixel.
         applyAdaptiveWhiteSurfaceInk(view, Color.TRANSPARENT);
     }
 
@@ -10040,11 +10039,15 @@ public class MainActivity extends Activity {
 
     private void applyAdaptiveWhiteSurfaceInk(View view, int inheritedSurface) {
         int surfaceColor = adaptiveSurfaceColor(view.getBackground(), inheritedSurface);
-        if (view instanceof TextView && surfaceColor != Color.TRANSPARENT
-                && Color.red(surfaceColor) >= 238
-                && Color.green(surfaceColor) >= 238
-                && Color.blue(surfaceColor) >= 238) {
-            ((TextView) view).setTextColor(parseUiFontColor(Color.rgb(126, 78, 43)));
+        if (view instanceof TextView && surfaceColor != Color.TRANSPARENT) {
+            TextView text = (TextView) view;
+            int current = text.getCurrentTextColor();
+            boolean standardInk = current == foreground || current == Color.WHITE
+                || current == Color.BLACK || current == Color.LTGRAY || current == Color.DKGRAY
+                || current == Color.rgb(35, 31, 27) || current == Color.rgb(38, 33, 29)
+                || current == Color.rgb(91, 82, 73) || current == Color.rgb(211, 201, 190)
+                || current == Color.rgb(250, 247, 242);
+            if (standardInk) text.setTextColor(contrastingTextColor(surfaceColor));
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
@@ -10054,13 +10057,15 @@ public class MainActivity extends Activity {
     }
 
     private int parseUiFontColor(int fallback) {
-        if (prefs == null || !prefs.hasUiFontColor()) return fallback;
+        // Adaptive Mode always wins over a manually saved font color so text cannot
+        // become unreadable when a panel changes from a light to a dark surface.
+        if (prefs == null || prefs.isAdaptive() || !prefs.hasUiFontColor()) return fallback;
         try { return Color.parseColor(prefs.uiFontColor()); }
         catch (Exception ignored) { return fallback; }
     }
 
     private int contrastingTextColor(int surface) {
-        if (prefs != null && prefs.hasUiFontColor())
+        if (prefs != null && !prefs.isAdaptive() && prefs.hasUiFontColor())
             return parseUiFontColor(isLightColor(surface)
                 ? Color.rgb(28, 25, 22) : Color.rgb(250, 247, 242));
         return isLightColor(surface) ? Color.rgb(28, 25, 22) : Color.rgb(250, 247, 242);
@@ -11775,7 +11780,7 @@ public class MainActivity extends Activity {
             || color == Color.rgb(211, 201, 190)
             || color == Color.LTGRAY || color == Color.DKGRAY;
         if (prefs != null && standardForeground) {
-            if (prefs.hasUiFontColor()) resolvedTextColor = parseUiFontColor(color);
+            if (prefs.hasUiFontColor() && !prefs.isAdaptive()) resolvedTextColor = parseUiFontColor(color);
             else if (prefs.isAdaptive())
                 resolvedTextColor = contrastingTextColor(prefs.uiBackgroundColor());
         }
