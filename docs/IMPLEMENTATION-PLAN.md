@@ -1,47 +1,69 @@
-# QRierrM implementation plan
+# QRierrM implementation and release plan
 
-## Experience modes
+## Product scope
 
-| Capability | Simple | Complete | Extended |
-|---|---:|---:|---:|
-| Compact single app surface | Implemented foundation | Optional | Optional |
-| Tile orientation and shape | Implemented foundation | — | Planned advanced |
-| Installed app icons and search | Implemented foundation | Implemented foundation | Implemented foundation |
-| Grid/list app presentation | — | Implemented foundation | Implemented foundation |
-| Home pages and editable workspace | — | Planned | Planned |
-| Android widgets | — | Basic host/picker/restore foundation | Basic host/picker/restore foundation |
-| Custom PNG/GIF/JPEG app icons | — | — | Basic per-app URI override |
-| SVG app artwork and image-library widget | — | — | Planned |
-| Image-library widget | — | — | Planned |
-| Icon border visibility/shape/HEX color | Implemented foundation | Implemented foundation | Implemented foundation |
+QRierrM has exactly two user-facing modes:
+
+| Capability | Simple Mode | Complete Mode |
+|---|---:|---:|
+| Installed-app launcher surface | Yes | Yes |
+| Grid/list and sorting | Yes | Yes |
+| Hide/unhide apps | Yes | Yes |
+| App groups | Yes | Yes |
+| Dock groups | Yes | Yes |
+| Home workspace pages | — | Yes |
+| App drawer | — | Yes |
+| Android widgets | — | Yes |
+| Landscape scrolling wallpaper | — | Yes |
+| Settings backup/import | Yes | Yes |
+| App Manager | Yes | Yes |
+
+Extended Mode and the old Theme Manager workflow are not part of the current two-mode product scope.
 
 ## Shared visual system
-
 - Accent: `#A47449`.
 - Dark and light appearance.
-- Real installed-app icons and live app-name filtering.
-- Configurable icon border visibility, border shape and HEX color.
-- Per-app launcher PIN gate using a salted PBKDF2-HMAC-SHA256 hash.
-- Long-press app actions and workspace launcher actions.
+- Configurable app icon size, shape and border.
+- English and Bahasa Indonesia are currently supported.
+- App sorting: A–Z, Z–A, recently used, least recently used, installed newest and installed oldest.
 
-## Implementation status and sequence
+## Implemented and committed foundations
+- Two-mode first-run selection and Settings mode selector.
+- Installed-app discovery, search, grid/list presentation and sorting.
+- Group assignment, Dock group placement and hidden-app recovery gestures.
+- Complete Mode Home workspace, drawer, app shortcuts and Android widget host foundations.
+- Home and Lock Screen wallpaper selection; Complete Mode landscape wallpaper surface.
+- App Manager actions for app information, hide/show, lock/unlock and uninstall.
+- Native Android biometric/device-credential verification for supported protected actions.
+- Settings backup naming, storage routing and validated import.
+- Crash logging and defensive app metadata/icon loading.
 
-1. **Foundation — committed:** Android project, first-run mode choice, mode persistence and installed-app discovery.
-2. **App presentation — committed, build-unverified:** real icons, live search, Simple Mode orientation/shape and A–Z/Z–A ordering, Complete/Extended grid/list scaffolding.
-3. **Visual customization — partial:** icon border toggle, rounded/circle/square shape and HEX border color committed; hue picker and advanced editor remain.
-4. **App utilities — partial:** PIN-gated app launch, authenticated unlock, Android App Info/storage deep link, user-confirmed uninstall intent and launcher-only hide/restore committed. Cache clearing and force-stop remain system-controlled.
-5. **Complete Mode — partial:** basic `AppWidgetHost`, system widget picker, provider configuration launch and widget ID restore are committed. Editable multi-page workspace, widget resize/removal and polished layout remain.
-6. **Extended Mode — planned:** custom image assets, SVG rendering and image-library widget. PNG/JPEG URI overrides and GIF animation on Android 9+ are implemented; SVG decoding and library widget remain.
-7. **Release hardening — pending:** accessibility, performance, security review, automated tests, device tests and release-size measurements.
+## Remaining implementation and review
+1. Add further languages only with complete translations of every user-facing string. Current UI logic uses many inline English/Indonesian branches, so a third language requires a systematic localization pass rather than adding a language name to the selector.
+2. Finish static Android API compatibility review for minSdk 21 and targetSdk 35.
+3. Review lifecycle behavior, permissions, SAF persistence, error paths and app-state restoration.
+4. Confirm the workflow and release configuration match the two-mode product.
+5. Run one final CI build and JVM unit-test suite after the staging revision is explicitly transferred to the workflow-enabled branch.
+6. Install and test the resulting APK on Android devices, including API 21-compatible behavior where practical.
 
 ## Android platform boundaries
+- A normal third-party launcher cannot silently clear another app's data/cache or force-stop arbitrary packages.
+- Freezing apps requires Device Owner provisioning and is unavailable to an ordinary install.
+- App Lock only gates launch requests routed through QRierrM; it is not system-wide.
+- Android controls the final uninstall confirmation and biometric/device-credential UI.
+- System wallpaper application and OEM-specific behavior must be verified on physical devices.
 
-A normal third-party launcher cannot silently clear another app's data/cache, force-stop arbitrary packages, or freeze apps like a privileged system app/device owner. QRierrM must use supported Android settings/intents or an explicitly provisioned device-owner path; it must not promise privileged controls it does not have. Launcher-level App Lock only gates launches initiated through QRierrM and is not a substitute for Android's OS-level security.
+## Release configuration
+- Application ID: `app.qrierrapps.m`.
+- Gradle namespace: `app.qrierr.launcher`.
+- minSdk 21; compileSdk/targetSdk 35.
+- Version 1.0.0.
+- Release APK size target: below 5 MB; not yet measured on the current revision.
 
-## Release-size gate
+## Verification status
 
-The <5 MB APK goal is not verified yet. Measure the minified release APK after each major feature. Prefer platform APIs, avoid bundled icon packs/fonts, and keep optional decoders modular. Do not mark the target achieved until the actual artifact size is recorded.
+Current staging source has not been compiled or tested on a physical Android device. Previous successful builds on older commits do not verify the current staging HEAD. Do not report build-verified or device-tested until the corresponding checks have actually completed.
 
-## Verification
+## Branch and build policy
 
-The current source changes have been committed, but the project has not yet been compiled, instrumented or tested on a physical Android device. Do not treat committed source as a verified APK.
+Implementation is isolated on `work/launcher-completion-staging`. The current GitHub Actions workflow listens to `feature/launcher-foundation` and `work/launcher-completion`, not the staging branch. Do not push staging changes to a workflow-enabled branch or merge to `main` until explicitly authorized. Do not run intermediate builds; prepare for one final build after review.

@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">QRierrM</string>
+    <string name="qrierr_clock_widget_description">A simple clock and date widget from QRierrM.</string>
 </resources>
