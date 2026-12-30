@@ -5692,12 +5692,16 @@ public class MainActivity extends Activity {
         TextView selectedChip = label(" ", 10, true, Color.WHITE);
         selectedChip.setBackground(round(initial, 8));
         selectedChip.setGravity(Gravity.CENTER);
+        final SeekBar[] brightnessControl = {null};
         wheel.setOnColorChanged(color -> {
             preview.setTextColor(color);
             hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
             selectedChip.setBackground(round(color, 8));
+            if (brightnessControl[0] != null)
+                brightnessControl[0].setProgress(Math.round(wheel.selectedBrightness() * 100));
         });
         SeekBar brightness = new SeekBar(this);
+        brightnessControl[0] = brightness;
         tintSeekBar(brightness);
         brightness.setMax(100);
         float[] initialHsv = new float[3];
@@ -10479,13 +10483,17 @@ public class MainActivity extends Activity {
         TextView selectedChip = label(" ", 10, true, Color.WHITE);
         selectedChip.setBackground(round(initial, 8));
         selectedChip.setGravity(Gravity.CENTER);
+        final SeekBar[] brightnessControl = {null};
         wheel.setOnColorChanged(color -> {
             preview.setTextColor(color);
             hex.setText(String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color));
             selectedChip.setBackground(round(color, 8));
+            if (brightnessControl[0] != null)
+                brightnessControl[0].setProgress(Math.round(wheel.selectedBrightness() * 100));
         });
 
         SeekBar brightness = new SeekBar(this);
+        brightnessControl[0] = brightness;
         tintSeekBar(brightness);
         brightness.setMax(100);
         float[] hsv = new float[3];
