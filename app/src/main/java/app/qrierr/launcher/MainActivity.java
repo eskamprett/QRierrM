@@ -3496,9 +3496,13 @@ public class MainActivity extends Activity {
         removeHandle.setGravity(Gravity.CENTER);
         removeHandle.setBackground(round(Color.rgb(190, 55, 55), 8));
         removeHandle.setTag("qrierr_widget_control");
+        removeHandle.setElevation(dp(10));
         removeHandle.setVisibility(View.GONE);
-        FrameLayout.LayoutParams removeParams = new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.RIGHT | Gravity.TOP);
-        removeParams.topMargin = dp(3); removeParams.rightMargin = dp(3);
+        // Keep the delete control centered above the widget so it never overlaps
+        // the top-right resize handle.
+        FrameLayout.LayoutParams removeParams = new FrameLayout.LayoutParams(
+            dp(30), dp(30), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        removeParams.topMargin = -dp(14);
         frame.addView(removeHandle, removeParams);
         removeHandle.setContentDescription(isIndonesian() ? "Hapus widget" : "Remove widget");
         removeHandle.setOnClickListener(v -> removeWidget(id));
@@ -3509,6 +3513,7 @@ public class MainActivity extends Activity {
         if (widgetContainer == null) return;
         selectedEditingWidget = selected;
         widgetEditMode = selected != null;
+        if (selected != null) selected.bringToFront();
         for (int i = 0; i < widgetContainer.getChildCount(); i++) {
             View child = widgetContainer.getChildAt(i);
             if (!(child instanceof FrameLayout) || child.getTag() == null
@@ -3531,6 +3536,7 @@ public class MainActivity extends Activity {
         marker.setStroke(Math.max(dp(1), uiOutlineStroke()), ACCENT);
         handle.setBackground(marker);
         handle.setTag("qrierr_widget_control");
+        handle.setElevation(dp(8));
         handle.setVisibility(View.GONE);
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(dp(20), dp(20), gravity);
         hp.setMargins(dp(3), dp(3), dp(3), dp(3));
