@@ -484,12 +484,13 @@ public class MainActivity extends Activity {
             render();
             if (firstRun) promptSetDefaultLauncher();
         });
-        modeDialog.show();
+        // Apply the launcher surface before the first frame; changing the panel
+        // after show() caused a visible flash from the platform's default dialog.
+        prepareDialogWindow(modeDialog);
         modeDialog.setCanceledOnTouchOutside(!firstRun);
-        animateDialogEntrance(modeDialog);
+        modeDialog.show();
         android.view.Window window = modeDialog.getWindow();
         if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(surface));
             window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(520)), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
         int modeTitleId = getResources().getIdentifier("alertTitle", "id", "android");
