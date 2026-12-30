@@ -5869,6 +5869,7 @@ public class MainActivity extends Activity {
         ColorWheelView(android.content.Context context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
         void setOnColorChanged(ColorChangeListener callback) { listener = callback; }
         int selectedColor() { return color; }
+        float selectedBrightness() { return value; }
         void setColor(int selected) {
             float[] hsv = new float[3];
             Color.colorToHSV(selected, hsv);
