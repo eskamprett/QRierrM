@@ -4333,9 +4333,10 @@ public class MainActivity extends Activity {
         AnimatedAlertDialogBuilder() { super(MainActivity.this); }
 
         @Override public AlertDialog show() {
+            // create() installs the single OnShowListener that owns the entrance
+            // animation. Do not start a second animation after show().
             AlertDialog dialog = create();
             dialog.show();
-            animateDialogEntrance(dialog);
             return dialog;
         }
 
